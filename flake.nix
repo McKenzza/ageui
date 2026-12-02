@@ -1,0 +1,36 @@
+{
+  description = "Grid Engine UI frontend and backend";
+
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+
+  outputs = { nixpkgs, ... }: {
+    packages = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (system:
+      let
+        pkgs = nixpkgs.legacyPackages.${system};
+      in {
+        default = pkgs.buildGoModule {
+          pname = "ageui";
+          version = "0.1.0";
+
+          src = pkgs.lib.fileset.toSource {
+            root = ./.;
+            fileset = pkgs.lib.fileset.unions [
+              ./go.mod
+              ./go.sum
+              ./backend
+              ./frontend
+            ];
+          };
+
+          vendorHash = "sha256-LY2B7zlXpIYOuQJ6pPYEH5b+WWYkvW2/zGZ7MGWGa/w=";
+          subPackages = [ "backend" "frontend" ];
+          env.CGO_ENABLED = 0;
+
+          postInstall = ''
+            mv "$out/bin/backend" "$out/bin/ageui-backend"
+            mv "$out/bin/frontend" "$out/bin/ageui-frontend"
+          '';
+        };
+      });
+  };
+}

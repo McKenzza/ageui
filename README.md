@@ -4,17 +4,17 @@
 
 ## Что установить
 
-Для сборки нужен Go 1.23 или новее. Go скачивает LDAP-библиотеку и её зависимости при первой сборке. На машине запуска нужны два собранных бинарника, доступ к OpenLDAP и доверенный сертификат LDAP-сервера или его центра сертификации.
+Для сборки нужен Nix с поддержкой `nix-command` и `flakes`. Версия Nixpkgs закреплена в `flake.lock`, а Go и зависимости модуля загружает Nix.
 
-## Запуск
+## Сборка и запуск
 
-В корне проекта соберите оба компонента:
+Из корня проекта соберите оба компонента одной командой:
 
 ```sh
-mkdir -p bin
-CGO_ENABLED=0 go build -o bin/ageui-backend ./backend
-CGO_ENABLED=0 go build -o bin/ageui-frontend ./frontend
+nix --extra-experimental-features 'nix-command flakes' build path:.
 ```
+
+Бинарники появятся в `result/bin/`. При включённых в конфигурации Nix возможностях `nix-command` и `flakes` достаточно `nix build path:.`. Вариант `path:.` работает и до добавления новых файлов flake в Git.
 
 В первом терминале запустите API:
 
@@ -23,13 +23,13 @@ export LDAP_URI='ldap://ldap.example.org'
 export LDAP_USER_DN='uid={username},ou=People,dc=example,dc=org'
 # Для внутреннего центра сертификации задайте путь к его PEM-файлу.
 # export LDAP_CA_FILE='/path/to/ldap-ca.pem'
-./bin/ageui-backend
+./result/bin/ageui-backend
 ```
 
 Во втором терминале запустите веб-интерфейс:
 
 ```sh
-./bin/ageui-frontend
+./result/bin/ageui-frontend
 ```
 
 Откройте http://127.0.0.1:8000. Фронтенд отдаёт статические страницы и проксирует запросы `/api/` на локальный бэкенд по адресу `127.0.0.1:8001`.
