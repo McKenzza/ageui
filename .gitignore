@@ -1,6 +1,5 @@
 # Local executable
-/ageui
-/ageui.exe
+/bin/
 
 # Leftover local Python files
 /.venv/

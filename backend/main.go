@@ -1,0 +1,141 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"log"
+	"mime"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	localOrigin = "http://127.0.0.1:8000"
+	cookieName  = "ageui_session"
+	cookieAge   = 400 * 24 * 60 * 60
+)
+
+type application struct {
+	authenticate func(username, password string) (bool, error)
+	origin       string
+	secure       bool
+	sessions     sync.Map
+}
+
+func (a *application) cookie(value string, maxAge int) *http.Cookie {
+	return &http.Cookie{
+		Name: cookieName, Value: value, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteLaxMode,
+	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+func writeError(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, status, map[string]string{"error": message})
+}
+
+func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+
+	var token string
+	if cookie, err := r.Cookie(cookieName); err == nil {
+		token = cookie.Value
+	}
+
+	switch {
+	case r.Method == http.MethodGet && r.URL.Path == "/api/jobs":
+		if _, signedIn := a.sessions.Load(token); !signedIn {
+			writeError(w, http.StatusUnauthorized, "Войдите в систему.")
+			return
+		}
+		http.SetCookie(w, a.cookie(token, cookieAge))
+		writeJSON(w, http.StatusOK, demoJobs)
+	case r.Method == http.MethodPost && (r.URL.Path == "/api/login" || r.URL.Path == "/api/logout"):
+		if r.Header.Get("Origin") != a.origin {
+			writeError(w, http.StatusForbidden, "Запрос отклонён.")
+			return
+		}
+		if r.URL.Path == "/api/logout" {
+			a.sessions.Delete(token)
+			http.SetCookie(w, a.cookie("", -1))
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		a.signIn(w, r, token)
+	default:
+		writeError(w, http.StatusNotFound, "Маршрут не найден.")
+	}
+}
+
+func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken string) {
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != "application/x-www-form-urlencoded" {
+		writeError(w, http.StatusBadRequest, "Некорректная форма входа.")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	if err := r.ParseForm(); err != nil {
+		writeError(w, http.StatusBadRequest, "Некорректная форма входа.")
+		return
+	}
+	user, password := r.PostForm["username"], r.PostForm["password"]
+	if len(r.PostForm) != 2 || len(user) != 1 || len(password) != 1 || user[0] == "" || password[0] == "" {
+		writeError(w, http.StatusBadRequest, "Введите имя пользователя и пароль.")
+		return
+	}
+	ok, err := a.authenticate(user[0], password[0])
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "Каталог LDAP временно недоступен.")
+		return
+	}
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "Неверное имя пользователя или пароль.")
+		return
+	}
+
+	var raw [32]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		writeError(w, http.StatusInternalServerError, "Внутренняя ошибка сервера.")
+		return
+	}
+	token := base64.RawURLEncoding.EncodeToString(raw[:])
+	a.sessions.Delete(oldToken)
+	a.sessions.Store(token, struct{}{})
+	http.SetCookie(w, a.cookie(token, cookieAge))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func main() {
+	directory, err := newDirectory(os.Getenv("LDAP_URI"), os.Getenv("LDAP_USER_DN"), os.Getenv("LDAP_CA_FILE"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	origin := os.Getenv("AGEUI_ORIGIN")
+	if origin == "" {
+		origin = localOrigin
+	}
+	endpoint, err := url.Parse(origin)
+	secure := strings.HasPrefix(origin, "https://")
+	if origin != localOrigin && (err != nil || !secure || endpoint.Hostname() == "" ||
+		endpoint.User != nil || origin != "https://"+endpoint.Host) {
+		log.Fatal("AGEUI_ORIGIN must be an HTTPS origin without a trailing slash or " + localOrigin)
+	}
+	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure}
+	server := &http.Server{
+		Addr: "127.0.0.1:8001", Handler: app,
+		ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second,
+	}
+	log.Print("API listening on " + server.Addr)
+	log.Fatal(server.ListenAndServe())
+}

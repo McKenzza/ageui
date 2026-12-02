@@ -12,13 +12,14 @@
     <div class="brand"><span class="mark" aria-hidden="true">GE</span> Grid Engine</div>
     <div class="account">
       <span class="mode">Демо-режим</span>
-      <form method="post" action="/logout"><button type="submit">Выйти</button></form>
+      <form id="logout" method="post" action="/api/logout"><button type="submit">Выйти</button></form>
     </div>
   </header>
   <main>
     <h1>Мои задания</h1>
     <p class="intro">Состояние заданий и их очереди.</p>
-    <section class="panel" aria-label="Список заданий">
+    <p id="request-error" class="login-error" role="alert"></p>
+    <section id="jobs-screen" class="panel" aria-label="Список заданий" hidden>
       <div class="toolbar">
         <label for="status">Статус</label>
         <select id="status">
@@ -36,8 +37,8 @@
         </table>
       </div>
       <p class="empty" id="empty" hidden>Заданий с таким статусом нет.</p>
-      <noscript><p class="empty">Включите JavaScript для просмотра заданий.</p></noscript>
     </section>
+    <noscript><p>Включите JavaScript для просмотра заданий.</p></noscript>
   </main>
 </body>
 </html>
