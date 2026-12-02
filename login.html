@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Вход · Grid Engine</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="mark" aria-hidden="true">GE</span> Grid Engine</div>
+  </header>
+  <main class="login">
+    <h1>Вход</h1>
+    <p class="intro">Используйте свою учётную запись LDAP.</p>
+    <form class="panel login-form" method="post" action="/login">
+      <label for="username">Имя пользователя</label>
+      <input id="username" name="username" autocomplete="username" required>
+      <label for="password">Пароль</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <p class="login-error" role="alert">{{message}}</p>
+      <button type="submit">Войти</button>
+    </form>
+  </main>
+</body>
+</html>

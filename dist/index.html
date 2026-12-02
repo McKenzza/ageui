@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Задания · Grid Engine</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="jobs.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="mark" aria-hidden="true">GE</span> Grid Engine</div>
+    <div class="account">
+      <span class="mode">Демо-режим</span>
+      <form method="post" action="/logout"><button type="submit">Выйти</button></form>
+    </div>
+  </header>
+  <main>
+    <h1>Мои задания</h1>
+    <p class="intro">Состояние заданий и их очереди.</p>
+    <section class="panel" aria-label="Список заданий">
+      <div class="toolbar">
+        <label for="status">Статус</label>
+        <select id="status">
+          <option value="all">Все задания</option>
+          <option value="running">Выполняется</option>
+          <option value="pending">Ожидает</option>
+          <option value="error">Ошибка</option>
+        </select>
+        <output id="count" aria-live="polite"></output>
+      </div>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Таблица заданий">
+        <table>
+          <thead><tr><th scope="col">ID</th><th scope="col">Имя задания</th><th scope="col">Статус</th><th scope="col">Очередь</th><th scope="col">Слоты</th></tr></thead>
+          <tbody id="jobs"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="empty" hidden>Заданий с таким статусом нет.</p>
+      <noscript><p class="empty">Включите JavaScript для просмотра заданий.</p></noscript>
+    </section>
+  </main>
+</body>
+</html>

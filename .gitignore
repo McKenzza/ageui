@@ -1,0 +1,11 @@
+# Python virtual environment
+/.venv/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Local settings (LDAP endpoint, CA path, and application origin)
+.env
+.env.*
+!.env.example
