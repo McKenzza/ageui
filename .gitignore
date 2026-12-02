@@ -1,7 +1,10 @@
-# Python virtual environment
+# Local executable
+/ageui
+/ageui.exe
+
+# Leftover local Python files
 /.venv/
 
-# Python bytecode
 __pycache__/
 *.py[cod]
 

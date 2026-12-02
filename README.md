@@ -2,18 +2,21 @@
 
 Локальный прототип пользовательского веб-интерфейса Grid Engine. Вход проверяет учётную запись в OpenLDAP. Экран «Мои задания» показывает демонстрационный список и позволяет фильтровать его по статусу.
 
+## Что установить
+
+Для сборки нужен Go 1.23 или новее. При первой сборке Go скачивает LDAP-библиотеку и её зависимости. HTML, CSS и JavaScript встраиваются в бинарник. На машине запуска достаточно бинарника, доступа к OpenLDAP и доверенного сертификата LDAP-сервера или его центра сертификации.
+
 ## Запуск
 
 В корне проекта выполните:
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+CGO_ENABLED=0 go build -o ageui .
 export LDAP_URI='ldap://ldap.example.org'
 export LDAP_USER_DN='uid={username},ou=People,dc=example,dc=org'
 # Для внутреннего центра сертификации задайте путь к его PEM-файлу.
 # export LDAP_CA_FILE='/path/to/ldap-ca.pem'
-.venv/bin/python server.py
+./ageui
 ```
 
 Откройте http://127.0.0.1:8000 и войдите под своей учётной записью LDAP.
@@ -28,6 +31,7 @@ export LDAP_USER_DN='uid={username},ou=People,dc=example,dc=org'
 
 ## Структура
 
-- `server.py` — проверка учётных данных, сессии и выдача страниц.
+- `main.go` — HTTP-сервер, сессии и выдача страниц.
+- `ldap.go` — проверка учётных данных через OpenLDAP.
 - `login.html` — форма входа.
 - `dist/` — экран заданий и его ресурсы.
