@@ -4,11 +4,20 @@
 
 ## Что установить
 
-Для сборки нужен Nix с поддержкой `nix-command` и `flakes`. Версия Nixpkgs закреплена в `flake.lock`, а Go и зависимости модуля загружает Nix.
+- Для сборки через Make нужны GNU Make и Go 1.23 или новее.
+- Для сборки через Nix нужны `nix-command` и `flakes`. Версия Nixpkgs закреплена в `flake.lock`, а Go и зависимости модуля загружает Nix.
 
 ## Сборка и запуск
 
-Из корня проекта соберите оба компонента одной командой:
+Для сборки через Make выполните в корне проекта:
+
+```sh
+make
+```
+
+Бинарники появятся в `bin/`. Команды `make backend` и `make frontend` собирают компоненты по отдельности. Если `go` находится вне `PATH`, укажите путь, например `make GO=/usr/local/go/bin/go`.
+
+Для сборки через Nix выполните:
 
 ```sh
 nix --extra-experimental-features 'nix-command flakes' build path:.
@@ -16,20 +25,24 @@ nix --extra-experimental-features 'nix-command flakes' build path:.
 
 Бинарники появятся в `result/bin/`. При включённых в конфигурации Nix возможностях `nix-command` и `flakes` достаточно `nix build path:.`. Вариант `path:.` работает и до добавления новых файлов flake в Git.
 
-В первом терминале запустите API:
+В первом терминале выберите каталог с бинарниками и запустите API:
 
 ```sh
+BIN_DIR=./bin
+# После сборки через Nix используйте BIN_DIR=./result/bin
 export LDAP_URI='ldap://ldap.example.org'
 export LDAP_USER_DN='uid={username},ou=People,dc=example,dc=org'
 # Для внутреннего центра сертификации задайте путь к его PEM-файлу.
 # export LDAP_CA_FILE='/path/to/ldap-ca.pem'
-./result/bin/ageui-backend
+"$BIN_DIR/ageui-backend"
 ```
 
 Во втором терминале запустите веб-интерфейс:
 
 ```sh
-./result/bin/ageui-frontend
+BIN_DIR=./bin
+# После сборки через Nix используйте BIN_DIR=./result/bin
+"$BIN_DIR/ageui-frontend"
 ```
 
 Откройте http://127.0.0.1:8000. Фронтенд отдаёт статические страницы и проксирует запросы `/api/` на локальный бэкенд по адресу `127.0.0.1:8001`.
