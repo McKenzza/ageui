@@ -40,8 +40,8 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
-func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, map[string]string{"error": message})
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	writeJSON(w, status, map[string]string{"code": code, "error": message})
 }
 
 func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -56,14 +56,14 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/api/jobs":
 		if _, signedIn := a.sessions.Load(token); !signedIn {
-			writeError(w, http.StatusUnauthorized, "Войдите в систему.")
+			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
 			return
 		}
 		http.SetCookie(w, a.cookie(token, cookieAge))
 		writeJSON(w, http.StatusOK, demoJobs)
 	case r.Method == http.MethodPost && (r.URL.Path == "/api/login" || r.URL.Path == "/api/logout"):
 		if r.Header.Get("Origin") != a.origin {
-			writeError(w, http.StatusForbidden, "Запрос отклонён.")
+			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
 			return
 		}
 		if r.URL.Path == "/api/logout" {
@@ -74,39 +74,39 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		a.signIn(w, r, token)
 	default:
-		writeError(w, http.StatusNotFound, "Маршрут не найден.")
+		writeError(w, http.StatusNotFound, "not_found", "Маршрут не найден.")
 	}
 }
 
 func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken string) {
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/x-www-form-urlencoded" {
-		writeError(w, http.StatusBadRequest, "Некорректная форма входа.")
+		writeError(w, http.StatusBadRequest, "invalid_form", "Некорректная форма входа.")
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
 	if err := r.ParseForm(); err != nil {
-		writeError(w, http.StatusBadRequest, "Некорректная форма входа.")
+		writeError(w, http.StatusBadRequest, "invalid_form", "Некорректная форма входа.")
 		return
 	}
 	user, password := r.PostForm["username"], r.PostForm["password"]
 	if len(r.PostForm) != 2 || len(user) != 1 || len(password) != 1 || user[0] == "" || password[0] == "" {
-		writeError(w, http.StatusBadRequest, "Введите имя пользователя и пароль.")
+		writeError(w, http.StatusBadRequest, "missing_credentials", "Введите имя пользователя и пароль.")
 		return
 	}
 	ok, err := a.authenticate(user[0], password[0])
 	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "Каталог LDAP временно недоступен.")
+		writeError(w, http.StatusServiceUnavailable, "ldap_unavailable", "Каталог LDAP временно недоступен.")
 		return
 	}
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "Неверное имя пользователя или пароль.")
+		writeError(w, http.StatusUnauthorized, "invalid_credentials", "Неверное имя пользователя или пароль.")
 		return
 	}
 
 	var raw [32]byte
 	if _, err := rand.Read(raw[:]); err != nil {
-		writeError(w, http.StatusInternalServerError, "Внутренняя ошибка сервера.")
+		writeError(w, http.StatusInternalServerError, "internal_error", "Внутренняя ошибка сервера.")
 		return
 	}
 	token := base64.RawURLEncoding.EncodeToString(raw[:])

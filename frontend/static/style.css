@@ -85,3 +85,8 @@ button {
 .account button { border-color: #7889ad; background: transparent; }
 .login-error { margin: 0; color: #8d2537; }
 .login-error:empty { display: none; }
+
+.topbar, .account { flex-wrap: wrap; }
+.language-picker:not([hidden]) { display: flex; align-items: center; gap: .5rem; }
+.language-picker label { font-size: .875rem; }
+.language-picker select { background-color: #fff; color: #17243b; }

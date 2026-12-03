@@ -3,40 +3,47 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Задания · Grid Engine</title>
+  <title data-i18n="jobsTitle">Задания · Grid Engine</title>
   <link rel="stylesheet" href="style.css">
-  <script src="jobs.js" defer></script>
+  <script type="module" src="/jobs.js"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="brand"><span class="mark" aria-hidden="true">GE</span> Grid Engine</div>
     <div class="account">
-      <span class="mode">Демо-режим</span>
-      <form id="logout" method="post" action="/api/logout"><button type="submit">Выйти</button></form>
+      <div class="language-picker" hidden>
+        <label for="language" data-i18n="language">Язык</label>
+        <select id="language">
+          <option value="ru" lang="ru">Русский</option>
+          <option value="en" lang="en">English</option>
+        </select>
+      </div>
+      <span class="mode" data-i18n="demo">Демо-режим</span>
+      <form id="logout" method="post" action="/api/logout"><button type="submit" data-i18n="signOut">Выйти</button></form>
     </div>
   </header>
   <main>
-    <h1>Мои задания</h1>
-    <p class="intro">Состояние заданий и их очереди.</p>
+    <h1 data-i18n="jobsHeading">Мои задания</h1>
+    <p class="intro" data-i18n="jobsIntro">Состояние заданий и их очереди.</p>
     <p id="request-error" class="login-error" role="alert"></p>
-    <section id="jobs-screen" class="panel" aria-label="Список заданий" hidden>
+    <section id="jobs-screen" class="panel" aria-label="Список заданий" data-i18n-aria="jobList" hidden>
       <div class="toolbar">
-        <label for="status">Статус</label>
+        <label for="status" data-i18n="status">Статус</label>
         <select id="status">
-          <option value="all">Все задания</option>
-          <option value="running">Выполняется</option>
-          <option value="pending">Ожидает</option>
-          <option value="error">Ошибка</option>
+          <option value="all" data-i18n="all">Все задания</option>
+          <option value="running" data-i18n="running">Выполняется</option>
+          <option value="pending" data-i18n="pending">Ожидает</option>
+          <option value="error" data-i18n="error">Ошибка</option>
         </select>
         <output id="count" aria-live="polite"></output>
       </div>
-      <div class="table-wrap" tabindex="0" role="region" aria-label="Таблица заданий">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Таблица заданий" data-i18n-aria="jobsTable">
         <table>
-          <thead><tr><th scope="col">ID</th><th scope="col">Имя задания</th><th scope="col">Статус</th><th scope="col">Очередь</th><th scope="col">Слоты</th></tr></thead>
+          <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="jobName">Имя задания</th><th scope="col" data-i18n="status">Статус</th><th scope="col" data-i18n="queue">Очередь</th><th scope="col" data-i18n="slots">Слоты</th></tr></thead>
           <tbody id="jobs"></tbody>
         </table>
       </div>
-      <p class="empty" id="empty" hidden>Заданий с таким статусом нет.</p>
+      <p class="empty" id="empty" hidden data-i18n="empty">Заданий с таким статусом нет.</p>
     </section>
     <noscript><p>Включите JavaScript для просмотра заданий.</p></noscript>
   </main>

@@ -1,10 +1,4 @@
-"use strict";
-
-const statuses = {
-  running: "Выполняется",
-  pending: "Ожидает",
-  error: "Ошибка",
-};
+import { t } from "./i18n.js";
 
 let allJobs = [];
 
@@ -21,7 +15,7 @@ function jobRow(job) {
 
   const badge = document.createElement("span");
   badge.classList.add("badge", job.status);
-  badge.textContent = statuses[job.status];
+  badge.textContent = t(job.status);
   row.insertCell().append(badge);
 
   row.insertCell().textContent = job.queue ?? "—";
@@ -32,13 +26,24 @@ function jobRow(job) {
 function render() {
   const jobs = allJobs.filter(job => filter.value === "all" || job.status === filter.value);
   body.replaceChildren(...jobs.map(jobRow));
-  count.value = `Показано: ${jobs.length} из ${allJobs.length}`;
+  count.value = t("count", { shown: jobs.length, total: allJobs.length });
   empty.hidden = jobs.length > 0;
 }
 
 filter.addEventListener("change", render);
 
 const error = document.querySelector("#request-error");
+let errorKey = "";
+
+function showError(key) {
+  errorKey = key;
+  error.textContent = t(key);
+}
+
+document.addEventListener("languagechange", () => {
+  render();
+  showError(errorKey);
+});
 
 async function loadJobs() {
   const response = await fetch("/api/jobs");
@@ -59,12 +64,12 @@ document.querySelector("#logout").addEventListener("submit", async event => {
     if (!response.ok) throw new Error("Cannot log out");
     location.replace("/login");
   } catch {
-    error.textContent = "Не удалось выйти. Попробуйте ещё раз.";
+    showError("logoutFailed");
   }
 });
 
 loadJobs().catch(() => {
-  error.textContent = "Не удалось загрузить задания. Обновите страницу.";
+  showError("loadFailed");
 });
 
 window.addEventListener("pageshow", event => {

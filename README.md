@@ -55,14 +55,9 @@ BIN_DIR=./bin
 
 Для доступа с других машин используйте HTTPS-прокси перед фронтендом и задайте на бэкенде `AGEUI_ORIGIN` равным внешнему origin без завершающего слеша, например `https://ageui.example.org`. При такой настройке браузер отправляет cookie только по HTTPS.
 
-## Структура
+## Документация
 
-- `backend/` — Go API, OpenLDAP, сессии и демонстрационные задания.
-- `frontend/static/` — HTML, CSS и JavaScript. Можно обслуживать отдельным веб-сервером, направляя `/api/` на бэкенд и `/login` на `login.html`.
-- `frontend/main.go` — локальный статический сервер и прокси для запуска проекта двумя бинарниками.
-
-## API
-
-- `POST /api/login` принимает поля `username` и `password` в формате `application/x-www-form-urlencoded`. При успехе возвращает `204` и устанавливает cookie.
-- `POST /api/logout` завершает сессию, удаляет cookie и возвращает `204`.
-- `GET /api/jobs` возвращает JSON со списком заданий при действующей сессии и `401`, если требуется вход.
+| Язык | Структура | API |
+| --- | --- | --- |
+| Русский | [Структура проекта](docs/ru/structure.md) | [API](docs/ru/api.md) |
+| English | [Project structure](docs/en/structure.md) | [API](docs/en/api.md) |
