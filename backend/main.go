@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -139,6 +140,17 @@ func main() {
 		endpoint.User != nil || origin != "https://"+endpoint.Host) {
 		logger.Error("origin_config_invalid", "requirement", "Use an HTTPS origin without a trailing slash or "+localOrigin)
 		os.Exit(1)
+	}
+	if root := os.Getenv("SGE_ROOT"); root != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		err := checkGridEngine(ctx, root)
+		timedOut := ctx.Err() == context.DeadlineExceeded
+		cancel()
+		if err != nil {
+			logger.Error("grid_engine_check_failed", "sge_root", root, "error", err, "timeout", timedOut)
+			os.Exit(1)
+		}
+		logger.Info("grid_engine_checked", "sge_root", root)
 	}
 	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure}
 	server := &http.Server{
