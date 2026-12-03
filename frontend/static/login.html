@@ -4,23 +4,33 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-i18n="loginTitle">Sign in · Grid Engine</title>
+  <script src="/theme.js"></script>
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/login.js"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="brand"><span class="mark" aria-hidden="true">GE</span> Grid Engine</div>
-    <details class="language-picker" hidden>
-      <summary class="language-trigger" aria-label="Language: English">
-        <span class="locale-flag" aria-hidden="true">🇬🇧</span>
-      </summary>
-      <ul class="language-options">
-        <li><button type="button" data-language="en" lang="en"><span class="locale-flag" aria-hidden="true">🇬🇧</span><span class="locale-name">English</span></button></li>
-        <li><button type="button" data-language="ru" lang="ru"><span class="locale-flag" aria-hidden="true">🇷🇺</span><span class="locale-name">Русский</span></button></li>
-        <li><button type="button" data-language="sr" lang="sr"><span class="locale-flag" aria-hidden="true">🇷🇸</span><span class="locale-name">Српски</span></button></li>
-        <li><button type="button" data-language="hi" lang="hi"><span class="locale-flag" aria-hidden="true">🇮🇳</span><span class="locale-name">हिन्दी</span></button></li>
-      </ul>
-    </details>
+    <div class="account">
+      <button class="theme-toggle" type="button" role="switch" aria-checked="false"
+              aria-label="Dark theme" data-i18n-aria="darkTheme" hidden>
+        <span class="theme-thumb" aria-hidden="true">
+          <span class="theme-sun"></span>
+          <span class="theme-moon"></span>
+        </span>
+      </button>
+      <details class="language-picker" hidden>
+        <summary class="language-trigger" aria-label="Language: English">
+          <span class="locale-flag" aria-hidden="true">🇬🇧</span>
+        </summary>
+        <ul class="language-options">
+          <li><button type="button" data-language="en" lang="en"><span class="locale-flag" aria-hidden="true">🇬🇧</span><span class="locale-name">English</span></button></li>
+          <li><button type="button" data-language="ru" lang="ru"><span class="locale-flag" aria-hidden="true">🇷🇺</span><span class="locale-name">Русский</span></button></li>
+          <li><button type="button" data-language="sr" lang="sr"><span class="locale-flag" aria-hidden="true">🇷🇸</span><span class="locale-name">Српски</span></button></li>
+          <li><button type="button" data-language="hi" lang="hi"><span class="locale-flag" aria-hidden="true">🇮🇳</span><span class="locale-name">हिन्दी</span></button></li>
+        </ul>
+      </details>
+    </div>
   </header>
   <main class="login">
     <h1 data-i18n="loginHeading">Sign in</h1>

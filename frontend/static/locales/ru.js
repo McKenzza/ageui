@@ -1,4 +1,5 @@
 export default {
+  "darkTheme": "Тёмная тема",
   "language": "Язык",
   "loginTitle": "Вход · Grid Engine",
   "loginHeading": "Вход",

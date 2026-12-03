@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-i18n="jobsTitle">Jobs · Grid Engine</title>
+  <script src="/theme.js"></script>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="/jobs.js"></script>
 </head>
@@ -13,6 +14,13 @@
     <div class="account">
       <span class="mode" data-i18n="demo">Demo mode</span>
       <form id="logout" method="post" action="/api/logout"><button type="submit" data-i18n="signOut">Sign out</button></form>
+      <button class="theme-toggle" type="button" role="switch" aria-checked="false"
+              aria-label="Dark theme" data-i18n-aria="darkTheme" hidden>
+        <span class="theme-thumb" aria-hidden="true">
+          <span class="theme-sun"></span>
+          <span class="theme-moon"></span>
+        </span>
+      </button>
       <details class="language-picker" hidden>
         <summary class="language-trigger" aria-label="Language: English">
           <span class="locale-flag" aria-hidden="true">🇬🇧</span>

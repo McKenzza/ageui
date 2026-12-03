@@ -1,4 +1,5 @@
 export default {
+  "darkTheme": "डार्क थीम",
   "language": "भाषा",
   "loginTitle": "साइन इन · Grid Engine",
   "loginHeading": "साइन इन",

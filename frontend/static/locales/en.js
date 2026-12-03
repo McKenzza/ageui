@@ -1,4 +1,5 @@
 export default {
+  "darkTheme": "Dark theme",
   "language": "Language",
   "loginTitle": "Sign in · Grid Engine",
   "loginHeading": "Sign in",

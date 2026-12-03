@@ -1,4 +1,5 @@
 export default {
+  "darkTheme": "Тамна тема",
   "language": "Језик",
   "loginTitle": "Пријава · Grid Engine",
   "loginHeading": "Пријава",
