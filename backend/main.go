@@ -4,7 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
-	"log"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"ageui/internal/logging"
 )
 
 const (
@@ -96,10 +98,12 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 	}
 	ok, err := a.authenticate(user[0], password[0])
 	if err != nil {
+		slog.WarnContext(r.Context(), "ldap_login", "result", "directory_unavailable")
 		writeError(w, http.StatusServiceUnavailable, "ldap_unavailable", "Каталог LDAP временно недоступен.")
 		return
 	}
 	if !ok {
+		slog.InfoContext(r.Context(), "ldap_login", "result", "invalid_credentials")
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "Неверное имя пользователя или пароль.")
 		return
 	}
@@ -113,13 +117,17 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 	a.sessions.Delete(oldToken)
 	a.sessions.Store(token, struct{}{})
 	http.SetCookie(w, a.cookie(token, cookieAge))
+	slog.InfoContext(r.Context(), "ldap_login", "result", "success")
 	w.WriteHeader(http.StatusNoContent)
 }
 
 func main() {
+	logger := logging.New("backend")
+	slog.SetDefault(logger)
 	directory, err := newDirectory(os.Getenv("LDAP_URI"), os.Getenv("LDAP_USER_DN"), os.Getenv("LDAP_CA_FILE"))
 	if err != nil {
-		log.Fatal(err)
+		logger.Error("ldap_config_invalid", "error", err)
+		os.Exit(1)
 	}
 	origin := os.Getenv("AGEUI_ORIGIN")
 	if origin == "" {
@@ -129,13 +137,18 @@ func main() {
 	secure := strings.HasPrefix(origin, "https://")
 	if origin != localOrigin && (err != nil || !secure || endpoint.Hostname() == "" ||
 		endpoint.User != nil || origin != "https://"+endpoint.Host) {
-		log.Fatal("AGEUI_ORIGIN must be an HTTPS origin without a trailing slash or " + localOrigin)
+		logger.Error("origin_config_invalid", "requirement", "Use an HTTPS origin without a trailing slash or "+localOrigin)
+		os.Exit(1)
 	}
 	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure}
 	server := &http.Server{
-		Addr: "127.0.0.1:8001", Handler: app,
+		Addr: "127.0.0.1:8001", Handler: logging.Access(logger, app),
+		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second,
 	}
-	log.Print("API listening on " + server.Addr)
-	log.Fatal(server.ListenAndServe())
+	logger.Info("server_listening", "address", server.Addr)
+	if err := server.ListenAndServe(); err != nil {
+		logger.Error("server_stopped", "error", err)
+		os.Exit(1)
+	}
 }

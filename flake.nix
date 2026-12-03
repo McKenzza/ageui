@@ -19,6 +19,7 @@
               ./go.sum
               ./backend
               ./frontend
+              ./internal
             ];
           };
 
