@@ -1,10 +1,14 @@
 import ru from "./locales/ru.js";
 import en from "./locales/en.js";
+import sr from "./locales/sr.js";
+import hi from "./locales/hi.js";
 
-const dictionaries = { ru, en };
+const dictionaries = { ru, en, sr, hi };
 const storageKey = "ageui.language";
-const picker = document.querySelector("#language");
-let language = "ru";
+const picker = document.querySelector(".language-picker");
+const trigger = picker.querySelector("summary");
+const options = picker.querySelectorAll("[data-language]");
+let language = "en";
 
 try {
   const savedLanguage = localStorage.getItem(storageKey);
@@ -21,7 +25,14 @@ export function t(key, values = {}) {
 
 function translatePage() {
   document.documentElement.lang = language;
-  picker.value = language;
+  for (const option of options) {
+    const current = option.dataset.language === language;
+    option.setAttribute("aria-current", String(current));
+    if (current) {
+      trigger.querySelector(".locale-flag").textContent = option.querySelector(".locale-flag").textContent;
+      trigger.setAttribute("aria-label", `${t("language")}: ${option.querySelector(".locale-name").textContent}`);
+    }
+  }
   for (const element of document.querySelectorAll("[data-i18n]")) {
     element.textContent = t(element.dataset.i18n);
   }
@@ -30,16 +41,35 @@ function translatePage() {
   }
 }
 
-picker.addEventListener("change", () => {
-  language = picker.value;
-  try {
-    localStorage.setItem(storageKey, language);
-  } catch {
-    // The selection can still apply to this page.
+function closePicker() {
+  picker.open = false;
+  trigger.focus();
+}
+
+for (const option of options) {
+  option.addEventListener("click", () => {
+    language = option.dataset.language;
+    try {
+      localStorage.setItem(storageKey, language);
+    } catch {
+      // The selection can still apply to this page.
+    }
+    translatePage();
+    closePicker();
+    document.dispatchEvent(new Event("languagechange"));
+  });
+}
+
+picker.addEventListener("keydown", event => {
+  if (event.key === "Escape" && picker.open) {
+    event.preventDefault();
+    closePicker();
   }
-  translatePage();
-  document.dispatchEvent(new Event("languagechange"));
+});
+
+document.addEventListener("click", event => {
+  if (picker.open && !picker.contains(event.target)) picker.open = false;
 });
 
 translatePage();
-picker.closest(".language-picker").hidden = false;
+picker.hidden = false;

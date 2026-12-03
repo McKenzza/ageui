@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title data-i18n="jobsTitle">Задания · Grid Engine</title>
+  <title data-i18n="jobsTitle">Jobs · Grid Engine</title>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="/jobs.js"></script>
 </head>
@@ -11,41 +11,45 @@
   <header class="topbar">
     <div class="brand"><span class="mark" aria-hidden="true">GE</span> Grid Engine</div>
     <div class="account">
-      <div class="language-picker" hidden>
-        <label for="language" data-i18n="language">Язык</label>
-        <select id="language">
-          <option value="ru" lang="ru">Русский</option>
-          <option value="en" lang="en">English</option>
-        </select>
-      </div>
-      <span class="mode" data-i18n="demo">Демо-режим</span>
-      <form id="logout" method="post" action="/api/logout"><button type="submit" data-i18n="signOut">Выйти</button></form>
+      <span class="mode" data-i18n="demo">Demo mode</span>
+      <form id="logout" method="post" action="/api/logout"><button type="submit" data-i18n="signOut">Sign out</button></form>
+      <details class="language-picker" hidden>
+        <summary class="language-trigger" aria-label="Language: English">
+          <span class="locale-flag" aria-hidden="true">🇬🇧</span>
+        </summary>
+        <ul class="language-options">
+          <li><button type="button" data-language="en" lang="en"><span class="locale-flag" aria-hidden="true">🇬🇧</span><span class="locale-name">English</span></button></li>
+          <li><button type="button" data-language="ru" lang="ru"><span class="locale-flag" aria-hidden="true">🇷🇺</span><span class="locale-name">Русский</span></button></li>
+          <li><button type="button" data-language="sr" lang="sr"><span class="locale-flag" aria-hidden="true">🇷🇸</span><span class="locale-name">Српски</span></button></li>
+          <li><button type="button" data-language="hi" lang="hi"><span class="locale-flag" aria-hidden="true">🇮🇳</span><span class="locale-name">हिन्दी</span></button></li>
+        </ul>
+      </details>
     </div>
   </header>
   <main>
-    <h1 data-i18n="jobsHeading">Мои задания</h1>
-    <p class="intro" data-i18n="jobsIntro">Состояние заданий и их очереди.</p>
+    <h1 data-i18n="jobsHeading">My jobs</h1>
+    <p class="intro" data-i18n="jobsIntro">Job status and queue information.</p>
     <p id="request-error" class="login-error" role="alert"></p>
-    <section id="jobs-screen" class="panel" aria-label="Список заданий" data-i18n-aria="jobList" hidden>
+    <section id="jobs-screen" class="panel" aria-label="Job list" data-i18n-aria="jobList" hidden>
       <div class="toolbar">
-        <label for="status" data-i18n="status">Статус</label>
+        <label for="status" data-i18n="status">Status</label>
         <select id="status">
-          <option value="all" data-i18n="all">Все задания</option>
-          <option value="running" data-i18n="running">Выполняется</option>
-          <option value="pending" data-i18n="pending">Ожидает</option>
-          <option value="error" data-i18n="error">Ошибка</option>
+          <option value="all" data-i18n="all">All jobs</option>
+          <option value="running" data-i18n="running">Running</option>
+          <option value="pending" data-i18n="pending">Pending</option>
+          <option value="error" data-i18n="error">Error</option>
         </select>
         <output id="count" aria-live="polite"></output>
       </div>
-      <div class="table-wrap" tabindex="0" role="region" aria-label="Таблица заданий" data-i18n-aria="jobsTable">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Jobs table" data-i18n-aria="jobsTable">
         <table>
-          <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="jobName">Имя задания</th><th scope="col" data-i18n="status">Статус</th><th scope="col" data-i18n="queue">Очередь</th><th scope="col" data-i18n="slots">Слоты</th></tr></thead>
+          <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="jobName">Job name</th><th scope="col" data-i18n="status">Status</th><th scope="col" data-i18n="queue">Queue</th><th scope="col" data-i18n="slots">Slots</th></tr></thead>
           <tbody id="jobs"></tbody>
         </table>
       </div>
-      <p class="empty" id="empty" hidden data-i18n="empty">Заданий с таким статусом нет.</p>
+      <p class="empty" id="empty" hidden data-i18n="empty">No jobs with this status.</p>
     </section>
-    <noscript><p>Включите JavaScript для просмотра заданий.</p></noscript>
+    <noscript><p>Enable JavaScript to view jobs.</p></noscript>
   </main>
 </body>
 </html>

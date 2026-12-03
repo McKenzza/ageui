@@ -87,6 +87,53 @@ button {
 .login-error:empty { display: none; }
 
 .topbar, .account { flex-wrap: wrap; }
-.language-picker:not([hidden]) { display: flex; align-items: center; gap: .5rem; }
-.language-picker label { font-size: .875rem; }
-.language-picker select { background-color: #fff; color: #17243b; }
+.account { margin-inline-start: auto; justify-content: flex-end; }
+.language-picker { position: relative; }
+.language-trigger {
+  display: grid;
+  place-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border: 1px solid #7889ad;
+  border-radius: .45rem;
+  list-style: none;
+  cursor: pointer;
+}
+.language-trigger::-webkit-details-marker { display: none; }
+@font-face {
+  font-family: "Noto Color Emoji Flags";
+  src: url("fonts/noto-color-emoji-flags.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+1F1E7, U+1F1EC, U+1F1EE, U+1F1F3, U+1F1F7-1F1F8, U+1F1FA;
+}
+.locale-flag {
+  font-family: "Noto Color Emoji Flags", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 1.25rem;
+  font-weight: 400;
+  line-height: 1;
+}
+.language-options {
+  position: absolute;
+  z-index: 1;
+  inset-inline-end: 0;
+  top: calc(100% + .4rem);
+  min-width: max-content;
+  margin: 0;
+  padding: .3rem;
+  list-style: none;
+  border: 1px solid #dfe6f1;
+  border-radius: .55rem;
+  background: #fff;
+  box-shadow: 0 .4rem 1rem #14233d26;
+}
+.language-options button {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  width: 100%;
+  border-color: transparent;
+  background: transparent;
+  color: #17243b;
+  text-align: start;
+}
+.language-options button:hover, .language-options button[aria-current="true"] { background: #e8efff; }
