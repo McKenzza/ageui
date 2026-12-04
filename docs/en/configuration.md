@@ -57,4 +57,4 @@ The backend detects the architecture with `$SGE_ROOT/util/arch` and runs `qstat 
 
 The initial snapshot loads at startup. If it fails or exceeds the 10-second timeout, the backend logs `grid_engine_check_failed` and exits. Each replica then refreshes one shared snapshot every 30 seconds. When a refresh fails, it serves the last available snapshot with a warning.
 
-Visible tabs refresh the list every 45–75 seconds. Hidden tabs pause polling. With 1,000 active tabs, the expected average API load is about 17 requests per second, while the `qstat` frequency stays the same.
+Use the footer to refresh manually or select a 1-, 2-, or 5-minute auto-refresh interval. The browser remembers the setting and adds up to 15 seconds of jitter in either direction. Hidden tabs pause polling. Manual refresh requests a new snapshot. The backend coalesces concurrent requests and runs `qstat` at least five seconds apart. The browser allows one manual click every 10 seconds. At the default interval with 1,000 active tabs, the expected average API load is about 17 requests per second, while the `qstat` frequency stays the same.

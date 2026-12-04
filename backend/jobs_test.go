@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -47,6 +48,9 @@ func TestGridEngineJobsAreScopedToSessionOwner(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Header().Get("X-AgeUI-Jobs-Stale") != "true" {
 		t.Fatalf("unexpected response: %d, headers %v", rec.Code, rec.Header())
 	}
+	if rec.Header().Get("X-AgeUI-Username") != "alice" || rec.Header().Get("X-AgeUI-Build") != buildID || buildID == "" {
+		t.Fatalf("unexpected user or build headers: %v", rec.Header())
+	}
 	var jobs []job
 	if err := json.Unmarshal(rec.Body.Bytes(), &jobs); err != nil {
 		t.Fatal(err)
@@ -54,5 +58,37 @@ func TestGridEngineJobsAreScopedToSessionOwner(t *testing.T) {
 	if len(jobs) != 2 || jobs[0].ID != 1 || jobs[0].Status != "running" || jobs[0].Slots != 4 ||
 		jobs[1].ID != 3 || jobs[1].Status != "error" || jobs[1].Queue != nil {
 		t.Fatalf("unexpected jobs for alice: %+v", jobs)
+	}
+}
+
+func TestManualRefreshReturnsNewSnapshotOnFirstRequest(t *testing.T) {
+	queries := 0
+	app := &application{
+		origin: localOrigin,
+		jobs: &jobCache{
+			byOwner: map[string][]job{"alice": {{ID: 1}}},
+			query: func(context.Context) (map[string][]job, error) {
+				queries++
+				return map[string][]job{"alice": {{ID: 2}}}, nil
+			},
+		},
+	}
+	app.sessions.Store("test-session", "alice")
+
+	request := func(method, path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, nil)
+		req.Header.Set("Origin", localOrigin)
+		req.AddCookie(&http.Cookie{Name: cookieName, Value: "test-session"})
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, req)
+		return rec
+	}
+	before := request(http.MethodGet, "/api/jobs")
+	if before.Code != http.StatusOK || !strings.Contains(before.Body.String(), `"id":1`) || queries != 0 {
+		t.Fatalf("GET should read the cached jobs: %d %s, queries=%d", before.Code, before.Body, queries)
+	}
+	firstClick := request(http.MethodPost, "/api/jobs/refresh")
+	if firstClick.Code != http.StatusOK || !strings.Contains(firstClick.Body.String(), `"id":2`) || queries != 1 {
+		t.Fatalf("refresh should return new jobs immediately: %d %s, queries=%d", firstClick.Code, firstClick.Body, queries)
 	}
 }

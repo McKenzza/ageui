@@ -13,6 +13,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     const toggle = document.querySelector(".theme-toggle");
+    if (!toggle) return;
     toggle.setAttribute("aria-checked", String(dark));
     toggle.hidden = false;
 

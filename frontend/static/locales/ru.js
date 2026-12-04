@@ -1,4 +1,10 @@
 export default {
+  "refreshNow": "Обновить сейчас",
+  "refreshInterval": "Автообновление",
+  "minute1": "1 минута",
+  "minute2": "2 минуты",
+  "minute5": "5 минут",
+  "build": "Сборка",
   "darkTheme": "Тёмная тема",
   "language": "Язык",
   "loginTitle": "Вход · Grid Engine",

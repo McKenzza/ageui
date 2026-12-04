@@ -1,4 +1,10 @@
 export default {
+  "refreshNow": "अभी रीफ़्रेश करें",
+  "refreshInterval": "अपने आप रीफ़्रेश करें",
+  "minute1": "1 मिनट",
+  "minute2": "2 मिनट",
+  "minute5": "5 मिनट",
+  "build": "बिल्ड",
   "darkTheme": "डार्क थीम",
   "language": "भाषा",
   "loginTitle": "साइन इन · Grid Engine",

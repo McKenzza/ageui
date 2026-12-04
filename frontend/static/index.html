@@ -8,18 +8,16 @@
   <link rel="stylesheet" href="style.css">
   <script type="module" src="/jobs.js"></script>
 </head>
-<body>
+<body class="jobs-page">
   <header class="topbar">
     <div class="brand"><span class="mark" aria-hidden="true">GE</span> Grid Engine</div>
     <div class="account">
-      <form id="logout" method="post" action="/api/logout"><button type="submit" data-i18n="signOut">Sign out</button></form>
-      <button class="theme-toggle" type="button" role="switch" aria-checked="false"
-              aria-label="Dark theme" data-i18n-aria="darkTheme" hidden>
-        <span class="theme-thumb" aria-hidden="true">
-          <span class="theme-sun"></span>
-          <span class="theme-moon"></span>
-        </span>
-      </button>
+      <span id="current-user" class="current-user" hidden></span>
+      <form id="logout" method="post" action="/api/logout">
+        <button class="icon-button" type="submit" aria-label="Sign out" data-i18n-aria="signOut">
+          <span class="semantic-icon icon-sign-out" aria-hidden="true"></span>
+        </button>
+      </form>
       <details class="language-picker" hidden>
         <summary class="language-trigger" aria-label="Language: English">
           <span class="locale-flag" aria-hidden="true">🇬🇧</span>
@@ -60,5 +58,29 @@
     </section>
     <noscript><p>Enable JavaScript to view jobs.</p></noscript>
   </main>
+  <footer class="jobs-footer">
+    <div class="jobs-footer-inner">
+      <div class="refresh-controls">
+        <button id="refresh-jobs" class="icon-button" type="button" aria-label="Refresh now" data-i18n-aria="refreshNow">
+          <span class="semantic-icon icon-sync" aria-hidden="true"></span>
+        </button>
+        <select id="refresh-interval" aria-label="Auto-refresh" data-i18n-aria="refreshInterval">
+          <option value="60" data-i18n="minute1">1 minute</option>
+          <option value="120" data-i18n="minute2">2 minutes</option>
+          <option value="300" data-i18n="minute5">5 minutes</option>
+        </select>
+      </div>
+      <div class="footer-meta">
+        <span class="build-number"><span data-i18n="build">Build</span> <code id="build-id">—</code></span>
+        <button class="theme-toggle" type="button" role="switch" aria-checked="false"
+                aria-label="Dark theme" data-i18n-aria="darkTheme" hidden>
+          <span class="theme-thumb" aria-hidden="true">
+            <span class="semantic-icon theme-sun"></span>
+            <span class="semantic-icon theme-moon"></span>
+          </span>
+        </button>
+      </div>
+    </div>
+  </footer>
 </body>
 </html>

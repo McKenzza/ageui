@@ -3,7 +3,7 @@
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
-  outputs = { nixpkgs, ... }: {
+  outputs = { self, nixpkgs, ... }: {
     packages = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
@@ -24,6 +24,7 @@
           };
 
           vendorHash = "sha256-LY2B7zlXpIYOuQJ6pPYEH5b+WWYkvW2/zGZ7MGWGa/w=";
+          ldflags = [ "-X main.buildRevision=${self.shortRev or (builtins.substring 7 12 (self.narHash or "sha256-dev"))}" ];
           subPackages = [ "backend" "frontend" ];
           env.CGO_ENABLED = 0;
 

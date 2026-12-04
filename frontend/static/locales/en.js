@@ -1,4 +1,10 @@
 export default {
+  "refreshNow": "Refresh now",
+  "refreshInterval": "Auto-refresh",
+  "minute1": "1 minute",
+  "minute2": "2 minutes",
+  "minute5": "5 minutes",
+  "build": "Build",
   "darkTheme": "Dark theme",
   "language": "Language",
   "loginTitle": "Sign in · Grid Engine",

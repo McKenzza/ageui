@@ -59,15 +59,32 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		token = cookie.Value
 	}
 
+	manualRefresh := r.Method == http.MethodPost && r.URL.Path == "/api/jobs/refresh"
 	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/api/jobs":
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh:
+		if manualRefresh && r.Header.Get("Origin") != a.origin {
+			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
+			return
+		}
 		owner, signedIn := a.sessions.Load(token)
 		if !signedIn {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
 			return
 		}
+		if manualRefresh {
+			if !a.jobs.waitForRefresh(r.Context()) {
+				return
+			}
+			if _, signedIn := a.sessions.Load(token); !signedIn {
+				writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
+				return
+			}
+		}
 		http.SetCookie(w, a.cookie(token, cookieAge))
-		jobs, stale := a.jobs.forOwner(owner.(string))
+		username := owner.(string)
+		jobs, stale := a.jobs.forOwner(username)
+		w.Header().Set("X-AgeUI-Username", url.PathEscape(username))
+		w.Header().Set("X-AgeUI-Build", buildID)
 		if stale {
 			w.Header().Set("X-AgeUI-Jobs-Stale", "true")
 		}
@@ -170,8 +187,8 @@ func main() {
 	}
 	logger.Info("grid_engine_checked", "sge_root", cfg.sgeRoot)
 
-	cache := &jobCache{byOwner: initialJobs}
-	go cache.refreshInBackground(ctx, engine, logger)
+	cache := &jobCache{byOwner: initialJobs, query: engine.jobs, lastRefresh: time.Now()}
+	go cache.refreshInBackground(ctx)
 	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache}
 	server := &http.Server{
 		Addr: cfg.listen, Handler: logging.Access(logger, app),

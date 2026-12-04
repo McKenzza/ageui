@@ -45,25 +45,52 @@ document.addEventListener("languagechange", () => {
   showError(errorKey);
 });
 
-const minRefreshDelay = 45000;
-let lastRefresh = -Infinity;
+const refreshButton = document.querySelector("#refresh-jobs");
+const intervalSelect = document.querySelector("#refresh-interval");
+const currentUser = document.querySelector("#current-user");
+const buildLabel = document.querySelector("#build-id");
+const intervalKey = "ageui.refreshInterval";
+let nextRefresh = 0;
 let timer;
 let refreshing = false;
+let manualCooldown = false;
 let signedOut = false;
 
-function scheduleRefresh(delay) {
+try {
+  const saved = localStorage.getItem(intervalKey);
+  if (Array.from(intervalSelect.options).some(option => option.value === saved)) {
+    intervalSelect.value = saved;
+  }
+} catch {
+  // The interval can still be changed for the current page.
+}
+
+function scheduleRefresh(spread = 0) {
   clearTimeout(timer);
   if (!document.hidden && !refreshing && !signedOut) {
-    timer = setTimeout(refreshJobs, Math.max(delay, minRefreshDelay - (performance.now() - lastRefresh)));
+    timer = setTimeout(refreshJobs, Math.max(spread, nextRefresh - performance.now()));
   }
 }
 
-async function refreshJobs() {
+function resetRefreshInterval() {
+  nextRefresh = performance.now() + Number(intervalSelect.value) * 1000 + (Math.random() - .5) * 30000;
+  scheduleRefresh();
+}
+
+function updateRefreshButton() {
+  refreshButton.disabled = refreshing || manualCooldown;
+}
+
+async function refreshJobs(manual = false) {
   if (document.hidden || refreshing || signedOut) return;
+  clearTimeout(timer);
   refreshing = true;
-  lastRefresh = performance.now();
+  updateRefreshButton();
   try {
-    const response = await fetch("/api/jobs", { signal: AbortSignal.timeout(15000) });
+    const response = await fetch(manual ? "/api/jobs/refresh" : "/api/jobs", {
+      method: manual ? "POST" : "GET",
+      signal: AbortSignal.timeout(manual ? 18000 : 15000),
+    });
     if (response.status === 401) {
       signedOut = true;
       location.replace("/login");
@@ -71,6 +98,12 @@ async function refreshJobs() {
     }
     if (!response.ok) throw new Error("Cannot load jobs");
     allJobs = await response.json();
+    const username = response.headers.get("X-AgeUI-Username");
+    if (username) {
+      currentUser.textContent = decodeURIComponent(username);
+      currentUser.hidden = false;
+    }
+    buildLabel.textContent = response.headers.get("X-AgeUI-Build") ?? "—";
     render();
     showError(response.headers.get("X-AgeUI-Jobs-Stale") === "true" ? "jobsStale" : "");
     document.querySelector("#jobs-screen").hidden = false;
@@ -78,9 +111,29 @@ async function refreshJobs() {
     showError("loadFailed");
   } finally {
     refreshing = false;
-    scheduleRefresh(minRefreshDelay + Math.random() * 30000);
+    updateRefreshButton();
+    resetRefreshInterval();
   }
 }
+
+intervalSelect.addEventListener("change", () => {
+  try {
+    localStorage.setItem(intervalKey, intervalSelect.value);
+  } catch {
+    // The current selection still applies.
+  }
+  resetRefreshInterval();
+});
+
+refreshButton.addEventListener("click", () => {
+  if (refreshing || manualCooldown || signedOut) return;
+  manualCooldown = true;
+  setTimeout(() => {
+    manualCooldown = false;
+    updateRefreshButton();
+  }, 10000);
+  refreshJobs(true);
+});
 
 document.addEventListener("visibilitychange", () => {
   scheduleRefresh(1000 + Math.random() * 4000);

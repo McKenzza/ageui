@@ -1,4 +1,10 @@
 export default {
+  "refreshNow": "Освежи сада",
+  "refreshInterval": "Аутоматско освежавање",
+  "minute1": "1 минут",
+  "minute2": "2 минута",
+  "minute5": "5 минута",
+  "build": "Верзија",
   "darkTheme": "Тамна тема",
   "language": "Језик",
   "loginTitle": "Пријава · Grid Engine",

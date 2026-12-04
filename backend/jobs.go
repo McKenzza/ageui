@@ -8,8 +8,9 @@ import (
 )
 
 const (
-	jobsRefreshInterval = 30 * time.Second
-	gridEngineTimeout   = 10 * time.Second
+	jobsRefreshInterval          = 30 * time.Second
+	minGridEngineRefreshInterval = 5 * time.Second
+	gridEngineTimeout            = 10 * time.Second
 )
 
 type job struct {
@@ -21,9 +22,12 @@ type job struct {
 }
 
 type jobCache struct {
-	mu      sync.RWMutex
-	byOwner map[string][]job
-	stale   bool
+	mu          sync.RWMutex
+	byOwner     map[string][]job
+	stale       bool
+	query       func(context.Context) (map[string][]job, error)
+	refreshDone chan struct{}
+	lastRefresh time.Time
 }
 
 func (c *jobCache) forOwner(owner string) ([]job, bool) {
@@ -37,7 +41,7 @@ func (c *jobCache) forOwner(owner string) ([]job, bool) {
 	return jobs, c.stale
 }
 
-func (c *jobCache) refreshInBackground(ctx context.Context, engine *gridEngine, logger *slog.Logger) {
+func (c *jobCache) refreshInBackground(ctx context.Context) {
 	ticker := time.NewTicker(jobsRefreshInterval)
 	defer ticker.Stop()
 
@@ -48,19 +52,50 @@ func (c *jobCache) refreshInBackground(ctx context.Context, engine *gridEngine, 
 		case <-ticker.C:
 		}
 
-		queryCtx, cancel := context.WithTimeout(ctx, gridEngineTimeout)
-		jobs, err := engine.jobs(queryCtx)
-		cancel()
+		c.waitForRefresh(ctx)
+	}
+}
 
-		c.mu.Lock()
-		c.stale = err != nil
-		if err == nil {
-			c.byOwner = jobs
-		}
-		c.mu.Unlock()
+// A manual refresh and the periodic updater share one in-flight query.
+// A browser disconnect only cancels its wait, since others may need the result.
+func (c *jobCache) waitForRefresh(ctx context.Context) bool {
+	c.mu.Lock()
+	done := c.refreshDone
+	if done == nil {
+		done = make(chan struct{})
+		c.refreshDone = done
+		delay := time.Until(c.lastRefresh.Add(minGridEngineRefreshInterval))
+		time.AfterFunc(delay, func() { c.refresh(done) })
+	}
+	c.mu.Unlock()
 
-		if err != nil {
-			logger.Warn("grid_engine_refresh_failed", "error", err)
-		}
+	select {
+	case <-done:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (c *jobCache) refresh(done chan struct{}) {
+	c.mu.Lock()
+	c.lastRefresh = time.Now()
+	c.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), gridEngineTimeout)
+	jobs, err := c.query(ctx)
+	cancel()
+
+	c.mu.Lock()
+	c.stale = err != nil
+	if err == nil {
+		c.byOwner = jobs
+	}
+	c.refreshDone = nil
+	close(done)
+	c.mu.Unlock()
+
+	if err != nil {
+		slog.Warn("grid_engine_refresh_failed", "error", err)
 	}
 }

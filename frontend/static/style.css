@@ -136,8 +136,7 @@ button {
 .language-trigger {
   display: grid;
   place-items: center;
-  min-width: 2.75rem;
-  min-height: 2.75rem;
+  min-inline-size: 2.25rem;
   border: 1px solid #7889ad;
   border-radius: .45rem;
   list-style: none;
@@ -182,20 +181,22 @@ button {
 }
 .language-options button:hover, .language-options button[aria-current="true"] { background: var(--selected); }
 
-.account .theme-toggle {
+.theme-toggle {
+  border-color: #7889ad;
   position: relative;
-  inline-size: 4rem;
-  block-size: 2.75rem;
-  padding: .25rem;
+  inline-size: 3.75rem;
+  padding: .1875rem;
   border-radius: 2rem;
-  background: #294361;
+  background: #ffedb8;
+  transition: background-color 280ms ease, border-color 280ms ease;
 }
+.theme-toggle[aria-checked="true"] { background: #294361; }
 .theme-thumb {
   position: relative;
   display: grid;
   place-items: center;
-  inline-size: 2rem;
-  block-size: 2rem;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
   border-radius: 50%;
   background: #fff4d0;
   color: #8a4d00;
@@ -205,24 +206,12 @@ button {
   grid-area: 1 / 1;
   transition: opacity 220ms ease, transform 280ms ease;
 }
-.theme-sun {
-  inline-size: .55rem;
-  block-size: .55rem;
-  border-radius: 50%;
-  background: currentColor;
-  box-shadow: .48rem 0 0 -.18rem, -.48rem 0 0 -.18rem, 0 .48rem 0 -.18rem, 0 -.48rem 0 -.18rem,
-              .34rem .34rem 0 -.18rem, -.34rem .34rem 0 -.18rem, .34rem -.34rem 0 -.18rem, -.34rem -.34rem 0 -.18rem;
-}
 .theme-moon {
-  inline-size: .95rem;
-  block-size: .95rem;
-  border-radius: 50%;
-  box-shadow: inset -.27rem -.15rem currentColor;
   opacity: 0;
   transform: rotate(-65deg) scale(.5);
 }
 .theme-toggle[aria-checked="true"] .theme-thumb {
-  transform: translateX(1.375rem);
+  transform: translateX(1.5rem);
   background: #dce7ff;
   color: #354c84;
 }
@@ -236,5 +225,58 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .theme-thumb, .theme-sun, .theme-moon { transition: none; }
+  .theme-toggle, .theme-thumb, .theme-sun, .theme-moon { transition: none; }
+}
+
+.jobs-page { display: flex; flex-direction: column; min-height: 100vh; }
+.jobs-page main { width: 100%; }
+.current-user { max-width: 16rem; overflow-wrap: anywhere; }
+.jobs-footer {
+  margin-top: auto;
+  border-top: 1px solid var(--divider);
+}
+.jobs-footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .45rem .75rem;
+  max-width: 70rem;
+  margin-inline: auto;
+  padding: .45rem 1rem;
+}
+.refresh-controls, .footer-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
+.build-number { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+.icon-button, .language-trigger, .theme-toggle, #refresh-interval { block-size: 2.25rem; }
+.icon-button {
+  display: grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  padding: 0;
+}
+/* Glyph mappings from Semantic UI 2.5.0. */
+@font-face {
+  font-family: "Semantic UI Icons";
+  src: url("fonts/semantic-ui/icons.woff2") format("woff2");
+  font-display: block;
+}
+.semantic-icon {
+  font: normal 1rem/1 "Semantic UI Icons";
+}
+.icon-sync::before { content: "\f2f1"; }
+.icon-sign-out::before { content: "\f2f5"; }
+.theme-sun::before { content: "\f185"; }
+.theme-moon::before { content: "\f186"; }
+#refresh-jobs {
+  border-color: var(--field-border);
+  background: transparent;
+  color: var(--muted);
+}
+#refresh-jobs:enabled:hover { background: var(--selected); color: var(--text); }
+#refresh-jobs:disabled { opacity: .65; cursor: default; }
+#refresh-interval {
+  padding-block: 0;
+  background-color: transparent;
+  color: var(--muted);
+  font-size: .875rem;
 }
