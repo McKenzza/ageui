@@ -1,36 +1,75 @@
 import { t } from "./i18n.js";
+import { refreshInterval } from "./settings.js";
 
 let allJobs = [];
+let configuredQueues = [];
+let queueCatalogLoaded = false;
 
 const filter = document.querySelector("#status");
+const queueFilter = document.querySelector("#queue-filter");
+const nodeFilter = document.querySelector("#node-filter");
 const body = document.querySelector("#jobs");
 const count = document.querySelector("#count");
 const empty = document.querySelector("#empty");
 
+function jobCell(row, field, value) {
+  const cell = row.insertCell();
+  cell.setAttribute("role", "cell");
+  cell.classList.add(`job-cell-${field}`);
+
+  const label = document.createElement("span");
+  label.className = "job-cell-label";
+  label.setAttribute("aria-hidden", "true");
+  label.textContent = t(field);
+
+  const content = document.createElement("span");
+  content.className = "job-cell-value";
+  content.append(value);
+  cell.append(label, content);
+}
+
 function jobRow(job) {
   const row = document.createElement("tr");
-
-  row.insertCell().textContent = job.id;
-  row.insertCell().textContent = job.name;
+  row.setAttribute("role", "row");
 
   const badge = document.createElement("span");
   badge.classList.add("badge", job.status);
   badge.textContent = t(job.status);
-  row.insertCell().append(badge);
 
-  row.insertCell().textContent = job.queue ?? "—";
-  row.insertCell().textContent = job.slots;
+  jobCell(row, "jobID", String(job.id));
+  jobCell(row, "jobName", job.name);
+  jobCell(row, "status", badge);
+  jobCell(row, "queue", job.queue ?? "—");
+  jobCell(row, "node", job.node ?? "—");
+  jobCell(row, "slots", String(job.slots));
   return row;
 }
 
+function updateFilter(select, values) {
+  const selection = select.value;
+  const compare = new Intl.Collator(document.documentElement.lang, { numeric: true }).compare;
+  const options = [...new Set(values.filter(Boolean))].sort(compare).map(value => new Option(value, value));
+  select.replaceChildren(select.options[0], ...options);
+  select.value = options.some(option => option.value === selection) ? selection : "";
+}
+
+function updateFilters() {
+  updateFilter(queueFilter, [...configuredQueues, ...allJobs.map(job => job.queue)]);
+  updateFilter(nodeFilter, allJobs.map(job => job.node));
+}
+
 function render() {
-  const jobs = allJobs.filter(job => filter.value === "all" || job.status === filter.value);
+  const jobs = allJobs.filter(job =>
+    (filter.value === "all" || job.status === filter.value) &&
+    (!queueFilter.value || job.queue === queueFilter.value) &&
+    (!nodeFilter.value || job.node === nodeFilter.value)
+  );
   body.replaceChildren(...jobs.map(jobRow));
   count.value = t("count", { shown: jobs.length, total: allJobs.length });
   empty.hidden = jobs.length > 0;
 }
 
-filter.addEventListener("change", render);
+for (const control of [filter, queueFilter, nodeFilter]) control.addEventListener("change", render);
 
 const error = document.querySelector("#request-error");
 let errorKey = "";
@@ -41,29 +80,19 @@ function showError(key) {
 }
 
 document.addEventListener("languagechange", () => {
+  updateFilters();
   render();
   showError(errorKey);
 });
 
 const refreshButton = document.querySelector("#refresh-jobs");
-const intervalSelect = document.querySelector("#refresh-interval");
 const currentUser = document.querySelector("#current-user");
 const buildLabel = document.querySelector("#build-id");
-const intervalKey = "ageui.refreshInterval";
 let nextRefresh = 0;
 let timer;
 let refreshing = false;
 let manualCooldown = false;
 let signedOut = false;
-
-try {
-  const saved = localStorage.getItem(intervalKey);
-  if (Array.from(intervalSelect.options).some(option => option.value === saved)) {
-    intervalSelect.value = saved;
-  }
-} catch {
-  // The interval can still be changed for the current page.
-}
 
 function scheduleRefresh(spread = 0) {
   clearTimeout(timer);
@@ -73,12 +102,25 @@ function scheduleRefresh(spread = 0) {
 }
 
 function resetRefreshInterval() {
-  nextRefresh = performance.now() + Number(intervalSelect.value) * 1000 + (Math.random() - .5) * 30000;
+  nextRefresh = performance.now() + refreshInterval() * 1000 + (Math.random() - .5) * 30000;
   scheduleRefresh();
 }
 
 function updateRefreshButton() {
   refreshButton.disabled = refreshing || manualCooldown;
+}
+
+async function loadQueueCatalog() {
+  queueCatalogLoaded = true;
+  try {
+    const response = await fetch("/api/queues", { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) return;
+    configuredQueues = await response.json();
+    updateFilters();
+    render();
+  } catch {
+    // The filter can still use queues from the user's jobs.
+  }
 }
 
 async function refreshJobs(manual = false) {
@@ -98,6 +140,7 @@ async function refreshJobs(manual = false) {
     }
     if (!response.ok) throw new Error("Cannot load jobs");
     allJobs = await response.json();
+    updateFilters();
     const username = response.headers.get("X-AgeUI-Username");
     if (username) {
       currentUser.textContent = decodeURIComponent(username);
@@ -107,6 +150,7 @@ async function refreshJobs(manual = false) {
     render();
     showError(response.headers.get("X-AgeUI-Jobs-Stale") === "true" ? "jobsStale" : "");
     document.querySelector("#jobs-screen").hidden = false;
+    if (!queueCatalogLoaded) void loadQueueCatalog();
   } catch {
     showError("loadFailed");
   } finally {
@@ -116,14 +160,7 @@ async function refreshJobs(manual = false) {
   }
 }
 
-intervalSelect.addEventListener("change", () => {
-  try {
-    localStorage.setItem(intervalKey, intervalSelect.value);
-  } catch {
-    // The current selection still applies.
-  }
-  resetRefreshInterval();
-});
+document.addEventListener("refreshintervalchange", resetRefreshInterval);
 
 refreshButton.addEventListener("click", () => {
   if (refreshing || manualCooldown || signedOut) return;

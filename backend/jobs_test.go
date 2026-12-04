@@ -13,7 +13,7 @@ func TestGridEngineJobsAreScopedToSessionOwner(t *testing.T) {
 	snapshot, err := parseGridEngineJobs([]byte(`
 <job_info>
   <queue_info>
-    <job_list state="running"><JB_job_number>1</JB_job_number><JB_name>active</JB_name><JB_owner>alice</JB_owner><state>r</state><queue_name>compute.q@node1</queue_name><slots>4</slots></job_list>
+    <job_list state="running"><JB_job_number>1</JB_job_number><JB_name>active</JB_name><JB_owner>alice</JB_owner><state>r</state><queue_name>compute.q@node1.example.com</queue_name><slots>4</slots></job_list>
     <Queue-List><name>other.q@node2</name><job_list state="running"><JB_job_number>2</JB_job_number><JB_name>private</JB_name><JB_owner>bob</JB_owner><state>S</state><slots>2</slots></job_list></Queue-List>
   </queue_info>
   <job_info>
@@ -24,7 +24,7 @@ func TestGridEngineJobsAreScopedToSessionOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(snapshot["bob"]) != 1 || snapshot["bob"][0].Status != "suspended" ||
-		snapshot["bob"][0].Queue == nil || *snapshot["bob"][0].Queue != "other.q@node2" {
+		snapshot["bob"][0].Queue == nil || *snapshot["bob"][0].Queue != "other.q" || snapshot["bob"][0].Node == nil || *snapshot["bob"][0].Node != "node2" {
 		t.Fatalf("unexpected nested queue data: %+v", snapshot["bob"])
 	}
 	app := &application{
@@ -43,6 +43,8 @@ func TestGridEngineJobsAreScopedToSessionOwner(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/api/jobs?user=bob", nil)
 	req.AddCookie(login.Result().Cookies()[0])
+	req.Header.Set("X-AgeUI-Username", "bob")
+	req.Header.Set("X-Forwarded-User", "bob")
 	rec := httptest.NewRecorder()
 	app.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || rec.Header().Get("X-AgeUI-Jobs-Stale") != "true" {
@@ -55,8 +57,9 @@ func TestGridEngineJobsAreScopedToSessionOwner(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &jobs); err != nil {
 		t.Fatal(err)
 	}
-	if len(jobs) != 2 || jobs[0].ID != 1 || jobs[0].Status != "running" || jobs[0].Slots != 4 ||
-		jobs[1].ID != 3 || jobs[1].Status != "error" || jobs[1].Queue != nil {
+	if len(jobs) != 2 || jobs[0].ID != 1 || jobs[0].Status != "running" || jobs[0].Slots != 4 || jobs[0].Queue == nil || *jobs[0].Queue != "compute.q" ||
+		jobs[0].Node == nil || *jobs[0].Node != "node1.example.com" ||
+		jobs[1].ID != 3 || jobs[1].Status != "error" || jobs[1].Queue != nil || jobs[1].Node != nil {
 		t.Fatalf("unexpected jobs for alice: %+v", jobs)
 	}
 }
@@ -69,26 +72,40 @@ func TestManualRefreshReturnsNewSnapshotOnFirstRequest(t *testing.T) {
 			byOwner: map[string][]job{"alice": {{ID: 1}}},
 			query: func(context.Context) (map[string][]job, error) {
 				queries++
-				return map[string][]job{"alice": {{ID: 2}}}, nil
+				return map[string][]job{"alice": {{ID: 2}}, "bob": {{ID: 99}}}, nil
 			},
 		},
 	}
 	app.sessions.Store("test-session", "alice")
 
 	request := func(method, path string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(method, path, nil)
+		req := httptest.NewRequest(method, path+"?user=bob", strings.NewReader("username=bob"))
 		req.Header.Set("Origin", localOrigin)
+		req.Header.Set("X-AgeUI-Username", "bob")
+		req.Header.Set("X-Forwarded-User", "bob")
 		req.AddCookie(&http.Cookie{Name: cookieName, Value: "test-session"})
 		rec := httptest.NewRecorder()
 		app.ServeHTTP(rec, req)
 		return rec
+	}
+	for _, endpoint := range []struct{ method, path string }{
+		{http.MethodGet, "/api/jobs"}, {http.MethodGet, "/api/queues"}, {http.MethodPost, "/api/jobs/refresh"},
+	} {
+		req := httptest.NewRequest(endpoint.method, endpoint.path+"?user=bob", nil)
+		req.Header.Set("Origin", localOrigin)
+		req.AddCookie(&http.Cookie{Name: cookieName, Value: "bob"})
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized || queries != 0 {
+			t.Fatalf("forged token accepted for %s: %d, queries=%d", endpoint.path, rec.Code, queries)
+		}
 	}
 	before := request(http.MethodGet, "/api/jobs")
 	if before.Code != http.StatusOK || !strings.Contains(before.Body.String(), `"id":1`) || queries != 0 {
 		t.Fatalf("GET should read the cached jobs: %d %s, queries=%d", before.Code, before.Body, queries)
 	}
 	firstClick := request(http.MethodPost, "/api/jobs/refresh")
-	if firstClick.Code != http.StatusOK || !strings.Contains(firstClick.Body.String(), `"id":2`) || queries != 1 {
+	if firstClick.Code != http.StatusOK || !strings.Contains(firstClick.Body.String(), `"id":2`) || strings.Contains(firstClick.Body.String(), `"id":99`) || queries != 1 {
 		t.Fatalf("refresh should return new jobs immediately: %d %s, queries=%d", firstClick.Code, firstClick.Body, queries)
 	}
 }

@@ -6,7 +6,8 @@ import hi from "./locales/hi.js";
 const dictionaries = { ru, en, sr, hi };
 const storageKey = "ageui.language";
 const picker = document.querySelector(".language-picker");
-const trigger = picker.querySelector("summary");
+const standalonePicker = picker.matches("details");
+const trigger = standalonePicker ? picker.querySelector("summary") : document.querySelector('[data-open-panel="language"]');
 const options = picker.querySelectorAll("[data-language]");
 let language = "en";
 
@@ -55,21 +56,23 @@ for (const option of options) {
       // The selection can still apply to this page.
     }
     translatePage();
-    closePicker();
+    if (standalonePicker) closePicker();
     document.dispatchEvent(new Event("languagechange"));
   });
 }
 
-picker.addEventListener("keydown", event => {
-  if (event.key === "Escape" && picker.open) {
-    event.preventDefault();
-    closePicker();
-  }
-});
+if (standalonePicker) {
+  picker.addEventListener("keydown", event => {
+    if (event.key === "Escape" && picker.open) {
+      event.preventDefault();
+      closePicker();
+    }
+  });
 
-document.addEventListener("click", event => {
-  if (picker.open && !picker.contains(event.target)) picker.open = false;
-});
+  document.addEventListener("click", event => {
+    if (picker.open && !picker.contains(event.target)) picker.open = false;
+  });
+  picker.hidden = false;
+}
 
 translatePage();
-picker.hidden = false;

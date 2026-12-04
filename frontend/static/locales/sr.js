@@ -1,4 +1,12 @@
 export default {
+  "theme": "Тема",
+  "node": "Рачунарски чвор",
+  "allNodes": "Сви чворови",
+  "closeSettings": "Затвори",
+  "backSettings": "Назад",
+  "allQueues": "Сви редови",
+  "settings": "Подешавања",
+  "jobID": "ID",
   "refreshNow": "Освежи сада",
   "refreshInterval": "Аутоматско освежавање",
   "minute1": "1 минут",

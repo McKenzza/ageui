@@ -18,16 +18,55 @@
           <span class="semantic-icon icon-sign-out" aria-hidden="true"></span>
         </button>
       </form>
-      <details class="language-picker" hidden>
-        <summary class="language-trigger" aria-label="Language: English">
-          <span class="locale-flag" aria-hidden="true">🇬🇧</span>
+      <details id="settings" class="settings" hidden>
+        <summary class="icon-button settings-trigger" aria-label="Settings" data-i18n-aria="settings">
+          <span class="semantic-icon icon-settings" aria-hidden="true"></span>
         </summary>
-        <ul class="language-options">
-          <li><button type="button" data-language="en" lang="en"><span class="locale-flag" aria-hidden="true">🇬🇧</span><span class="locale-name">English</span></button></li>
-          <li><button type="button" data-language="ru" lang="ru"><span class="locale-flag" aria-hidden="true">🇷🇺</span><span class="locale-name">Русский</span></button></li>
-          <li><button type="button" data-language="sr" lang="sr"><span class="locale-flag" aria-hidden="true">🇷🇸</span><span class="locale-name">Српски</span></button></li>
-          <li><button type="button" data-language="hi" lang="hi"><span class="locale-flag" aria-hidden="true">🇮🇳</span><span class="locale-name">हिन्दी</span></button></li>
-        </ul>
+        <section class="settings-panel settings-menu" aria-labelledby="settings-heading">
+          <div class="settings-panel-header">
+            <h2 id="settings-heading" data-i18n="settings">Settings</h2>
+            <button class="settings-action" type="button" data-close-settings data-i18n="closeSettings">Close</button>
+          </div>
+          <button class="settings-option" type="button" data-open-panel="language" aria-controls="language-panel" aria-expanded="false">
+            <span data-i18n="language">Language</span>
+            <span class="locale-flag" aria-hidden="true">🇬🇧</span>
+          </button>
+          <button class="settings-option" type="button" data-open-panel="interval" aria-controls="interval-panel" aria-expanded="false">
+            <span data-i18n="refreshInterval">Auto-refresh</span>
+            <span id="current-interval">1 minute</span>
+          </button>
+          <div class="settings-row">
+            <span data-i18n="theme" aria-hidden="true">Theme</span>
+            <button class="theme-toggle" type="button" role="switch" aria-checked="false"
+                    aria-label="Dark theme" data-i18n-aria="darkTheme" hidden>
+              <span class="theme-thumb" aria-hidden="true">
+                <span class="semantic-icon theme-sun"></span>
+                <span class="semantic-icon theme-moon"></span>
+              </span>
+            </button>
+          </div>
+        </section>
+        <section id="language-panel" class="settings-panel settings-submenu language-picker" aria-labelledby="language-heading" hidden>
+          <div class="settings-panel-header">
+            <h2 id="language-heading" data-i18n="language">Language</h2>
+            <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
+          </div>
+          <ul class="language-options">
+            <li><button type="button" data-language="en" lang="en"><span class="locale-flag" aria-hidden="true">🇬🇧</span><span class="locale-name">English</span></button></li>
+            <li><button type="button" data-language="ru" lang="ru"><span class="locale-flag" aria-hidden="true">🇷🇺</span><span class="locale-name">Русский</span></button></li>
+            <li><button type="button" data-language="sr" lang="sr"><span class="locale-flag" aria-hidden="true">🇷🇸</span><span class="locale-name">Српски</span></button></li>
+            <li><button type="button" data-language="hi" lang="hi"><span class="locale-flag" aria-hidden="true">🇮🇳</span><span class="locale-name">हिन्दी</span></button></li>
+          </ul>
+        </section>
+        <section id="interval-panel" class="settings-panel settings-submenu" aria-labelledby="interval-heading" hidden>
+          <div class="settings-panel-header">
+            <h2 id="interval-heading" data-i18n="refreshInterval">Auto-refresh</h2>
+            <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
+          </div>
+          <button class="settings-option" type="button" data-interval="60" data-i18n="minute1">1 minute</button>
+          <button class="settings-option" type="button" data-interval="120" data-i18n="minute2">2 minutes</button>
+          <button class="settings-option" type="button" data-interval="300" data-i18n="minute5">5 minutes</button>
+        </section>
       </details>
     </div>
   </header>
@@ -37,21 +76,35 @@
     <p id="request-error" class="login-error" role="alert"></p>
     <section id="jobs-screen" class="panel" aria-label="Job list" data-i18n-aria="jobList" hidden>
       <div class="toolbar">
-        <label for="status" data-i18n="status">Status</label>
-        <select id="status">
-          <option value="all" data-i18n="all">All jobs</option>
-          <option value="running" data-i18n="running">Running</option>
-          <option value="pending" data-i18n="pending">Pending</option>
-          <option value="suspended" data-i18n="suspended">Suspended</option>
-          <option value="error" data-i18n="error">Error</option>
-          <option value="unknown" data-i18n="unknown">Unknown</option>
-        </select>
+        <div class="job-filter">
+          <label for="status" data-i18n="status">Status</label>
+          <select id="status">
+            <option value="all" data-i18n="all">All jobs</option>
+            <option value="running" data-i18n="running">Running</option>
+            <option value="pending" data-i18n="pending">Pending</option>
+            <option value="suspended" data-i18n="suspended">Suspended</option>
+            <option value="error" data-i18n="error">Error</option>
+            <option value="unknown" data-i18n="unknown">Unknown</option>
+          </select>
+        </div>
+        <div class="job-filter">
+          <label for="queue-filter" data-i18n="queue">Queue</label>
+          <select id="queue-filter">
+            <option value="" data-i18n="allQueues">All queues</option>
+          </select>
+        </div>
+        <div class="job-filter">
+          <label for="node-filter" data-i18n="node">Compute node</label>
+          <select id="node-filter">
+            <option value="" data-i18n="allNodes">All nodes</option>
+          </select>
+        </div>
         <output id="count" aria-live="polite"></output>
       </div>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Jobs table" data-i18n-aria="jobsTable">
-        <table>
-          <thead><tr><th scope="col">ID</th><th scope="col" data-i18n="jobName">Job name</th><th scope="col" data-i18n="status">Status</th><th scope="col" data-i18n="queue">Queue</th><th scope="col" data-i18n="slots">Slots</th></tr></thead>
-          <tbody id="jobs"></tbody>
+        <table class="jobs-table" role="table">
+          <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" data-i18n="jobID">ID</th><th scope="col" role="columnheader" data-i18n="jobName">Job name</th><th scope="col" role="columnheader" data-i18n="status">Status</th><th scope="col" role="columnheader" data-i18n="queue">Queue</th><th scope="col" role="columnheader" data-i18n="node">Compute node</th><th scope="col" role="columnheader" data-i18n="slots">Slots</th></tr></thead>
+          <tbody id="jobs" role="rowgroup"></tbody>
         </table>
       </div>
       <p class="empty" id="empty" hidden data-i18n="empty">No jobs with this status.</p>
@@ -60,26 +113,10 @@
   </main>
   <footer class="jobs-footer">
     <div class="jobs-footer-inner">
-      <div class="refresh-controls">
-        <button id="refresh-jobs" class="icon-button" type="button" aria-label="Refresh now" data-i18n-aria="refreshNow">
-          <span class="semantic-icon icon-sync" aria-hidden="true"></span>
-        </button>
-        <select id="refresh-interval" aria-label="Auto-refresh" data-i18n-aria="refreshInterval">
-          <option value="60" data-i18n="minute1">1 minute</option>
-          <option value="120" data-i18n="minute2">2 minutes</option>
-          <option value="300" data-i18n="minute5">5 minutes</option>
-        </select>
-      </div>
-      <div class="footer-meta">
-        <span class="build-number"><span data-i18n="build">Build</span> <code id="build-id">—</code></span>
-        <button class="theme-toggle" type="button" role="switch" aria-checked="false"
-                aria-label="Dark theme" data-i18n-aria="darkTheme" hidden>
-          <span class="theme-thumb" aria-hidden="true">
-            <span class="semantic-icon theme-sun"></span>
-            <span class="semantic-icon theme-moon"></span>
-          </span>
-        </button>
-      </div>
+      <button id="refresh-jobs" class="icon-button" type="button" aria-label="Refresh now" data-i18n-aria="refreshNow">
+        <span class="semantic-icon icon-sync" aria-hidden="true"></span>
+      </button>
+      <span class="build-number"><span data-i18n="build">Build</span> <code id="build-id">—</code></span>
     </div>
   </footer>
 </body>

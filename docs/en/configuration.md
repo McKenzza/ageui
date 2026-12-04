@@ -53,8 +53,10 @@ The previous `LDAP_URI`, `LDAP_USER_DN`, and `LDAP_CA_FILE` variables now requir
 
 ## Job refresh
 
-The backend detects the architecture with `$SGE_ROOT/util/arch` and runs `qstat -xml -u '*'` from the Grid Engine installation as its service account. That account needs access to the cluster job list. Source `settings.sh` if needed to configure the qmaster port and Grid Engine libraries.
+The backend detects the architecture with `$SGE_ROOT/util/arch` and runs `qstat -xml -u '*'` using the same system account as the backend process. That account needs access to the Grid Engine job list. Source `settings.sh` if needed to configure the qmaster port and Grid Engine libraries.
 
-The initial snapshot loads at startup. If it fails or exceeds the 10-second timeout, the backend logs `grid_engine_check_failed` and exits. Each replica then refreshes one shared snapshot every 30 seconds. When a refresh fails, it serves the last available snapshot with a warning.
+The initial snapshot loads at startup. On failure or a 10-second timeout, the backend logs `grid_engine_check_failed` and exits. Each replica then refreshes one shared snapshot every 30 seconds. On transient failures, the API serves the last available result with a warning.
 
-Use the footer to refresh manually or select a 1-, 2-, or 5-minute auto-refresh interval. The browser remembers the setting and adds up to 15 seconds of jitter in either direction. Hidden tabs pause polling. Manual refresh requests a new snapshot. The backend coalesces concurrent requests and runs `qstat` at least five seconds apart. The browser allows one manual click every 10 seconds. At the default interval with 1,000 active tabs, the expected average API load is about 17 requests per second, while the `qstat` frequency stays the same.
+Use the footer to refresh manually. The settings menu contains the theme, language, and 1-, 2-, or 5-minute API polling interval. The browser remembers the setting, adds jitter, and pauses polling in hidden tabs. Manual refresh requests a new snapshot. The backend coalesces concurrent requests and runs `qstat` at least five seconds apart. The browser allows one manual click every 10 seconds.
+
+At startup, the backend reads cluster queue names from the qmaster spool's `cqueues` files. It takes the spool path from `qmaster_spool_dir` in `$SGE_ROOT/$SGE_CELL/common/bootstrap` and defaults to `$SGE_ROOT/$SGE_CELL/spool/qmaster`. If the files are unavailable, the filter uses queues found in the signed-in user's jobs. Queue instance names such as `queue@host` are displayed as `queue`.

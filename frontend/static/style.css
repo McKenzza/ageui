@@ -126,7 +126,7 @@ button {
   font: inherit;
   cursor: pointer;
 }
-.account button { border-color: #7889ad; background: transparent; }
+#logout .icon-button { border-color: #7889ad; background: transparent; }
 .login-error { margin: 0; color: var(--error-text); }
 .login-error:empty { display: none; }
 
@@ -245,9 +245,8 @@ button {
   margin-inline: auto;
   padding: .45rem 1rem;
 }
-.refresh-controls, .footer-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
 .build-number { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
-.icon-button, .language-trigger, .theme-toggle, #refresh-interval { block-size: 2.25rem; }
+.icon-button, .language-trigger, .theme-toggle { block-size: 2.25rem; }
 .icon-button {
   display: grid;
   place-items: center;
@@ -274,9 +273,126 @@ button {
 }
 #refresh-jobs:enabled:hover { background: var(--selected); color: var(--text); }
 #refresh-jobs:disabled { opacity: .65; cursor: default; }
-#refresh-interval {
-  padding-block: 0;
-  background-color: transparent;
-  color: var(--muted);
-  font-size: .875rem;
+.settings { position: relative; --settings-width: 17.5rem; }
+.settings-trigger {
+  list-style: none;
+  border: 1px solid #7889ad;
+  border-radius: .45rem;
+  cursor: pointer;
+}
+.settings-trigger::-webkit-details-marker { display: none; }
+.icon-settings::before { content: "\f013"; }
+.settings-panel {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 0;
+  top: calc(100% + .4rem);
+  inline-size: var(--settings-width);
+  max-block-size: 75vh;
+  overflow-y: auto;
+  padding: .65rem .85rem;
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 .4rem 1rem #14233d26;
+}
+.settings-submenu { inset-inline-end: calc(var(--settings-width) + .4rem); }
+.settings-panel-header, .settings-row, .settings-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.settings-panel-header { margin-bottom: .45rem; }
+.settings-panel-header h2 { margin: 0; font-size: 1rem; }
+.settings-option, .settings-row { min-block-size: 2.75rem; }
+.settings-option, .settings-action {
+  background: transparent;
+  color: var(--text);
+}
+.settings-option { inline-size: 100%; text-align: start; padding-inline: .5rem; }
+.settings-option:hover, .settings-action:hover, .settings-option[aria-current="true"],
+.settings-option[aria-expanded="true"] { background: var(--selected); }
+.settings-action { padding-inline: .5rem; }
+.settings-row { padding-inline: .5rem; }
+#current-interval { color: var(--muted); font-size: .875rem; }
+.settings-submenu .language-options {
+  position: static;
+  min-inline-size: 0;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+.job-filter { display: flex; align-items: center; gap: .45rem; min-inline-size: 0; }
+.job-filter select { min-inline-size: 0; max-inline-size: min(100%, 16rem); }
+.job-cell-label { display: none; }
+
+@media (max-width: 40rem) {
+  body:has(.settings[open]) { overflow: hidden; }
+  .settings-panel {
+    position: fixed;
+    inset: 0;
+    inline-size: auto;
+    max-block-size: none;
+    padding: calc(1rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-right))
+             calc(1rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overscroll-behavior: contain;
+  }
+  .settings[data-submenu] > .settings-menu { display: none; }
+  .settings-panel-header { margin-bottom: 1rem; }
+  .settings-panel-header h2 { font-size: 1.5rem; }
+  .settings-action, .settings-submenu .language-options button { min-block-size: 2.75rem; }
+  .settings-option, .settings-row { min-block-size: 3rem; }
+
+  .topbar { gap: .6rem; padding-block: .6rem; }
+  .account { gap: .45rem; }
+  .current-user { max-inline-size: 42vw; font-size: .875rem; }
+  .settings-trigger, #refresh-jobs, #logout .icon-button { min-inline-size: 2.75rem; min-block-size: 2.75rem; }
+  .login-form { padding: 1rem; }
+  .login-form input { min-inline-size: 0; }
+  .toolbar { gap: .5rem; padding: .75rem; }
+  .toolbar .job-filter { flex: 1 1 12rem; display: grid; }
+  .toolbar select { inline-size: 100%; max-inline-size: none; }
+  .toolbar output { flex-basis: 100%; margin-inline-start: 0; }
+
+  .jobs-table, .jobs-table tbody { display: block; }
+  .jobs-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .jobs-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "id status" "name name" "queue slots" "node node";
+    gap: .45rem .65rem;
+    padding: .75rem;
+    border-top: 1px solid var(--divider);
+  }
+  .jobs-table td {
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .job-cell-jobID { grid-area: id; }
+  .job-cell-jobName { grid-area: name; }
+  .job-cell-status { grid-area: status; }
+  .job-cell-queue { grid-area: queue; }
+  .job-cell-node { grid-area: node; }
+  .job-cell-slots { grid-area: slots; }
+  .job-cell-label {
+    display: block;
+    font-size: .875rem;
+    font-weight: 400;
+    color: var(--table-label);
+  }
 }

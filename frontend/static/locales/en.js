@@ -1,4 +1,12 @@
 export default {
+  "theme": "Theme",
+  "node": "Compute node",
+  "allNodes": "All nodes",
+  "closeSettings": "Close",
+  "backSettings": "Back",
+  "allQueues": "All queues",
+  "settings": "Settings",
+  "jobID": "ID",
   "refreshNow": "Refresh now",
   "refreshInterval": "Auto-refresh",
   "minute1": "1 minute",

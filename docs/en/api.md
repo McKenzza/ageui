@@ -4,7 +4,12 @@
 - `POST /api/logout` ends the session, clears the cookie, and returns `204`.
 - `GET /api/jobs` returns a JSON array containing only jobs whose Grid Engine owner matches the LDAP username in the session. An empty list is returned as `[]`. If a snapshot refresh fails, the response contains the last available list and the `X-AgeUI-Jobs-Stale: true` header. Requests without a valid session receive `401`.
 - `POST /api/jobs/refresh` requests a fresh snapshot and returns jobs in the same format as `GET /api/jobs`. Concurrent requests share one `qstat` invocation.
+- `GET /api/queues` returns the cluster queue names read from Grid Engine files for a valid session. It returns `[]` if those files are unavailable.
 
 API errors return JSON with a stable `code` and a Russian `error` message. For POST requests, the `Origin` header must match `AGEUI_ORIGIN`.
 
 Successful responses also include `X-AgeUI-Username` (the percent-encoded signed-in username) and `X-AgeUI-Build` (the backend build identifier).
+
+Job ownership comes only from the server-side session established after LDAP password verification. Request parameters, bodies, and username headers cannot select another owner. The backend runs `qstat` as its own system account and filters the shared snapshot before returning it.
+
+Each job has a cluster queue name in `queue` and an execution host in `node`, parsed from its `queue@host` instance. When Grid Engine has not assigned or reported a host, `node` is `null`.

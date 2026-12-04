@@ -84,9 +84,10 @@ func parseGridEngineJobs(output []byte) (map[string][]job, error) {
 			if entry.Owner == "" || entry.ID <= 0 {
 				return nil, fmt.Errorf("Grid Engine job XML is missing its owner or job number")
 			}
+			queue, node := splitQueueInstance(entry.Queue)
 			byOwner[entry.Owner] = append(byOwner[entry.Owner], job{
 				ID: entry.ID, Name: entry.Name, Status: jobStatus(entry.State, entry.Category),
-				Queue: entry.Queue, Slots: entry.Slots,
+				Queue: queue, Node: node, Slots: entry.Slots,
 			})
 		}
 	}

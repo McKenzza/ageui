@@ -31,6 +31,7 @@ type application struct {
 	secure       bool
 	sessions     sync.Map // Session token to LDAP username.
 	jobs         *jobCache
+	queues       []string
 }
 
 func (a *application) cookie(value string, maxAge int) *http.Cookie {
@@ -60,8 +61,9 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	manualRefresh := r.Method == http.MethodPost && r.URL.Path == "/api/jobs/refresh"
+	queueList := r.Method == http.MethodGet && r.URL.Path == "/api/queues"
 	switch {
-	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh:
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList:
 		if manualRefresh && r.Header.Get("Origin") != a.origin {
 			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
 			return
@@ -69,6 +71,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		owner, signedIn := a.sessions.Load(token)
 		if !signedIn {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
+			return
+		}
+		if queueList {
+			writeJSON(w, http.StatusOK, a.queues)
 			return
 		}
 		if manualRefresh {
@@ -187,9 +193,14 @@ func main() {
 	}
 	logger.Info("grid_engine_checked", "sge_root", cfg.sgeRoot)
 
+	queues, err := readGridEngineQueues(cfg.sgeRoot, cfg.sgeCell)
+	if err != nil {
+		logger.Warn("grid_engine_queue_files_unavailable", "error", err)
+		queues = []string{}
+	}
 	cache := &jobCache{byOwner: initialJobs, query: engine.jobs, lastRefresh: time.Now()}
 	go cache.refreshInBackground(ctx)
-	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache}
+	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, queues: queues}
 	server := &http.Server{
 		Addr: cfg.listen, Handler: logging.Access(logger, app),
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),

@@ -1,4 +1,12 @@
 export default {
+  "theme": "थीम",
+  "node": "कंप्यूट नोड",
+  "allNodes": "सभी नोड",
+  "closeSettings": "बंद करें",
+  "backSettings": "वापस",
+  "allQueues": "सभी कतारें",
+  "settings": "सेटिंग्स",
+  "jobID": "आईडी",
   "refreshNow": "अभी रीफ़्रेश करें",
   "refreshInterval": "अपने आप रीफ़्रेश करें",
   "minute1": "1 मिनट",
