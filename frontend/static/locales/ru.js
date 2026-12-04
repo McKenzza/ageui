@@ -1,4 +1,6 @@
 export default {
+  "confirmSignOut": "Выйти из аккаунта?",
+  "cancel": "Отмена",
   "theme": "Тема",
   "node": "Вычислительный узел",
   "allNodes": "Все узлы",

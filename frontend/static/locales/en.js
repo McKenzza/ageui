@@ -1,4 +1,6 @@
 export default {
+  "confirmSignOut": "Sign out of your account?",
+  "cancel": "Cancel",
   "theme": "Theme",
   "node": "Compute node",
   "allNodes": "All nodes",

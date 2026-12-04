@@ -8,7 +8,8 @@ const panelButtons = settings.querySelectorAll("[data-open-panel]");
 const intervalButtons = [...settings.querySelectorAll("[data-interval]")];
 const intervalLabel = settings.querySelector("#current-interval");
 const mobile = matchMedia("(max-width: 40rem)");
-const background = document.querySelectorAll(".topbar .brand, #current-user, #logout, main, footer");
+const background = document.querySelectorAll(".topbar .brand, main, footer");
+const confirmation = document.querySelector("#logout-confirmation");
 const intervalKey = "ageui.refreshInterval";
 let interval = "60";
 let activeButton;
@@ -125,8 +126,7 @@ settings.addEventListener("keydown", event => {
 });
 
 document.addEventListener("click", event => {
-  if (settings.open && !settings.contains(event.target)) settings.open = false;
+  if (settings.open && !settings.contains(event.target) && !confirmation.contains(event.target)) settings.open = false;
 });
 
 showInterval();
-settings.hidden = false;

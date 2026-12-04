@@ -1,4 +1,6 @@
 export default {
+  "confirmSignOut": "खाते से साइन आउट करें?",
+  "cancel": "रद्द करें",
   "theme": "थीम",
   "node": "कंप्यूट नोड",
   "allNodes": "सभी नोड",

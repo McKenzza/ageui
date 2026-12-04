@@ -1,4 +1,6 @@
 export default {
+  "confirmSignOut": "Одјавити се са налога?",
+  "cancel": "Откажи",
   "theme": "Тема",
   "node": "Рачунарски чвор",
   "allNodes": "Сви чворови",

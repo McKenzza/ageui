@@ -28,6 +28,11 @@ function jobCell(row, field, value) {
   cell.append(label, content);
 }
 
+function shortNode(node) {
+  if (!node || node.includes(":") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(node)) return node;
+  return node.split(".", 1)[0];
+}
+
 function jobRow(job) {
   const row = document.createElement("tr");
   row.setAttribute("role", "row");
@@ -40,7 +45,7 @@ function jobRow(job) {
   jobCell(row, "jobName", job.name);
   jobCell(row, "status", badge);
   jobCell(row, "queue", job.queue ?? "—");
-  jobCell(row, "node", job.node ?? "—");
+  jobCell(row, "node", shortNode(job.node) || "—");
   jobCell(row, "slots", String(job.slots));
   return row;
 }
@@ -55,14 +60,14 @@ function updateFilter(select, values) {
 
 function updateFilters() {
   updateFilter(queueFilter, [...configuredQueues, ...allJobs.map(job => job.queue)]);
-  updateFilter(nodeFilter, allJobs.map(job => job.node));
+  updateFilter(nodeFilter, allJobs.map(job => shortNode(job.node)));
 }
 
 function render() {
   const jobs = allJobs.filter(job =>
     (filter.value === "all" || job.status === filter.value) &&
     (!queueFilter.value || job.queue === queueFilter.value) &&
-    (!nodeFilter.value || job.node === nodeFilter.value)
+    (!nodeFilter.value || shortNode(job.node) === nodeFilter.value)
   );
   body.replaceChildren(...jobs.map(jobRow));
   count.value = t("count", { shown: jobs.length, total: allJobs.length });
@@ -144,7 +149,7 @@ async function refreshJobs(manual = false) {
     const username = response.headers.get("X-AgeUI-Username");
     if (username) {
       currentUser.textContent = decodeURIComponent(username);
-      currentUser.hidden = false;
+      document.querySelector("#settings").hidden = false;
     }
     buildLabel.textContent = response.headers.get("X-AgeUI-Build") ?? "—";
     render();
@@ -176,16 +181,39 @@ document.addEventListener("visibilitychange", () => {
   scheduleRefresh(1000 + Math.random() * 4000);
 });
 
-document.querySelector("#logout").addEventListener("submit", async event => {
+const logoutDialog = document.querySelector("#logout-confirmation");
+const logoutForm = document.querySelector("#logout");
+const logoutError = document.querySelector("#logout-error");
+const cancelLogout = document.querySelector("#cancel-logout");
+const confirmLogout = document.querySelector("#confirm-logout");
+
+document.querySelector("#open-logout").addEventListener("click", () => {
+  logoutError.hidden = true;
+  logoutDialog.showModal();
+});
+cancelLogout.addEventListener("click", () => logoutDialog.close());
+logoutDialog.addEventListener("cancel", event => {
+  if (confirmLogout.disabled) event.preventDefault();
+});
+
+logoutForm.addEventListener("submit", async event => {
   event.preventDefault();
+  if (!logoutDialog.open || confirmLogout.disabled) return;
+  confirmLogout.disabled = true;
+  cancelLogout.disabled = true;
+  logoutError.hidden = true;
+
   try {
-    const response = await fetch("/api/logout", { method: "POST" });
+    const response = await fetch(logoutForm.action, { method: "POST", signal: AbortSignal.timeout(15000) });
     if (!response.ok) throw new Error("Cannot log out");
     signedOut = true;
     clearTimeout(timer);
     location.replace("/login");
   } catch {
-    showError("logoutFailed");
+    logoutError.hidden = false;
+  } finally {
+    confirmLogout.disabled = false;
+    cancelLogout.disabled = false;
   }
 });
 

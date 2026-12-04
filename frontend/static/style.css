@@ -126,7 +126,6 @@ button {
   font: inherit;
   cursor: pointer;
 }
-#logout .icon-button { border-color: #7889ad; background: transparent; }
 .login-error { margin: 0; color: var(--error-text); }
 .login-error:empty { display: none; }
 
@@ -275,13 +274,16 @@ button {
 #refresh-jobs:disabled { opacity: .65; cursor: default; }
 .settings { position: relative; --settings-width: 17.5rem; }
 .settings-trigger {
+  display: flex;
+  align-items: center;
+  min-block-size: 2.25rem;
+  padding: .3rem .65rem;
   list-style: none;
   border: 1px solid #7889ad;
   border-radius: .45rem;
   cursor: pointer;
 }
 .settings-trigger::-webkit-details-marker { display: none; }
-.icon-settings::before { content: "\f013"; }
 .settings-panel {
   position: absolute;
   z-index: 2;
@@ -316,6 +318,30 @@ button {
 .settings-option[aria-expanded="true"] { background: var(--selected); }
 .settings-action { padding-inline: .5rem; }
 .settings-row { padding-inline: .5rem; }
+.settings-logout {
+  margin-top: .35rem;
+  border-top: 1px solid var(--divider);
+  color: var(--error-text);
+}
+.confirmation {
+  inline-size: min(25rem, calc(100% - 2rem));
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  color: var(--text);
+  background: var(--surface);
+}
+.confirmation::backdrop { background: #0b1321a6; }
+.confirmation h2 { margin: 0 0 .75rem; font-size: 1.15rem; }
+.confirmation-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin-top: .75rem;
+}
+.confirmation-actions button { min-block-size: 2.75rem; }
+.confirmation-actions button:disabled { opacity: .65; cursor: default; }
 #current-interval { color: var(--muted); font-size: .875rem; }
 .settings-submenu .language-options {
   position: static;
@@ -351,7 +377,7 @@ button {
   .topbar { gap: .6rem; padding-block: .6rem; }
   .account { gap: .45rem; }
   .current-user { max-inline-size: 42vw; font-size: .875rem; }
-  .settings-trigger, #refresh-jobs, #logout .icon-button { min-inline-size: 2.75rem; min-block-size: 2.75rem; }
+  .settings-trigger, #refresh-jobs { min-inline-size: 2.75rem; min-block-size: 2.75rem; }
   .login-form { padding: 1rem; }
   .login-form input { min-inline-size: 0; }
   .toolbar { gap: .5rem; padding: .75rem; }

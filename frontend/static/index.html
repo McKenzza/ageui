@@ -12,15 +12,9 @@
   <header class="topbar">
     <div class="brand"><span class="mark" aria-hidden="true">GE</span> Grid Engine</div>
     <div class="account">
-      <span id="current-user" class="current-user" hidden></span>
-      <form id="logout" method="post" action="/api/logout">
-        <button class="icon-button" type="submit" aria-label="Sign out" data-i18n-aria="signOut">
-          <span class="semantic-icon icon-sign-out" aria-hidden="true"></span>
-        </button>
-      </form>
       <details id="settings" class="settings" hidden>
-        <summary class="icon-button settings-trigger" aria-label="Settings" data-i18n-aria="settings">
-          <span class="semantic-icon icon-settings" aria-hidden="true"></span>
+        <summary class="settings-trigger" aria-describedby="settings-heading">
+          <span id="current-user" class="current-user"></span>
         </summary>
         <section class="settings-panel settings-menu" aria-labelledby="settings-heading">
           <div class="settings-panel-header">
@@ -45,6 +39,10 @@
               </span>
             </button>
           </div>
+          <button id="open-logout" class="settings-option settings-logout" type="button" aria-haspopup="dialog">
+            <span data-i18n="signOut">Sign out</span>
+            <span class="semantic-icon icon-sign-out" aria-hidden="true"></span>
+          </button>
         </section>
         <section id="language-panel" class="settings-panel settings-submenu language-picker" aria-labelledby="language-heading" hidden>
           <div class="settings-panel-header">
@@ -119,5 +117,15 @@
       <span class="build-number"><span data-i18n="build">Build</span> <code id="build-id">—</code></span>
     </div>
   </footer>
+  <dialog id="logout-confirmation" class="confirmation" aria-labelledby="logout-heading">
+    <form id="logout" method="post" action="/api/logout">
+      <h2 id="logout-heading" data-i18n="confirmSignOut">Sign out of your account?</h2>
+      <p id="logout-error" class="login-error" role="alert" data-i18n="logoutFailed" hidden>Could not sign out. Try again.</p>
+      <div class="confirmation-actions">
+        <button id="cancel-logout" class="settings-action" type="button" data-i18n="cancel" autofocus>Cancel</button>
+        <button id="confirm-logout" type="submit" data-i18n="signOut">Sign out</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>
