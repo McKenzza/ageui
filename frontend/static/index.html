@@ -12,7 +12,6 @@
   <header class="topbar">
     <div class="brand"><span class="mark" aria-hidden="true">GE</span> Grid Engine</div>
     <div class="account">
-      <span class="mode" data-i18n="demo">Demo mode</span>
       <form id="logout" method="post" action="/api/logout"><button type="submit" data-i18n="signOut">Sign out</button></form>
       <button class="theme-toggle" type="button" role="switch" aria-checked="false"
               aria-label="Dark theme" data-i18n-aria="darkTheme" hidden>
@@ -45,7 +44,9 @@
           <option value="all" data-i18n="all">All jobs</option>
           <option value="running" data-i18n="running">Running</option>
           <option value="pending" data-i18n="pending">Pending</option>
+          <option value="suspended" data-i18n="suspended">Suspended</option>
           <option value="error" data-i18n="error">Error</option>
+          <option value="unknown" data-i18n="unknown">Unknown</option>
         </select>
         <output id="count" aria-live="polite"></output>
       </div>

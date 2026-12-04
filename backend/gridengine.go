@@ -2,33 +2,110 @@ package main
 
 import (
 	"context"
+	"encoding/xml"
 	"fmt"
 	"os/exec"
 	"path/filepath"
 	"strings"
 )
 
-func checkGridEngine(ctx context.Context, root, cell string) error {
+type gridEngine struct {
+	qstat string
+	env   []string
+}
+
+func newGridEngine(ctx context.Context, root, cell string) (*gridEngine, error) {
 	if !filepath.IsAbs(root) {
-		return fmt.Errorf("SGE_ROOT must be an absolute path")
+		return nil, fmt.Errorf("SGE_ROOT must be an absolute path")
 	}
 
 	archCommand := exec.CommandContext(ctx, filepath.Join(root, "util", "arch"))
 	archCommand.Env = append(archCommand.Environ(), "SGE_ROOT="+root, "SGE_CELL="+cell)
 	output, err := archCommand.Output()
 	if err != nil {
-		return fmt.Errorf("run SGE_ROOT/util/arch: %w", err)
+		return nil, fmt.Errorf("run SGE_ROOT/util/arch: %w", err)
 	}
 
 	arch := strings.TrimSpace(string(output))
 	if !filepath.IsLocal(arch) || filepath.Base(arch) != arch || arch == "." {
-		return fmt.Errorf("SGE_ROOT/util/arch returned an invalid architecture")
+		return nil, fmt.Errorf("SGE_ROOT/util/arch returned an invalid architecture")
 	}
 
-	probe := exec.CommandContext(ctx, filepath.Join(root, "bin", arch, "qstat"), "-xml")
-	probe.Env = archCommand.Env
-	if err := probe.Run(); err != nil {
-		return fmt.Errorf("run Grid Engine qstat: %w", err)
+	return &gridEngine{qstat: filepath.Join(root, "bin", arch, "qstat"), env: archCommand.Env}, nil
+}
+
+type qstatJob struct {
+	Category string  `xml:"state,attr"`
+	State    string  `xml:"state"`
+	ID       int     `xml:"JB_job_number"`
+	Name     string  `xml:"JB_name"`
+	Owner    string  `xml:"JB_owner"`
+	Queue    *string `xml:"queue_name"`
+	Slots    int     `xml:"slots"`
+}
+
+func (g *gridEngine) jobs(ctx context.Context) (map[string][]job, error) {
+	query := exec.CommandContext(ctx, g.qstat, "-xml", "-u", "*")
+	query.Env = g.env
+	output, err := query.Output()
+	if err != nil {
+		return nil, fmt.Errorf("run Grid Engine qstat: %w", err)
 	}
-	return nil
+
+	return parseGridEngineJobs(output)
+}
+
+func parseGridEngineJobs(output []byte) (map[string][]job, error) {
+	var report struct {
+		XMLName xml.Name   `xml:"job_info"`
+		Queued  []qstatJob `xml:"job_info>job_list"`
+		Active  []qstatJob `xml:"queue_info>job_list"`
+		Queues  []struct {
+			Name string     `xml:"name"`
+			Jobs []qstatJob `xml:"job_list"`
+		} `xml:"queue_info>Queue-List"`
+	}
+	if err := xml.Unmarshal(output, &report); err != nil {
+		return nil, fmt.Errorf("decode Grid Engine jobs XML: %w", err)
+	}
+
+	for _, queue := range report.Queues {
+		for _, entry := range queue.Jobs {
+			if entry.Queue == nil && queue.Name != "" {
+				entry.Queue = &queue.Name
+			}
+			report.Active = append(report.Active, entry)
+		}
+	}
+
+	byOwner := make(map[string][]job)
+	for _, entries := range [][]qstatJob{report.Active, report.Queued} {
+		for _, entry := range entries {
+			if entry.Owner == "" || entry.ID <= 0 {
+				return nil, fmt.Errorf("Grid Engine job XML is missing its owner or job number")
+			}
+			byOwner[entry.Owner] = append(byOwner[entry.Owner], job{
+				ID: entry.ID, Name: entry.Name, Status: jobStatus(entry.State, entry.Category),
+				Queue: entry.Queue, Slots: entry.Slots,
+			})
+		}
+	}
+	return byOwner, nil
+}
+
+func jobStatus(state, category string) string {
+	switch {
+	case strings.ContainsRune(state, 'E'):
+		return "error"
+	case strings.ContainsAny(state, "sST"):
+		return "suspended"
+	case strings.ContainsAny(state, "rt"):
+		return "running"
+	case strings.ContainsAny(state, "wqh"):
+		return "pending"
+	case category == "running" || category == "pending":
+		return category
+	default:
+		return "unknown"
+	}
 }

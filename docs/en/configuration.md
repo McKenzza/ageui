@@ -12,7 +12,7 @@ Configure the services with command-line flags or environment variables. Flags t
 | `AGEUI_USETLS` | `--use-tls` | No | `true` | Defaults to `false`. When enabled, `ldap://` uses StartTLS and `ldaps://` establishes TLS immediately. |
 | `AGEUI_BACKEND_LISTEN` | `--listen` | No | `127.0.0.1:8001` | API listen address. |
 | `AGEUI_ORIGIN` | `--origin` | For access through an HTTPS proxy | `https://ageui.example.org` | External HTTPS origin without a trailing slash. The backend checks it against the `Origin` header for POST requests and marks the cookie `Secure`. Defaults to `http://127.0.0.1:8000`. |
-| `SGE_ROOT` | `--sge-root` | No | `/fs/GE` | Absolute path to a Grid Engine installation accessible to the backend. Enables the startup connectivity check. |
+| `SGE_ROOT` | `--sge-root` | Yes | `/fs/GE` | Absolute path to a Grid Engine installation accessible to the backend. Used to read jobs from Grid Engine. |
 | `SGE_CELL` | `--sge-cell` | No | `default` | Grid Engine cell name. When unset, `qstat` uses the `default` cell. |
 
 ### Frontend
@@ -29,11 +29,11 @@ Without TLS, LDAP simple bind sends the password over the network unencrypted. F
 ```sh
 export AGEUI_LDAP_URI='ldap://ldap.example.org'
 export AGEUI_LDAP_USER_DN='uid={username},ou=People,dc=example,dc=org'
+export SGE_ROOT='/fs/GE'
 # Set optional variables as needed:
 # export AGEUI_USETLS=true
 # export AGEUI_LDAP_CA_FILE='/path/to/ldap-ca.pem'
 # export AGEUI_ORIGIN='https://ageui.example.org'
-# export SGE_ROOT='/fs/GE'
 # export SGE_CELL='default'
 # . "$SGE_ROOT/$SGE_CELL/common/settings.sh"
 ./bin/ageui-backend
@@ -46,9 +46,15 @@ Example using flags and StartTLS:
 ```sh
 ./bin/ageui-backend --ldap-uri=ldap://ldap.example.org \
   --ldap-user-dn='uid={username},ou=People,dc=example,dc=org' \
-  --use-tls --ldap-ca-file=/path/to/ldap-ca.pem
+  --use-tls --ldap-ca-file=/path/to/ldap-ca.pem --sge-root=/fs/GE
 ```
 
 The previous `LDAP_URI`, `LDAP_USER_DN`, and `LDAP_CA_FILE` variables now require the `AGEUI_` prefix. The corresponding flags are also available.
 
-When `SGE_ROOT` or `--sge-root` is set, the backend detects the architecture with `$SGE_ROOT/util/arch` and runs `$SGE_ROOT/bin/<arch>/qstat -xml` as its service account. The startup check has a 10-second timeout. If the check fails, the backend logs `grid_engine_check_failed` and exits. Source `settings.sh` if needed to configure the qmaster port and Grid Engine libraries. The jobs screen still shows demo data.
+## Job refresh
+
+The backend detects the architecture with `$SGE_ROOT/util/arch` and runs `qstat -xml -u '*'` from the Grid Engine installation as its service account. That account needs access to the cluster job list. Source `settings.sh` if needed to configure the qmaster port and Grid Engine libraries.
+
+The initial snapshot loads at startup. If it fails or exceeds the 10-second timeout, the backend logs `grid_engine_check_failed` and exits. Each replica then refreshes one shared snapshot every 30 seconds. When a refresh fails, it serves the last available snapshot with a warning.
+
+Visible tabs refresh the list every 45–75 seconds. Hidden tabs pause polling. With 1,000 active tabs, the expected average API load is about 17 requests per second, while the `qstat` frequency stays the same.

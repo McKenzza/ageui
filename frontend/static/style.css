@@ -61,7 +61,6 @@ body { margin: 0; }
 
 .brand { display: flex; align-items: center; gap: .75rem; font-weight: 700; }
 .mark { padding: .3rem .5rem; border-radius: .4rem; background: #335cc1; }
-.mode { font-size: .875rem; color: #d3ddfa; }
 
 main { max-width: 70rem; margin: 3rem auto; padding: 0 1rem; }
 h1 { margin: 0; font-size: clamp(2rem, 5vw, 3rem); line-height: 1.15; }
@@ -99,6 +98,7 @@ td:nth-child(2) { font-weight: 600; }
 .running { background: var(--running-bg); color: var(--running-text); }
 .pending { background: var(--pending-bg); color: var(--pending-text); }
 .error { background: var(--error-bg); color: var(--error-text); }
+.suspended, .unknown { background: var(--selected); color: var(--text); }
 .empty { padding: 0 1rem; }
 
 @media (max-width: 36rem) {

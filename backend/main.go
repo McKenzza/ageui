@@ -29,7 +29,8 @@ type application struct {
 	authenticate func(username, password string) (bool, error)
 	origin       string
 	secure       bool
-	sessions     sync.Map
+	sessions     sync.Map // Session token to LDAP username.
+	jobs         *jobCache
 }
 
 func (a *application) cookie(value string, maxAge int) *http.Cookie {
@@ -60,12 +61,17 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/api/jobs":
-		if _, signedIn := a.sessions.Load(token); !signedIn {
+		owner, signedIn := a.sessions.Load(token)
+		if !signedIn {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
 			return
 		}
 		http.SetCookie(w, a.cookie(token, cookieAge))
-		writeJSON(w, http.StatusOK, demoJobs)
+		jobs, stale := a.jobs.forOwner(owner.(string))
+		if stale {
+			w.Header().Set("X-AgeUI-Jobs-Stale", "true")
+		}
+		writeJSON(w, http.StatusOK, jobs)
 	case r.Method == http.MethodPost && (r.URL.Path == "/api/login" || r.URL.Path == "/api/logout"):
 		if r.Header.Get("Origin") != a.origin {
 			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
@@ -119,7 +125,7 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 	}
 	token := base64.RawURLEncoding.EncodeToString(raw[:])
 	a.sessions.Delete(oldToken)
-	a.sessions.Store(token, struct{}{})
+	a.sessions.Store(token, user[0])
 	http.SetCookie(w, a.cookie(token, cookieAge))
 	slog.InfoContext(r.Context(), "ldap_login", "result", "success")
 	w.WriteHeader(http.StatusNoContent)
@@ -149,18 +155,24 @@ func main() {
 		logger.Error("origin_config_invalid", "requirement", "Use an HTTPS origin without a trailing slash or "+localOrigin)
 		os.Exit(1)
 	}
-	if root := cfg.sgeRoot; root != "" {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		err := checkGridEngine(ctx, root, cfg.sgeCell)
-		timedOut := ctx.Err() == context.DeadlineExceeded
-		cancel()
-		if err != nil {
-			logger.Error("grid_engine_check_failed", "sge_root", root, "error", err, "timeout", timedOut)
-			os.Exit(1)
-		}
-		logger.Info("grid_engine_checked", "sge_root", root)
+	ctx := context.Background()
+	startupCtx, cancel := context.WithTimeout(ctx, gridEngineTimeout)
+	engine, err := newGridEngine(startupCtx, cfg.sgeRoot, cfg.sgeCell)
+	var initialJobs map[string][]job
+	if err == nil {
+		initialJobs, err = engine.jobs(startupCtx)
 	}
-	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure}
+	timedOut := startupCtx.Err() == context.DeadlineExceeded
+	cancel()
+	if err != nil {
+		logger.Error("grid_engine_check_failed", "sge_root", cfg.sgeRoot, "error", err, "timeout", timedOut)
+		os.Exit(1)
+	}
+	logger.Info("grid_engine_checked", "sge_root", cfg.sgeRoot)
+
+	cache := &jobCache{byOwner: initialJobs}
+	go cache.refreshInBackground(ctx, engine, logger)
+	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache}
 	server := &http.Server{
 		Addr: cfg.listen, Handler: logging.Access(logger, app),
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),

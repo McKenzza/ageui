@@ -1,5 +1,17 @@
 package main
 
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"time"
+)
+
+const (
+	jobsRefreshInterval = 30 * time.Second
+	gridEngineTimeout   = 10 * time.Second
+)
+
 type job struct {
 	ID     int     `json:"id"`
 	Name   string  `json:"name"`
@@ -8,11 +20,47 @@ type job struct {
 	Slots  int     `json:"slots"`
 }
 
-var computeQueue = "compute.q"
+type jobCache struct {
+	mu      sync.RWMutex
+	byOwner map[string][]job
+	stale   bool
+}
 
-var demoJobs = []job{
-	{ID: 1042, Name: "mesh-solve", Status: "running", Queue: &computeQueue, Slots: 16},
-	{ID: 1041, Name: "sample-analysis", Status: "running", Queue: &computeQueue, Slots: 4},
-	{ID: 1040, Name: "daily-report", Status: "pending", Slots: 1},
-	{ID: 1039, Name: "preprocess", Status: "error", Slots: 2},
+func (c *jobCache) forOwner(owner string) ([]job, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	jobs := c.byOwner[owner]
+	if jobs == nil {
+		return []job{}, c.stale
+	}
+	return jobs, c.stale
+}
+
+func (c *jobCache) refreshInBackground(ctx context.Context, engine *gridEngine, logger *slog.Logger) {
+	ticker := time.NewTicker(jobsRefreshInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+
+		queryCtx, cancel := context.WithTimeout(ctx, gridEngineTimeout)
+		jobs, err := engine.jobs(queryCtx)
+		cancel()
+
+		c.mu.Lock()
+		c.stale = err != nil
+		if err == nil {
+			c.byOwner = jobs
+		}
+		c.mu.Unlock()
+
+		if err != nil {
+			logger.Warn("grid_engine_refresh_failed", "error", err)
+		}
+	}
 }
