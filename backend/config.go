@@ -1,0 +1,52 @@
+package main
+
+import (
+	"cmp"
+	"flag"
+	"fmt"
+	"os"
+	"strconv"
+)
+
+type backendConfig struct {
+	ldapURI, ldapUserDN, ldapCAFile string
+	origin, listen                  string
+	sgeRoot, sgeCell                string
+	useTLS                          bool
+}
+
+func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, error) {
+	var cfg backendConfig
+	flags.StringVar(&cfg.ldapURI, "ldap-uri", os.Getenv("AGEUI_LDAP_URI"), "LDAP server URL")
+	flags.StringVar(&cfg.ldapUserDN, "ldap-user-dn", os.Getenv("AGEUI_LDAP_USER_DN"), "LDAP DN template containing {username}")
+	flags.StringVar(&cfg.ldapCAFile, "ldap-ca-file", os.Getenv("AGEUI_LDAP_CA_FILE"), "PEM file for LDAP TLS verification")
+	flags.BoolVar(&cfg.useTLS, "use-tls", false, "Enable StartTLS for ldap:// or implicit TLS for ldaps://")
+	flags.StringVar(&cfg.origin, "origin", cmp.Or(os.Getenv("AGEUI_ORIGIN"), localOrigin), "Browser-facing origin")
+	flags.StringVar(&cfg.listen, "listen", cmp.Or(os.Getenv("AGEUI_BACKEND_LISTEN"), "127.0.0.1:8001"), "Backend listen address")
+	flags.StringVar(&cfg.sgeRoot, "sge-root", os.Getenv("SGE_ROOT"), "Absolute path to the Grid Engine installation")
+	flags.StringVar(&cfg.sgeCell, "sge-cell", cmp.Or(os.Getenv("SGE_CELL"), "default"), "Grid Engine cell")
+	if err := flags.Parse(args); err != nil {
+		return cfg, err
+	}
+	if flags.NArg() != 0 {
+		return cfg, fmt.Errorf("unexpected positional arguments")
+	}
+	if cfg.listen == "" {
+		return cfg, fmt.Errorf("--listen must not be empty")
+	}
+
+	explicitTLS := false
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "use-tls" {
+			explicitTLS = true
+		}
+	})
+	if value := os.Getenv("AGEUI_USETLS"); !explicitTLS && value != "" {
+		enabled, err := strconv.ParseBool(value)
+		if err != nil {
+			return cfg, fmt.Errorf("AGEUI_USETLS must be a boolean")
+		}
+		cfg.useTLS = enabled
+	}
+	return cfg, nil
+}

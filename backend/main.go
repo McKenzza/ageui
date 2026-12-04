@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"flag"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -99,7 +101,8 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 	}
 	ok, err := a.authenticate(user[0], password[0])
 	if err != nil {
-		slog.WarnContext(r.Context(), "ldap_login", "result", "directory_unavailable")
+		attrs := append([]any{"result", "directory_unavailable"}, ldapFailureAttrs(err)...)
+		slog.WarnContext(r.Context(), "ldap_login", attrs...)
 		writeError(w, http.StatusServiceUnavailable, "ldap_unavailable", "Каталог LDAP временно недоступен.")
 		return
 	}
@@ -125,15 +128,20 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 func main() {
 	logger := logging.New("backend")
 	slog.SetDefault(logger)
-	directory, err := newDirectory(os.Getenv("LDAP_URI"), os.Getenv("LDAP_USER_DN"), os.Getenv("LDAP_CA_FILE"))
+	cfg, err := parseBackendConfig(flag.NewFlagSet("ageui-backend", flag.ContinueOnError), os.Args[1:])
+	if errors.Is(err, flag.ErrHelp) {
+		return
+	}
+	if err != nil {
+		logger.Error("startup_config_invalid", "error", err)
+		os.Exit(1)
+	}
+	directory, err := newDirectory(cfg.ldapURI, cfg.ldapUserDN, cfg.ldapCAFile, cfg.useTLS)
 	if err != nil {
 		logger.Error("ldap_config_invalid", "error", err)
 		os.Exit(1)
 	}
-	origin := os.Getenv("AGEUI_ORIGIN")
-	if origin == "" {
-		origin = localOrigin
-	}
+	origin := cfg.origin
 	endpoint, err := url.Parse(origin)
 	secure := strings.HasPrefix(origin, "https://")
 	if origin != localOrigin && (err != nil || !secure || endpoint.Hostname() == "" ||
@@ -141,9 +149,9 @@ func main() {
 		logger.Error("origin_config_invalid", "requirement", "Use an HTTPS origin without a trailing slash or "+localOrigin)
 		os.Exit(1)
 	}
-	if root := os.Getenv("SGE_ROOT"); root != "" {
+	if root := cfg.sgeRoot; root != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		err := checkGridEngine(ctx, root)
+		err := checkGridEngine(ctx, root, cfg.sgeCell)
 		timedOut := ctx.Err() == context.DeadlineExceeded
 		cancel()
 		if err != nil {
@@ -154,11 +162,11 @@ func main() {
 	}
 	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure}
 	server := &http.Server{
-		Addr: "127.0.0.1:8001", Handler: logging.Access(logger, app),
+		Addr: cfg.listen, Handler: logging.Access(logger, app),
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second,
 	}
-	logger.Info("server_listening", "address", server.Addr)
+	logger.Info("server_listening", "address", server.Addr, "ldap_tls", cfg.useTLS)
 	if err := server.ListenAndServe(); err != nil {
 		logger.Error("server_stopped", "error", err)
 		os.Exit(1)

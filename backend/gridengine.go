@@ -8,12 +8,13 @@ import (
 	"strings"
 )
 
-func checkGridEngine(ctx context.Context, root string) error {
+func checkGridEngine(ctx context.Context, root, cell string) error {
 	if !filepath.IsAbs(root) {
 		return fmt.Errorf("SGE_ROOT must be an absolute path")
 	}
 
 	archCommand := exec.CommandContext(ctx, filepath.Join(root, "util", "arch"))
+	archCommand.Env = append(archCommand.Environ(), "SGE_ROOT="+root, "SGE_CELL="+cell)
 	output, err := archCommand.Output()
 	if err != nil {
 		return fmt.Errorf("run SGE_ROOT/util/arch: %w", err)
@@ -25,7 +26,7 @@ func checkGridEngine(ctx context.Context, root string) error {
 	}
 
 	probe := exec.CommandContext(ctx, filepath.Join(root, "bin", arch, "qstat"), "-xml")
-	probe.Env = append(probe.Environ(), "SGE_ROOT="+root)
+	probe.Env = archCommand.Env
 	if err := probe.Run(); err != nil {
 		return fmt.Errorf("run Grid Engine qstat: %w", err)
 	}
