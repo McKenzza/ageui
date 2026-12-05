@@ -8,6 +8,8 @@ export default {
   "backSettings": "Back",
   "allQueues": "All queues",
   "settings": "Settings",
+  "jobDetails": "Job details",
+  "close": "Close",
   "jobID": "ID",
   "refreshNow": "Refresh now",
   "refreshInterval": "Auto-refresh",

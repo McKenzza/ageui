@@ -8,6 +8,8 @@ export default {
   "backSettings": "Назад",
   "allQueues": "Все очереди",
   "settings": "Настройки",
+  "jobDetails": "Сведения о задании",
+  "close": "Закрыть",
   "jobID": "ID",
   "refreshNow": "Обновить сейчас",
   "refreshInterval": "Автообновление",

@@ -117,6 +117,13 @@
       <span class="build-number"><span data-i18n="build">Build</span> <code id="build-id">—</code></span>
     </div>
   </footer>
+  <dialog id="job-details" class="confirmation" aria-labelledby="job-details-heading">
+    <h2 id="job-details-heading" data-i18n="jobDetails">Job details</h2>
+    <dl id="job-details-fields" class="job-details-fields"></dl>
+    <form method="dialog" class="confirmation-actions">
+      <button class="settings-action" type="submit" data-i18n="close" autofocus>Close</button>
+    </form>
+  </dialog>
   <dialog id="logout-confirmation" class="confirmation" aria-labelledby="logout-heading">
     <form id="logout" method="post" action="/api/logout">
       <h2 id="logout-heading" data-i18n="confirmSignOut">Sign out of your account?</h2>

@@ -8,6 +8,8 @@ export default {
   "backSettings": "Назад",
   "allQueues": "Сви редови",
   "settings": "Подешавања",
+  "jobDetails": "Detalji zadatka",
+  "close": "Zatvori",
   "jobID": "ID",
   "refreshNow": "Освежи сада",
   "refreshInterval": "Аутоматско освежавање",

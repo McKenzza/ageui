@@ -12,6 +12,37 @@ const body = document.querySelector("#jobs");
 const count = document.querySelector("#count");
 const empty = document.querySelector("#empty");
 
+const jobDetails = document.querySelector("#job-details");
+const jobDetailsFields = document.querySelector("#job-details-fields");
+let jobDetailsTrigger;
+
+function showJobDetails(job, trigger) {
+  const values = {
+    jobID: job.id,
+    jobName: job.name,
+    username: currentUser.textContent,
+    status: t(job.status),
+    queue: job.queue,
+    node: job.node,
+    slots: job.slots,
+  };
+  jobDetailsFields.replaceChildren(...Object.entries(values).flatMap(([field, value]) => {
+    const label = document.createElement("dt");
+    label.textContent = t(field);
+    const description = document.createElement("dd");
+    description.textContent = value === "" ? "—" : (value ?? "—");
+    return [label, description];
+  }));
+
+  jobDetailsTrigger = trigger;
+  jobDetails.showModal();
+}
+
+jobDetails.addEventListener("close", () => {
+  const target = jobDetailsTrigger?.isConnected ? jobDetailsTrigger : body.closest(".table-wrap");
+  target.focus();
+});
+
 function jobCell(row, field, value) {
   const cell = row.insertCell();
   cell.setAttribute("role", "cell");
@@ -42,7 +73,14 @@ function jobRow(job) {
   badge.textContent = t(job.status);
 
   jobCell(row, "jobID", String(job.id));
-  jobCell(row, "jobName", job.name);
+  const detailsButton = document.createElement("button");
+  detailsButton.type = "button";
+  detailsButton.className = "job-details-trigger";
+  detailsButton.setAttribute("aria-haspopup", "dialog");
+  detailsButton.textContent = job.name || String(job.id);
+  jobCell(row, "jobName", detailsButton);
+  row.classList.add("job-details-row");
+  row.addEventListener("click", () => showJobDetails(job, detailsButton));
   jobCell(row, "status", badge);
   jobCell(row, "queue", job.queue ?? "—");
   jobCell(row, "node", shortNode(job.node) || "—");

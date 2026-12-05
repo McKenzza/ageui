@@ -352,6 +352,26 @@ button {
 }
 .job-filter { display: flex; align-items: center; gap: .45rem; min-inline-size: 0; }
 .job-filter select { min-inline-size: 0; max-inline-size: min(100%, 16rem); }
+.job-details-row { cursor: pointer; }
+.job-details-trigger {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.job-details-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: .45rem .75rem;
+  margin: 0;
+}
+.job-details-fields dt { color: var(--muted); }
+.job-details-fields dd { margin: 0; overflow-wrap: anywhere; }
 .job-cell-label { display: none; }
 
 @media (max-width: 40rem) {

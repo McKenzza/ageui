@@ -8,6 +8,8 @@ export default {
   "backSettings": "वापस",
   "allQueues": "सभी कतारें",
   "settings": "सेटिंग्स",
+  "jobDetails": "जॉब का विवरण",
+  "close": "बंद करें",
   "jobID": "आईडी",
   "refreshNow": "अभी रीफ़्रेश करें",
   "refreshInterval": "अपने आप रीफ़्रेश करें",
