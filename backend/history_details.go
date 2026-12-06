@@ -70,7 +70,7 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 	case fields == nil:
 		writeError(w, http.StatusNotFound, "job_not_found", "Задание не найдено.")
 	default:
-		if _, signedIn := a.sessions.Load(token); !signedIn {
+		if _, signedIn := a.sessions.owner(token); !signedIn {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
 			return
 		}

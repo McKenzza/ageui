@@ -9,9 +9,10 @@
 | `AGEUI_LDAP_URI` | `--ldap-uri` | Да | `ldap://ldap.example.org` | Адрес каталога. Для `ldaps://` требуется включить TLS. |
 | `AGEUI_LDAP_USER_DN` | `--ldap-user-dn` | Да | `uid={username},ou=People,dc=example,dc=org` | Шаблон DN. Бэкенд подставляет имя из формы вместо `{username}` и выполняет LDAP bind от имени пользователя. |
 | `AGEUI_LDAP_CA_FILE` | `--ldap-ca-file` | Нет | `/path/to/ldap-ca.pem` | PEM-файл доверенного центра сертификации LDAP. По умолчанию используется системное хранилище сертификатов. |
-| `AGEUI_USETLS` | `--use-tls` | Нет | `true` | По умолчанию `false`. При включении `ldap://` использует StartTLS, а `ldaps://` устанавливает TLS сразу. |
+| `AGEUI_USETLS` | `--use-tls` | Нет | `true` | По умолчанию `true`. При включённом TLS адрес `ldap://` использует StartTLS, а `ldaps://` устанавливает TLS сразу. |
 | `AGEUI_BACKEND_LISTEN` | `--listen` | Нет | `127.0.0.1:8001` | Адрес прослушивания API. |
 | `AGEUI_ORIGIN` | `--origin` | Для доступа через HTTPS-прокси | `https://ageui.example.org` | Внешний HTTPS origin без завершающего слеша. Бэкенд сверяет с ним заголовок `Origin` POST-запросов и ставит атрибут `Secure` для cookie. По умолчанию используется `http://127.0.0.1:8000`. |
+| `AGEUI_SESSION_TTL` | `--session-ttl` | Нет | `24h` | Срок сессии с момента входа, например `8h` или `72h`. Минимум `1s`. Флаг имеет приоритет над переменной. |
 | `SGE_ROOT` | `--sge-root` | Да | `/fs/GE` | Абсолютный путь к установке Grid Engine, доступный бэкенду. Используется для получения заданий из Grid Engine. |
 | `SGE_CELL` | `--sge-cell` | Нет | `default` | Имя ячейки Grid Engine. Если переменная не задана, `qstat` использует ячейку `default`. |
 
@@ -24,16 +25,16 @@
 
 ## Примеры запуска
 
-Без TLS простой LDAP bind передаёт пароль по сети без шифрования. Для защищённого соединения включите `--use-tls` и при необходимости укажите PEM-файл центра сертификации.
+LDAP использует TLS по умолчанию. Если сертификат LDAP выдан корпоративным центром сертификации, при необходимости укажите его PEM-файл. При явном отключении TLS для `ldap://` пароль передаётся по сети без шифрования.
 
 ```sh
 export AGEUI_LDAP_URI='ldap://ldap.example.org'
 export AGEUI_LDAP_USER_DN='uid={username},ou=People,dc=example,dc=org'
 export SGE_ROOT='/fs/GE'
 # При необходимости задайте необязательные параметры:
-# export AGEUI_USETLS=true
 # export AGEUI_LDAP_CA_FILE='/path/to/ldap-ca.pem'
 # export AGEUI_ORIGIN='https://ageui.example.org'
+# export AGEUI_SESSION_TTL=8h
 # export SGE_CELL='default'
 # . "$SGE_ROOT/$SGE_CELL/common/settings.sh"
 ./bin/ageui-backend

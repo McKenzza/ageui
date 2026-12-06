@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestGridEngineJobsAreScopedToSessionOwner(t *testing.T) {
@@ -28,7 +29,7 @@ func TestGridEngineJobsAreScopedToSessionOwner(t *testing.T) {
 		t.Fatalf("unexpected nested queue data: %+v", snapshot["bob"])
 	}
 	app := &application{
-		origin: localOrigin, jobs: &jobCache{byOwner: snapshot, stale: true},
+		origin: localOrigin, sessionTTL: defaultSessionTTL, jobs: &jobCache{byOwner: snapshot, stale: true},
 		authenticate: func(user, password string) (bool, error) { return user == "alice", nil },
 	}
 
@@ -76,7 +77,7 @@ func TestManualRefreshReturnsNewSnapshotOnFirstRequest(t *testing.T) {
 			},
 		},
 	}
-	app.sessions.Store("test-session", "alice")
+	app.sessions.start("test-session", "alice", time.Now().Add(defaultSessionTTL))
 
 	request := func(method, path string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path+"?user=bob", strings.NewReader("username=bob"))

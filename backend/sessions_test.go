@@ -1,0 +1,112 @@
+package main
+
+import (
+	"flag"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestSessionTTLConfiguration(t *testing.T) {
+	for _, tc := range []struct {
+		name, env string
+		args      []string
+		want      time.Duration
+	}{
+		{name: "default", want: 24 * time.Hour},
+		{name: "env", env: "8h30m", want: 8*time.Hour + 30*time.Minute},
+		{name: "flag overrides env", env: "invalid", args: []string{"--session-ttl=2h"}, want: 2 * time.Hour},
+		{name: "invalid env", env: "three days"},
+		{name: "zero env", env: "0s"},
+		{name: "negative flag", args: []string{"--session-ttl=-1h"}},
+		{name: "subsecond flag", args: []string{"--session-ttl=500ms"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("AGEUI_SESSION_TTL", tc.env)
+			cfg, err := parseBackendConfig(flag.NewFlagSet("backend", flag.ContinueOnError), tc.args)
+			if tc.want == 0 {
+				if err == nil {
+					t.Fatal("invalid duration was accepted")
+				}
+			} else if err != nil || cfg.sessionTTL != tc.want {
+				t.Fatalf("got TTL %v (%v), want %v", cfg.sessionTTL, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestSessionDeadlineAppliesToCookieAndProtectedEndpoints(t *testing.T) {
+	app := &application{
+		origin: localOrigin, sessionTTL: 2 * time.Hour, queues: []string{"compute.q"},
+		jobs:         &jobCache{},
+		authenticate: func(username, password string) (bool, error) { return true, nil },
+	}
+	login := httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader("username=alice&password=test"))
+	login.Header.Set("Origin", localOrigin)
+	login.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	app.ServeHTTP(rec, login)
+	cookies := rec.Result().Cookies()
+	if rec.Code != http.StatusNoContent || len(cookies) != 1 {
+		t.Fatalf("unexpected login response: %d %#v", rec.Code, cookies)
+	}
+	cookie := cookies[0]
+	stored, ok := app.sessions.entries.Load(cookie.Value)
+	if !ok {
+		t.Fatal("login did not create a server session")
+	}
+	entry := stored.(session)
+	if cookie.MaxAge != 7200 || !cookie.Expires.Equal(entry.expiresAt.Truncate(time.Second)) {
+		t.Fatalf("cookie deadline %+v differs from server deadline %v", cookie, entry.expiresAt)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/jobs", nil)
+	req.AddCookie(cookie)
+	rec = httptest.NewRecorder()
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || len(rec.Result().Cookies()) != 0 {
+		t.Fatalf("listing jobs unexpectedly failed or renewed the cookie: %d %v", rec.Code, rec.Header())
+	}
+	if current, _ := app.sessions.entries.Load(cookie.Value); current != entry {
+		t.Fatal("listing jobs renewed the server session")
+	}
+
+	for _, endpoint := range []struct{ method, path string }{
+		{http.MethodGet, "/api/jobs"},
+		{http.MethodGet, "/api/jobs/42"},
+		{http.MethodPost, "/api/jobs/refresh"},
+		{http.MethodGet, "/api/jobs/history"},
+		{http.MethodGet, "/api/jobs/history/42?submission_time=0"},
+		{http.MethodGet, "/api/queues"},
+	} {
+		app.sessions.start(cookie.Value, entry.username, time.Now().Add(-time.Second))
+		req := httptest.NewRequest(endpoint.method, endpoint.path, nil)
+		req.Header.Set("Origin", localOrigin)
+		req.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("%s %s accepted an expired session: %d", endpoint.method, endpoint.path, rec.Code)
+		}
+		if _, ok := app.sessions.entries.Load(cookie.Value); ok {
+			t.Errorf("%s did not discard the expired session", endpoint.path)
+		}
+	}
+}
+
+func TestSessionCleanupRemovesOnlyExpiredEntries(t *testing.T) {
+	var store sessionStore
+	now := time.Now()
+	store.start("expired", "alice", now)
+	store.start("active", "bob", now.Add(time.Hour))
+	store.purgeExpired(now)
+
+	if _, exists := store.entries.Load("expired"); exists {
+		t.Error("expired session still stored")
+	}
+	if owner, ok := store.owner("active"); !ok || owner != "bob" {
+		t.Error("cleanup removed a valid session")
+	}
+}

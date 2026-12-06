@@ -103,7 +103,7 @@ func (a *application) serveJobDetails(w http.ResponseWriter, r *http.Request, to
 		writeError(w, http.StatusNotFound, "job_not_found", "Задание не найдено.")
 		return
 	}
-	if _, signedIn := a.sessions.Load(token); !signedIn {
+	if _, signedIn := a.sessions.owner(token); !signedIn {
 		writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
 		return
 	}

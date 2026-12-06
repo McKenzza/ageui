@@ -198,7 +198,7 @@ func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, to
 	case err != nil:
 		writeError(w, http.StatusServiceUnavailable, "history_unavailable", "История заданий временно недоступна.")
 	default:
-		if _, signedIn := a.sessions.Load(token); !signedIn {
+		if _, signedIn := a.sessions.owner(token); !signedIn {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
 			return
 		}

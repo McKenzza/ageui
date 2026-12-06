@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestJobDetailsFiltersFieldsAndChecksLiveOwnership(t *testing.T) {
@@ -37,7 +38,7 @@ script_file: /work/job.sh
 			return parseJobDetails(output), nil
 		},
 	}
-	app.sessions.Store("session", "alice")
+	app.sessions.start("session", "alice", time.Now().Add(defaultSessionTTL))
 	request := func(path, token string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		if token != "" {

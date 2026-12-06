@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"time"
 )
 
 type backendConfig struct {
@@ -14,6 +15,7 @@ type backendConfig struct {
 	sgeRoot, sgeCell                string
 	useTLS                          bool
 	accountingBytes                 int64
+	sessionTTL                      time.Duration
 }
 
 func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, error) {
@@ -21,12 +23,13 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	flags.StringVar(&cfg.ldapURI, "ldap-uri", os.Getenv("AGEUI_LDAP_URI"), "LDAP server URL")
 	flags.StringVar(&cfg.ldapUserDN, "ldap-user-dn", os.Getenv("AGEUI_LDAP_USER_DN"), "LDAP DN template containing {username}")
 	flags.StringVar(&cfg.ldapCAFile, "ldap-ca-file", os.Getenv("AGEUI_LDAP_CA_FILE"), "PEM file for LDAP TLS verification")
-	flags.BoolVar(&cfg.useTLS, "use-tls", false, "Enable StartTLS for ldap:// or implicit TLS for ldaps://")
+	flags.BoolVar(&cfg.useTLS, "use-tls", true, "Enable StartTLS for ldap:// or implicit TLS for ldaps://")
 	flags.StringVar(&cfg.origin, "origin", cmp.Or(os.Getenv("AGEUI_ORIGIN"), localOrigin), "Browser-facing origin")
 	flags.StringVar(&cfg.listen, "listen", cmp.Or(os.Getenv("AGEUI_BACKEND_LISTEN"), "127.0.0.1:8001"), "Backend listen address")
 	flags.StringVar(&cfg.sgeRoot, "sge-root", os.Getenv("SGE_ROOT"), "Absolute path to the Grid Engine installation")
 	flags.StringVar(&cfg.sgeCell, "sge-cell", cmp.Or(os.Getenv("SGE_CELL"), "default"), "Grid Engine cell")
 	flags.Int64Var(&cfg.accountingBytes, "accounting-tail-bytes", defaultHistoryBytes, "Maximum accounting history window in bytes (4–512 MiB)")
+	flags.DurationVar(&cfg.sessionTTL, "session-ttl", defaultSessionTTL, "Session lifetime measured from sign-in (e.g. 8h or 24h)")
 	if err := flags.Parse(args); err != nil {
 		return cfg, err
 	}
@@ -41,10 +44,13 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 		return cfg, fmt.Errorf("--accounting-tail-bytes must be between %d and %d", minHistoryBytes, maxHistoryBytes)
 	}
 
-	explicitTLS := false
+	explicitTLS, explicitSessionTTL := false, false
 	flags.Visit(func(f *flag.Flag) {
-		if f.Name == "use-tls" {
+		switch f.Name {
+		case "use-tls":
 			explicitTLS = true
+		case "session-ttl":
+			explicitSessionTTL = true
 		}
 	})
 	if value := os.Getenv("AGEUI_USETLS"); !explicitTLS && value != "" {
@@ -53,6 +59,16 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 			return cfg, fmt.Errorf("AGEUI_USETLS must be a boolean")
 		}
 		cfg.useTLS = enabled
+	}
+	if value := os.Getenv("AGEUI_SESSION_TTL"); !explicitSessionTTL && value != "" {
+		ttl, err := time.ParseDuration(value)
+		if err != nil {
+			return cfg, fmt.Errorf("AGEUI_SESSION_TTL must be a duration such as 8h: %w", err)
+		}
+		cfg.sessionTTL = ttl
+	}
+	if cfg.sessionTTL < time.Second {
+		return cfg, fmt.Errorf("session lifetime must be at least one second")
 	}
 	return cfg, nil
 }

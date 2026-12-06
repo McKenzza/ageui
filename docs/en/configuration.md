@@ -9,9 +9,10 @@ Configure the services with command-line flags or environment variables. Flags t
 | `AGEUI_LDAP_URI` | `--ldap-uri` | Yes | `ldap://ldap.example.org` | Directory endpoint. `ldaps://` requires TLS to be enabled. |
 | `AGEUI_LDAP_USER_DN` | `--ldap-user-dn` | Yes | `uid={username},ou=People,dc=example,dc=org` | DN template. The backend substitutes the submitted username for `{username}` and binds as that user. |
 | `AGEUI_LDAP_CA_FILE` | `--ldap-ca-file` | No | `/path/to/ldap-ca.pem` | PEM file for the trusted LDAP certificate authority. Defaults to the system trust store. |
-| `AGEUI_USETLS` | `--use-tls` | No | `true` | Defaults to `false`. When enabled, `ldap://` uses StartTLS and `ldaps://` establishes TLS immediately. |
+| `AGEUI_USETLS` | `--use-tls` | No | `true` | Defaults to `true`. With TLS enabled, `ldap://` uses StartTLS and `ldaps://` establishes TLS immediately. |
 | `AGEUI_BACKEND_LISTEN` | `--listen` | No | `127.0.0.1:8001` | API listen address. |
 | `AGEUI_ORIGIN` | `--origin` | For access through an HTTPS proxy | `https://ageui.example.org` | External HTTPS origin without a trailing slash. The backend checks it against the `Origin` header for POST requests and marks the cookie `Secure`. Defaults to `http://127.0.0.1:8000`. |
+| `AGEUI_SESSION_TTL` | `--session-ttl` | No | `24h` | Session lifetime measured from sign-in, such as `8h` or `72h`. Minimum `1s`. The flag overrides the variable. |
 | `SGE_ROOT` | `--sge-root` | Yes | `/fs/GE` | Absolute path to a Grid Engine installation accessible to the backend. Used to read jobs from Grid Engine. |
 | `SGE_CELL` | `--sge-cell` | No | `default` | Grid Engine cell name. When unset, `qstat` uses the `default` cell. |
 
@@ -24,16 +25,16 @@ Configure the services with command-line flags or environment variables. Flags t
 
 ## Startup examples
 
-Without TLS, LDAP simple bind sends the password over the network unencrypted. For an encrypted connection, enable `--use-tls` and provide a CA PEM file if needed.
+LDAP connections use TLS by default. Provide a CA PEM file if the LDAP server certificate requires a custom CA. Explicitly disabling TLS for `ldap://` sends the LDAP bind password over the network unencrypted.
 
 ```sh
 export AGEUI_LDAP_URI='ldap://ldap.example.org'
 export AGEUI_LDAP_USER_DN='uid={username},ou=People,dc=example,dc=org'
 export SGE_ROOT='/fs/GE'
 # Set optional variables as needed:
-# export AGEUI_USETLS=true
 # export AGEUI_LDAP_CA_FILE='/path/to/ldap-ca.pem'
 # export AGEUI_ORIGIN='https://ageui.example.org'
+# export AGEUI_SESSION_TTL=8h
 # export SGE_CELL='default'
 # . "$SGE_ROOT/$SGE_CELL/common/settings.sh"
 ./bin/ageui-backend

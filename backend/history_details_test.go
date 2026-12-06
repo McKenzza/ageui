@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHistoryDetailsRequiresOwnerAndSubmissionTime(t *testing.T) {
@@ -27,7 +28,7 @@ func TestHistoryDetailsRequiresOwnerAndSubmissionTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := &application{accountingFile: file, accountingBytes: defaultHistoryBytes}
-	app.sessions.Store("token", "alice")
+	app.sessions.start("token", "alice", time.Now().Add(defaultSessionTTL))
 	for _, tc := range []struct {
 		stamp string
 		token string

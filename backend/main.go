@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"ageui/internal/logging"
@@ -23,14 +22,14 @@ import (
 const (
 	localOrigin = "http://127.0.0.1:8000"
 	cookieName  = "ageui_session"
-	cookieAge   = 400 * 24 * 60 * 60
 )
 
 type application struct {
 	authenticate    func(username, password string) (bool, error)
 	origin          string
 	secure          bool
-	sessions        sync.Map // Session token to LDAP username.
+	sessions        sessionStore
+	sessionTTL      time.Duration
 	jobs            *jobCache
 	jobDetails      func(context.Context, int) ([]jobDetailField, error)
 	queues          []string
@@ -77,21 +76,21 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
 			return
 		}
-		owner, signedIn := a.sessions.Load(token)
+		owner, signedIn := a.sessions.owner(token)
 		if !signedIn {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
 			return
 		}
 		if jobHistory {
-			a.serveJobHistory(w, r, token, owner.(string))
+			a.serveJobHistory(w, r, token, owner)
 			return
 		}
 		if jobHistoryDetails {
-			a.serveJobHistoryDetails(w, r, token, owner.(string), jobHistoryID)
+			a.serveJobHistoryDetails(w, r, token, owner, jobHistoryID)
 			return
 		}
 		if jobDetailsRoute {
-			a.serveJobDetails(w, r, token, owner.(string), jobDetailsID)
+			a.serveJobDetails(w, r, token, owner, jobDetailsID)
 			return
 		}
 		if queueList {
@@ -102,15 +101,13 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if !a.jobs.waitForRefresh(r.Context()) {
 				return
 			}
-			if _, signedIn := a.sessions.Load(token); !signedIn {
+			if _, signedIn := a.sessions.owner(token); !signedIn {
 				writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
 				return
 			}
 		}
-		http.SetCookie(w, a.cookie(token, cookieAge))
-		username := owner.(string)
-		jobs, stale := a.jobs.forOwner(username)
-		w.Header().Set("X-AgeUI-Username", url.PathEscape(username))
+		jobs, stale := a.jobs.forOwner(owner)
+		w.Header().Set("X-AgeUI-Username", url.PathEscape(owner))
 		w.Header().Set("X-AgeUI-Build", buildID)
 		if stale {
 			w.Header().Set("X-AgeUI-Jobs-Stale", "true")
@@ -122,7 +119,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.URL.Path == "/api/logout" {
-			a.sessions.Delete(token)
+			a.sessions.delete(token)
 			http.SetCookie(w, a.cookie("", -1))
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -168,9 +165,12 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 		return
 	}
 	token := base64.RawURLEncoding.EncodeToString(raw[:])
-	a.sessions.Delete(oldToken)
-	a.sessions.Store(token, user[0])
-	http.SetCookie(w, a.cookie(token, cookieAge))
+	a.sessions.delete(oldToken)
+	expiresAt := time.Now().Add(a.sessionTTL)
+	a.sessions.start(token, user[0], expiresAt)
+	cookie := a.cookie(token, int(a.sessionTTL/time.Second))
+	cookie.Expires = expiresAt.UTC()
+	http.SetCookie(w, cookie)
 	slog.InfoContext(r.Context(), "ldap_login", "result", "success")
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -222,7 +222,8 @@ func main() {
 	cache := &jobCache{byOwner: initialJobs, query: engine.jobs, lastRefresh: time.Now()}
 	go cache.refreshInBackground(ctx)
 	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails, queues: queues,
-		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes}
+		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL}
+	go app.sessions.cleanup(ctx)
 	server := &http.Server{
 		Addr: cfg.listen, Handler: logging.Access(logger, app),
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),

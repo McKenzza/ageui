@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHistoryReadsBoundedWindowAndPagesByOwner(t *testing.T) {
@@ -31,7 +32,7 @@ func TestHistoryReadsBoundedWindowAndPagesByOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := &application{accountingFile: file, accountingBytes: int64(records.Len() + 8)}
-	app.sessions.Store("token", "alice")
+	app.sessions.start("token", "alice", time.Now().Add(defaultSessionTTL))
 	request := func(query string, authenticated bool, want int) historyPage {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodGet, "/api/jobs/history?"+query, nil)
