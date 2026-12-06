@@ -1,0 +1,93 @@
+import { t } from "./i18n.js";
+
+const active = document.querySelector("#active-jobs-view");
+const history = document.querySelector("#job-history");
+const activeButton = document.querySelector("#show-active-jobs");
+const historyButton = document.querySelector("#show-job-history");
+const limit = document.querySelector("#history-limit");
+const rows = document.querySelector("#history-rows");
+const status = document.querySelector("#history-status");
+const windowNote = document.querySelector("#history-window");
+const previous = document.querySelector("#history-previous");
+const next = document.querySelector("#history-next");
+const reload = document.querySelector("#history-reload");
+
+let page;
+let cursors = [""];
+let statusKey = "";
+let request;
+
+function render() {
+  const format = new Intl.DateTimeFormat(document.documentElement.lang, {
+    dateStyle: "medium", timeStyle: "short",
+  });
+  rows.replaceChildren(...(page?.jobs ?? []).map(job => {
+    const row = document.createElement("tr");
+    for (const value of [
+      job.id, job.name, job.queue, job.node, format.format(job.end_time * 1000),
+      job.exit_status, job.failed,
+    ]) {
+      row.insertCell().textContent = value === "" ? "—" : value;
+    }
+    return row;
+  }));
+  status.textContent = statusKey ? t(statusKey) : "";
+  windowNote.hidden = !page?.truncated;
+  previous.disabled = Boolean(request) || cursors.length < 2;
+  next.disabled = Boolean(request) || !page?.next_cursor || Boolean(statusKey);
+}
+
+async function load(targetCursors, reset = false) {
+  request?.abort();
+  const controller = new AbortController();
+  request = controller;
+  if (reset) {
+    cursors = [""];
+    page = undefined;
+  }
+  statusKey = "historyLoading";
+  render();
+
+  const params = new URLSearchParams({ limit: limit.value });
+  if (targetCursors.at(-1)) params.set("cursor", targetCursors.at(-1));
+  try {
+    const response = await fetch(`/api/jobs/history?${params}`, { signal: controller.signal });
+    if (request !== controller) return;
+    if (response.status === 401) {
+      location.replace("/login");
+      return;
+    }
+    if (!response.ok) {
+      statusKey = response.status === 409 ? "historyChanged" : "historyError";
+      return;
+    }
+    const result = await response.json();
+    if (request !== controller) return;
+    page = result;
+    cursors = targetCursors;
+    statusKey = page.jobs.length ? "" : "historyEmpty";
+  } catch {
+    if (request === controller) statusKey = "historyError";
+  } finally {
+    if (request === controller) {
+      request = undefined;
+      render();
+    }
+  }
+}
+
+function showHistory(show) {
+  active.hidden = show;
+  history.hidden = !show;
+  activeButton.setAttribute("aria-pressed", String(!show));
+  historyButton.setAttribute("aria-pressed", String(show));
+  if (show && !page && !request) void load([""], true);
+}
+
+activeButton.addEventListener("click", () => showHistory(false));
+historyButton.addEventListener("click", () => showHistory(true));
+limit.addEventListener("change", () => load([""], true));
+reload.addEventListener("click", () => load([""], true));
+previous.addEventListener("click", () => load(cursors.slice(0, -1)));
+next.addEventListener("click", () => load([...cursors, page.next_cursor]));
+document.addEventListener("languagechange", render);

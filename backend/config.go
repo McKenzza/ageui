@@ -13,6 +13,7 @@ type backendConfig struct {
 	origin, listen                  string
 	sgeRoot, sgeCell                string
 	useTLS                          bool
+	accountingBytes                 int64
 }
 
 func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, error) {
@@ -25,6 +26,7 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	flags.StringVar(&cfg.listen, "listen", cmp.Or(os.Getenv("AGEUI_BACKEND_LISTEN"), "127.0.0.1:8001"), "Backend listen address")
 	flags.StringVar(&cfg.sgeRoot, "sge-root", os.Getenv("SGE_ROOT"), "Absolute path to the Grid Engine installation")
 	flags.StringVar(&cfg.sgeCell, "sge-cell", cmp.Or(os.Getenv("SGE_CELL"), "default"), "Grid Engine cell")
+	flags.Int64Var(&cfg.accountingBytes, "accounting-tail-bytes", defaultHistoryBytes, "Maximum accounting history window in bytes (4–512 MiB)")
 	if err := flags.Parse(args); err != nil {
 		return cfg, err
 	}
@@ -33,6 +35,10 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	}
 	if cfg.listen == "" {
 		return cfg, fmt.Errorf("--listen must not be empty")
+	}
+
+	if cfg.accountingBytes < minHistoryBytes || cfg.accountingBytes > maxHistoryBytes {
+		return cfg, fmt.Errorf("--accounting-tail-bytes must be between %d and %d", minHistoryBytes, maxHistoryBytes)
 	}
 
 	explicitTLS := false

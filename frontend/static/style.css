@@ -18,6 +18,8 @@
   --error-bg: #fce5e9;
   --error-text: #8d2537;
   --selected: #e8efff;
+  --job-tab-active: #2154c5;
+  --job-tab-inactive: #e3e7ed;
 
   font: 100%/1.5 system-ui, sans-serif;
   color: var(--text);
@@ -44,6 +46,8 @@
   --error-bg: #492634;
   --error-text: #ffb8c5;
   --selected: #2c4161;
+  --job-tab-active: #335cc1;
+  --job-tab-inactive: #303e54;
 }
 
 * { box-sizing: border-box; }
@@ -59,7 +63,7 @@ body { margin: 0; }
   background: var(--header);
 }
 
-.brand { display: flex; align-items: center; gap: .75rem; font-weight: 700; }
+.brand { display: flex; align-items: center; gap: .75rem; font-weight: 700; color: inherit; text-decoration: none; }
 .mark { padding: .3rem .5rem; border-radius: .4rem; background: #335cc1; }
 
 main { max-width: 70rem; margin: 3rem auto; padding: 0 1rem; }
@@ -228,7 +232,8 @@ button {
 }
 
 .jobs-page { display: flex; flex-direction: column; min-height: 100vh; }
-.jobs-page main { width: 100%; }
+html:has(> body.jobs-page) { scrollbar-gutter: stable; }
+.jobs-page main { width: 100%; max-width: 90rem; }
 .current-user { max-width: 16rem; overflow-wrap: anywhere; }
 .jobs-footer {
   margin-top: auto;
@@ -262,6 +267,7 @@ button {
   font: normal 1rem/1 "Semantic UI Icons";
 }
 .icon-sync::before { content: "\f2f1"; }
+.icon-user::before { content: "\f007"; }
 .icon-sign-out::before { content: "\f2f5"; }
 .theme-sun::before { content: "\f185"; }
 .theme-moon::before { content: "\f186"; }
@@ -276,6 +282,7 @@ button {
 .settings-trigger {
   display: flex;
   align-items: center;
+  gap: .45rem;
   min-block-size: 2.25rem;
   padding: .3rem .65rem;
   list-style: none;
@@ -526,3 +533,40 @@ button {
   border: 1px solid var(--divider);
   border-radius: .4rem;
 }
+
+.history-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  padding: .65rem;
+}
+.history-controls h2 { margin: 0 auto 0 0; font-size: 1.15rem; }
+.job-view-tabs {
+  display: flex;
+  gap: .3rem;
+  border-bottom: 3px solid var(--job-tab-active);
+}
+.job-view-tabs button {
+  min-block-size: 2.75rem;
+  border-radius: .45rem .45rem 0 0;
+  background: var(--job-tab-inactive);
+  color: var(--text);
+  font-weight: 600;
+}
+.job-view-tabs button[aria-pressed="true"] {
+  background: var(--job-tab-active);
+  color: #fff;
+}
+#jobs-screen, #job-history { border-start-start-radius: 0; border-start-end-radius: 0; }
+.history-table :is(th, td) {
+  padding-inline: clamp(.45rem, 1vw, 1rem);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 40rem) {
+  .history-table { min-inline-size: 36rem; }
+}
+.history-note { margin: .5rem .65rem; color: var(--muted); }
+.history-note:empty { display: none; }
+.history-table { inline-size: 100%; }

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -26,13 +27,15 @@ const (
 )
 
 type application struct {
-	authenticate func(username, password string) (bool, error)
-	origin       string
-	secure       bool
-	sessions     sync.Map // Session token to LDAP username.
-	jobs         *jobCache
-	jobDetails   func(context.Context, int) ([]jobDetailField, error)
-	queues       []string
+	authenticate    func(username, password string) (bool, error)
+	origin          string
+	secure          bool
+	sessions        sync.Map // Session token to LDAP username.
+	jobs            *jobCache
+	jobDetails      func(context.Context, int) ([]jobDetailField, error)
+	queues          []string
+	accountingFile  string
+	accountingBytes int64
 }
 
 func (a *application) cookie(value string, maxAge int) *http.Cookie {
@@ -62,11 +65,12 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	manualRefresh := r.Method == http.MethodPost && r.URL.Path == "/api/jobs/refresh"
+	jobHistory := r.Method == http.MethodGet && r.URL.Path == "/api/jobs/history"
 	jobDetailsID, jobDetailsRoute := strings.CutPrefix(r.URL.Path, "/api/jobs/")
-	jobDetailsRoute = r.Method == http.MethodGet && jobDetailsRoute && jobDetailsID != "" && !strings.Contains(jobDetailsID, "/")
+	jobDetailsRoute = r.Method == http.MethodGet && !jobHistory && jobDetailsRoute && jobDetailsID != "" && !strings.Contains(jobDetailsID, "/")
 	queueList := r.Method == http.MethodGet && r.URL.Path == "/api/queues"
 	switch {
-	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || jobDetailsRoute:
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || jobHistory || jobDetailsRoute:
 		if manualRefresh && r.Header.Get("Origin") != a.origin {
 			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
 			return
@@ -74,6 +78,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		owner, signedIn := a.sessions.Load(token)
 		if !signedIn {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
+			return
+		}
+		if jobHistory {
+			a.serveJobHistory(w, r, token, owner.(string))
 			return
 		}
 		if jobDetailsRoute {
@@ -207,7 +215,8 @@ func main() {
 	}
 	cache := &jobCache{byOwner: initialJobs, query: engine.jobs, lastRefresh: time.Now()}
 	go cache.refreshInBackground(ctx)
-	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails, queues: queues}
+	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails, queues: queues,
+		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes}
 	server := &http.Server{
 		Addr: cfg.listen, Handler: logging.Access(logger, app),
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),

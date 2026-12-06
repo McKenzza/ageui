@@ -9,7 +9,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="mark" aria-hidden="true">GE</span> Grid Engine</div>
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">GE</span> Grid Engine</a>
   </header>
   <main class="api-docs">
     <a href="/">Back to jobs</a>
@@ -42,6 +42,8 @@
         <dd>Requests a fresh snapshot and returns the same response as <code>GET /api/jobs</code>. Concurrent refreshes share one scheduler query.</dd>
         <dt><code>GET /api/jobs/&lt;id&gt;</code></dt>
         <dd>Returns <code>200</code> and an array of <code>{ "name": "...", "value": "..." }</code> fields from <code>qstat -j</code>. Fields can include the submission command, requested resources and usage. Availability depends on what the scheduler reports.</dd>
+        <dt><code>GET /api/jobs/history</code></dt>
+        <dd>Returns completed jobs owned by the session user from the recent accounting window (32 MiB by default, configurable from 4 to 512 MiB). Timestamps use Unix seconds. Use <code>limit=10</code>, <code>20</code> (default), or <code>50</code>. Pass <code>next_cursor</code> from the response as <code>cursor</code> for the next page. A response with <code>truncated: true</code> means older records were outside the read window. If the cursor expires, the API returns <code>409</code>. Fetch the first page again without a cursor.</dd>
         <dt><code>GET /api/queues</code></dt>
         <dd>Returns <code>200</code> and an array of queue names, or <code>[]</code> when queue information is unavailable.</dd>
       </dl>
