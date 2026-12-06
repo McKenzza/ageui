@@ -95,7 +95,7 @@ export function jobDetailsButton(row, job, endpoint) {
   return button;
 }
 
-function jobCell(row, field, value) {
+export function jobCell(row, field, value) {
   const cell = row.insertCell();
   cell.setAttribute("role", "cell");
   cell.classList.add(`job-cell-${field}`);

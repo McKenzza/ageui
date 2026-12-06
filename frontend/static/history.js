@@ -1,5 +1,5 @@
 import { t } from "./i18n.js";
-import { jobDetailsButton } from "./jobs.js";
+import { jobCell, jobDetailsButton } from "./jobs.js";
 
 const active = document.querySelector("#active-jobs-view");
 const history = document.querySelector("#job-history");
@@ -24,6 +24,7 @@ function render() {
   });
   rows.replaceChildren(...(page?.jobs ?? []).map(job => {
     const row = document.createElement("tr");
+    row.setAttribute("role", "row");
     const endpoint = `/api/jobs/history/${encodeURIComponent(job.id)}?submission_time=${encodeURIComponent(job.submission_time)}`;
     const details = jobDetailsButton(row, {
       ...job,
@@ -31,14 +32,13 @@ function render() {
       start_time: job.start_time ? format.format(job.start_time * 1000) : "",
       submission_time: job.submission_time ? format.format(job.submission_time * 1000) : "",
     }, endpoint);
-    row.insertCell().textContent = job.id;
-    row.insertCell().append(details);
-    for (const value of [
-      job.queue, job.node, format.format(job.end_time * 1000),
-      job.exit_status, job.failed,
-    ]) {
-      row.insertCell().textContent = value === "" ? "—" : value;
-    }
+    jobCell(row, "jobID", String(job.id));
+    jobCell(row, "jobName", details);
+    jobCell(row, "queue", job.queue || "—");
+    jobCell(row, "node", job.node || "—");
+    jobCell(row, "historyFinished", format.format(job.end_time * 1000));
+    jobCell(row, "historyExit", String(job.exit_status));
+    jobCell(row, "historyFailedCode", String(job.failed));
     return row;
   }));
   status.textContent = statusKey ? t(statusKey) : "";

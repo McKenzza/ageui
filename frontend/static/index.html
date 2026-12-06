@@ -128,17 +128,17 @@
       </div>
       <p class="history-note" id="history-status" role="status"></p>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Job history" data-i18n-aria="historyTitle">
-        <table class="history-table">
-          <thead><tr>
-            <th scope="col" data-i18n="jobID">ID</th>
-            <th scope="col" data-i18n="jobName">Job name</th>
-            <th scope="col" data-i18n="queue">Queue</th>
-            <th scope="col" data-i18n="node">Compute node</th>
-            <th scope="col" data-i18n="historyFinished">Ended</th>
-            <th scope="col" data-i18n="historyExit">Exit code</th>
-            <th scope="col" data-i18n="historyFailedCode">Scheduler failure code</th>
+        <table class="jobs-table history-table" role="table">
+          <thead role="rowgroup"><tr role="row">
+            <th scope="col" role="columnheader" data-i18n="jobID">ID</th>
+            <th scope="col" role="columnheader" data-i18n="jobName">Job name</th>
+            <th scope="col" role="columnheader" data-i18n="queue">Queue</th>
+            <th scope="col" role="columnheader" data-i18n="node">Compute node</th>
+            <th scope="col" role="columnheader" data-i18n="historyFinished">Ended</th>
+            <th scope="col" role="columnheader" data-i18n="historyExit">Exit code</th>
+            <th scope="col" role="columnheader" data-i18n="historyFailedCode">Scheduler failure code</th>
           </tr></thead>
-          <tbody id="history-rows"></tbody>
+          <tbody id="history-rows" role="rowgroup"></tbody>
         </table>
       </div>
       <p class="history-note" id="history-window" data-i18n="historyWindow" hidden>Showing recent records within the accounting window.</p>

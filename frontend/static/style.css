@@ -477,6 +477,12 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
     white-space: normal;
     overflow-wrap: anywhere;
   }
+  .jobs-table.history-table tbody tr {
+    grid-template-areas: "id finished" "name name" "queue node" "exit failure";
+  }
+  .job-cell-historyFinished { grid-area: finished; }
+  .job-cell-historyExit { grid-area: exit; }
+  .job-cell-historyFailedCode { grid-area: failure; }
   .job-cell-jobID { grid-area: id; }
   .job-cell-jobName { grid-area: name; }
   .job-cell-status { grid-area: status; }
@@ -559,14 +565,12 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   color: #fff;
 }
 #jobs-screen, #job-history { border-start-start-radius: 0; border-start-end-radius: 0; }
-.history-table :is(th, td) {
-  padding-inline: clamp(.45rem, 1vw, 1rem);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-@media (max-width: 40rem) {
-  .history-table { min-inline-size: 36rem; }
+@media (width > 40rem) {
+  .history-table :is(th, td) {
+    padding-inline: clamp(.45rem, 1vw, 1rem);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 .history-note { margin: .5rem .65rem; color: var(--muted); }
 .history-note:empty { display: none; }
-.history-table { inline-size: 100%; }
