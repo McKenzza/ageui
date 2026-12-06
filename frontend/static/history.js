@@ -1,4 +1,5 @@
 import { t } from "./i18n.js";
+import { jobDetailsButton } from "./jobs.js";
 
 const active = document.querySelector("#active-jobs-view");
 const history = document.querySelector("#job-history");
@@ -23,8 +24,17 @@ function render() {
   });
   rows.replaceChildren(...(page?.jobs ?? []).map(job => {
     const row = document.createElement("tr");
+    const endpoint = `/api/jobs/history/${encodeURIComponent(job.id)}?submission_time=${encodeURIComponent(job.submission_time)}`;
+    const details = jobDetailsButton(row, {
+      ...job,
+      status: job.failed || job.exit_status ? "error" : "historyFinished",
+      start_time: job.start_time ? format.format(job.start_time * 1000) : "",
+      submission_time: job.submission_time ? format.format(job.submission_time * 1000) : "",
+    }, endpoint);
+    row.insertCell().textContent = job.id;
+    row.insertCell().append(details);
     for (const value of [
-      job.id, job.name, job.queue, job.node, format.format(job.end_time * 1000),
+      job.queue, job.node, format.format(job.end_time * 1000),
       job.exit_status, job.failed,
     ]) {
       row.insertCell().textContent = value === "" ? "—" : value;

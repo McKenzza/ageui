@@ -66,11 +66,13 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	manualRefresh := r.Method == http.MethodPost && r.URL.Path == "/api/jobs/refresh"
 	jobHistory := r.Method == http.MethodGet && r.URL.Path == "/api/jobs/history"
+	jobHistoryID, jobHistoryDetails := strings.CutPrefix(r.URL.Path, "/api/jobs/history/")
+	jobHistoryDetails = r.Method == http.MethodGet && jobHistoryDetails && jobHistoryID != "" && !strings.Contains(jobHistoryID, "/")
 	jobDetailsID, jobDetailsRoute := strings.CutPrefix(r.URL.Path, "/api/jobs/")
 	jobDetailsRoute = r.Method == http.MethodGet && !jobHistory && jobDetailsRoute && jobDetailsID != "" && !strings.Contains(jobDetailsID, "/")
 	queueList := r.Method == http.MethodGet && r.URL.Path == "/api/queues"
 	switch {
-	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || jobHistory || jobDetailsRoute:
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || jobHistory || jobHistoryDetails || jobDetailsRoute:
 		if manualRefresh && r.Header.Get("Origin") != a.origin {
 			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
 			return
@@ -82,6 +84,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if jobHistory {
 			a.serveJobHistory(w, r, token, owner.(string))
+			return
+		}
+		if jobHistoryDetails {
+			a.serveJobHistoryDetails(w, r, token, owner.(string), jobHistoryID)
 			return
 		}
 		if jobDetailsRoute {

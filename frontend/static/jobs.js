@@ -16,6 +16,7 @@ const jobDetails = document.querySelector("#job-details");
 const jobDetailsFields = document.querySelector("#job-details-fields");
 const jobDetailsStatus = document.querySelector("#job-details-status");
 let jobDetailsTrigger;
+let jobDetailsRegion;
 let jobDetailsRequest;
 
 function renderJobDetails(job, fields = []) {
@@ -25,7 +26,7 @@ function renderJobDetails(job, fields = []) {
     { name: t("status"), value: t(job.status) },
     { name: t("queue"), value: job.queue },
     { name: t("node"), value: job.node },
-    { name: t("slots"), value: job.slots },
+    { name: t("slots"), value: fields.find(field => field.name === "slots")?.value ?? job.slots },
   ];
   for (const [name, value] of Object.entries({
     owner: currentUser.textContent,
@@ -34,7 +35,7 @@ function renderJobDetails(job, fields = []) {
   })) {
     if (value && !fields.some(field => field.name === name)) values.push({ name, value });
   }
-  jobDetailsFields.replaceChildren(...values.concat(fields).flatMap(({ name, value }) => {
+  jobDetailsFields.replaceChildren(...values.concat(fields.filter(field => field.name !== "slots")).flatMap(({ name, value }) => {
     const label = document.createElement("dt");
     label.textContent = name;
     const description = document.createElement("dd");
@@ -43,18 +44,19 @@ function renderJobDetails(job, fields = []) {
   }));
 }
 
-async function showJobDetails(job, trigger) {
+async function showJobDetails(job, trigger, endpoint) {
   jobDetailsRequest?.abort();
   const request = new AbortController();
   jobDetailsRequest = request;
   jobDetailsTrigger = trigger;
+  jobDetailsRegion = trigger.closest(".table-wrap");
 
   renderJobDetails(job);
   jobDetailsStatus.textContent = t("jobDetailsLoading");
   jobDetails.showModal();
 
   try {
-    const response = await fetch(`/api/jobs/${encodeURIComponent(job.id)}`, { signal: request.signal });
+    const response = await fetch(endpoint, { signal: request.signal });
     if (request.signal.aborted || !jobDetails.open) return;
     if (response.status === 401) {
       location.replace("/login");
@@ -78,9 +80,20 @@ async function showJobDetails(job, trigger) {
 jobDetails.addEventListener("close", () => {
   if (jobDetails.open) return;
   jobDetailsRequest?.abort();
-  const target = jobDetailsTrigger?.isConnected ? jobDetailsTrigger : body.closest(".table-wrap");
-  target.focus();
+  const target = jobDetailsTrigger?.isConnected ? jobDetailsTrigger : jobDetailsRegion;
+  target?.focus();
 });
+
+export function jobDetailsButton(row, job, endpoint) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "job-details-trigger";
+  button.setAttribute("aria-haspopup", "dialog");
+  button.textContent = job.name || String(job.id);
+  row.classList.add("job-details-row");
+  row.addEventListener("click", () => showJobDetails(job, button, endpoint));
+  return button;
+}
 
 function jobCell(row, field, value) {
   const cell = row.insertCell();
@@ -112,14 +125,7 @@ function jobRow(job) {
   badge.textContent = t(job.status);
 
   jobCell(row, "jobID", String(job.id));
-  const detailsButton = document.createElement("button");
-  detailsButton.type = "button";
-  detailsButton.className = "job-details-trigger";
-  detailsButton.setAttribute("aria-haspopup", "dialog");
-  detailsButton.textContent = job.name || String(job.id);
-  jobCell(row, "jobName", detailsButton);
-  row.classList.add("job-details-row");
-  row.addEventListener("click", () => showJobDetails(job, detailsButton));
+  jobCell(row, "jobName", jobDetailsButton(row, job, `/api/jobs/${encodeURIComponent(job.id)}`));
   jobCell(row, "status", badge);
   jobCell(row, "queue", job.queue ?? "—");
   jobCell(row, "node", shortNode(job.node) || "—");
