@@ -258,7 +258,8 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .last-refresh, #refresh-countdown { font-size: .875rem; font-variant-numeric: tabular-nums; }
 .last-refresh { color: var(--muted); }
 #refresh-countdown { min-inline-size: 4ch; text-align: start; }
-.build-number { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+.build-number { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; text-underline-offset: .15em; }
+.build-number:hover { color: var(--text); }
 .icon-button, .language-trigger, .theme-toggle { block-size: 2.25rem; }
 .icon-button {
   display: grid;
@@ -278,6 +279,9 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .icon-clock::before { content: "\f017"; }
 .icon-sync::before { content: "\f2f1"; }
 .icon-user::before { content: "\f007"; }
+.icon-globe::before { content: "\f0ac"; }
+.icon-adjust::before { content: "\f042"; }
+.icon-code::before { content: "\f121"; }
 .icon-sign-out::before { content: "\f2f5"; }
 .theme-sun::before { content: "\f185"; }
 .theme-moon::before { content: "\f186"; }
@@ -333,6 +337,8 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   color: var(--text);
 }
 .settings-option { inline-size: 100%; text-align: start; padding-inline: .5rem; }
+.settings-option-label { display: flex; align-items: center; gap: .55rem; }
+.settings-option-label .semantic-icon { flex: 0 0 1.1rem; text-align: center; }
 .settings-option:hover, .settings-action:hover, .settings-option[aria-current="true"],
 .settings-option[aria-expanded="true"] { background: var(--selected); }
 .settings-action { padding-inline: .5rem; }
@@ -521,7 +527,6 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .error-page a { color: inherit; }
 
 .settings-link {
-  display: block;
   padding-block: .5rem;
   color: inherit;
   text-decoration: none;

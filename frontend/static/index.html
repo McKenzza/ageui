@@ -24,15 +24,24 @@
             <button class="settings-action" type="button" data-close-settings data-i18n="closeSettings">Close</button>
           </div>
           <button class="settings-option" type="button" data-open-panel="language" aria-controls="language-panel" aria-expanded="false">
-            <span data-i18n="language">Language</span>
+            <span class="settings-option-label">
+              <span class="semantic-icon icon-globe" aria-hidden="true"></span>
+              <span data-i18n="language">Language</span>
+            </span>
             <span class="locale-flag" aria-hidden="true">🇬🇧</span>
           </button>
           <button class="settings-option" type="button" data-open-panel="interval" aria-controls="interval-panel" aria-expanded="false">
-            <span data-i18n="refreshInterval">Auto-refresh</span>
+            <span class="settings-option-label">
+              <span class="semantic-icon icon-sync" aria-hidden="true"></span>
+              <span data-i18n="refreshInterval">Auto-refresh</span>
+            </span>
             <span id="current-interval">~1 minute</span>
           </button>
           <div class="settings-row">
-            <span data-i18n="theme" aria-hidden="true">Theme</span>
+            <span class="settings-option-label" aria-hidden="true">
+              <span class="semantic-icon icon-adjust" aria-hidden="true"></span>
+              <span data-i18n="theme">Theme</span>
+            </span>
             <button class="theme-toggle" type="button" role="switch" aria-checked="false"
                     aria-label="Dark theme" data-i18n-aria="darkTheme" hidden>
               <span class="theme-thumb" aria-hidden="true">
@@ -41,8 +50,12 @@
               </span>
             </button>
           </div>
-          <a class="settings-option settings-link" href="/docs/api" data-i18n="apiDocs">API reference</a>
-          <a class="settings-option settings-link" href="/changelog" data-i18n="changelog">Changelog</a>
+          <a class="settings-option settings-link" href="/docs/api">
+            <span class="settings-option-label">
+              <span class="semantic-icon icon-code" aria-hidden="true"></span>
+              <span data-i18n="apiDocs">API reference</span>
+            </span>
+          </a>
           <button id="open-logout" class="settings-option settings-logout" type="button" aria-haspopup="dialog">
             <span data-i18n="signOut">Sign out</span>
             <span class="semantic-icon icon-sign-out" aria-hidden="true"></span>
@@ -162,7 +175,9 @@
           <span id="refresh-countdown" aria-hidden="true">—</span>
         </button>
       </div>
-      <span class="build-number"><span data-i18n="build">Build</span> <code id="build-id">—</code></span>
+      <a class="build-number" href="/changelog" aria-label="Changelog" data-i18n-aria="changelog" aria-describedby="build-id">
+        <span data-i18n="build">Build</span> <code id="build-id">—</code>
+      </a>
     </div>
   </footer>
   <dialog id="job-details" class="confirmation" aria-labelledby="job-details-heading">
