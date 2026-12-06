@@ -183,6 +183,7 @@ const buildLabel = document.querySelector("#build-id");
 let nextRefresh = 0;
 let scheduledRefresh;
 let snapshotUpdatedAt;
+let historyRefresh;
 let statusTimer;
 let timer;
 let refreshing = false;
@@ -191,21 +192,31 @@ let signedOut = false;
 
 function renderRefreshStatus() {
   const language = document.documentElement.lang;
-  if (snapshotUpdatedAt !== undefined) {
-    const age = Math.max(0, Math.floor((Date.now() - snapshotUpdatedAt) / 1000));
+  const updatedAt = historyRefresh ? historyRefresh.updatedAt : snapshotUpdatedAt;
+  const lastUpdateLabel = historyRefresh ? "lastHistoryUpdate" : "lastJobsUpdate";
+  const refreshLabel = historyRefresh ? "refreshHistory" : "refreshNow";
+  refreshButton.setAttribute("aria-label", t(refreshLabel));
+  if (updatedAt !== undefined) {
+    const age = Math.max(0, Math.floor((Date.now() - updatedAt) / 1000));
     const [value, unit] = age < 3600 ? [Math.floor(age / 60), "minute"] :
       age < 86400 ? [Math.floor(age / 3600), "hour"] : [Math.floor(age / 86400), "day"];
     const relative = age < 10 ? t("refreshJustNow") :
       age < 60 ? t("refreshLessThanMinute") : new Intl.RelativeTimeFormat(language).format(-value, unit);
     lastRefreshTime.textContent = relative;
-    lastRefreshTime.dateTime = new Date(snapshotUpdatedAt).toISOString();
-    lastRefresh.title = t("lastJobsUpdate", {
-      time: new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "medium" }).format(snapshotUpdatedAt),
+    lastRefreshTime.dateTime = new Date(updatedAt).toISOString();
+    lastRefresh.title = t(lastUpdateLabel, {
+      time: new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "medium" }).format(updatedAt),
     });
   } else {
-    lastRefresh.title = t("lastJobsUpdate", { time: "—" });
+    lastRefreshTime.textContent = "—";
+    lastRefreshTime.removeAttribute("datetime");
+    lastRefresh.title = t(lastUpdateLabel, { time: "—" });
   }
-  if (refreshing) {
+  countdown.hidden = Boolean(historyRefresh) && !historyRefresh.loading;
+  if (historyRefresh) {
+    countdown.textContent = historyRefresh.loading ? "…" : "";
+    refreshButton.title = t(historyRefresh.loading ? "historyLoading" : refreshLabel);
+  } else if (refreshing) {
     countdown.textContent = "…";
     refreshButton.title = t("jobsRefreshing");
   } else if (scheduledRefresh !== undefined) {
@@ -243,7 +254,13 @@ function resetRefreshInterval() {
 }
 
 function updateRefreshButton() {
-  refreshButton.disabled = refreshing || manualCooldown;
+  refreshButton.disabled = signedOut || (historyRefresh ? historyRefresh.loading : refreshing || manualCooldown);
+}
+
+export function setHistoryRefreshState(state) {
+  historyRefresh = state;
+  updateRefreshButton();
+  renderRefreshStatus();
 }
 
 async function loadQueueCatalog() {
@@ -310,7 +327,11 @@ async function refreshJobs(manual = false) {
 document.addEventListener("refreshintervalchange", resetRefreshInterval);
 
 refreshButton.addEventListener("click", () => {
-  if (refreshing || manualCooldown || signedOut) return;
+  if (refreshButton.disabled) return;
+  if (historyRefresh) {
+    void historyRefresh.reload();
+    return;
+  }
   manualCooldown = true;
   setTimeout(() => {
     manualCooldown = false;

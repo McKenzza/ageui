@@ -31,6 +31,8 @@ export default {
   "jobID": "आईडी",
   "refreshJustNow": "कुछ सेकंड पहले",
   "refreshLessThanMinute": "एक मिनट से कम पहले",
+  "lastHistoryUpdate": "इतिहास का पिछला अपडेट: {time}",
+  "refreshHistory": "इतिहास रीफ़्रेश करें",
   "lastJobsUpdate": "सक्रिय जॉब का पिछला अपडेट: {time}",
   "nextJobsUpdate": "सक्रिय जॉब का अगला अपडेट {time} में",
   "jobsRefreshing": "सक्रिय जॉब अपडेट हो रहे हैं…",

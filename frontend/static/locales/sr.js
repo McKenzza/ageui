@@ -31,6 +31,8 @@ export default {
   "jobID": "ID",
   "refreshJustNow": "пре неколико секунди",
   "refreshLessThanMinute": "пре мање од минут",
+  "lastHistoryUpdate": "Историја ажурирана: {time}",
+  "refreshHistory": "Освежи историју",
   "lastJobsUpdate": "Активни задаци ажурирани: {time}",
   "nextJobsUpdate": "Следеће ажурирање активних задатака за {time}",
   "jobsRefreshing": "Ажурирање активних задатака…",

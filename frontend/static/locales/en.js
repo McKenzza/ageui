@@ -31,6 +31,8 @@ export default {
   "jobID": "ID",
   "refreshJustNow": "a few seconds ago",
   "refreshLessThanMinute": "less than a minute ago",
+  "lastHistoryUpdate": "History last updated: {time}",
+  "refreshHistory": "Refresh history",
   "lastJobsUpdate": "Active jobs last updated: {time}",
   "nextJobsUpdate": "Next active jobs update in {time}",
   "jobsRefreshing": "Updating active jobs…",

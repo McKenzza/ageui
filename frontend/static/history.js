@@ -1,5 +1,5 @@
 import { t } from "./i18n.js";
-import { jobCell, jobDetailsButton, shortNode } from "./jobs.js";
+import { jobCell, jobDetailsButton, setHistoryRefreshState, shortNode } from "./jobs.js";
 
 const active = document.querySelector("#active-jobs-view");
 const history = document.querySelector("#job-history");
@@ -11,12 +11,18 @@ const status = document.querySelector("#history-status");
 const windowNote = document.querySelector("#history-window");
 const previous = document.querySelector("#history-previous");
 const next = document.querySelector("#history-next");
-const reload = document.querySelector("#history-reload");
 
 let page;
 let cursors = [""];
 let statusKey = "";
 let request;
+let updatedAt;
+
+function updateFooter() {
+  setHistoryRefreshState(history.hidden ? undefined : {
+    reload: reloadHistory, updatedAt, loading: Boolean(request),
+  });
+}
 
 function render() {
   const format = new Intl.DateTimeFormat(document.documentElement.lang, {
@@ -45,6 +51,7 @@ function render() {
   windowNote.hidden = !page?.truncated;
   previous.disabled = Boolean(request) || cursors.length < 2;
   next.disabled = Boolean(request) || !page?.next_cursor || Boolean(statusKey);
+  updateFooter();
 }
 
 async function load(targetCursors, reset = false) {
@@ -75,6 +82,7 @@ async function load(targetCursors, reset = false) {
     if (request !== controller) return;
     page = result;
     cursors = targetCursors;
+    if (targetCursors.length === 1) updatedAt = Date.now();
     statusKey = page.jobs.length ? "" : "historyEmpty";
   } catch {
     if (request === controller) statusKey = "historyError";
@@ -86,18 +94,22 @@ async function load(targetCursors, reset = false) {
   }
 }
 
+function reloadHistory() {
+  return load([""], true);
+}
+
 function showHistory(show) {
   active.hidden = show;
   history.hidden = !show;
   activeButton.setAttribute("aria-pressed", String(!show));
   historyButton.setAttribute("aria-pressed", String(show));
-  if (show && !page && !request) void load([""], true);
+  if (show && !page && !request) void reloadHistory();
+  else updateFooter();
 }
 
 activeButton.addEventListener("click", () => showHistory(false));
 historyButton.addEventListener("click", () => showHistory(true));
-limit.addEventListener("change", () => load([""], true));
-reload.addEventListener("click", () => load([""], true));
+limit.addEventListener("change", reloadHistory);
 previous.addEventListener("click", () => load(cursors.slice(0, -1)));
 next.addEventListener("click", () => load([...cursors, page.next_cursor]));
 document.addEventListener("languagechange", render);
