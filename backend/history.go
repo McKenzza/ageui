@@ -1,11 +1,10 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 )
@@ -38,67 +37,6 @@ type historyPage struct {
 	Truncated  bool         `json:"truncated"`
 }
 
-// scanAccountingTail visits complete records from newest to oldest and stops when visit returns false.
-func scanAccountingTail(ctx context.Context, path string, limit int64, visit func([]byte) bool) (bool, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return false, err
-	}
-	defer file.Close()
-
-	info, err := file.Stat()
-	if err != nil {
-		return false, err
-	}
-	if !info.Mode().IsRegular() {
-		return false, errors.New("accounting is not a regular file")
-	}
-	start := max(0, info.Size()-limit)
-	// The preceding byte identifies a record aligned exactly with the window.
-	boundary := max(0, start-1)
-	block := make([]byte, historyBlockSize)
-	record := make([]byte, maxAccountingRecord)
-	recordStart := len(record)
-	// Ignore everything after the last newline, including a write still in progress.
-	complete, oversized := false, false
-	for end := info.Size(); end > boundary; {
-		if err := ctx.Err(); err != nil {
-			return start > 0, err
-		}
-		offset := max(boundary, end-int64(len(block)))
-		data := block[:end-offset]
-		if _, err := file.ReadAt(data, offset); err != nil {
-			return start > 0, err
-		}
-		for len(data) > 0 {
-			index := bytes.LastIndexByte(data, '\n')
-			part := data[index+1:]
-			if complete && !oversized {
-				if len(part) > recordStart {
-					oversized = true
-				} else {
-					recordStart -= len(part)
-					copy(record[recordStart:], part)
-				}
-			}
-			if index < 0 {
-				break
-			}
-			if complete && !oversized && !visit(record[recordStart:]) {
-				return start > 0, nil
-			}
-			complete, oversized = true, false
-			recordStart = len(record)
-			data = data[:index]
-		}
-		end = offset
-	}
-	if start == 0 && complete && !oversized {
-		visit(record[recordStart:])
-	}
-	return start > 0, nil
-}
-
 func accountingSeconds(value int64) int64 {
 	// UGE installations can write Unix timestamps in milliseconds.
 	if value >= 100_000_000_000 {
@@ -107,10 +45,10 @@ func accountingSeconds(value int64) int64 {
 	return value
 }
 
-func parseAccountingRecord(line, owner string) (historyJob, bool) {
+func parseAccountingRecord(line string) (historyJob, string, bool) {
 	fields := strings.SplitN(line, ":", 14)
-	if len(fields) != 14 || fields[3] != owner || strings.HasPrefix(line, "#") {
-		return historyJob{}, false
+	if len(fields) != 14 || fields[3] == "" || strings.HasPrefix(line, "#") {
+		return historyJob{}, "", false
 	}
 	job := historyJob{Name: fields[4], Queue: fields[0], Node: fields[1]}
 	for _, field := range []struct {
@@ -122,53 +60,56 @@ func parseAccountingRecord(line, owner string) (historyJob, bool) {
 	} {
 		value, err := strconv.ParseInt(fields[field.index], 10, 64)
 		if err != nil {
-			return historyJob{}, false
+			return historyJob{}, "", false
 		}
 		*field.dest = value
 	}
 	job.Submitted = accountingSeconds(job.Submitted)
 	job.Started = accountingSeconds(job.Started)
 	job.Ended = accountingSeconds(job.Ended)
-	return job, job.ID > 0 && job.Ended > 0 && job.Ended < 253_402_300_800
+	return job, fields[3], job.ID > 0 && job.Ended > 0 && job.Ended < 253_402_300_800
 }
 
-func readHistoryPage(ctx context.Context, path, owner, cursor string, limit int, byteLimit int64) (historyPage, error) {
+func (key historyJobKey) cursor() string {
+	return strconv.FormatInt(key.id, 10) + "." + strconv.FormatInt(key.submitted, 10)
+}
+
+func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string, limit int, byteLimit int64) (historyPage, error) {
 	page := historyPage{Jobs: make([]historyJob, 0, limit)}
-	type jobKey struct{ id, submitted int64 }
-	seen := make(map[jobKey]struct{})
-	found := cursor == ""
-	var last string
-	truncated, err := scanAccountingTail(ctx, path, byteLimit, func(line []byte) bool {
-		job, ok := parseAccountingRecord(string(line), owner)
-		if !ok {
-			return true
+	err := idx.read(ctx, path, byteLimit, func(file io.ReaderAt) error {
+		page.Truncated = idx.window > 0
+		seen := make(map[historyJobKey]struct{})
+		found := cursor == ""
+		var last historyJobKey
+		records := idx.recordsForOwner(owner)
+		for i := len(records) - 1; i >= 0; i-- {
+			record := records[i]
+			key := record.key
+			if _, exists := seen[key]; exists {
+				continue
+			}
+			seen[key] = struct{}{}
+			if !found {
+				found = key.cursor() == cursor
+				continue
+			}
+			if len(page.Jobs) == limit {
+				page.NextCursor = last.cursor()
+				break
+			}
+			_, job, err := readIndexedJob(file, record, owner)
+			if err != nil {
+				return err
+			}
+			page.Jobs = append(page.Jobs, job)
+			last = key
 		}
-		// Job IDs may wrap. The submission time distinguishes reused IDs.
-		key := jobKey{job.ID, job.Submitted}
-		if _, exists := seen[key]; exists {
-			return true
-		}
-		seen[key] = struct{}{}
 		if !found {
-			found = strconv.FormatInt(job.ID, 10)+"."+strconv.FormatInt(job.Submitted, 10) == cursor
-			return true
+			return errHistoryCursor
 		}
-		if len(page.Jobs) == limit {
-			page.NextCursor = last
-			return false
-		}
-		page.Jobs = append(page.Jobs, job)
-		last = strconv.FormatInt(job.ID, 10) + "." + strconv.FormatInt(job.Submitted, 10)
-		return true
+		return nil
 	})
-	if err != nil {
-		return historyPage{}, err
-	}
-	if !found {
-		return historyPage{}, errHistoryCursor
-	}
-	page.Truncated = truncated
-	return page, nil
+	return page, err
 }
 
 func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, token, owner string) {
@@ -191,7 +132,7 @@ func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, to
 		writeError(w, http.StatusBadRequest, "invalid_history_cursor", "Недопустимый курсор истории.")
 		return
 	}
-	page, err := readHistoryPage(r.Context(), a.accountingFile, owner, cursor, limit, a.accountingBytes)
+	page, err := a.accounting.page(r.Context(), a.accountingFile, owner, cursor, limit, a.accountingBytes)
 	switch {
 	case errors.Is(err, errHistoryCursor):
 		writeError(w, http.StatusConflict, "history_changed", "История изменилась. Откройте первую страницу.")

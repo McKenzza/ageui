@@ -1,0 +1,230 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+)
+
+const accountingBoundarySize = 64
+
+type historyJobKey struct {
+	id, submitted int64
+}
+
+func (job historyJob) key() historyJobKey {
+	return historyJobKey{job.ID, job.Submitted}
+}
+
+type accountingRecord struct {
+	key    historyJobKey
+	offset int64
+	size   int
+}
+
+type ownerHistory struct {
+	records []accountingRecord
+	first   int
+}
+
+type accountingIndex struct {
+	mu sync.Mutex
+	// Metadata describes the open file as of the most recent successful update.
+	info       os.FileInfo
+	byteLimit  int64
+	window     int64
+	indexedEnd int64
+	boundary   []byte
+	owners     map[string]*ownerHistory
+}
+
+func (idx *accountingIndex) read(ctx context.Context, path string, limit int64, use func(io.ReaderAt) error) error {
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if err := idx.update(ctx, file, info, limit); err != nil {
+		return err
+	}
+	if err := use(file); err != nil {
+		if !errors.Is(err, errHistoryCursor) {
+			idx.info = nil
+		}
+		return err
+	}
+	return nil
+}
+
+// update reuses offsets when the active file has only grown. A new inode,
+// truncation or a changed boundary requires rebuilding the bounded index.
+func (idx *accountingIndex) update(ctx context.Context, file io.ReaderAt, info os.FileInfo, limit int64) error {
+	if !info.Mode().IsRegular() {
+		return errors.New("accounting is not a regular file")
+	}
+	start := max(0, info.Size()-limit)
+	sameFile := idx.info != nil && idx.byteLimit == limit && os.SameFile(idx.info, info)
+	if sameFile && info.Size() == idx.info.Size() && info.ModTime().Equal(idx.info.ModTime()) {
+		return nil
+	}
+
+	owners := idx.owners
+	from := start
+	if sameFile && info.Size() > idx.info.Size() && idx.indexedEnd-int64(len(idx.boundary)) >= start {
+		current, err := readAccountingBoundary(file, idx.indexedEnd, idx.window)
+		if err != nil {
+			return err
+		}
+		if bytes.Equal(current, idx.boundary) {
+			from = idx.indexedEnd
+		}
+	}
+	// Collect additions separately so a canceled or failed read cannot leave
+	// half an update in the shared index.
+	additions := make(map[string]*ownerHistory)
+	end, err := readAccountingRecords(ctx, file, from, info.Size(), func(line []byte, offset int64) {
+		job, owner, ok := parseAccountingRecord(string(line))
+		if !ok {
+			return
+		}
+		history := additions[owner]
+		if history == nil {
+			history = &ownerHistory{}
+			additions[strings.Clone(owner)] = history
+		}
+		history.records = append(history.records, accountingRecord{key: job.key(), offset: offset, size: len(line)})
+	})
+	if err != nil {
+		return err
+	}
+	boundary, err := readAccountingBoundary(file, end, start)
+	if err != nil {
+		return err
+	}
+
+	if from == start {
+		owners = additions
+	} else {
+		for owner, added := range additions {
+			if history := owners[owner]; history != nil {
+				history.records = append(history.records, added.records...)
+			} else {
+				owners[owner] = added
+			}
+		}
+		for owner, history := range owners {
+			records := history.records
+			history.first += sort.Search(len(records)-history.first, func(i int) bool {
+				return records[history.first+i].offset >= start
+			})
+			switch {
+			case history.first == len(records):
+				delete(owners, owner)
+			case history.first >= len(records)/2 && history.first > 0:
+				history.records = slices.Clone(records[history.first:])
+				history.first = 0
+			}
+		}
+	}
+	idx.info, idx.byteLimit, idx.window = info, limit, start
+	idx.indexedEnd, idx.boundary, idx.owners = end, boundary, owners
+	return nil
+}
+
+func readAccountingBoundary(file io.ReaderAt, end, start int64) ([]byte, error) {
+	boundary := make([]byte, min(end-start, accountingBoundarySize))
+	if len(boundary) == 0 {
+		return boundary, nil
+	}
+	_, err := file.ReadAt(boundary, end-int64(len(boundary)))
+	return boundary, err
+}
+
+// readAccountingRecords reads only [start,end), plus the byte before start
+// when needed. It returns the offset after the last complete line.
+func readAccountingRecords(ctx context.Context, file io.ReaderAt, start, end int64, visit func([]byte, int64)) (int64, error) {
+	discard := false
+	if start > 0 {
+		var previous [1]byte
+		if _, err := file.ReadAt(previous[:], start-1); err != nil {
+			return start, err
+		}
+		discard = previous[0] != '\n'
+	}
+	reader := bufio.NewReaderSize(io.NewSectionReader(file, start, end-start), historyBlockSize)
+	offset, complete := start, start
+	var record []byte
+	for {
+		if err := ctx.Err(); err != nil {
+			return complete, err
+		}
+		part, err := reader.ReadSlice('\n')
+		switch err {
+		case io.EOF:
+			if offset+int64(len(part)) != end {
+				return complete, io.ErrUnexpectedEOF
+			}
+			return complete, nil
+		case nil, bufio.ErrBufferFull:
+		default:
+			return complete, err
+		}
+
+		offset += int64(len(part))
+		if err == nil {
+			part = part[:len(part)-1]
+		}
+		discard = discard || len(record)+len(part) > maxAccountingRecord
+		if err == bufio.ErrBufferFull {
+			if !discard {
+				record = append(record, part...)
+			}
+			continue
+		}
+		if !discard {
+			if len(record) == 0 {
+				visit(part, complete)
+			} else {
+				visit(append(record, part...), complete)
+			}
+		}
+		complete, record, discard = offset, record[:0], false
+	}
+}
+
+func (idx *accountingIndex) recordsForOwner(owner string) []accountingRecord {
+	if history := idx.owners[owner]; history != nil {
+		return history.records[history.first:]
+	}
+	return nil
+}
+
+func readIndexedJob(file io.ReaderAt, record accountingRecord, owner string) (string, historyJob, error) {
+	line := make([]byte, record.size+1)
+	if _, err := file.ReadAt(line, record.offset); err != nil {
+		return "", historyJob{}, err
+	}
+	text := string(line[:record.size])
+	job, actualOwner, ok := parseAccountingRecord(text)
+	if line[record.size] != '\n' || !ok || actualOwner != owner || job.key() != record.key {
+		return "", historyJob{}, errors.New("accounting record changed after indexing")
+	}
+	return text, job, nil
+}

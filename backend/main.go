@@ -33,6 +33,7 @@ type application struct {
 	jobs            *jobCache
 	jobDetails      func(context.Context, int) ([]jobDetailField, error)
 	queues          []string
+	accounting      accountingIndex
 	accountingFile  string
 	accountingBytes int64
 }

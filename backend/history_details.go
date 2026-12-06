@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -54,14 +55,21 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 	}
 
 	var fields []jobDetailField
-	_, err := scanAccountingTail(r.Context(), a.accountingFile, a.accountingBytes, func(line []byte) bool {
-		record := string(line)
-		job, ok := parseAccountingRecord(record, owner)
-		if !ok || job.ID != id || job.Submitted != submitted {
-			return true
+	err := a.accounting.read(r.Context(), a.accountingFile, a.accountingBytes, func(file io.ReaderAt) error {
+		key := historyJobKey{id, submitted}
+		records := a.accounting.recordsForOwner(owner)
+		for i := len(records) - 1; i >= 0; i-- {
+			if records[i].key != key {
+				continue
+			}
+			record, job, err := readIndexedJob(file, records[i], owner)
+			if err != nil {
+				return err
+			}
+			fields = historyDetailFields(record, owner, job)
+			break
 		}
-		fields = historyDetailFields(record, owner, job)
-		return false
+		return nil
 	})
 
 	switch {

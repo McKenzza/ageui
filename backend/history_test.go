@@ -88,7 +88,8 @@ func TestHistoryNormalizesMillisecondsAcrossReadBlocks(t *testing.T) {
 	if err := os.WriteFile(file, []byte(data), 0600); err != nil {
 		t.Fatal(err)
 	}
-	first, err := readHistoryPage(context.Background(), file, "alice", "", 1, defaultHistoryBytes)
+	var index accountingIndex
+	first, err := index.page(context.Background(), file, "alice", "", 1, defaultHistoryBytes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +97,7 @@ func TestHistoryNormalizesMillisecondsAcrossReadBlocks(t *testing.T) {
 		first.Jobs[0].Submitted != 1796510000 || first.Jobs[0].Started != 1796510012 {
 		t.Fatalf("unexpected normalized first page: %+v", first)
 	}
-	second, err := readHistoryPage(context.Background(), file, "alice", first.NextCursor, 1, defaultHistoryBytes)
+	second, err := index.page(context.Background(), file, "alice", first.NextCursor, 1, defaultHistoryBytes)
 	if err != nil || len(second.Jobs) != 1 || second.Jobs[0].ID != 41 || second.Jobs[0].Ended != 1796500345 {
 		t.Fatalf("unexpected next page: %+v (%v)", second, err)
 	}
