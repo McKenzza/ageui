@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -70,7 +71,8 @@ func TestManualRefreshReturnsNewSnapshotOnFirstRequest(t *testing.T) {
 	app := &application{
 		origin: localOrigin,
 		jobs: &jobCache{
-			byOwner: map[string][]job{"alice": {{ID: 1}}},
+			byOwner:   map[string][]job{"alice": {{ID: 1}}},
+			updatedAt: time.Unix(1, 0),
 			query: func(context.Context) (map[string][]job, error) {
 				queries++
 				return map[string][]job{"alice": {{ID: 2}}, "bob": {{ID: 99}}}, nil
@@ -105,8 +107,34 @@ func TestManualRefreshReturnsNewSnapshotOnFirstRequest(t *testing.T) {
 	if before.Code != http.StatusOK || !strings.Contains(before.Body.String(), `"id":1`) || queries != 0 {
 		t.Fatalf("GET should read the cached jobs: %d %s, queries=%d", before.Code, before.Body, queries)
 	}
+	beforeTime, err := time.Parse(time.RFC3339, before.Header().Get("X-AgeUI-Jobs-Updated-At"))
+	if err != nil || !beforeTime.Equal(time.Unix(1, 0)) {
+		t.Fatalf("unexpected cached snapshot time: %v (%v)", beforeTime, err)
+	}
 	firstClick := request(http.MethodPost, "/api/jobs/refresh")
 	if firstClick.Code != http.StatusOK || !strings.Contains(firstClick.Body.String(), `"id":2`) || strings.Contains(firstClick.Body.String(), `"id":99`) || queries != 1 {
 		t.Fatalf("refresh should return new jobs immediately: %d %s, queries=%d", firstClick.Code, firstClick.Body, queries)
+	}
+	updatedAt, err := time.Parse(time.RFC3339, firstClick.Header().Get("X-AgeUI-Jobs-Updated-At"))
+	if err != nil || !updatedAt.After(beforeTime) {
+		t.Fatalf("refresh did not update snapshot time: %v (%v)", updatedAt, err)
+	}
+}
+
+func TestFailedJobsRefreshKeepsSnapshotTime(t *testing.T) {
+	updatedAt := time.Unix(1, 0)
+	done := make(chan struct{})
+	cache := &jobCache{
+		byOwner:     map[string][]job{"alice": {{ID: 1}}},
+		updatedAt:   updatedAt,
+		refreshDone: done,
+		query: func(context.Context) (map[string][]job, error) {
+			return nil, errors.New("qstat unavailable")
+		},
+	}
+	cache.refresh(done)
+	jobs, stale, gotTime := cache.forOwner("alice")
+	if !stale || len(jobs) != 1 || jobs[0].ID != 1 || !gotTime.Equal(updatedAt) {
+		t.Fatalf("failed refresh changed snapshot: jobs=%v, stale=%t, time=%v", jobs, stale, gotTime)
 	}
 }

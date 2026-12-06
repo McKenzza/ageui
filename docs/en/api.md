@@ -11,7 +11,7 @@
 
 API errors return JSON with a stable `code` and a Russian `error` message. For POST requests, the `Origin` header must match `AGEUI_ORIGIN`.
 
-Successful responses also include `X-AgeUI-Username` (the percent-encoded signed-in username) and `X-AgeUI-Build` (the backend build identifier).
+Successful responses also include `X-AgeUI-Username` (the percent-encoded signed-in username) and `X-AgeUI-Build` (the backend build identifier). The jobs list and refresh responses also include `X-AgeUI-Jobs-Updated-At`, the UTC RFC 3339 timestamp of the last successful snapshot. It remains unchanged when a refresh fails.
 
 Job ownership comes only from the server-side session established after LDAP password verification. Request parameters, bodies, and username headers cannot select another owner. The backend runs `qstat` as its own system account and filters the shared snapshot before returning it.
 

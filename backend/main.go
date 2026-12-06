@@ -106,9 +106,12 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		jobs, stale := a.jobs.forOwner(owner)
+		jobs, stale, updatedAt := a.jobs.forOwner(owner)
 		w.Header().Set("X-AgeUI-Username", url.PathEscape(owner))
 		w.Header().Set("X-AgeUI-Build", buildID)
+		if !updatedAt.IsZero() {
+			w.Header().Set("X-AgeUI-Jobs-Updated-At", updatedAt.UTC().Format(time.RFC3339))
+		}
 		if stale {
 			w.Header().Set("X-AgeUI-Jobs-Stale", "true")
 		}
@@ -219,7 +222,8 @@ func main() {
 		logger.Warn("grid_engine_queue_files_unavailable", "error", err)
 		queues = []string{}
 	}
-	cache := &jobCache{byOwner: initialJobs, query: engine.jobs, lastRefresh: time.Now()}
+	updatedAt := time.Now()
+	cache := &jobCache{byOwner: initialJobs, query: engine.jobs, lastRefresh: updatedAt, updatedAt: updatedAt}
 	go cache.refreshInBackground(ctx)
 	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails, queues: queues,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL}

@@ -171,22 +171,71 @@ document.addEventListener("languagechange", () => {
   updateFilters();
   render();
   showError(errorKey);
+  renderRefreshStatus();
 });
 
 const refreshButton = document.querySelector("#refresh-jobs");
+const lastRefresh = document.querySelector("#last-refresh");
+const lastRefreshTime = document.querySelector("#last-refresh-time");
+const countdown = document.querySelector("#refresh-countdown");
 const currentUser = document.querySelector("#current-user");
 const buildLabel = document.querySelector("#build-id");
 let nextRefresh = 0;
+let scheduledRefresh;
+let snapshotUpdatedAt;
+let statusTimer;
 let timer;
 let refreshing = false;
 let manualCooldown = false;
 let signedOut = false;
 
+function renderRefreshStatus() {
+  const language = document.documentElement.lang;
+  if (snapshotUpdatedAt !== undefined) {
+    const age = Math.max(0, Math.floor((Date.now() - snapshotUpdatedAt) / 1000));
+    const [value, unit] = age < 60 ? [age, "second"] :
+      age < 3600 ? [Math.floor(age / 60), "minute"] :
+      age < 86400 ? [Math.floor(age / 3600), "hour"] : [Math.floor(age / 86400), "day"];
+    const relative = age < 5 ? t("refreshJustNow") :
+      new Intl.RelativeTimeFormat(language).format(-value, unit);
+    lastRefreshTime.textContent = relative;
+    lastRefreshTime.dateTime = new Date(snapshotUpdatedAt).toISOString();
+    lastRefresh.title = t("lastJobsUpdate", {
+      time: new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "medium" }).format(snapshotUpdatedAt),
+    });
+  } else {
+    lastRefresh.title = t("lastJobsUpdate", { time: "—" });
+  }
+  if (refreshing) {
+    countdown.textContent = "…";
+    refreshButton.title = t("jobsRefreshing");
+  } else if (scheduledRefresh !== undefined) {
+    const seconds = Math.max(0, Math.ceil((scheduledRefresh - performance.now()) / 1000));
+    const remaining = new Intl.NumberFormat(language, { style: "unit", unit: "second", unitDisplay: "narrow" }).format(seconds);
+    countdown.textContent = remaining;
+    refreshButton.title = t("nextJobsUpdate", { time: remaining });
+  } else {
+    countdown.textContent = "—";
+    refreshButton.title = t("refreshNow");
+  }
+}
+
 function scheduleRefresh(spread = 0) {
   clearTimeout(timer);
+  scheduledRefresh = undefined;
   if (!document.hidden && !refreshing && !signedOut) {
-    timer = setTimeout(refreshJobs, Math.max(spread, nextRefresh - performance.now()));
+    const now = performance.now();
+    const delay = Math.max(spread, nextRefresh - now);
+    scheduledRefresh = now + delay;
+    timer = setTimeout(refreshJobs, delay);
   }
+  renderRefreshStatus();
+}
+
+function updateRefreshClock() {
+  clearInterval(statusTimer);
+  if (!document.hidden && !signedOut) statusTimer = setInterval(renderRefreshStatus, 1000);
+  renderRefreshStatus();
 }
 
 function resetRefreshInterval() {
@@ -216,6 +265,7 @@ async function refreshJobs(manual = false) {
   clearTimeout(timer);
   refreshing = true;
   updateRefreshButton();
+  renderRefreshStatus();
   try {
     const response = await fetch(manual ? "/api/jobs/refresh" : "/api/jobs", {
       method: manual ? "POST" : "GET",
@@ -243,7 +293,10 @@ async function refreshJobs(manual = false) {
     }
     buildLabel.textContent = response.headers.get("X-AgeUI-Build") ?? "—";
     render();
-    showError(response.headers.get("X-AgeUI-Jobs-Stale") === "true" ? "jobsStale" : "");
+    const stale = response.headers.get("X-AgeUI-Jobs-Stale") === "true";
+    const updatedAt = Date.parse(response.headers.get("X-AgeUI-Jobs-Updated-At"));
+    if (Number.isFinite(updatedAt)) snapshotUpdatedAt = updatedAt;
+    showError(stale ? "jobsStale" : "");
     document.querySelector("#jobs-screen").hidden = false;
     if (!queueCatalogLoaded) void loadQueueCatalog();
   } catch {
@@ -269,6 +322,7 @@ refreshButton.addEventListener("click", () => {
 
 document.addEventListener("visibilitychange", () => {
   scheduleRefresh(1000 + Math.random() * 4000);
+  updateRefreshClock();
 });
 
 const logoutDialog = document.querySelector("#logout-confirmation");
@@ -298,6 +352,7 @@ logoutForm.addEventListener("submit", async event => {
     if (!response.ok) throw new Error("Cannot log out");
     signedOut = true;
     clearTimeout(timer);
+    updateRefreshClock();
     location.replace("/login");
   } catch {
     logoutError.hidden = false;
@@ -307,6 +362,7 @@ logoutForm.addEventListener("submit", async event => {
   }
 });
 
+updateRefreshClock();
 refreshJobs();
 
 window.addEventListener("pageshow", event => {

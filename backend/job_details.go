@@ -72,7 +72,7 @@ func parseJobDetails(output string) []jobDetailField {
 
 func (a *application) serveJobDetails(w http.ResponseWriter, r *http.Request, token, owner, rawID string) {
 	id, err := strconv.Atoi(rawID)
-	jobs, _ := a.jobs.forOwner(owner)
+	jobs, _, _ := a.jobs.forOwner(owner)
 	if err != nil || id <= 0 || !slices.ContainsFunc(jobs, func(job job) bool { return job.ID == id }) {
 		writeError(w, http.StatusNotFound, "job_not_found", "Задание не найдено.")
 		return

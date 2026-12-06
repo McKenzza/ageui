@@ -31,17 +31,18 @@ type jobCache struct {
 	query       func(context.Context) (map[string][]job, error)
 	refreshDone chan struct{}
 	lastRefresh time.Time
+	updatedAt   time.Time
 }
 
-func (c *jobCache) forOwner(owner string) ([]job, bool) {
+func (c *jobCache) forOwner(owner string) ([]job, bool, time.Time) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
 	jobs := c.byOwner[owner]
 	if jobs == nil {
-		return []job{}, c.stale
+		return []job{}, c.stale, c.updatedAt
 	}
-	return jobs, c.stale
+	return jobs, c.stale, c.updatedAt
 }
 
 func (c *jobCache) refreshInBackground(ctx context.Context) {
@@ -93,6 +94,7 @@ func (c *jobCache) refresh(done chan struct{}) {
 	c.stale = err != nil
 	if err == nil {
 		c.byOwner = jobs
+		c.updatedAt = time.Now()
 	}
 	c.refreshDone = nil
 	close(done)
