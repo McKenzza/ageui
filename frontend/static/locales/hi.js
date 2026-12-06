@@ -1,4 +1,5 @@
 export default {
+  "apiDocs": "API दस्तावेज़",
   "confirmSignOut": "खाते से साइन आउट करें?",
   "cancel": "रद्द करें",
   "theme": "थीम",

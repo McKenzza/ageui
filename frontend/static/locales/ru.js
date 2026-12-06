@@ -1,4 +1,5 @@
 export default {
+  "apiDocs": "Документация API",
   "confirmSignOut": "Выйти из аккаунта?",
   "cancel": "Отмена",
   "theme": "Тема",

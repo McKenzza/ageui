@@ -494,3 +494,35 @@ button {
 }
 .error-page h1 { margin-top: .75rem; }
 .error-page a { color: inherit; }
+
+.settings-link {
+  display: block;
+  padding-block: .5rem;
+  color: inherit;
+  text-decoration: none;
+  border-radius: .4rem;
+}
+.api-docs {
+  inline-size: min(52rem, calc(100% - 2rem));
+  margin: 2rem auto;
+}
+.api-docs a { color: inherit; }
+.api-docs-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  padding: 0;
+  list-style: none;
+}
+.api-docs-section { margin-block: 1rem; padding: 1rem; }
+.api-docs-section h2:first-child { margin-block-start: 0; }
+.api-docs-section dt { font-weight: 600; }
+.api-docs-section dd { margin: .25rem 0 1rem; }
+.api-docs-section code { overflow-wrap: anywhere; }
+.api-docs-section pre {
+  padding: .8rem;
+  overflow: auto;
+  background: var(--table-head);
+  border: 1px solid var(--divider);
+  border-radius: .4rem;
+}

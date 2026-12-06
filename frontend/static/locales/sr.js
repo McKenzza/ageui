@@ -1,4 +1,5 @@
 export default {
+  "apiDocs": "API dokumentacija",
   "confirmSignOut": "Одјавити се са налога?",
   "cancel": "Откажи",
   "theme": "Тема",

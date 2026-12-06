@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API reference · Grid Engine</title>
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="mark" aria-hidden="true">GE</span> Grid Engine</div>
+  </header>
+  <main class="api-docs">
+    <a href="/">Back to jobs</a>
+    <h1>API reference</h1>
+    <p class="intro">AgeUI provides JSON endpoints for Grid Engine jobs and queues.</p>
+    <nav aria-label="On this page">
+      <ul class="api-docs-nav">
+        <li><a href="#authentication">Authentication</a></li>
+        <li><a href="#endpoints">Endpoints</a></li>
+        <li><a href="#errors">Errors</a></li>
+      </ul>
+    </nav>
+
+    <section class="panel api-docs-section" aria-labelledby="authentication">
+      <h2 id="authentication">Authentication</h2>
+      <p>Send LDAP credentials as form fields to <code>POST /api/login</code>. Use the session cookie returned by the server for subsequent requests. For every <code>POST</code>, set the <code>Origin</code> header to the configured AgeUI origin (<code>AGEUI_ORIGIN</code>).</p>
+      <p>The jobs endpoints return only jobs owned by the LDAP user in that session.</p>
+    </section>
+
+    <section class="panel api-docs-section" aria-labelledby="endpoints">
+      <h2 id="endpoints">Endpoints</h2>
+      <dl>
+        <dt><code>POST /api/login</code></dt>
+        <dd>Send <code>username</code> and <code>password</code> as <code>application/x-www-form-urlencoded</code>. Returns <code>204</code> and sets the session cookie.</dd>
+        <dt><code>POST /api/logout</code></dt>
+        <dd>Ends the session and clears its cookie. Returns <code>204</code>.</dd>
+        <dt><code>GET /api/jobs</code></dt>
+        <dd>Returns <code>200</code> and an array of the signed-in user's jobs. An empty list is <code>[]</code>. If a refresh fails, the last available list is returned with <code>X-AgeUI-Jobs-Stale: true</code>.</dd>
+        <dt><code>POST /api/jobs/refresh</code></dt>
+        <dd>Requests a fresh snapshot and returns the same response as <code>GET /api/jobs</code>. Concurrent refreshes share one scheduler query.</dd>
+        <dt><code>GET /api/jobs/&lt;id&gt;</code></dt>
+        <dd>Returns <code>200</code> and an array of <code>{ "name": "...", "value": "..." }</code> fields from <code>qstat -j</code>. Fields can include the submission command, requested resources and usage. Availability depends on what the scheduler reports.</dd>
+        <dt><code>GET /api/queues</code></dt>
+        <dd>Returns <code>200</code> and an array of queue names, or <code>[]</code> when queue information is unavailable.</dd>
+      </dl>
+      <h3>Example job list</h3>
+      <pre><code>[
+  {
+    "id": 42,
+    "name": "simulation",
+    "status": "running",
+    "queue": "compute.q",
+    "node": "node01.example.org",
+    "slots": 4
+  }
+]</code></pre>
+      <p><code>queue</code> and <code>node</code> can be <code>null</code>. The jobs list may also include <code>start_time</code> and <code>submission_time</code>. List and refresh responses include <code>X-AgeUI-Username</code> (percent-encoded) and <code>X-AgeUI-Build</code>.</p>
+    </section>
+
+    <section class="panel api-docs-section" aria-labelledby="errors">
+      <h2 id="errors">Errors</h2>
+      <p>API errors include a machine-readable <code>code</code> and a human-readable <code>error</code> message.</p>
+      <dl>
+        <dt><code>400 Bad Request</code></dt><dd>Malformed login form or missing fields.</dd>
+        <dt><code>401 Unauthorized</code></dt><dd>Invalid credentials or no valid session.</dd>
+        <dt><code>403 Forbidden</code></dt><dd>The origin of a POST request was rejected.</dd>
+        <dt><code>404 Not Found</code></dt><dd>Unknown endpoint or job details unavailable to the session user.</dd>
+        <dt><code>500 Internal Server Error</code></dt><dd>An internal error prevented the request from completing.</dd>
+        <dt><code>502 Bad Gateway</code></dt><dd>The backend or the job-details query could not respond successfully.</dd>
+        <dt><code>503 Service Unavailable</code></dt><dd>The LDAP directory is temporarily unavailable.</dd>
+      </dl>
+    </section>
+  </main>
+</body>
+</html>

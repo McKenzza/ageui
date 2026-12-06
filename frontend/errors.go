@@ -74,6 +74,8 @@ func pageHandler(files fs.FS, view *template.Template) http.HandlerFunc {
 			name = "index.html"
 		case "/login":
 			name = "login.html"
+		case "/docs/api":
+			name = "api-docs.html"
 		}
 		info, err := fs.Stat(files, name)
 		switch {
@@ -83,7 +85,7 @@ func pageHandler(files fs.FS, view *template.Template) http.HandlerFunc {
 			writePage(w, r, http.StatusForbidden)
 		case err != nil:
 			writePage(w, r, http.StatusInternalServerError)
-		case r.URL.Path == "/login":
+		case r.URL.Path == "/login" || r.URL.Path == "/docs/api":
 			http.ServeFileFS(w, r, files, name)
 		default:
 			static.ServeHTTP(w, r)

@@ -1,4 +1,5 @@
 export default {
+  "apiDocs": "API reference",
   "confirmSignOut": "Sign out of your account?",
   "cancel": "Cancel",
   "theme": "Theme",
