@@ -1,5 +1,5 @@
 import { t } from "./i18n.js";
-import { jobCell, jobDetailsButton } from "./jobs.js";
+import { jobCell, jobDetailsButton, shortNode } from "./jobs.js";
 
 const active = document.querySelector("#active-jobs-view");
 const history = document.querySelector("#job-history");
@@ -35,7 +35,7 @@ function render() {
     jobCell(row, "jobID", String(job.id));
     jobCell(row, "jobName", details);
     jobCell(row, "queue", job.queue || "—");
-    jobCell(row, "node", job.node || "—");
+    jobCell(row, "node", shortNode(job.node) || "—");
     jobCell(row, "historyFinished", format.format(job.end_time * 1000));
     jobCell(row, "historyExit", String(job.exit_status));
     jobCell(row, "historyFailedCode", String(job.failed));
