@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Code}} {{.Title}} · Grid Engine</title>
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="mark" aria-hidden="true">GE</span> Grid Engine</div>
+  </header>
+  <main class="login">
+    <section class="panel error-page" aria-labelledby="error-heading">
+      <p class="error-code">{{.Code}}</p>
+      <h1 id="error-heading">{{.Title}}</h1>
+      <p class="intro">{{.Message}}</p>
+      {{if .SignIn}}<a href="/login">Sign in</a>{{else}}<a href="/">Go to jobs</a>{{end}}
+    </section>
+  </main>
+</body>
+</html>

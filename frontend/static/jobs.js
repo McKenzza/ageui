@@ -220,7 +220,14 @@ async function refreshJobs(manual = false) {
       location.replace("/login");
       return;
     }
-    if (!response.ok) throw new Error("Cannot load jobs");
+    if (!response.ok) {
+      if (document.querySelector("#jobs-screen").hidden &&
+          (response.status === 403 || response.status === 429 || response.status >= 500)) {
+        location.replace(`/errors/${response.status}`);
+        return;
+      }
+      throw new Error("Cannot load jobs");
+    }
     allJobs = await response.json();
     updateFilters();
     const username = response.headers.get("X-AgeUI-Username");

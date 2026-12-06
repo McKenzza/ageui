@@ -5,6 +5,7 @@ import (
 	"embed"
 	"flag"
 	"fmt"
+	"html/template"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -16,7 +17,7 @@ import (
 	"ageui/internal/logging"
 )
 
-//go:embed static
+//go:embed static templates/error.html
 var assets embed.FS
 
 func main() {
@@ -37,26 +38,24 @@ func main() {
 		logger.Error("static_files_unavailable", "error", err)
 		os.Exit(1)
 	}
+	errorView, err := template.ParseFS(assets, "templates/error.html")
+	if err != nil {
+		logger.Error("error_template_unavailable", "error", err)
+		os.Exit(1)
+	}
 	proxy := httputil.NewSingleHostReverseProxy(upstream)
 	proxy.ErrorLog = slog.NewLogLogger(logger.Handler(), slog.LevelError)
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		logger.ErrorContext(r.Context(), "api_proxy_failed", "error_type", fmt.Sprintf("%T", err))
 		w.Header().Set("Cache-Control", "no-store")
-		http.Error(w, "API unavailable", http.StatusBadGateway)
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte(`{"code":"api_unavailable","error":"API unavailable"}`))
 	}
 
-	static := http.FileServer(http.FS(files))
 	mux := http.NewServeMux()
 	mux.Handle("/api/", proxy)
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
-		if r.URL.Path == "/login" {
-			http.ServeFileFS(w, r, files, "login.html")
-			return
-		}
-		static.ServeHTTP(w, r)
-	})
+	mux.Handle("/", pageHandler(files, errorView))
 	server := &http.Server{
 		Addr: *listen, Handler: logging.Access(logger, mux),
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),
