@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Changelog · Grid Engine</title>
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">GE</span> Grid Engine</a>
+  </header>
+  <main class="api-docs" aria-labelledby="changelog-heading">
+    <a href="/">Back to jobs</a>
+    <h1 id="changelog-heading">Changelog</h1>
+    <section class="panel api-docs-section" aria-label="Changes by commit">
+      <dl>
+        <dt>Roadmap <a href="https://github.com/McKenzza/ageui/commit/294410d28977436f0af383e5e0974a573c58b637cc641cc1bef77bdde3663c68"><code>294410d</code></a></dt>
+        <dd>Recorded planned history filters, array-job results, accounting archive search, and cluster diagnostics.</dd>
+        <dt>Context-aware refresh <a href="https://github.com/McKenzza/ageui/commit/784942a50e882a36301d7999383caf0b22bc730935171ae81d6a6e521896463e"><code>784942a</code></a></dt>
+        <dd>The footer refreshes the selected tab. Reloading History returns to its first page and keeps the selected page size.</dd>
+        <dt>Short node names in History <a href="https://github.com/McKenzza/ageui/commit/edceccc082045aa65e688c3ab25df2f01ca72147559a4bc094c632066fc0561d"><code>edceccc</code></a></dt>
+        <dd>The history list shortens qualified hostnames and displays IP addresses in full.</dd>
+        <dt>Clearer refresh labels <a href="https://github.com/McKenzza/ageui/commit/759999d179c37bc9b6220e808629c9904e192420528f91002ec3b634495306dc"><code>759999d</code></a></dt>
+        <dd>The footer shows elapsed time in readable steps. The interval choices are marked as approximate.</dd>
+        <dt>Incremental accounting index <a href="https://github.com/McKenzza/ageui/commit/dc2cc47ad81e67303ce50cff796a6137daff75836c1bfb3f0328ba18840dfc3f"><code>dc2cc47</code></a></dt>
+        <dd>History pages and job details share a bounded index. The backend processes new records as the file grows and rebuilds the index after rotation.</dd>
+        <dt>Refresh indicators <a href="https://github.com/McKenzza/ageui/commit/5c0edc88e2251329d81472bbe9231a8b2d33eb1b5471bf3ad2b73ba3b99528d5"><code>5c0edc8</code></a></dt>
+        <dd>The footer shows the last successful active-jobs update and a countdown to the next poll.</dd>
+        <dt>Session expiry and LDAP TLS <a href="https://github.com/McKenzza/ageui/commit/fe89bdee4fcddfac509066516cb8860123c81747c91fededb4f8c46629d27fc8"><code>fe89bde</code></a></dt>
+        <dd>Sessions expire after 24 hours by default, with a configurable lifetime. LDAP TLS is enabled by default.</dd>
+        <dt>Integration tests <a href="https://github.com/McKenzza/ageui/commit/8a21ec7550538440be962d24b750e6c71e3732c7b3d7a3341db9423aacba5276"><code>8a21ec7</code></a></dt>
+        <dd>Both services are tested together with local LDAP and Grid Engine fixtures.</dd>
+        <dt>Mobile history cards <a href="https://github.com/McKenzza/ageui/commit/b97c097cdf5867dfd3eb154dc9fd7a463f29bdbc427f9198335ac732a2c2cbf6"><code>b97c097</code></a></dt>
+        <dd>Completed jobs use cards on narrow screens and open the same details dialog as active jobs.</dd>
+        <dt>Completed job details <a href="https://github.com/McKenzza/ageui/commit/a85d4ff73b11d4494816d8b569af522449688b324e28d6775022d620c0c9707a"><code>a85d4ff</code></a></dt>
+        <dd>The history card displays available accounting fields, including timestamps, exit status, and resource usage.</dd>
+        <dt>Paginated job history <a href="https://github.com/McKenzza/ageui/commit/e5b57cb556da6350b8d3f5e06ca2ee9c123e313cde05c732e902693e0d0c4738"><code>e5b57cb</code></a></dt>
+        <dd>Completed jobs are scoped to the signed-in user and shown in pages of 10, 20, or 50. The accounting window is configurable.</dd>
+        <dt>API reference <a href="https://github.com/McKenzza/ageui/commit/ff83ef7b76fadb102385c3a66710c6370f9f1ddb9edcdc48c53b9fe6156b8cdb"><code>ff83ef7</code></a></dt>
+        <dd>Added a browser reference covering authentication, jobs, queues, and error responses.</dd>
+        <dt>HTTP error pages <a href="https://github.com/McKenzza/ageui/commit/5ce04fbcc31aa290c13be43f400c0b4f582d4ee279666f56cc4a3c10e7879eaf"><code>5ce04fb</code></a></dt>
+        <dd>Added browser pages for common HTTP errors and retained JSON errors for API requests.</dd>
+        <dt>Detailed active-job cards <a href="https://github.com/McKenzza/ageui/commit/09eb8695b446be0d1b9488055cfc8228d77ac32f87ba6e405b099f85c6b925ba"><code>09eb869</code></a></dt>
+        <dd>Cards load metadata and resource requests from qstat, open full screen on mobile, and keep the close button visible.</dd>
+        <dt>Job filters and mobile settings <a href="https://github.com/McKenzza/ageui/commit/9256015c99f68c5cec6f4e268795e5dac89aff4b4daf275af06ccba9e67a8936"><code>9256015</code></a></dt>
+        <dd>Added queue and node filters, along with a mobile layout for settings.</dd>
+        <dt>Live Grid Engine jobs <a href="https://github.com/McKenzza/ageui/commit/3b01103f7a87b39c3bf160531686621c4cfea5d9f9de92f9835675aaf3a9cc3c"><code>3b01103</code></a></dt>
+        <dd>The backend periodically refreshes a shared qstat snapshot and returns jobs owned by the signed-in user.</dd>
+        <dt>Structured service logs <a href="https://github.com/McKenzza/ageui/commit/77b9187dd9d434abc4238154c00813bae69a34d3545fe65327acb774aa4bdc4d"><code>77b9187</code></a></dt>
+        <dd>Frontend and backend emit structured logs for requests and operational events.</dd>
+        <dt>Light and dark themes <a href="https://github.com/McKenzza/ageui/commit/5d1dc4ec361198156d5aa0f866efdf2869ad58b5d9c2419b139c2ba6eddff9c8"><code>5d1dc4e</code></a></dt>
+        <dd>Added a theme switch and saved the selected appearance.</dd>
+        <dt>Serbian and Hindi <a href="https://github.com/McKenzza/ageui/commit/d934d66ccd64866bf400872d8b8f7a1df6e536b3353021178e102af5334d4292"><code>d934d66</code></a></dt>
+        <dd>Added Serbian and Hindi translations alongside English and Russian.</dd>
+        <dt>Nix builds <a href="https://github.com/McKenzza/ageui/commit/8d1b887c3f610bf85fa918e9205d910232ee1268299eede7cd11468cfcb92107"><code>8d1b887</code></a></dt>
+        <dd>Added a flake that builds the frontend and backend.</dd>
+        <dt>Separate frontend and backend <a href="https://github.com/McKenzza/ageui/commit/c76b2072d5bf9a0c8f1a9a076f4d2c89b2a7484e7beda1219301ae87aa00ad5e"><code>c76b207</code></a></dt>
+        <dd>Split AgeUI into two Go services and routed API requests through the frontend.</dd>
+      </dl>
+    </section>
+  </main>
+</body>
+</html>

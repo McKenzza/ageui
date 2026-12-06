@@ -13,6 +13,7 @@ export default {
   "historyEmpty": "No completed jobs in this accounting window.",
   "historyError": "Could not load job history.",
   "historyChanged": "The accounting window changed. Refresh to return to the first page.",
+  "changelog": "Changelog",
   "apiDocs": "API reference",
   "confirmSignOut": "Sign out of your account?",
   "cancel": "Cancel",

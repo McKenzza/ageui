@@ -69,13 +69,19 @@ func pageHandler(files fs.FS, view *template.Template) http.HandlerFunc {
 		}
 
 		name := strings.TrimPrefix(r.URL.Path, "/")
+		var page string
 		switch r.URL.Path {
 		case "/":
 			name = "index.html"
 		case "/login":
-			name = "login.html"
+			page = "login.html"
 		case "/docs/api":
-			name = "api-docs.html"
+			page = "api-docs.html"
+		case "/changelog":
+			page = "changelog.html"
+		}
+		if page != "" {
+			name = page
 		}
 		info, err := fs.Stat(files, name)
 		switch {
@@ -85,7 +91,7 @@ func pageHandler(files fs.FS, view *template.Template) http.HandlerFunc {
 			writePage(w, r, http.StatusForbidden)
 		case err != nil:
 			writePage(w, r, http.StatusInternalServerError)
-		case r.URL.Path == "/login" || r.URL.Path == "/docs/api":
+		case page != "":
 			http.ServeFileFS(w, r, files, name)
 		default:
 			static.ServeHTTP(w, r)

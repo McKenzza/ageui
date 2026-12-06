@@ -13,6 +13,7 @@ export default {
   "historyEmpty": "В доступной части accounting нет завершённых заданий.",
   "historyError": "Не удалось загрузить историю заданий.",
   "historyChanged": "Доступная часть accounting изменилась. Обновите список, чтобы вернуться на первую страницу.",
+  "changelog": "История изменений",
   "apiDocs": "Документация API",
   "confirmSignOut": "Выйти из аккаунта?",
   "cancel": "Отмена",

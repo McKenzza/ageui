@@ -10,7 +10,7 @@
       in {
         default = pkgs.buildGoModule {
           pname = "ageui";
-          version = "0.1.0";
+          version = "0.0.1-alpha";
 
           src = pkgs.lib.fileset.toSource {
             root = ./.;

@@ -13,6 +13,7 @@ export default {
   "historyEmpty": "Nema završenih zadataka u dostupnom delu evidencije.",
   "historyError": "Istorija zadataka nije dostupna.",
   "historyChanged": "Evidencija je promenjena. Osvežite za povratak na prvu stranicu.",
+  "changelog": "Историја измена",
   "apiDocs": "API dokumentacija",
   "confirmSignOut": "Одјавити се са налога?",
   "cancel": "Откажи",
