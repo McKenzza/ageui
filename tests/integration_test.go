@@ -1,0 +1,230 @@
+//go:build integration
+
+package tests
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+const allowedOrigin = "http://127.0.0.1:8000"
+
+func TestAgeUIThroughFrontend(t *testing.T) {
+	root := gridEngineFixture(t)
+	ldapURL := startLDAP(t)
+	backendAddr := serviceAddress(t)
+	frontendAddr := serviceAddress(t)
+	backend := build(t, "backend")
+	frontend := build(t, "frontend")
+	stopBackend := start(t, backend, "--listen", backendAddr, "--origin", allowedOrigin,
+		"--ldap-uri", ldapURL, "--ldap-user-dn", "uid={username},ou=people,dc=example,dc=org",
+		"--sge-root", root, "--sge-cell", "default", "--use-tls=false")
+	start(t, frontend, "--listen", frontendAddr, "--backend-url", "http://"+backendAddr)
+	base := "http://" + frontendAddr
+	waitForHTTP(t, base+"/login", http.StatusOK)
+	waitForHTTP(t, base+"/api/jobs", http.StatusUnauthorized)
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Jar: jar, Timeout: 15 * time.Second}
+	do := func(t *testing.T, method, path, origin string, form url.Values, want int) (http.Header, []byte) {
+		t.Helper()
+		req, err := http.NewRequest(method, base+path, strings.NewReader(form.Encode()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		if form != nil {
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != want {
+			t.Fatalf("%s %s got %d, want %d: %s", method, path, resp.StatusCode, want, body)
+		}
+		return resp.Header, body
+	}
+
+	t.Run("pages and errors", func(t *testing.T) {
+		for _, page := range []struct {
+			path, marker string
+			status       int
+		}{
+			{"/", "job-history-heading", 200},
+			{"/login", "loginHeading", 200},
+			{"/docs/api", "/api/jobs/history", 200},
+			{"/missing", "Not Found", 404},
+			{"/errors/401", "Unauthorized", 401},
+			{"/errors/403", "Forbidden", 403},
+			{"/errors/500", "Internal Server Error", 500},
+		} {
+			header, body := do(t, http.MethodGet, page.path, "", nil, page.status)
+			if !strings.HasPrefix(header.Get("Content-Type"), "text/html") || !strings.Contains(string(body), page.marker) {
+				t.Errorf("unexpected browser page %s: %s", page.path, body)
+			}
+		}
+	})
+	t.Run("session, jobs and accounting", func(t *testing.T) {
+		do(t, http.MethodGet, "/api/jobs", "", nil, 401)
+		do(t, http.MethodGet, "/api/jobs/history", "", nil, 401)
+		credentials := url.Values{"username": {"alice"}, "password": {"wrong"}}
+		do(t, http.MethodPost, "/api/login", "", credentials, 403)
+		do(t, http.MethodPost, "/api/login", allowedOrigin, credentials, 401)
+		credentials.Set("password", "fixture-password")
+		header, _ := do(t, http.MethodPost, "/api/login", allowedOrigin, credentials, 204)
+		if !strings.Contains(header.Get("Set-Cookie"), "HttpOnly") {
+			t.Fatal("login did not set an HttpOnly session cookie")
+		}
+
+		header, body := do(t, http.MethodGet, "/api/jobs?user=bob", "", nil, 200)
+		var jobs []struct {
+			ID   int
+			Name string
+		}
+		decode(t, body, &jobs)
+		if len(jobs) != 1 || jobs[0].ID != 42 || jobs[0].Name != "initial" || header.Get("X-AgeUI-Username") != "alice" {
+			t.Fatalf("unexpected jobs or owner header: %s", body)
+		}
+
+		_, body = do(t, http.MethodGet, "/api/jobs/42", "", nil, 200)
+		if !strings.Contains(string(body), "/fixture/job.sh") || strings.Contains(string(body), "PRIVATE") {
+			t.Fatalf("unexpected job details: %s", body)
+		}
+		do(t, http.MethodGet, "/api/jobs/43", "", nil, 404)
+		_, body = do(t, http.MethodGet, "/api/queues", "", nil, 200)
+		var queues []string
+		decode(t, body, &queues)
+		if len(queues) != 1 || queues[0] != "compute.q" {
+			t.Fatalf("unexpected queues: %s", body)
+		}
+
+		type historyPage struct {
+			Jobs []struct {
+				ID    int
+				Ended int64 `json:"end_time"`
+			}
+			Next string `json:"next_cursor"`
+		}
+		_, body = do(t, http.MethodGet, "/api/jobs/history?limit=10", "", nil, 200)
+		var first, second historyPage
+		decode(t, body, &first)
+		if len(first.Jobs) != 10 || first.Jobs[0].ID != 111 || first.Jobs[0].Ended != 1796510345 || first.Next == "" {
+			t.Fatalf("unexpected first history page: %s", body)
+		}
+		_, body = do(t, http.MethodGet, "/api/jobs/history?limit=10&cursor="+url.QueryEscape(first.Next), "", nil, 200)
+		decode(t, body, &second)
+		if len(second.Jobs) != 2 || second.Jobs[0].ID != 101 || second.Jobs[1].ID != 100 || second.Next != "" {
+			t.Fatalf("unexpected second history page: %s", body)
+		}
+		_, body = do(t, http.MethodGet, "/api/jobs/history/111?submission_time=1796510000", "", nil, 200)
+		if !strings.Contains(string(body), "ru_wallclock") {
+			t.Fatalf("missing history detail: %s", body)
+		}
+		do(t, http.MethodGet, "/api/jobs/history/900?submission_time=1796510000", "", nil, 404)
+
+		do(t, http.MethodPost, "/api/jobs/refresh", "", nil, 403)
+		writeFixture(t, root, "snapshot.xml", snapshot("updated"), 0o600)
+		_, body = do(t, http.MethodPost, "/api/jobs/refresh", allowedOrigin, nil, 200)
+		if !strings.Contains(string(body), "updated") {
+			t.Fatalf("refresh used an old snapshot: %s", body)
+		}
+		do(t, http.MethodPost, "/api/logout", allowedOrigin, nil, 204)
+		do(t, http.MethodGet, "/api/jobs", "", nil, 401)
+	})
+	t.Run("backend unavailable", func(t *testing.T) {
+		stopBackend()
+		header, body := do(t, http.MethodGet, "/api/jobs", "", nil, 502)
+		var failure map[string]string
+		decode(t, body, &failure)
+		if !strings.HasPrefix(header.Get("Content-Type"), "application/json") || failure["code"] != "api_unavailable" {
+			t.Fatalf("unexpected proxy error: %s", body)
+		}
+	})
+}
+
+func decode(t *testing.T, body []byte, target any) {
+	t.Helper()
+	if err := json.Unmarshal(body, target); err != nil {
+		t.Fatalf("invalid JSON: %v: %s", err, body)
+	}
+}
+
+func build(t *testing.T, component string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "ageui-"+component)
+	cmd := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-mod=readonly", "-o", path, "./"+component)
+	cmd.Dir = ".."
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("building %s: %v\n%s", component, err, output)
+	}
+	return path
+}
+
+func start(t *testing.T, binary string, args ...string) func() {
+	t.Helper()
+	log, err := os.CreateTemp(t.TempDir(), "service-*.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(binary, args...)
+	cmd.Stdout, cmd.Stderr = log, log
+	if err := cmd.Start(); err != nil {
+		_ = log.Close()
+		t.Fatal(err)
+	}
+	stopped := false
+	stop := func() {
+		if stopped {
+			return
+		}
+		stopped = true
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		_ = log.Close()
+	}
+	t.Cleanup(func() {
+		stop()
+		if t.Failed() {
+			output, _ := os.ReadFile(log.Name())
+			t.Logf("%s:\n%s", filepath.Base(binary), output)
+		}
+	})
+	return stop
+}
+
+func waitForHTTP(t *testing.T, endpoint string, status int) {
+	t.Helper()
+	client := &http.Client{Timeout: 250 * time.Millisecond}
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
+		resp, err := client.Get(endpoint)
+		if err == nil {
+			_ = resp.Body.Close()
+			if resp.StatusCode == status {
+				return
+			}
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatalf("%s did not become ready", endpoint)
+}
