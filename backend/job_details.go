@@ -1,0 +1,114 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"os/exec"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+type jobDetailField struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+var jobDetailNames = []string{
+	"start_time", "submission_time", "submit_cmd", "owner", "uid", "group", "gid",
+	"cwd", "sge_o_workdir", "sge_o_host", "script_file", "job_args",
+	"parallel environment", "granted_pe", "hard resource_list", "soft resource_list",
+	"hard_queue_list", "soft_queue_list", "usage", "binding",
+	"project", "department", "account", "stdout_path_list", "stderr_path_list",
+	"scheduling info", "error reason",
+}
+
+func (g *gridEngine) jobDetails(ctx context.Context, id int) ([]jobDetailField, error) {
+	query := exec.CommandContext(ctx, g.qstat, "-j", strconv.Itoa(id))
+	query.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
+	output, err := query.Output()
+	if err != nil {
+		return nil, fmt.Errorf("run Grid Engine qstat -j: %w", err)
+	}
+	return parseJobDetails(string(output)), nil
+}
+
+func parseJobDetails(output string) []jobDetailField {
+	var fields []jobDetailField
+	current := -1
+	for _, line := range strings.Split(output, "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if line[0] == ' ' || line[0] == '\t' {
+			if current >= 0 {
+				fields[current].Value += "\n" + strings.TrimSpace(line)
+			}
+			continue
+		}
+		current = -1
+		name, value, found := strings.Cut(line, ":")
+		if !found {
+			continue
+		}
+		name = strings.TrimSpace(name)
+		base := name
+		for _, prefix := range []string{"usage", "binding", "start_time", "error reason"} {
+			if suffix, ok := strings.CutPrefix(name, prefix+" "); ok {
+				if _, err := strconv.Atoi(strings.TrimSpace(suffix)); err == nil {
+					base = prefix
+				}
+			}
+		}
+		if base != "job_number" && !slices.Contains(jobDetailNames, base) {
+			continue
+		}
+		current = len(fields)
+		fields = append(fields, jobDetailField{Name: name, Value: strings.TrimSpace(value)})
+	}
+	return fields
+}
+
+func (a *application) serveJobDetails(w http.ResponseWriter, r *http.Request, token, owner, rawID string) {
+	id, err := strconv.Atoi(rawID)
+	jobs, _ := a.jobs.forOwner(owner)
+	if err != nil || id <= 0 || !slices.ContainsFunc(jobs, func(job job) bool { return job.ID == id }) {
+		writeError(w, http.StatusNotFound, "job_not_found", "Задание не найдено.")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), gridEngineTimeout)
+	defer cancel()
+	fields, err := a.jobDetails(ctx, id)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "job_details_unavailable", "Не удалось получить сведения о задании.")
+		return
+	}
+
+	// The snapshot can outlive a job. Verify the live record before exposing any fields.
+	var owners, ids int
+	var liveOwner, liveID string
+	for _, field := range fields {
+		switch field.Name {
+		case "owner":
+			owners++
+			liveOwner = field.Value
+		case "job_number":
+			ids++
+			liveID = field.Value
+		}
+	}
+	if owners != 1 || ids != 1 || liveOwner != owner || liveID != strconv.Itoa(id) {
+		writeError(w, http.StatusNotFound, "job_not_found", "Задание не найдено.")
+		return
+	}
+	if _, signedIn := a.sessions.Load(token); !signedIn {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
+		return
+	}
+	fields = slices.DeleteFunc(fields, func(field jobDetailField) bool {
+		return field.Name == "job_number" || field.Value == ""
+	})
+	writeJSON(w, http.StatusOK, fields)
+}

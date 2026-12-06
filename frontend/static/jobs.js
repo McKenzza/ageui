@@ -14,31 +14,70 @@ const empty = document.querySelector("#empty");
 
 const jobDetails = document.querySelector("#job-details");
 const jobDetailsFields = document.querySelector("#job-details-fields");
+const jobDetailsStatus = document.querySelector("#job-details-status");
 let jobDetailsTrigger;
+let jobDetailsRequest;
 
-function showJobDetails(job, trigger) {
-  const values = {
-    jobID: job.id,
-    jobName: job.name,
-    username: currentUser.textContent,
-    status: t(job.status),
-    queue: job.queue,
-    node: job.node,
-    slots: job.slots,
-  };
-  jobDetailsFields.replaceChildren(...Object.entries(values).flatMap(([field, value]) => {
+function renderJobDetails(job, fields = []) {
+  const values = [
+    { name: t("jobID"), value: job.id },
+    { name: t("jobName"), value: job.name },
+    { name: t("status"), value: t(job.status) },
+    { name: t("queue"), value: job.queue },
+    { name: t("node"), value: job.node },
+    { name: t("slots"), value: job.slots },
+  ];
+  for (const [name, value] of Object.entries({
+    owner: currentUser.textContent,
+    start_time: job.start_time,
+    submission_time: job.submission_time,
+  })) {
+    if (value && !fields.some(field => field.name === name)) values.push({ name, value });
+  }
+  jobDetailsFields.replaceChildren(...values.concat(fields).flatMap(({ name, value }) => {
     const label = document.createElement("dt");
-    label.textContent = t(field);
+    label.textContent = name;
     const description = document.createElement("dd");
     description.textContent = value === "" ? "—" : (value ?? "—");
     return [label, description];
   }));
+}
 
+async function showJobDetails(job, trigger) {
+  jobDetailsRequest?.abort();
+  const request = new AbortController();
+  jobDetailsRequest = request;
   jobDetailsTrigger = trigger;
+
+  renderJobDetails(job);
+  jobDetailsStatus.textContent = t("jobDetailsLoading");
   jobDetails.showModal();
+
+  try {
+    const response = await fetch(`/api/jobs/${encodeURIComponent(job.id)}`, { signal: request.signal });
+    if (request.signal.aborted || !jobDetails.open) return;
+    if (response.status === 401) {
+      location.replace("/login");
+      return;
+    }
+    if (!response.ok) {
+      jobDetailsStatus.textContent = t(response.status === 404 ? "jobDetailsMissing" : "jobDetailsFailed");
+      return;
+    }
+    const fields = await response.json();
+    if (request.signal.aborted || !jobDetails.open) return;
+    renderJobDetails(job, fields);
+    jobDetailsStatus.textContent = "";
+  } catch {
+    if (!request.signal.aborted && jobDetails.open) {
+      jobDetailsStatus.textContent = t("jobDetailsFailed");
+    }
+  }
 }
 
 jobDetails.addEventListener("close", () => {
+  if (jobDetails.open) return;
+  jobDetailsRequest?.abort();
   const target = jobDetailsTrigger?.isConnected ? jobDetailsTrigger : body.closest(".table-wrap");
   target.focus();
 });

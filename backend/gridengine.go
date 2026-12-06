@@ -35,13 +35,15 @@ func newGridEngine(ctx context.Context, root, cell string) (*gridEngine, error) 
 }
 
 type qstatJob struct {
-	Category string  `xml:"state,attr"`
-	State    string  `xml:"state"`
-	ID       int     `xml:"JB_job_number"`
-	Name     string  `xml:"JB_name"`
-	Owner    string  `xml:"JB_owner"`
-	Queue    *string `xml:"queue_name"`
-	Slots    int     `xml:"slots"`
+	Category       string  `xml:"state,attr"`
+	State          string  `xml:"state"`
+	ID             int     `xml:"JB_job_number"`
+	Name           string  `xml:"JB_name"`
+	Owner          string  `xml:"JB_owner"`
+	Queue          *string `xml:"queue_name"`
+	Slots          int     `xml:"slots"`
+	StartTime      string  `xml:"JAT_start_time"`
+	SubmissionTime string  `xml:"JB_submission_time"`
 }
 
 func (g *gridEngine) jobs(ctx context.Context) (map[string][]job, error) {
@@ -88,6 +90,7 @@ func parseGridEngineJobs(output []byte) (map[string][]job, error) {
 			byOwner[entry.Owner] = append(byOwner[entry.Owner], job{
 				ID: entry.ID, Name: entry.Name, Status: jobStatus(entry.State, entry.Category),
 				Queue: queue, Node: node, Slots: entry.Slots,
+				StartTime: entry.StartTime, SubmissionTime: entry.SubmissionTime,
 			})
 		}
 	}

@@ -31,6 +31,7 @@ type application struct {
 	secure       bool
 	sessions     sync.Map // Session token to LDAP username.
 	jobs         *jobCache
+	jobDetails   func(context.Context, int) ([]jobDetailField, error)
 	queues       []string
 }
 
@@ -61,9 +62,11 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	manualRefresh := r.Method == http.MethodPost && r.URL.Path == "/api/jobs/refresh"
+	jobDetailsID, jobDetailsRoute := strings.CutPrefix(r.URL.Path, "/api/jobs/")
+	jobDetailsRoute = r.Method == http.MethodGet && jobDetailsRoute && jobDetailsID != "" && !strings.Contains(jobDetailsID, "/")
 	queueList := r.Method == http.MethodGet && r.URL.Path == "/api/queues"
 	switch {
-	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList:
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || jobDetailsRoute:
 		if manualRefresh && r.Header.Get("Origin") != a.origin {
 			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
 			return
@@ -71,6 +74,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		owner, signedIn := a.sessions.Load(token)
 		if !signedIn {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
+			return
+		}
+		if jobDetailsRoute {
+			a.serveJobDetails(w, r, token, owner.(string), jobDetailsID)
 			return
 		}
 		if queueList {
@@ -200,7 +207,7 @@ func main() {
 	}
 	cache := &jobCache{byOwner: initialJobs, query: engine.jobs, lastRefresh: time.Now()}
 	go cache.refreshInBackground(ctx)
-	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, queues: queues}
+	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails, queues: queues}
 	server := &http.Server{
 		Addr: cfg.listen, Handler: logging.Access(logger, app),
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),

@@ -14,12 +14,14 @@ const (
 )
 
 type job struct {
-	ID     int     `json:"id"`
-	Name   string  `json:"name"`
-	Status string  `json:"status"`
-	Queue  *string `json:"queue"`
-	Node   *string `json:"node"`
-	Slots  int     `json:"slots"`
+	ID             int     `json:"id"`
+	Name           string  `json:"name"`
+	Status         string  `json:"status"`
+	Queue          *string `json:"queue"`
+	Node           *string `json:"node"`
+	Slots          int     `json:"slots"`
+	StartTime      string  `json:"start_time,omitempty"`
+	SubmissionTime string  `json:"submission_time,omitempty"`
 }
 
 type jobCache struct {

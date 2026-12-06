@@ -118,11 +118,14 @@
     </div>
   </footer>
   <dialog id="job-details" class="confirmation" aria-labelledby="job-details-heading">
-    <h2 id="job-details-heading" data-i18n="jobDetails">Job details</h2>
-    <dl id="job-details-fields" class="job-details-fields"></dl>
-    <form method="dialog" class="confirmation-actions">
+    <form method="dialog" class="job-details-header">
+      <h2 id="job-details-heading" data-i18n="jobDetails">Job details</h2>
       <button class="settings-action" type="submit" data-i18n="close" autofocus>Close</button>
     </form>
+    <div class="job-details-content">
+      <p id="job-details-status" role="status"></p>
+      <dl id="job-details-fields" class="job-details-fields"></dl>
+    </div>
   </dialog>
   <dialog id="logout-confirmation" class="confirmation" aria-labelledby="logout-heading">
     <form id="logout" method="post" action="/api/logout">
