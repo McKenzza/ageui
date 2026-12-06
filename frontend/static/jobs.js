@@ -193,11 +193,10 @@ function renderRefreshStatus() {
   const language = document.documentElement.lang;
   if (snapshotUpdatedAt !== undefined) {
     const age = Math.max(0, Math.floor((Date.now() - snapshotUpdatedAt) / 1000));
-    const [value, unit] = age < 60 ? [age, "second"] :
-      age < 3600 ? [Math.floor(age / 60), "minute"] :
+    const [value, unit] = age < 3600 ? [Math.floor(age / 60), "minute"] :
       age < 86400 ? [Math.floor(age / 3600), "hour"] : [Math.floor(age / 86400), "day"];
-    const relative = age < 5 ? t("refreshJustNow") :
-      new Intl.RelativeTimeFormat(language).format(-value, unit);
+    const relative = age < 10 ? t("refreshJustNow") :
+      age < 60 ? t("refreshLessThanMinute") : new Intl.RelativeTimeFormat(language).format(-value, unit);
     lastRefreshTime.textContent = relative;
     lastRefreshTime.dateTime = new Date(snapshotUpdatedAt).toISOString();
     lastRefresh.title = t("lastJobsUpdate", {
