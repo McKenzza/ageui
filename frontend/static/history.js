@@ -22,6 +22,7 @@ let page;
 let loadedSnapshot = "";
 let cursors = [];
 let currentPage = 0;
+let totalPages = 1;
 let statusKey = "";
 let request;
 let updatedAt;
@@ -62,7 +63,11 @@ function render() {
   status.textContent = statusKey ? t(statusKey) : "";
   windowNote.hidden = !page?.truncated;
   pageNumber.hidden = !page;
-  pageNumber.textContent = page ? t("historyPageNumber", { number: new Intl.NumberFormat(document.documentElement.lang).format(currentPage + 1) }) : "";
+  const numberFormat = new Intl.NumberFormat(document.documentElement.lang);
+  pageNumber.textContent = page ? t("historyPageNumber", {
+    number: numberFormat.format(currentPage + 1),
+    total: numberFormat.format(totalPages),
+  }) : "";
   previous.disabled = Boolean(request) || currentPage === 0;
   const hasNextPage = cursors[currentPage + 1] || page?.next_cursor;
   const older = page?.truncated && !hasNextPage;
@@ -102,6 +107,7 @@ async function load(targetPage, cursor, older = false) {
       page = result;
       currentPage = targetPage;
       cursors[targetPage] = result.page_cursor;
+      if (!cursor || older || result.snapshot_cursor === loadedSnapshot) totalPages = result.total_pages;
       if (!cursor || older) loadedSnapshot = result.snapshot_cursor;
       if (!cursor) updatedAt = Date.now();
       if (!older || !result.truncated || block + 1 === blocks) {

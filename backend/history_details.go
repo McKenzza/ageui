@@ -90,6 +90,26 @@ func historyDetailFields(record, owner string, job historyJob) []jobDetailField 
 			}
 		}
 	}
+	// Altair Grid Engine appends submission metadata after the binding fields.
+	// Older accounting formats end before these columns.
+	submission := strings.SplitN(record, ":", 53)
+	for _, column := range []struct {
+		index int
+		name  string
+	}{
+		{49, "submit_host"}, {50, "cwd"}, {51, "submit_cmd"},
+	} {
+		if column.index >= len(submission) {
+			break
+		}
+		value := strings.TrimSpace(submission[column.index])
+		if column.name == "cwd" || column.name == "submit_cmd" {
+			value = strings.ReplaceAll(value, "\xff", ":")
+		}
+		if value != "" && value != "NONE" {
+			fields = append(fields, jobDetailField{Name: column.name, Value: value})
+		}
+	}
 	return fields
 }
 
@@ -102,7 +122,7 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 	}
 
 	cursor := r.URL.Query().Get("cursor")
-	if len(cursor) > 120 {
+	if len(cursor) > maxHistoryCursorLength {
 		writeError(w, http.StatusBadRequest, "invalid_history_cursor", "Недопустимый курсор истории.")
 		return
 	}
@@ -116,9 +136,11 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 			return err
 		}
 		numbers := make(map[int64]int)
+		var olderFields []jobDetailField
 		for i := len(records) - 1; i >= 0 && records[i].offset >= snapshot.first; i-- {
 			record := records[i]
-			if record.offset >= snapshot.end || record.key != key {
+			if record.offset >= snapshot.end || record.key != key ||
+				(!snapshot.expanded && snapshot.isOlder(record)) {
 				continue
 			}
 			if err := r.Context().Err(); err != nil {
@@ -129,10 +151,17 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 				return err
 			}
 			if details.Fields == nil {
-				details.Fields = historyDetailFields(line, owner, job)
-				if !includeRecords {
-					break
+				if !snapshot.isOlder(record) {
+					details.Fields = historyDetailFields(line, owner, job)
+					if !includeRecords {
+						break
+					}
+				} else if olderFields == nil {
+					olderFields = historyDetailFields(line, owner, job)
 				}
+			}
+			if !includeRecords {
+				continue
 			}
 			columns := strings.SplitN(line, ":", 37)
 			task := accountingTask(columns)
@@ -141,6 +170,9 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 				TaskNumber: task, Started: job.Started, Ended: job.Ended,
 				RuntimeSeconds: accountingRuntime(columns, job), Failed: job.Failed, ExitStatus: job.ExitStatus,
 			})
+		}
+		if details.Fields == nil {
+			details.Fields = olderFields
 		}
 		for i := range details.Records {
 			record := &details.Records[i]

@@ -83,7 +83,7 @@ func handleBind(conn net.Conn) {
 	_, _ = conn.Write(response.Bytes())
 }
 
-func gridEngineFixture(t *testing.T) string {
+func gridEngineFixture(t *testing.T, ended int64) string {
 	t.Helper()
 	root := t.TempDir()
 	writeFixture(t, root, "util/arch", "#!/bin/sh\nprintf '%s\\n' lx-amd64\n", 0o700)
@@ -100,9 +100,9 @@ esac
 	writeFixture(t, root, "default/spool/qmaster/cqueues/compute.q", "qname compute.q\n", 0o600)
 	var records strings.Builder
 	for id := 100; id <= 111; id++ {
-		fmt.Fprintf(&records, "compute.q:node1:eda:alice:job-%d:%d:acct:0:1796510000000:1796510012:1796510345678:0:0:333\n", id, id)
+		fmt.Fprintf(&records, "compute.q:node1:eda:alice:job-%d:%d:acct:0:1796510000000:1796510012:%d:0:0:333\n", id, id, ended*1000+678)
 	}
-	records.WriteString("compute.q:node1:eda:bob:private:900:acct:0:1796510000:1796510012:1796510345:0:0:333\n")
+	fmt.Fprintf(&records, "compute.q:node1:eda:bob:private:900:acct:0:1796510000:1796510012:%d:0:0:333\n", ended)
 	writeFixture(t, root, "default/common/accounting", records.String(), 0o600)
 	return root
 }

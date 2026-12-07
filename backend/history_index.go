@@ -28,6 +28,7 @@ func (job historyJob) key() historyJobKey {
 type accountingRecord struct {
 	key    historyJobKey
 	offset int64
+	ended  int64
 	size   int
 }
 
@@ -94,7 +95,8 @@ func (idx *accountingIndex) update(ctx context.Context, file io.ReaderAt, info o
 
 	owners := idx.owners
 	from := start
-	if sameFile && info.Size() > idx.info.Size() && idx.indexedEnd-int64(len(idx.boundary)) >= start {
+	if sameFile && info.Size() > idx.info.Size() && info.Size()-idx.indexedEnd <= initialHistoryBytes &&
+		idx.indexedEnd-int64(len(idx.boundary)) >= start {
 		current, err := readAccountingBoundary(file, idx.indexedEnd, idx.window)
 		if err != nil {
 			return err
@@ -102,6 +104,10 @@ func (idx *accountingIndex) update(ctx context.Context, file io.ReaderAt, info o
 		if bytes.Equal(current, idx.boundary) {
 			from = idx.indexedEnd
 		}
+	}
+	if from == start {
+		start = max(start, info.Size()-initialHistoryBytes)
+		from = start
 	}
 	// Collect additions separately so a canceled or failed read cannot leave
 	// half an update in the shared index.
@@ -148,7 +154,7 @@ func (idx *accountingIndex) update(ctx context.Context, file io.ReaderAt, info o
 	return nil
 }
 
-// Extend the shared index only when a client asks for an older block.
+// Extend the shared index backwards without changing existing offsets.
 func (idx *accountingIndex) extend(ctx context.Context, file io.ReaderAt, start int64) error {
 	if start >= idx.window {
 		return nil
@@ -187,7 +193,7 @@ func indexAccountingRange(ctx context.Context, file io.ReaderAt, start, end, bef
 			history = &ownerHistory{}
 			owners[strings.Clone(owner)] = history
 		}
-		history.records = append(history.records, accountingRecord{key: job.key(), offset: offset, size: len(line)})
+		history.records = append(history.records, accountingRecord{key: job.key(), offset: offset, ended: job.Ended, size: len(line)})
 	})
 	return owners, complete, err
 }

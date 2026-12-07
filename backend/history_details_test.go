@@ -95,7 +95,7 @@ func TestHistoryExecutionRecordsKeepArrayFailuresAndRetriesInSnapshot(t *testing
 	}
 	app := &application{accountingFile: path, accountingBytes: defaultHistoryBytes}
 	app.sessions.start("token", "alice", time.Now().Add(defaultSessionTTL))
-	page, err := app.accounting.page(context.Background(), path, "alice", "", 20, defaultHistoryBytes, historyFilters{}, false)
+	page, err := app.accounting.page(context.Background(), path, "alice", "", 20, defaultHistoryBytes, historyFilters{}, false, 0)
 	if err != nil || len(page.Jobs) != 1 || page.Jobs[0].TaskNumber == nil || *page.Jobs[0].TaskNumber != 1 {
 		t.Fatalf("unexpected history page: %+v, %v", page, err)
 	}
@@ -127,6 +127,23 @@ func TestHistoryExecutionRecordsKeepArrayFailuresAndRetriesInSnapshot(t *testing
 		if got.TaskNumber == nil || *got.TaskNumber != want.task || got.RecordNumber != want.number ||
 			got.Failed != want.failed || got.ExitStatus != want.exit || got.RuntimeSeconds == nil || *got.RuntimeSeconds != want.runtime {
 			t.Errorf("record %d: %+v, want %+v", i, got, want)
+		}
+	}
+}
+
+func TestHistoryDetailsIncludeSubmissionMetadata(t *testing.T) {
+	columns := make([]string, 53)
+	columns[49], columns[50], columns[51], columns[52] = "submit.example.com", "/work/a\xffb", "qsub -v URI=a\xffb job.sh", "123"
+	fields := historyDetailFields(strings.Join(columns, ":"), "alice", historyJob{})
+	values := make(map[string]string)
+	for _, field := range fields {
+		values[field.Name] = field.Value
+	}
+	for name, want := range map[string]string{
+		"submit_host": "submit.example.com", "cwd": "/work/a:b", "submit_cmd": "qsub -v URI=a:b job.sh",
+	} {
+		if values[name] != want {
+			t.Errorf("%s = %q, want %q", name, values[name], want)
 		}
 	}
 }

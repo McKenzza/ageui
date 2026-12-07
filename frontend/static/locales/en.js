@@ -1,5 +1,5 @@
 export default {
-  "historyPageNumber": "Page {number}",
+  "historyPageNumber": "Page {number}/{total}",
   "exitCodeSuccess": "The program returned zero and Grid Engine reported no failure.",
   "exitCodeZeroWithFailure": "The record contains a zero exit code and a separate Grid Engine failure. See the scheduler code.",
   "exitCodeUndefined": "Forced deletion leaves the exit code undefined.",

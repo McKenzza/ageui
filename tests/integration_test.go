@@ -20,7 +20,8 @@ import (
 const allowedOrigin = "http://127.0.0.1:8000"
 
 func TestAgeUIThroughFrontend(t *testing.T) {
-	root := gridEngineFixture(t)
+	ended := time.Now().Unix()
+	root := gridEngineFixture(t, ended)
 	ldapURL := startLDAP(t)
 	backendAddr := serviceAddress(t)
 	frontendAddr := serviceAddress(t)
@@ -124,17 +125,18 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 				ID    int
 				Ended int64 `json:"end_time"`
 			}
-			Next string `json:"next_cursor"`
+			Next       string `json:"next_cursor"`
+			TotalPages int    `json:"total_pages"`
 		}
 		_, body = do(t, http.MethodGet, "/api/jobs/history?limit=10", "", nil, 200)
 		var first, second historyPage
 		decode(t, body, &first)
-		if len(first.Jobs) != 10 || first.Jobs[0].ID != 111 || first.Jobs[0].Ended != 1796510345 || first.Next == "" {
+		if len(first.Jobs) != 10 || first.Jobs[0].ID != 111 || first.Jobs[0].Ended != ended || first.Next == "" || first.TotalPages != 2 {
 			t.Fatalf("unexpected first history page: %s", body)
 		}
 		_, body = do(t, http.MethodGet, "/api/jobs/history?limit=10&cursor="+url.QueryEscape(first.Next), "", nil, 200)
 		decode(t, body, &second)
-		if len(second.Jobs) != 2 || second.Jobs[0].ID != 101 || second.Jobs[1].ID != 100 || second.Next != "" {
+		if len(second.Jobs) != 2 || second.Jobs[0].ID != 101 || second.Jobs[1].ID != 100 || second.Next != "" || second.TotalPages != 2 {
 			t.Fatalf("unexpected second history page: %s", body)
 		}
 		_, body = do(t, http.MethodGet, "/api/jobs/history/111?submission_time=1796510000", "", nil, 200)
