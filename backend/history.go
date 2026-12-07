@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -32,9 +34,10 @@ type historyJob struct {
 }
 
 type historyPage struct {
-	Jobs       []historyJob `json:"jobs"`
-	NextCursor string       `json:"next_cursor,omitempty"`
-	Truncated  bool         `json:"truncated"`
+	Jobs           []historyJob `json:"jobs"`
+	SnapshotCursor string       `json:"snapshot_cursor"`
+	NextCursor     string       `json:"next_cursor,omitempty"`
+	Truncated      bool         `json:"truncated"`
 }
 
 func accountingSeconds(value int64) int64 {
@@ -70,31 +73,78 @@ func parseAccountingRecord(line string) (historyJob, string, bool) {
 	return job, fields[3], job.ID > 0 && job.Ended > 0 && job.Ended < 253_402_300_800
 }
 
-func (key historyJobKey) cursor() string {
-	return strconv.FormatInt(key.id, 10) + "." + strconv.FormatInt(key.submitted, 10)
+type historySnapshot struct {
+	generation                 string
+	window, first, end, before int64
+}
+
+func (snapshot historySnapshot) cursor(before int64) string {
+	return fmt.Sprintf("%s.%d.%d.%d.%d", snapshot.generation, snapshot.window, snapshot.first, snapshot.end, before)
+}
+
+func (idx *accountingIndex) historySnapshot(cursor string, records []accountingRecord) (historySnapshot, error) {
+	if cursor == "" {
+		first := idx.indexedEnd
+		if len(records) != 0 {
+			first = records[0].offset
+		}
+		return historySnapshot{idx.generation, idx.window, first, idx.indexedEnd, idx.indexedEnd}, nil
+	}
+
+	parts := strings.Split(cursor, ".")
+	if len(parts) != 5 || parts[0] != idx.generation {
+		return historySnapshot{}, errHistoryCursor
+	}
+	snapshot := historySnapshot{generation: parts[0]}
+	for i, field := range []*int64{&snapshot.window, &snapshot.first, &snapshot.end, &snapshot.before} {
+		value, err := strconv.ParseInt(parts[i+1], 10, 64)
+		if err != nil || value < 0 {
+			return historySnapshot{}, errHistoryCursor
+		}
+		*field = value
+	}
+	if snapshot.window > snapshot.first || snapshot.first < idx.window ||
+		snapshot.first > snapshot.before || snapshot.before > snapshot.end || snapshot.end > idx.indexedEnd {
+		return historySnapshot{}, errHistoryCursor
+	}
+	for _, boundary := range []int64{snapshot.first, snapshot.before} {
+		if boundary == snapshot.end {
+			continue
+		}
+		i := sort.Search(len(records), func(i int) bool { return records[i].offset >= boundary })
+		if i == len(records) || records[i].offset != boundary {
+			return historySnapshot{}, errHistoryCursor
+		}
+	}
+	return snapshot, nil
 }
 
 func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string, limit int, byteLimit int64) (historyPage, error) {
 	page := historyPage{Jobs: make([]historyJob, 0, limit)}
 	err := idx.read(ctx, path, byteLimit, func(file io.ReaderAt) error {
-		page.Truncated = idx.window > 0
-		seen := make(map[historyJobKey]struct{})
-		found := cursor == ""
-		var last historyJobKey
 		records := idx.recordsForOwner(owner)
-		for i := len(records) - 1; i >= 0; i-- {
+		snapshot, err := idx.historySnapshot(cursor, records)
+		if err != nil {
+			return err
+		}
+		page.Truncated = snapshot.window > 0
+		page.SnapshotCursor = snapshot.cursor(snapshot.end)
+		upper := sort.Search(len(records), func(i int) bool { return records[i].offset >= snapshot.end })
+		seen := make(map[historyJobKey]struct{})
+		var last int64
+		for i := upper - 1; i >= 0 && records[i].offset >= snapshot.first; i-- {
 			record := records[i]
-			key := record.key
-			if _, exists := seen[key]; exists {
+			if _, exists := seen[record.key]; exists {
 				continue
 			}
-			seen[key] = struct{}{}
-			if !found {
-				found = key.cursor() == cursor
+			// Remember records on previous pages as well, so earlier lines
+			// for those jobs do not reappear farther back in the snapshot.
+			seen[record.key] = struct{}{}
+			if record.offset >= snapshot.before {
 				continue
 			}
 			if len(page.Jobs) == limit {
-				page.NextCursor = last.cursor()
+				page.NextCursor = snapshot.cursor(last)
 				break
 			}
 			_, job, err := readIndexedJob(file, record, owner)
@@ -102,10 +152,7 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 				return err
 			}
 			page.Jobs = append(page.Jobs, job)
-			last = key
-		}
-		if !found {
-			return errHistoryCursor
+			last = record.offset
 		}
 		return nil
 	})
@@ -128,7 +175,7 @@ func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, to
 		}
 	}
 	cursor := query.Get("cursor")
-	if len(cursor) > 41 {
+	if len(cursor) > 120 {
 		writeError(w, http.StatusBadRequest, "invalid_history_cursor", "Недопустимый курсор истории.")
 		return
 	}

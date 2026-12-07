@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -122,5 +124,62 @@ func TestAccountingWindowConfiguration(t *testing.T) {
 		if (err != nil) != (tc.want == 0) || tc.want != 0 && cfg.accountingBytes != tc.want {
 			t.Errorf("window %q: got %d (%v), want %d", tc.value, cfg.accountingBytes, err, tc.want)
 		}
+	}
+}
+
+func TestHistorySnapshotSurvivesAppendedRecordsAndRejectsRotation(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "accounting")
+	record := func(id int) string { return accountingFixtureRecord("alice", id) }
+	initial := strings.Repeat("# filler\n", 50) + record(1) + record(2) + record(3)
+	if err := os.WriteFile(path, []byte(initial), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var index accountingIndex
+	read := func(cursor string) (historyPage, error) {
+		return index.page(context.Background(), path, "alice", cursor, 2, int64(len(initial)-5))
+	}
+	first, err := read("")
+	if err != nil || len(first.Jobs) != 2 || first.Jobs[0].ID != 3 || first.Jobs[1].ID != 2 || first.NextCursor == "" || first.SnapshotCursor == "" {
+		t.Fatalf("first page: %+v, %v", first, err)
+	}
+
+	appended := record(2) + record(4)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(appended); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := read(first.NextCursor)
+	if err != nil || len(second.Jobs) != 1 || second.Jobs[0].ID != 1 || second.NextCursor != "" {
+		t.Fatalf("second page after append: %+v, %v", second, err)
+	}
+	back, err := read(first.SnapshotCursor)
+	if err != nil || !reflect.DeepEqual(back, first) {
+		t.Fatalf("back to first page: %+v, %v", back, err)
+	}
+	refreshed, err := read("")
+	if err != nil || len(refreshed.Jobs) != 2 || refreshed.Jobs[0].ID != 4 || refreshed.Jobs[1].ID != 2 {
+		t.Fatalf("fresh snapshot: %+v, %v", refreshed, err)
+	}
+
+	if err := os.Rename(path, path+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(initial+appended), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := read(first.NextCursor); !errors.Is(err, errHistoryCursor) {
+		t.Fatalf("rotated cursor: got %v, want %v", err, errHistoryCursor)
+	}
+	if replacement, err := read(""); err != nil || !reflect.DeepEqual(replacement.Jobs, refreshed.Jobs) {
+		t.Fatalf("new snapshot after rotation: %+v, %v", replacement, err)
 	}
 }

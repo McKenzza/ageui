@@ -81,8 +81,8 @@ async function load(targetCursors, reset = false) {
     const result = await response.json();
     if (request !== controller) return;
     page = result;
-    cursors = targetCursors;
-    if (targetCursors.length === 1) updatedAt = Date.now();
+    cursors = [result.snapshot_cursor, ...targetCursors.slice(1)];
+    if (!targetCursors.at(-1)) updatedAt = Date.now();
     statusKey = page.jobs.length ? "" : "historyEmpty";
   } catch {
     if (request === controller) statusKey = "historyError";

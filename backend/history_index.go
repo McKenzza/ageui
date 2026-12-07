@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"io"
 	"os"
@@ -42,6 +44,7 @@ type accountingIndex struct {
 	window     int64
 	indexedEnd int64
 	boundary   []byte
+	generation string
 	owners     map[string]*ownerHistory
 }
 
@@ -120,6 +123,11 @@ func (idx *accountingIndex) update(ctx context.Context, file io.ReaderAt, info o
 	}
 
 	if from == start {
+		var generation [16]byte
+		if _, err := rand.Read(generation[:]); err != nil {
+			return err
+		}
+		idx.generation = hex.EncodeToString(generation[:])
 		owners = additions
 	} else {
 		for owner, added := range additions {
