@@ -33,6 +33,8 @@ type application struct {
 	jobs            *jobCache
 	jobDetails      func(context.Context, int) ([]jobDetailField, error)
 	queues          []string
+	queueUsage      queueUsageCache
+	nodes           []string
 	accounting      accountingIndex
 	accountingFile  string
 	accountingBytes int64
@@ -71,8 +73,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	jobDetailsID, jobDetailsRoute := strings.CutPrefix(r.URL.Path, "/api/jobs/")
 	jobDetailsRoute = r.Method == http.MethodGet && !jobHistory && jobDetailsRoute && jobDetailsID != "" && !strings.Contains(jobDetailsID, "/")
 	queueList := r.Method == http.MethodGet && r.URL.Path == "/api/queues"
+	queueUsage := r.Method == http.MethodGet && r.URL.Path == "/api/queues/usage"
+	nodeList := r.Method == http.MethodGet && r.URL.Path == "/api/nodes"
 	switch {
-	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || jobHistory || jobHistoryDetails || jobDetailsRoute:
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || nodeList || jobHistory || jobHistoryDetails || jobDetailsRoute:
 		if manualRefresh && r.Header.Get("Origin") != a.origin {
 			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
 			return
@@ -96,6 +100,18 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if queueList {
 			writeJSON(w, http.StatusOK, a.queues)
+			return
+		}
+		if queueUsage {
+			writeJSON(w, http.StatusOK, a.queueUsage.rows(a.queues))
+			return
+		}
+		if nodeList {
+			if a.nodes == nil {
+				writeError(w, http.StatusServiceUnavailable, "nodes_unavailable", "Список вычислительных узлов недоступен.")
+				return
+			}
+			writeJSON(w, http.StatusOK, a.nodes)
 			return
 		}
 		if manualRefresh {
@@ -223,12 +239,17 @@ func main() {
 		logger.Warn("grid_engine_queue_files_unavailable", "error", err)
 		queues = []string{}
 	}
+	nodes, err := readGridEngineNodes(cfg.sgeRoot, cfg.sgeCell)
+	if err != nil {
+		logger.Warn("grid_engine_node_files_unavailable", "error", err)
+	}
 	updatedAt := time.Now()
 	cache := &jobCache{byOwner: initialJobs, query: engine.jobs, lastRefresh: updatedAt, updatedAt: updatedAt}
 	go cache.refreshInBackground(ctx)
-	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails, queues: queues,
+	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails, queues: queues, nodes: nodes,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL}
 	go app.sessions.cleanup(ctx)
+	go app.queueUsage.refresh(ctx, engine)
 	server := &http.Server{
 		Addr: cfg.listen, Handler: logging.Access(logger, app),
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),

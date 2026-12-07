@@ -1,4 +1,13 @@
 export default {
+  "queueUsageSummary": "{percent} · {used}/{total} स्लॉट",
+  "queueUsageUnavailable": "उपयोग की जानकारी उपलब्ध नहीं है",
+  "jobsTab": "कार्य",
+  "queuesTab": "कतारें",
+  "nodesTab": "नोड",
+  "clusterViews": "क्लस्टर अनुभाग",
+  "catalogLoading": "लोड हो रहा है…",
+  "catalogEmpty": "कोई प्रविष्टि नहीं है।",
+  "catalogUnavailable": "सूची लोड नहीं हो सकी।",
   "historyPageNumber": "पेज {number}/{total}",
   "exitCodeSuccess": "प्रोग्राम ने शून्य लौटाया और Grid Engine ने कोई विफलता दर्ज नहीं की।",
   "exitCodeZeroWithFailure": "रिकॉर्ड में निकास कोड शून्य है और Grid Engine की अलग विफलता दर्ज है। शेड्यूलर कोड देखें।",

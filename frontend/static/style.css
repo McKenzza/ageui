@@ -584,7 +584,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 @media (max-width: 40rem) {
   #refresh-jobs, .jobs-footer .build-number,
   .jobs-page:has(.settings[open]) .history-pagination { display: none; }
-  .jobs-page:has(#job-history:not([hidden])) {
+  .jobs-page:has(#my-jobs-view:not([hidden]) #job-history:not([hidden])) {
     padding-block-end: calc(4.5rem + env(safe-area-inset-bottom));
   }
   .history-pagination {
@@ -716,3 +716,66 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .table-tooltip[data-tone="error"] { --tooltip-accent: var(--error-text); }
 .table-tooltip[data-tone="signal"] { --tooltip-accent: #57348c; }
 :root[data-theme="dark"] .table-tooltip[data-tone="signal"] { --tooltip-accent: #e5d2ff; }
+
+.cluster-nav { display: flex; flex-wrap: wrap; gap: .3rem; }
+.cluster-nav button {
+  min-block-size: 2.75rem;
+  padding-inline: .75rem;
+  background: transparent;
+  border-color: transparent;
+}
+.cluster-nav button:hover, .cluster-nav button[aria-pressed="true"] { background: #335cc1; }
+.jobs-page:has(#my-jobs-view[hidden]) .jobs-refresh { display: none; }
+.cluster-list { list-style: none; margin-block: 1rem 0; padding: 0; }
+.cluster-list li { padding: .65rem 1rem; overflow-wrap: anywhere; }
+.cluster-list li + li { border-block-start: 1px solid var(--divider); }
+.catalog-status:empty { display: none; }
+
+@media (max-width: 40rem) {
+  .cluster-nav { order: 1; flex-basis: 100%; }
+  .cluster-nav button { flex: 1; }
+}
+
+.queue-usage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .3rem .75rem;
+}
+.queue-usage-summary { color: var(--muted); font-variant-numeric: tabular-nums; }
+.queue-usage meter {
+  --usage-track: #e3eaf3;
+  --usage-low: #16a34a;
+  --usage-medium: #eab308;
+  --usage-high: #dc2626;
+  --usage-fill: var(--usage-low);
+  appearance: none;
+  grid-column: 1 / -1;
+  inline-size: 100%;
+  block-size: .75rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: .375rem;
+  background: var(--usage-track);
+}
+:root[data-theme="dark"] .queue-usage meter {
+  --usage-track: #2b3a51;
+  --usage-low: #538573;
+  --usage-medium: #a38a51;
+  --usage-high: #a6606b;
+}
+.queue-usage meter[data-usage="medium"] { --usage-fill: var(--usage-medium); }
+.queue-usage meter[data-usage="high"] { --usage-fill: var(--usage-high); }
+.queue-usage meter::-webkit-meter-bar {
+  border: 0;
+  border-radius: inherit;
+  background: var(--usage-track);
+}
+.queue-usage meter::-webkit-meter-optimum-value {
+  border-radius: inherit;
+  background: var(--usage-fill);
+}
+.queue-usage meter::-moz-meter-bar {
+  border-radius: .375rem;
+  background: var(--usage-fill);
+}

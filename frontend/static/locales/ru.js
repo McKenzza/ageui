@@ -1,4 +1,13 @@
 export default {
+  "queueUsageSummary": "{percent} · {used}/{total} слотов",
+  "queueUsageUnavailable": "Нет данных о загрузке",
+  "jobsTab": "Задачи",
+  "queuesTab": "Очереди",
+  "nodesTab": "Узлы",
+  "clusterViews": "Разделы кластера",
+  "catalogLoading": "Загрузка…",
+  "catalogEmpty": "Записей нет.",
+  "catalogUnavailable": "Не удалось загрузить список.",
   "historyPageNumber": "Страница {number}/{total}",
   "exitCodeSuccess": "Программа вернула ноль, Grid Engine не зарегистрировал сбой.",
   "exitCodeZeroWithFailure": "В записи указан нулевой код выхода и отдельный сбой Grid Engine. См. код планировщика.",

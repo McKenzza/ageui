@@ -1,4 +1,13 @@
 export default {
+  "queueUsageSummary": "{percent} · {used}/{total} slots",
+  "queueUsageUnavailable": "Usage unavailable",
+  "jobsTab": "Jobs",
+  "queuesTab": "Queues",
+  "nodesTab": "Nodes",
+  "clusterViews": "Cluster views",
+  "catalogLoading": "Loading…",
+  "catalogEmpty": "No entries.",
+  "catalogUnavailable": "Could not load this list.",
   "historyPageNumber": "Page {number}/{total}",
   "exitCodeSuccess": "The program returned zero and Grid Engine reported no failure.",
   "exitCodeZeroWithFailure": "The record contains a zero exit code and a separate Grid Engine failure. See the scheduler code.",

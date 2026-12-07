@@ -8,10 +8,16 @@
   <link rel="stylesheet" href="style.css">
   <script type="module" src="/jobs.js"></script>
   <script type="module" src="/history.js"></script>
+  <script type="module" src="/cluster-views.js"></script>
 </head>
 <body class="jobs-page">
   <header class="topbar">
     <a class="brand" href="/"><span class="mark" aria-hidden="true">GE</span> Grid Engine</a>
+    <nav class="cluster-nav" aria-label="Cluster views" data-i18n-aria="clusterViews">
+      <button type="button" aria-controls="my-jobs-view" aria-pressed="true" data-i18n="jobsTab">Jobs</button>
+      <button type="button" aria-controls="queues-view" aria-pressed="false" data-i18n="queuesTab">Queues</button>
+      <button type="button" aria-controls="nodes-view" aria-pressed="false" data-i18n="nodesTab">Nodes</button>
+    </nav>
     <div class="account">
       <details id="settings" class="settings" hidden>
         <summary class="settings-trigger" aria-describedby="settings-heading">
@@ -86,115 +92,127 @@
     </div>
   </header>
   <main>
-    <h1 data-i18n="jobsHeading">My jobs</h1>
-    <p class="intro" data-i18n="jobsIntro">Job status and queue information.</p>
-    <nav class="job-view-tabs" aria-label="Job views" data-i18n-aria="jobViews">
-      <button id="show-active-jobs" type="button" aria-controls="active-jobs-view" aria-pressed="true" data-i18n="activeJobs">Active</button>
-      <button id="show-job-history" type="button" aria-controls="job-history" aria-pressed="false" data-i18n="historyTitle">History</button>
-    </nav>
-    <div id="active-jobs-view">
-      <p id="request-error" class="login-error" role="alert"></p>
-      <section id="jobs-screen" class="panel" aria-label="Job list" data-i18n-aria="jobList" hidden>
-        <div class="toolbar">
-          <div class="job-filter">
-            <label for="status" data-i18n="status">Status</label>
-            <select id="status">
-              <option value="all" data-i18n="all">All jobs</option>
-              <option value="running" data-i18n="running">Running</option>
-              <option value="pending" data-i18n="pending">Pending</option>
-              <option value="suspended" data-i18n="suspended">Suspended</option>
-              <option value="error" data-i18n="error">Error</option>
-              <option value="unknown" data-i18n="unknown">Unknown</option>
-            </select>
+    <div id="my-jobs-view">
+      <h1 data-i18n="jobsHeading">My jobs</h1>
+      <p class="intro" data-i18n="jobsIntro">Job status and queue information.</p>
+      <nav class="job-view-tabs" aria-label="Job views" data-i18n-aria="jobViews">
+        <button id="show-active-jobs" type="button" aria-controls="active-jobs-view" aria-pressed="true" data-i18n="activeJobs">Active</button>
+        <button id="show-job-history" type="button" aria-controls="job-history" aria-pressed="false" data-i18n="historyTitle">History</button>
+      </nav>
+      <div id="active-jobs-view">
+        <p id="request-error" class="login-error" role="alert"></p>
+        <section id="jobs-screen" class="panel" aria-label="Job list" data-i18n-aria="jobList" hidden>
+          <div class="toolbar">
+            <div class="job-filter">
+              <label for="status" data-i18n="status">Status</label>
+              <select id="status">
+                <option value="all" data-i18n="all">All jobs</option>
+                <option value="running" data-i18n="running">Running</option>
+                <option value="pending" data-i18n="pending">Pending</option>
+                <option value="suspended" data-i18n="suspended">Suspended</option>
+                <option value="error" data-i18n="error">Error</option>
+                <option value="unknown" data-i18n="unknown">Unknown</option>
+              </select>
+            </div>
+            <div class="job-filter">
+              <label for="queue-filter" data-i18n="queue">Queue</label>
+              <select id="queue-filter">
+                <option value="" data-i18n="allQueues">All queues</option>
+              </select>
+            </div>
+            <div class="job-filter">
+              <label for="node-filter" data-i18n="node">Compute node</label>
+              <select id="node-filter">
+                <option value="" data-i18n="allNodes">All nodes</option>
+              </select>
+            </div>
+            <output id="count" aria-live="polite"></output>
           </div>
-          <div class="job-filter">
-            <label for="queue-filter" data-i18n="queue">Queue</label>
-            <select id="queue-filter">
-              <option value="" data-i18n="allQueues">All queues</option>
-            </select>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Jobs table" data-i18n-aria="jobsTable">
+            <table class="jobs-table" role="table">
+              <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" data-i18n="jobID">ID</th><th scope="col" role="columnheader" data-i18n="jobName">Job name</th><th scope="col" role="columnheader" data-i18n="status">Status</th><th scope="col" role="columnheader" data-i18n="queue">Queue</th><th scope="col" role="columnheader" data-i18n="node">Compute node</th><th scope="col" role="columnheader" data-i18n="slots">Slots</th><th scope="col" role="columnheader" data-i18n="historyRuntime">Run time</th></tr></thead>
+              <tbody id="jobs" role="rowgroup"></tbody>
+            </table>
           </div>
-          <div class="job-filter">
-            <label for="node-filter" data-i18n="node">Compute node</label>
-            <select id="node-filter">
-              <option value="" data-i18n="allNodes">All nodes</option>
-            </select>
-          </div>
-          <output id="count" aria-live="polite"></output>
-        </div>
-        <div class="table-wrap" tabindex="0" role="region" aria-label="Jobs table" data-i18n-aria="jobsTable">
-          <table class="jobs-table" role="table">
-            <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" data-i18n="jobID">ID</th><th scope="col" role="columnheader" data-i18n="jobName">Job name</th><th scope="col" role="columnheader" data-i18n="status">Status</th><th scope="col" role="columnheader" data-i18n="queue">Queue</th><th scope="col" role="columnheader" data-i18n="node">Compute node</th><th scope="col" role="columnheader" data-i18n="slots">Slots</th><th scope="col" role="columnheader" data-i18n="historyRuntime">Run time</th></tr></thead>
-            <tbody id="jobs" role="rowgroup"></tbody>
+          <p class="empty" id="empty" hidden data-i18n="empty">No jobs with this status.</p>
+        </section>
+      </div>
+      <section id="job-history" class="panel" aria-labelledby="show-job-history" hidden>
+        <details class="history-filter-panel">
+          <summary id="history-filters-heading" data-i18n="historyFilters">History filters</summary>
+          <form id="history-filters" class="history-filters" role="search" aria-labelledby="history-filters-heading">
+            <label><span data-i18n="historySearch">Job ID or name</span><input type="search" name="q" maxlength="64"></label>
+            <label><span data-i18n="queue">Queue</span><input type="search" name="queue" maxlength="64"></label>
+            <label><span data-i18n="node">Compute node</span><input type="search" name="node" maxlength="64"></label>
+            <label><span data-i18n="historyEndedFrom">Ended from</span><input type="date" name="ended_from"></label>
+            <label><span data-i18n="historyEndedThrough">Ended through</span><input type="date" name="ended_before"></label>
+            <label><span data-i18n="historyResult">Record result</span>
+              <select name="result">
+                <option value="" data-i18n="historyAnyResult">Any result</option>
+                <option value="error" data-i18n="historyOnlyErrors">Only errors</option>
+                <option value="success" data-i18n="historyNoErrors">Without errors</option>
+              </select>
+            </label>
+            <div class="history-filter-actions">
+              <button type="submit" data-i18n="historyApplyFilters">Apply filters</button>
+              <button type="button" class="settings-action" id="history-clear-filters" data-i18n="historyClearFilters">Clear</button>
+            </div>
+          </form>
+        </details>
+        <p class="history-note" id="history-status" role="status"></p>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Job history" data-i18n-aria="historyTitle">
+          <table class="jobs-table history-table" role="table">
+            <thead role="rowgroup"><tr role="row">
+              <th scope="col" role="columnheader" data-i18n="jobID">ID</th>
+              <th scope="col" role="columnheader" data-i18n="jobName">Job name</th>
+              <th scope="col" role="columnheader" data-i18n="queue">Queue</th>
+              <th scope="col" role="columnheader" data-i18n="node">Compute node</th>
+              <th scope="col" role="columnheader" data-i18n="historyLastRecord">Latest record</th>
+              <th class="history-ended-column" scope="col" role="columnheader" data-i18n="historyFinished">Ended</th>
+              <th scope="col" role="columnheader" data-i18n="historyRuntime">Run time</th>
+              <th scope="col" role="columnheader" data-i18n="historyExit">Exit code</th>
+              <th scope="col" role="columnheader" data-i18n="historyFailedCode">Scheduler failure code</th>
+            </tr></thead>
+            <tbody id="history-rows" role="rowgroup"></tbody>
           </table>
         </div>
-        <p class="empty" id="empty" hidden data-i18n="empty">No jobs with this status.</p>
+        <p class="history-note" data-i18n="historyRecordNote">Exit and failure codes apply to individual accounting records. The overall job result is unknown.</p>
+        <p class="history-note" id="history-window" data-i18n="historyWindow" hidden>Showing recent records within the accounting window.</p>
+        <div class="history-controls">
+          <div class="history-pagination">
+            <button id="history-previous" type="button" disabled>
+              <span class="semantic-icon icon-chevron-left" aria-hidden="true"></span>
+              <span data-i18n="historyPrevious">Previous</span>
+            </button>
+            <output id="history-page-number" class="history-page-number" hidden></output>
+            <button id="history-next" type="button" disabled>
+              <span class="history-next-label">
+                <span data-i18n="historyNext">Next</span>
+                <span data-i18n="historyLoadOlder">Load more</span>
+              </span>
+              <span class="semantic-icon icon-chevron-right" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div class="history-page-size">
+            <label for="history-limit" data-i18n="historyPageSize">Jobs per page</label>
+            <select id="history-limit">
+              <option value="10">10</option>
+              <option value="20" selected>20</option>
+              <option value="50">50</option>
+            </select>
+          </div>
+        </div>
       </section>
     </div>
-    <section id="job-history" class="panel" aria-labelledby="show-job-history" hidden>
-      <details class="history-filter-panel">
-        <summary id="history-filters-heading" data-i18n="historyFilters">History filters</summary>
-        <form id="history-filters" class="history-filters" role="search" aria-labelledby="history-filters-heading">
-          <label><span data-i18n="historySearch">Job ID or name</span><input type="search" name="q" maxlength="64"></label>
-          <label><span data-i18n="queue">Queue</span><input type="search" name="queue" maxlength="64"></label>
-          <label><span data-i18n="node">Compute node</span><input type="search" name="node" maxlength="64"></label>
-          <label><span data-i18n="historyEndedFrom">Ended from</span><input type="date" name="ended_from"></label>
-          <label><span data-i18n="historyEndedThrough">Ended through</span><input type="date" name="ended_before"></label>
-          <label><span data-i18n="historyResult">Record result</span>
-            <select name="result">
-              <option value="" data-i18n="historyAnyResult">Any result</option>
-              <option value="error" data-i18n="historyOnlyErrors">Only errors</option>
-              <option value="success" data-i18n="historyNoErrors">Without errors</option>
-            </select>
-          </label>
-          <div class="history-filter-actions">
-            <button type="submit" data-i18n="historyApplyFilters">Apply filters</button>
-            <button type="button" class="settings-action" id="history-clear-filters" data-i18n="historyClearFilters">Clear</button>
-          </div>
-        </form>
-      </details>
-      <p class="history-note" id="history-status" role="status"></p>
-      <div class="table-wrap" tabindex="0" role="region" aria-label="Job history" data-i18n-aria="historyTitle">
-        <table class="jobs-table history-table" role="table">
-          <thead role="rowgroup"><tr role="row">
-            <th scope="col" role="columnheader" data-i18n="jobID">ID</th>
-            <th scope="col" role="columnheader" data-i18n="jobName">Job name</th>
-            <th scope="col" role="columnheader" data-i18n="queue">Queue</th>
-            <th scope="col" role="columnheader" data-i18n="node">Compute node</th>
-            <th scope="col" role="columnheader" data-i18n="historyLastRecord">Latest record</th>
-            <th class="history-ended-column" scope="col" role="columnheader" data-i18n="historyFinished">Ended</th>
-            <th scope="col" role="columnheader" data-i18n="historyRuntime">Run time</th>
-            <th scope="col" role="columnheader" data-i18n="historyExit">Exit code</th>
-            <th scope="col" role="columnheader" data-i18n="historyFailedCode">Scheduler failure code</th>
-          </tr></thead>
-          <tbody id="history-rows" role="rowgroup"></tbody>
-        </table>
-      </div>
-      <p class="history-note" data-i18n="historyRecordNote">Exit and failure codes apply to individual accounting records. The overall job result is unknown.</p>
-      <p class="history-note" id="history-window" data-i18n="historyWindow" hidden>Showing recent records within the accounting window.</p>
-      <div class="history-controls">
-        <div class="history-pagination">
-          <button id="history-previous" type="button" disabled>
-            <span class="semantic-icon icon-chevron-left" aria-hidden="true"></span>
-            <span data-i18n="historyPrevious">Previous</span>
-          </button>
-          <output id="history-page-number" class="history-page-number" hidden></output>
-          <button id="history-next" type="button" disabled>
-            <span class="history-next-label">
-              <span data-i18n="historyNext">Next</span>
-              <span data-i18n="historyLoadOlder">Load more</span>
-            </span>
-            <span class="semantic-icon icon-chevron-right" aria-hidden="true"></span>
-          </button>
-        </div>
-        <div class="history-page-size">
-          <label for="history-limit" data-i18n="historyPageSize">Jobs per page</label>
-          <select id="history-limit">
-            <option value="10">10</option>
-            <option value="20" selected>20</option>
-            <option value="50">50</option>
-          </select>
-        </div>
-      </div>
+    <section id="queues-view" data-catalog="/api/queues/usage" aria-labelledby="queues-heading" hidden>
+      <h1 id="queues-heading" data-i18n="queuesTab">Queues</h1>
+      <p class="catalog-status" role="status"></p>
+      <ul class="panel cluster-list" hidden></ul>
+    </section>
+    <section id="nodes-view" data-catalog="/api/nodes" aria-labelledby="nodes-heading" hidden>
+      <h1 id="nodes-heading" data-i18n="nodesTab">Nodes</h1>
+      <p class="catalog-status" role="status"></p>
+      <ul class="panel cluster-list" hidden></ul>
     </section>
     <noscript><p>Enable JavaScript to view jobs.</p></noscript>
   </main>

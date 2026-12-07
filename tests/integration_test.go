@@ -89,6 +89,8 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 	t.Run("session, jobs and accounting", func(t *testing.T) {
 		do(t, http.MethodGet, "/api/jobs", "", nil, 401)
 		do(t, http.MethodGet, "/api/jobs/history", "", nil, 401)
+		do(t, http.MethodGet, "/api/nodes", "", nil, 401)
+		do(t, http.MethodGet, "/api/queues/usage", "", nil, 401)
 		credentials := url.Values{"username": {"alice"}, "password": {"wrong"}}
 		do(t, http.MethodPost, "/api/login", "", credentials, 403)
 		do(t, http.MethodPost, "/api/login", allowedOrigin, credentials, 401)
@@ -118,6 +120,25 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		decode(t, body, &queues)
 		if len(queues) != 1 || queues[0] != "compute.q" {
 			t.Fatalf("unexpected queues: %s", body)
+		}
+
+		_, body = do(t, http.MethodGet, "/api/nodes", "", nil, 200)
+		var nodes []string
+		decode(t, body, &nodes)
+		if len(nodes) != 1 || nodes[0] != "node1.example.com" {
+			t.Fatalf("unexpected execution nodes: %s", body)
+		}
+
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			_, body = do(t, http.MethodGet, "/api/queues/usage", "", nil, 200)
+			if strings.Contains(string(body), `"used_slots":12,"total_slots":24`) {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("unexpected queue slot counts: %s", body)
+			}
+			time.Sleep(50 * time.Millisecond)
 		}
 
 		type historyPage struct {

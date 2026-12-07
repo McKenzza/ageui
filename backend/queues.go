@@ -12,15 +12,15 @@ import (
 
 // Grid Engine stores classic queue definitions in the qmaster spool.
 // bootstrap can point that spool outside the default cell directory.
-func readGridEngineQueues(root, cell string) ([]string, error) {
+func gridEngineSpool(root, cell string) (string, error) {
 	if !filepath.IsLocal(cell) || filepath.Base(cell) != cell || cell == "." {
-		return nil, fmt.Errorf("invalid Grid Engine cell name")
+		return "", fmt.Errorf("invalid Grid Engine cell name")
 	}
 	cellDir := filepath.Join(root, cell)
 	spool := filepath.Join(cellDir, "spool", "qmaster")
 	configured, err := readGridEngineField(filepath.Join(cellDir, "common", "bootstrap"), "qmaster_spool_dir")
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
+		return "", err
 	}
 	if configured != "" {
 		spool = configured
@@ -29,8 +29,24 @@ func readGridEngineQueues(root, cell string) ([]string, error) {
 		}
 	}
 
-	queueDir := filepath.Join(spool, "cqueues")
-	entries, err := os.ReadDir(queueDir)
+	return spool, nil
+}
+
+func readGridEngineQueues(root, cell string) ([]string, error) {
+	return readGridEngineNames(root, cell, "cqueues", "qname", "")
+}
+
+func readGridEngineNodes(root, cell string) ([]string, error) {
+	return readGridEngineNames(root, cell, "exec_hosts", "hostname", "global")
+}
+
+func readGridEngineNames(root, cell, directory, field, exclude string) ([]string, error) {
+	spool, err := gridEngineSpool(root, cell)
+	if err != nil {
+		return nil, err
+	}
+	dir := filepath.Join(spool, directory)
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -39,24 +55,24 @@ func readGridEngineQueues(root, cell string) ([]string, error) {
 		if !entry.Type().IsRegular() || strings.HasPrefix(entry.Name(), ".") {
 			continue
 		}
-		name, err := readGridEngineField(filepath.Join(queueDir, entry.Name()), "qname")
+		name, err := readGridEngineField(filepath.Join(dir, entry.Name()), field)
 		if errors.Is(err, os.ErrNotExist) {
 			continue // A concurrent Grid Engine update may have removed the file.
 		}
 		if err != nil {
 			return nil, err
 		}
-		if name != "" && !strings.ContainsRune(name, '@') {
+		if name != "" && name != exclude && !strings.ContainsRune(name, '@') {
 			names[name] = struct{}{}
 		}
 	}
 
-	queues := make([]string, 0, len(names))
+	result := make([]string, 0, len(names))
 	for name := range names {
-		queues = append(queues, name)
+		result = append(result, name)
 	}
-	sort.Strings(queues)
-	return queues, nil
+	sort.Strings(result)
+	return result, nil
 }
 
 func readGridEngineField(path, field string) (string, error) {

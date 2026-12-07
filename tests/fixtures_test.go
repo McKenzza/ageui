@@ -91,6 +91,7 @@ func gridEngineFixture(t *testing.T, ended int64) string {
 set -eu
 case "$*" in
   '-xml -u *') cat "$SGE_ROOT/snapshot.xml" ;;
+  '-g c') printf '%s\n' 'CLUSTER QUEUE CQLOAD USED RES AVAIL TOTAL aoACDS cdsuE' 'compute.q 0.41 12 2 10 24 0 0' ;;
   '-j 42') cat "$SGE_ROOT/details.txt" ;;
   *) exit 1 ;;
 esac
@@ -98,6 +99,8 @@ esac
 	writeFixture(t, root, "snapshot.xml", snapshot("initial"), 0o600)
 	writeFixture(t, root, "details.txt", "job_number: 42\nowner: alice\nscript_file: /fixture/job.sh\nenv_list: PRIVATE=hidden\nusage 1: cpu=00:01:00\n", 0o600)
 	writeFixture(t, root, "default/spool/qmaster/cqueues/compute.q", "qname compute.q\n", 0o600)
+	writeFixture(t, root, "default/spool/qmaster/exec_hosts/node1.example.com", "hostname node1.example.com\n", 0o600)
+	writeFixture(t, root, "default/spool/qmaster/exec_hosts/global", "hostname global\n", 0o600)
 	var records strings.Builder
 	for id := 100; id <= 111; id++ {
 		fmt.Fprintf(&records, "compute.q:node1:eda:alice:job-%d:%d:acct:0:1796510000000:1796510012:%d:0:0:333\n", id, id, ended*1000+678)

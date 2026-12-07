@@ -1,4 +1,13 @@
 export default {
+  "queueUsageSummary": "{percent} · {used}/{total} slotova",
+  "queueUsageUnavailable": "Zauzetost nije dostupna",
+  "jobsTab": "Zadaci",
+  "queuesTab": "Redovi",
+  "nodesTab": "Čvorovi",
+  "clusterViews": "Odeljci klastera",
+  "catalogLoading": "Učitavanje…",
+  "catalogEmpty": "Nema stavki.",
+  "catalogUnavailable": "Učitavanje liste nije uspelo.",
   "historyPageNumber": "Stranica {number}/{total}",
   "exitCodeSuccess": "Program je vratio nulu i Grid Engine nije prijavio grešku.",
   "exitCodeZeroWithFailure": "Zapis sadrži nulti izlazni kod i zasebnu grešku Grid Engine-a. Pogledajte kod planera.",
