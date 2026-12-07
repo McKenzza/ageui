@@ -54,11 +54,13 @@ function render() {
   status.textContent = statusKey ? t(statusKey) : "";
   windowNote.hidden = !page?.truncated;
   previous.disabled = Boolean(request) || cursors.length < 2;
-  next.disabled = Boolean(request) || !page?.next_cursor || Boolean(statusKey);
+  const older = page?.truncated && !page.next_cursor;
+  next.textContent = t(older ? "historyLoadOlder" : "historyNext");
+  next.disabled = Boolean(request) || !(page?.next_cursor || older) || Boolean(statusKey && statusKey !== "historyEmpty");
   updateFooter();
 }
 
-async function load(targetCursors, reset = false) {
+async function load(targetCursors, reset = false, older = false) {
   request?.abort();
   const controller = new AbortController();
   request = controller;
@@ -72,6 +74,7 @@ async function load(targetCursors, reset = false) {
   const params = new URLSearchParams(appliedFilters);
   params.set("limit", limit.value);
   if (targetCursors.at(-1)) params.set("cursor", targetCursors.at(-1));
+  if (older) params.set("older", "1");
   try {
     const response = await fetch(`/api/jobs/history?${params}`, { signal: controller.signal });
     if (request !== controller) return;
@@ -87,7 +90,7 @@ async function load(targetCursors, reset = false) {
     const result = await response.json();
     if (request !== controller) return;
     page = result;
-    cursors = [result.snapshot_cursor, ...targetCursors.slice(1)];
+    cursors = [...targetCursors.slice(0, -1), result.page_cursor];
     if (!targetCursors.at(-1)) updatedAt = Date.now();
     statusKey = page.jobs.length ? "" : "historyEmpty";
   } catch {
@@ -149,5 +152,8 @@ activeButton.addEventListener("click", () => showHistory(false));
 historyButton.addEventListener("click", () => showHistory(true));
 limit.addEventListener("change", reloadHistory);
 previous.addEventListener("click", () => load(cursors.slice(0, -1)));
-next.addEventListener("click", () => load([...cursors, page.next_cursor]));
+next.addEventListener("click", () => {
+  if (page.next_cursor) void load([...cursors, page.next_cursor]);
+  else if (page.truncated) void load([...cursors, page.snapshot_cursor], false, true);
+});
 document.addEventListener("languagechange", render);

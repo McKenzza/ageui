@@ -140,24 +140,27 @@
           <option value="50">50</option>
         </select>
       </div>
-      <form id="history-filters" class="history-filters" role="search" aria-label="History filters" data-i18n-aria="historyFilters">
-        <label><span data-i18n="historySearch">Job ID or name</span><input type="search" name="q" maxlength="64"></label>
-        <label><span data-i18n="queue">Queue</span><input type="search" name="queue" maxlength="64"></label>
-        <label><span data-i18n="node">Compute node</span><input type="search" name="node" maxlength="64"></label>
-        <label><span data-i18n="historyEndedFrom">Ended from</span><input type="date" name="ended_from"></label>
-        <label><span data-i18n="historyEndedThrough">Ended through</span><input type="date" name="ended_before"></label>
-        <label><span data-i18n="historyResult">Record result</span>
-          <select name="result">
-            <option value="" data-i18n="historyAnyResult">Any result</option>
-            <option value="error" data-i18n="historyOnlyErrors">Only errors</option>
-            <option value="success" data-i18n="historyNoErrors">Without errors</option>
-          </select>
-        </label>
-        <div class="history-filter-actions">
-          <button type="submit" data-i18n="historyApplyFilters">Apply filters</button>
-          <button type="button" class="settings-action" id="history-clear-filters" data-i18n="historyClearFilters">Clear</button>
-        </div>
-      </form>
+      <details class="history-filter-panel">
+        <summary id="history-filters-heading" data-i18n="historyFilters">History filters</summary>
+        <form id="history-filters" class="history-filters" role="search" aria-labelledby="history-filters-heading">
+          <label><span data-i18n="historySearch">Job ID or name</span><input type="search" name="q" maxlength="64"></label>
+          <label><span data-i18n="queue">Queue</span><input type="search" name="queue" maxlength="64"></label>
+          <label><span data-i18n="node">Compute node</span><input type="search" name="node" maxlength="64"></label>
+          <label><span data-i18n="historyEndedFrom">Ended from</span><input type="date" name="ended_from"></label>
+          <label><span data-i18n="historyEndedThrough">Ended through</span><input type="date" name="ended_before"></label>
+          <label><span data-i18n="historyResult">Record result</span>
+            <select name="result">
+              <option value="" data-i18n="historyAnyResult">Any result</option>
+              <option value="error" data-i18n="historyOnlyErrors">Only errors</option>
+              <option value="success" data-i18n="historyNoErrors">Without errors</option>
+            </select>
+          </label>
+          <div class="history-filter-actions">
+            <button type="submit" data-i18n="historyApplyFilters">Apply filters</button>
+            <button type="button" class="settings-action" id="history-clear-filters" data-i18n="historyClearFilters">Clear</button>
+          </div>
+        </form>
+      </details>
       <p class="history-note" id="history-status" role="status"></p>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Job history" data-i18n-aria="historyTitle">
         <table class="jobs-table history-table" role="table">

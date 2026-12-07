@@ -1,4 +1,5 @@
 export default {
+  "historyLoadOlder": "पुराने रिकॉर्ड लोड करें",
   "historyFilters": "इतिहास फ़िल्टर",
   "historySearch": "जॉब आईडी या नाम",
   "historyEndedFrom": "समाप्ति की पहली तारीख",

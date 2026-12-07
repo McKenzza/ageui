@@ -1,4 +1,5 @@
 export default {
+  "historyLoadOlder": "Load older records",
   "historyFilters": "History filters",
   "historySearch": "Job ID or name",
   "historyEndedFrom": "Ended from",

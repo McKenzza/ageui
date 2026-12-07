@@ -1,4 +1,5 @@
 export default {
+  "historyLoadOlder": "Učitaj starije zapise",
   "historyFilters": "Filteri istorije",
   "historySearch": "ID ili naziv posla",
   "historyEndedFrom": "Završeno od",

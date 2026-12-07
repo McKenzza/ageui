@@ -37,6 +37,7 @@ type historyJob struct {
 
 type historyPage struct {
 	Jobs           []historyJob `json:"jobs"`
+	PageCursor     string       `json:"page_cursor"`
 	SnapshotCursor string       `json:"snapshot_cursor"`
 	NextCursor     string       `json:"next_cursor,omitempty"`
 	Truncated      bool         `json:"truncated"`
@@ -84,13 +85,19 @@ func (snapshot historySnapshot) cursor(before int64) string {
 	return fmt.Sprintf("%s.%d.%d.%d.%d", snapshot.generation, snapshot.window, snapshot.first, snapshot.end, before)
 }
 
+func firstHistoryOffset(records []accountingRecord, window, end int64) int64 {
+	i := sort.Search(len(records), func(i int) bool { return records[i].offset >= window })
+	if i < len(records) && records[i].offset < end {
+		return records[i].offset
+	}
+	return end
+}
+
 func (idx *accountingIndex) historySnapshot(cursor string, records []accountingRecord) (historySnapshot, error) {
 	if cursor == "" {
-		first := idx.indexedEnd
-		if len(records) != 0 {
-			first = records[0].offset
-		}
-		return historySnapshot{idx.generation, idx.window, first, idx.indexedEnd, idx.indexedEnd}, nil
+		window := min(idx.indexedEnd, max(idx.window, idx.info.Size()-idx.byteLimit))
+		first := firstHistoryOffset(records, window, idx.indexedEnd)
+		return historySnapshot{idx.generation, window, first, idx.indexedEnd, idx.indexedEnd}, nil
 	}
 
 	parts := strings.Split(cursor, ".")
@@ -106,17 +113,10 @@ func (idx *accountingIndex) historySnapshot(cursor string, records []accountingR
 		*field = value
 	}
 	if snapshot.window > snapshot.first || snapshot.first < idx.window ||
-		snapshot.first > snapshot.before || snapshot.before > snapshot.end || snapshot.end > idx.indexedEnd {
+		snapshot.first > snapshot.end || snapshot.before < snapshot.window ||
+		snapshot.before > snapshot.end || snapshot.end > idx.indexedEnd ||
+		firstHistoryOffset(records, max(snapshot.window, idx.window), snapshot.end) != snapshot.first {
 		return historySnapshot{}, errHistoryCursor
-	}
-	for _, boundary := range []int64{snapshot.first, snapshot.before} {
-		if boundary == snapshot.end {
-			continue
-		}
-		i := sort.Search(len(records), func(i int) bool { return records[i].offset >= boundary })
-		if i == len(records) || records[i].offset != boundary {
-			return historySnapshot{}, errHistoryCursor
-		}
 	}
 	return snapshot, nil
 }
@@ -176,7 +176,7 @@ func (filters historyFilters) matches(job historyJob) bool {
 		(filters.node == "" || strings.Contains(strings.ToLower(job.Node), filters.node))
 }
 
-func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string, limit int, byteLimit int64, filters historyFilters) (historyPage, error) {
+func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string, limit int, byteLimit int64, filters historyFilters, older bool) (historyPage, error) {
 	page := historyPage{Jobs: make([]historyJob, 0, limit)}
 	err := idx.read(ctx, path, byteLimit, func(file io.ReaderAt) error {
 		records := idx.recordsForOwner(owner)
@@ -184,6 +184,16 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 		if err != nil {
 			return err
 		}
+		if older && snapshot.window > 0 {
+			snapshot.before = snapshot.window
+			snapshot.window = max(0, snapshot.window-byteLimit)
+			if err := idx.extend(ctx, file, snapshot.window); err != nil {
+				return err
+			}
+			records = idx.recordsForOwner(owner)
+			snapshot.first = firstHistoryOffset(records, snapshot.window, snapshot.end)
+		}
+		page.PageCursor = snapshot.cursor(snapshot.before)
 		page.Truncated = snapshot.window > 0
 		page.SnapshotCursor = snapshot.cursor(snapshot.end)
 		upper := sort.Search(len(records), func(i int) bool { return records[i].offset >= snapshot.end })
@@ -252,7 +262,7 @@ func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, to
 		writeError(w, http.StatusBadRequest, "invalid_history_filters", "Проверьте значения фильтров истории.")
 		return
 	}
-	page, err := a.accounting.page(r.Context(), a.accountingFile, owner, cursor, limit, a.accountingBytes, filters)
+	page, err := a.accounting.page(r.Context(), a.accountingFile, owner, cursor, limit, a.accountingBytes, filters, cursor != "" && query.Get("older") == "1")
 	switch {
 	case errors.Is(err, errHistoryCursor):
 		writeError(w, http.StatusConflict, "history_changed", "История изменилась. Откройте первую страницу.")

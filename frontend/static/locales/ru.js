@@ -1,4 +1,5 @@
 export default {
+  "historyLoadOlder": "Загрузить более ранние записи",
   "historyFilters": "Фильтры истории",
   "historySearch": "ID или название задачи",
   "historyEndedFrom": "Дата завершения с",

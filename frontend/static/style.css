@@ -600,6 +600,8 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 #job-execution-list dl { margin: 0; }
 
 
+.history-filter-panel { border-top: 1px solid var(--divider); }
+.history-filter-panel summary { cursor: pointer; padding: .5rem .65rem; font-weight: 600; }
 .history-filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));

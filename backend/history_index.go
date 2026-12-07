@@ -68,7 +68,7 @@ func (idx *accountingIndex) read(ctx context.Context, path string, limit int64, 
 		return err
 	}
 	if err := use(file); err != nil {
-		if !errors.Is(err, errHistoryCursor) {
+		if !errors.Is(err, errHistoryCursor) && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 			idx.info = nil
 		}
 		return err
@@ -82,8 +82,12 @@ func (idx *accountingIndex) update(ctx context.Context, file io.ReaderAt, info o
 	if !info.Mode().IsRegular() {
 		return errors.New("accounting is not a regular file")
 	}
-	start := max(0, info.Size()-limit)
 	sameFile := idx.info != nil && idx.byteLimit == limit && os.SameFile(idx.info, info)
+	retained := limit
+	if sameFile {
+		retained = max(retained, idx.info.Size()-idx.window)
+	}
+	start := max(0, info.Size()-retained)
 	if sameFile && info.Size() == idx.info.Size() && info.ModTime().Equal(idx.info.ModTime()) {
 		return nil
 	}
@@ -101,19 +105,7 @@ func (idx *accountingIndex) update(ctx context.Context, file io.ReaderAt, info o
 	}
 	// Collect additions separately so a canceled or failed read cannot leave
 	// half an update in the shared index.
-	additions := make(map[string]*ownerHistory)
-	end, err := readAccountingRecords(ctx, file, from, info.Size(), func(line []byte, offset int64) {
-		job, owner, ok := parseAccountingRecord(string(line))
-		if !ok {
-			return
-		}
-		history := additions[owner]
-		if history == nil {
-			history = &ownerHistory{}
-			additions[strings.Clone(owner)] = history
-		}
-		history.records = append(history.records, accountingRecord{key: job.key(), offset: offset, size: len(line)})
-	})
+	additions, end, err := indexAccountingRange(ctx, file, from, info.Size(), info.Size())
 	if err != nil {
 		return err
 	}
@@ -154,6 +146,50 @@ func (idx *accountingIndex) update(ctx context.Context, file io.ReaderAt, info o
 	idx.info, idx.byteLimit, idx.window = info, limit, start
 	idx.indexedEnd, idx.boundary, idx.owners = end, boundary, owners
 	return nil
+}
+
+// Extend the shared index only when a client asks for an older block.
+func (idx *accountingIndex) extend(ctx context.Context, file io.ReaderAt, start int64) error {
+	if start >= idx.window {
+		return nil
+	}
+	// Include a record whose start falls in this block and whose end
+	// crosses into the newer block. Do not index newer offsets twice.
+	end := min(idx.indexedEnd, idx.window+maxAccountingRecord+1)
+	additions, _, err := indexAccountingRange(ctx, file, start, end, idx.window)
+	if err != nil {
+		return err
+	}
+	boundary, err := readAccountingBoundary(file, idx.indexedEnd, start)
+	if err != nil {
+		return err
+	}
+	for owner, added := range additions {
+		added.records = append(added.records, idx.recordsForOwner(owner)...)
+		idx.owners[owner] = added
+	}
+	idx.window, idx.boundary = start, boundary
+	return nil
+}
+
+func indexAccountingRange(ctx context.Context, file io.ReaderAt, start, end, before int64) (map[string]*ownerHistory, int64, error) {
+	owners := make(map[string]*ownerHistory)
+	complete, err := readAccountingRecords(ctx, file, start, end, func(line []byte, offset int64) {
+		if offset >= before {
+			return
+		}
+		job, owner, ok := parseAccountingRecord(string(line))
+		if !ok {
+			return
+		}
+		history := owners[owner]
+		if history == nil {
+			history = &ownerHistory{}
+			owners[strings.Clone(owner)] = history
+		}
+		history.records = append(history.records, accountingRecord{key: job.key(), offset: offset, size: len(line)})
+	})
+	return owners, complete, err
 }
 
 func readAccountingBoundary(file io.ReaderAt, end, start int64) ([]byte, error) {
