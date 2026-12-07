@@ -15,7 +15,8 @@ const next = document.querySelector("#history-next");
 
 let appliedFilters = new URLSearchParams();
 let page;
-let cursors = [""];
+let cursors = [];
+let currentPage = 0;
 let statusKey = "";
 let request;
 let updatedAt;
@@ -53,27 +54,24 @@ function render() {
   }));
   status.textContent = statusKey ? t(statusKey) : "";
   windowNote.hidden = !page?.truncated;
-  previous.disabled = Boolean(request) || cursors.length < 2;
-  const older = page?.truncated && !page.next_cursor;
+  previous.disabled = Boolean(request) || currentPage === 0;
+  const hasNextPage = cursors[currentPage + 1] || page?.next_cursor;
+  const older = page?.truncated && !hasNextPage;
   next.textContent = t(older ? "historyLoadOlder" : "historyNext");
-  next.disabled = Boolean(request) || !(page?.next_cursor || older) || Boolean(statusKey && statusKey !== "historyEmpty");
+  next.disabled = Boolean(request) || !(hasNextPage || older) || Boolean(statusKey && statusKey !== "historyEmpty");
   updateFooter();
 }
 
-async function load(targetCursors, reset = false, older = false) {
+async function load(targetPage, cursor, older = false) {
   request?.abort();
   const controller = new AbortController();
   request = controller;
-  if (reset) {
-    cursors = [""];
-    page = undefined;
-  }
   statusKey = "historyLoading";
   render();
 
   const params = new URLSearchParams(appliedFilters);
   params.set("limit", limit.value);
-  if (targetCursors.at(-1)) params.set("cursor", targetCursors.at(-1));
+  if (cursor) params.set("cursor", cursor);
   if (older) params.set("older", "1");
   try {
     const response = await fetch(`/api/jobs/history?${params}`, { signal: controller.signal });
@@ -90,8 +88,9 @@ async function load(targetCursors, reset = false, older = false) {
     const result = await response.json();
     if (request !== controller) return;
     page = result;
-    cursors = [...targetCursors.slice(0, -1), result.page_cursor];
-    if (!targetCursors.at(-1)) updatedAt = Date.now();
+    currentPage = targetPage;
+    cursors[targetPage] = result.page_cursor;
+    if (!cursor) updatedAt = Date.now();
     statusKey = page.jobs.length ? "" : "historyEmpty";
   } catch {
     if (request === controller) statusKey = "historyError";
@@ -104,7 +103,10 @@ async function load(targetCursors, reset = false, older = false) {
 }
 
 function reloadHistory() {
-  return load([""], true);
+  cursors = [];
+  currentPage = 0;
+  page = undefined;
+  return load(0, "");
 }
 
 function showHistory(show) {
@@ -151,9 +153,14 @@ document.querySelector("#history-clear-filters").addEventListener("click", () =>
 activeButton.addEventListener("click", () => showHistory(false));
 historyButton.addEventListener("click", () => showHistory(true));
 limit.addEventListener("change", reloadHistory);
-previous.addEventListener("click", () => load(cursors.slice(0, -1)));
+previous.addEventListener("click", () => {
+  const targetPage = currentPage - 1;
+  void load(targetPage, cursors[targetPage]);
+});
 next.addEventListener("click", () => {
-  if (page.next_cursor) void load([...cursors, page.next_cursor]);
-  else if (page.truncated) void load([...cursors, page.snapshot_cursor], false, true);
+  const targetPage = currentPage + 1;
+  const cursor = cursors[targetPage] || page.next_cursor;
+  if (cursor) void load(targetPage, cursor);
+  else if (page.truncated) void load(currentPage, page.page_cursor, true);
 });
 document.addEventListener("languagechange", render);

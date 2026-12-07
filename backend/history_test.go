@@ -245,7 +245,7 @@ func TestHistoryLoadsOlderBlocksWithoutRepeatingJobs(t *testing.T) {
 	var index accountingIndex
 	read := func(cursor string, older bool, want ...int64) historyPage {
 		t.Helper()
-		page, err := index.page(context.Background(), path, "alice", cursor, 10, int64(2*len(record(4))+8), historyFilters{}, older)
+		page, err := index.page(context.Background(), path, "alice", cursor, 3, int64(2*len(record(4))+8), historyFilters{}, older)
 		var ids []int64
 		for _, job := range page.Jobs {
 			ids = append(ids, job.ID)
@@ -260,12 +260,16 @@ func TestHistoryLoadsOlderBlocksWithoutRepeatingJobs(t *testing.T) {
 	if !first.Truncated || first.NextCursor != "" {
 		t.Fatalf("unexpected first block: %+v", first)
 	}
-	older := read(first.SnapshotCursor, true, 3)
-	last := read(older.SnapshotCursor, true, 1)
-	if last.Truncated {
-		t.Fatalf("still offering older records after reaching the start: %+v", last)
+	older := read(first.PageCursor, true, 4, 2, 3)
+	if older.NextCursor != "" {
+		t.Fatalf("unexpected next page before loading the final block: %+v", older)
 	}
-	read(older.PageCursor, false, 3)
+	expanded := read(older.PageCursor, true, 4, 2, 3)
+	if expanded.Truncated || expanded.NextCursor == "" {
+		t.Fatalf("expected another page in the final block: %+v", expanded)
+	}
+	read(expanded.NextCursor, false, 1)
+	read(expanded.PageCursor, false, 4, 2, 3)
 	read(first.PageCursor, false, 4, 2)
 	read("", false, 4, 2)
 }

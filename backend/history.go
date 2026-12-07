@@ -185,7 +185,6 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 			return err
 		}
 		if older && snapshot.window > 0 {
-			snapshot.before = snapshot.window
 			snapshot.window = max(0, snapshot.window-byteLimit)
 			if err := idx.extend(ctx, file, snapshot.window); err != nil {
 				return err
