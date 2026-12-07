@@ -1,4 +1,6 @@
 export default {
+  "languageSearch": "Search languages",
+  "languageNoMatches": "No matching languages.",
   "queueSortBy": "Sort by",
   "queueSortName": "Queue name",
   "queueSortUsage": "Utilization (%)",

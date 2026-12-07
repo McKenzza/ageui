@@ -1,4 +1,6 @@
 export default {
+  "languageSearch": "Pretraga jezika",
+  "languageNoMatches": "Nema pronađenih jezika.",
   "queueSortBy": "Sortiraj po",
   "queueSortName": "Nazivu reda",
   "queueSortUsage": "Zauzetosti (%)",

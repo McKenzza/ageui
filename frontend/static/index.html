@@ -81,12 +81,14 @@
             <h2 id="language-heading" data-i18n="language">Language</h2>
             <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
           </div>
-          <ul class="language-options">
-            <li><button type="button" data-language="en" lang="en"><span class="locale-flag" aria-hidden="true">🇬🇧</span><span class="locale-name">English</span></button></li>
-            <li><button type="button" data-language="ru" lang="ru"><span class="locale-flag" aria-hidden="true">🇷🇺</span><span class="locale-name">Русский</span></button></li>
-            <li><button type="button" data-language="sr" lang="sr"><span class="locale-flag" aria-hidden="true">🇷🇸</span><span class="locale-name">Српски</span></button></li>
-            <li><button type="button" data-language="hi" lang="hi"><span class="locale-flag" aria-hidden="true">🇮🇳</span><span class="locale-name">हिन्दी</span></button></li>
-          </ul>
+          <div class="language-menu">
+            <label class="language-search">
+              <span data-i18n="languageSearch">Search languages</span>
+              <input type="search" autocomplete="off" spellcheck="false">
+            </label>
+            <ul class="language-options"></ul>
+            <p class="language-empty" role="status" hidden data-i18n="languageNoMatches">No matching languages.</p>
+          </div>
         </section>
         <section id="interval-panel" class="settings-panel settings-submenu" aria-labelledby="interval-heading" hidden>
           <div class="settings-panel-header">

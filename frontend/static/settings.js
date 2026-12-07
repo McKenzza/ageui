@@ -8,7 +8,7 @@ const panelButtons = settings.querySelectorAll("[data-open-panel]");
 const intervalButtons = [...settings.querySelectorAll("[data-interval]")];
 const intervalLabel = settings.querySelector("#current-interval");
 const mobile = matchMedia("(max-width: 40rem)");
-const background = document.querySelectorAll(".topbar .brand, main, footer");
+const background = document.querySelectorAll(".topbar .brand, .cluster-nav, main, footer");
 const confirmation = document.querySelector("#logout-confirmation");
 const intervalKey = "ageui.refreshInterval";
 let interval = "60";
@@ -72,7 +72,12 @@ function openPanel(button) {
   settings.dataset.submenu = button.dataset.openPanel;
   button.setAttribute("aria-expanded", "true");
   updateModalState();
-  (activePanel.querySelector('[aria-current="true"]') ?? activePanel.querySelector("[data-back-settings]")).focus();
+  const search = activePanel.querySelector(".language-search input");
+  if (search) {
+    search.value = "";
+    search.dispatchEvent(new Event("input"));
+  }
+  (search ?? activePanel.querySelector('[aria-current="true"]') ?? activePanel.querySelector("[data-back-settings]")).focus();
 }
 
 for (const button of panelButtons) button.addEventListener("click", () => openPanel(button));

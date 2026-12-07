@@ -1,4 +1,6 @@
 export default {
+  "languageSearch": "भाषा खोजें",
+  "languageNoMatches": "कोई मेल खाती भाषा नहीं मिली।",
   "queueSortBy": "इसके अनुसार क्रमबद्ध करें",
   "queueSortName": "कतार का नाम",
   "queueSortUsage": "उपयोग (%)",

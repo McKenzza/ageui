@@ -2,37 +2,62 @@ import ru from "./locales/ru.js";
 import en from "./locales/en.js";
 import sr from "./locales/sr.js";
 import hi from "./locales/hi.js";
+import es from "./locales/es.js";
+import zh from "./locales/zh.js";
 
-const dictionaries = { ru, en, sr, hi };
+const locales = {
+  en: { name: "English", flag: "🇬🇧", messages: en },
+  ru: { name: "Русский", flag: "🇷🇺", messages: ru },
+  sr: { name: "Српски", flag: "🇷🇸", messages: sr },
+  hi: { name: "हिन्दी", flag: "🇮🇳", messages: hi },
+  es: { name: "Español", flag: "🇪🇸", messages: es },
+  zh: { name: "简体中文", flag: "🇨🇳", messages: zh },
+};
 const storageKey = "ageui.language";
 const picker = document.querySelector(".language-picker");
 const standalonePicker = picker.matches("details");
 const trigger = standalonePicker ? picker.querySelector("summary") : document.querySelector('[data-open-panel="language"]');
-const options = picker.querySelectorAll("[data-language]");
+const search = picker.querySelector(".language-search input");
+const list = picker.querySelector(".language-options");
+const empty = picker.querySelector(".language-empty");
+const options = [];
+
+for (const [code, { name, flag }] of Object.entries(locales)) {
+  const row = document.createElement("li");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.lang = code;
+  const icon = document.createElement("span");
+  icon.className = "locale-flag";
+  icon.setAttribute("aria-hidden", "true");
+  icon.textContent = flag;
+  button.append(icon, name);
+  row.append(button);
+  list.append(row);
+  options.push({ code, row, button });
+}
 let language = "en";
 
 try {
   const savedLanguage = localStorage.getItem(storageKey);
-  if (Object.hasOwn(dictionaries, savedLanguage)) language = savedLanguage;
+  if (Object.hasOwn(locales, savedLanguage)) language = savedLanguage;
 } catch {
   // The selector still works when browser storage is unavailable.
 }
 
 export function t(key, values = {}) {
-  const dictionary = dictionaries[language];
-  const translation = Object.hasOwn(dictionary, key) ? dictionary[key] : key;
+  const dictionary = locales[language].messages;
+  const translation = Object.hasOwn(dictionary, key) ? dictionary[key] : en[key] ?? key;
   return translation.replace(/\{(\w+)\}/g, (placeholder, name) => values[name] ?? placeholder);
 }
 
 function translatePage() {
   document.documentElement.lang = language;
-  for (const option of options) {
-    const current = option.dataset.language === language;
-    option.setAttribute("aria-current", String(current));
-    if (current) {
-      trigger.querySelector(".locale-flag").textContent = option.querySelector(".locale-flag").textContent;
-      trigger.setAttribute("aria-label", `${t("language")}: ${option.querySelector(".locale-name").textContent}`);
-    }
+  const { flag, name } = locales[language];
+  trigger.querySelector(".locale-flag").textContent = flag;
+  trigger.setAttribute("aria-label", `${t("language")}: ${name}`);
+  for (const { code, button } of options) {
+    button.setAttribute("aria-current", String(code === language));
   }
   for (const element of document.querySelectorAll("[data-i18n]")) {
     element.textContent = t(element.dataset.i18n);
@@ -42,19 +67,38 @@ function translatePage() {
   }
 }
 
+const englishNames = new Intl.DisplayNames("en", { type: "language" });
+
+function normalizeSearch(value) {
+  return value.toLowerCase().normalize("NFD").replace(/(\p{Script=Latin})\p{M}+/gu, "$1");
+}
+
+function filterOptions() {
+  const query = normalizeSearch(search.value.trim());
+  const translatedNames = new Intl.DisplayNames(language, { type: "language" });
+  for (const { code, row } of options) {
+    row.hidden = ![code, locales[code].name, englishNames.of(code), translatedNames.of(code)]
+      .some(name => normalizeSearch(name).includes(query));
+  }
+  empty.hidden = options.some(({ row }) => !row.hidden);
+}
+
 function closePicker() {
   picker.open = false;
   trigger.focus();
 }
 
-for (const option of options) {
-  option.addEventListener("click", () => {
-    language = option.dataset.language;
+search.addEventListener("input", filterOptions);
+for (const { code, button } of options) {
+  button.addEventListener("click", () => {
+    language = code;
     try {
       localStorage.setItem(storageKey, language);
     } catch {
       // The selection can still apply to this page.
     }
+    search.value = "";
+    filterOptions();
     translatePage();
     if (standalonePicker) closePicker();
     document.dispatchEvent(new Event("languagechange"));
@@ -71,6 +115,13 @@ if (standalonePicker) {
 
   document.addEventListener("click", event => {
     if (picker.open && !picker.contains(event.target)) picker.open = false;
+  });
+  picker.addEventListener("toggle", () => {
+    if (picker.open) search.focus();
+    else {
+      search.value = "";
+      filterOptions();
+    }
   });
   picker.hidden = false;
 }

@@ -1,4 +1,6 @@
 export default {
+  "languageSearch": "Поиск языка",
+  "languageNoMatches": "Языки не найдены.",
   "queueSortBy": "Сортировать по",
   "queueSortName": "Названию очереди",
   "queueSortUsage": "Загруженности (%)",

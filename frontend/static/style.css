@@ -150,7 +150,7 @@ button {
   font-family: "Noto Color Emoji Flags";
   src: url("fonts/noto-color-emoji-flags.woff2") format("woff2");
   font-display: swap;
-  unicode-range: U+1F1E7, U+1F1EC, U+1F1EE, U+1F1F3, U+1F1F7-1F1F8, U+1F1FA;
+  unicode-range: U+1F1E7-1F1E8, U+1F1EA, U+1F1EC, U+1F1EE, U+1F1F3, U+1F1F7-1F1F8, U+1F1FA;
 }
 .locale-flag {
   font-family: "Noto Color Emoji Flags", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
@@ -158,20 +158,34 @@ button {
   font-weight: 400;
   line-height: 1;
 }
-.language-options {
+details.language-picker > .language-menu {
   position: absolute;
   z-index: 1;
   inset-inline-end: 0;
   top: calc(100% + .4rem);
-  min-width: max-content;
+  inline-size: min(18rem, calc(100vw - 2rem));
+  max-block-size: 70dvh;
+  overflow-y: auto;
   margin: 0;
   padding: .3rem;
-  list-style: none;
   border: 1px solid var(--border);
   border-radius: .55rem;
   background: var(--surface);
   box-shadow: 0 .4rem 1rem #14233d26;
 }
+.language-options { list-style: none; margin: 0; padding: 0; }
+.language-search { display: grid; gap: .3rem; padding: .35rem .45rem .55rem; }
+.language-search input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: .4rem .55rem;
+  border: 1px solid var(--field-border);
+  border-radius: .4rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.language-empty { color: var(--muted); margin: .45rem; }
 .language-options button {
   display: flex;
   align-items: center;
@@ -305,7 +319,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 }
 #refresh-jobs:enabled:hover { background: var(--selected); color: var(--text); }
 #refresh-jobs:disabled { opacity: .65; cursor: default; }
-.settings { position: relative; --settings-width: 17.5rem; }
+.settings { position: relative; --settings-width: 21rem; }
 .settings-trigger {
   display: flex;
   align-items: center;
@@ -378,14 +392,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 }
 .confirmation-actions button { min-block-size: 2.75rem; }
 .confirmation-actions button:disabled { opacity: .65; cursor: default; }
-#current-interval { color: var(--muted); font-size: .875rem; }
-.settings-submenu .language-options {
-  position: static;
-  min-inline-size: 0;
-  border: 0;
-  padding: 0;
-  box-shadow: none;
-}
+#current-interval { flex: 0 0 auto; color: var(--muted); font-size: .875rem; white-space: nowrap; }
 .job-filter { display: flex; align-items: center; gap: .45rem; min-inline-size: 0; }
 .job-filter select { min-inline-size: 0; max-inline-size: min(100%, 16rem); }
 .job-details-row { cursor: pointer; }
@@ -451,6 +458,10 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .job-details-fields dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .job-cell-label { display: none; }
 
+@media (40rem < width < 46rem) {
+  .settings-submenu { inset-inline-end: 0; }
+  .settings[data-submenu] > .settings-menu { display: none; }
+}
 @media (max-width: 40rem) {
   body:has(.settings[open]) { overflow: hidden; }
   .settings-panel {
