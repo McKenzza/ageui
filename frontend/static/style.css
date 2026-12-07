@@ -483,7 +483,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   .jobs-table tbody tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: "id status" "name name" "queue slots" "node node";
+    grid-template-areas: "id status" "name name" "queue slots" "node runtime";
     gap: .45rem .65rem;
     padding: .75rem;
     border-top: 1px solid var(--divider);
@@ -496,9 +496,10 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
     overflow-wrap: anywhere;
   }
   .jobs-table.history-table tbody tr {
-    grid-template-areas: "id finished" "name name" "queue node" "record record" "exit failure";
+    grid-template-areas: "id finished" "name name" "queue node" "record runtime" "exit failure";
   }
   .job-cell-historyLastRecord { grid-area: record; }
+  .job-cell-historyRuntime { grid-area: runtime; }
   .job-cell-historyFinished { grid-area: finished; }
   .job-cell-historyExit { grid-area: exit; }
   .job-cell-historyFailedCode { grid-area: failure; }
@@ -584,10 +585,25 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 }
 #jobs-screen, #job-history { border-start-start-radius: 0; border-start-end-radius: 0; }
 @media (width > 40rem) {
-  .history-table :is(th, td) {
+  .jobs-table { table-layout: fixed; min-inline-size: 58rem; }
+  .jobs-table th:first-child { inline-size: 7rem; }
+  .jobs-table .history-ended-column { inline-size: 13rem; }
+  .jobs-table th:nth-child(2) { width: 21%; }
+  .jobs-table :is(th, td) {
     padding-inline: clamp(.45rem, 1vw, 1rem);
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+  .jobs-table :is(.job-cell-jobID, .job-cell-historyFinished) {
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+  .jobs-table .job-details-trigger {
+    display: block;
+    max-inline-size: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 }
 .history-note { margin: .5rem .65rem; color: var(--muted); }

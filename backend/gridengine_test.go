@@ -32,3 +32,17 @@ printf '%%s\n' '<job_info><queue_info>
 		t.Fatalf("shared jobs = %+v, error = %v", jobs, err)
 	}
 }
+
+func TestGridEngineStartTimeInJobs(t *testing.T) {
+	jobs, err := parseGridEngineJobs([]byte(`<job_info><queue_info>
+<job_list><JB_job_number>1</JB_job_number><JB_owner>alice</JB_owner><JAT_start_time>2026-12-07T10:00:00+03:00</JAT_start_time></job_list>
+</queue_info><job_info>
+<job_list><JB_job_number>2</JB_job_number><JB_owner>alice</JB_owner></job_list>
+</job_info></job_info>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := jobs["alice"]; len(got) != 2 || got[0].StartedAt != 1796626800 || got[1].StartedAt != 0 {
+		t.Fatalf("unexpected start times: %+v", got)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 type gridEngine struct {
@@ -90,11 +91,20 @@ func parseGridEngineJobs(output []byte) (map[string][]job, error) {
 			byOwner[entry.Owner] = append(byOwner[entry.Owner], job{
 				ID: entry.ID, Name: entry.Name, Status: jobStatus(entry.State, entry.Category),
 				Queue: queue, Node: node, Slots: entry.Slots,
-				StartTime: entry.StartTime, SubmissionTime: entry.SubmissionTime,
+				StartTime: entry.StartTime, StartedAt: gridEngineStartTime(entry.StartTime), SubmissionTime: entry.SubmissionTime,
 			})
 		}
 	}
 	return byOwner, nil
+}
+
+func gridEngineStartTime(value string) int64 {
+	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05"} {
+		if stamp, err := time.ParseInLocation(layout, strings.TrimSpace(value), time.Local); err == nil && stamp.Unix() > 0 {
+			return stamp.Unix()
+		}
+	}
+	return 0
 }
 
 func jobStatus(state, category string) string {

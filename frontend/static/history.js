@@ -1,3 +1,4 @@
+import { formatDuration } from "./duration.js";
 import { t } from "./i18n.js";
 import { historyRecordLabel, jobCell, jobDetailsButton, setHistoryRefreshState, shortNode } from "./jobs.js";
 
@@ -49,6 +50,7 @@ function render() {
     jobCell(row, "node", shortNode(job.node) || "—");
     jobCell(row, "historyLastRecord", historyRecordLabel(job));
     jobCell(row, "historyFinished", format.format(job.end_time * 1000));
+    jobCell(row, "historyRuntime", formatDuration(job.runtime_seconds));
     jobCell(row, "historyExit", String(job.exit_status));
     jobCell(row, "historyFailedCode", String(job.failed));
     return row;

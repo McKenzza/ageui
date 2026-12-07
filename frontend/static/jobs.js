@@ -1,3 +1,4 @@
+import { formatDuration } from "./duration.js";
 import { t } from "./i18n.js";
 import { refreshInterval } from "./settings.js";
 
@@ -133,6 +134,7 @@ export function jobDetailsButton(row, job, endpoint) {
   button.className = "job-details-trigger";
   button.setAttribute("aria-haspopup", "dialog");
   button.textContent = job.name || String(job.id);
+  button.title = button.textContent;
   row.classList.add("job-details-row");
   row.addEventListener("click", () => showJobDetails(job, button, endpoint));
   return button;
@@ -159,6 +161,16 @@ export function shortNode(node) {
   return node.split(".", 1)[0];
 }
 
+function updateJobDuration(value, now) {
+  const started = Number(value.dataset.startedAt);
+  const seconds = started > 0 ? now - started : NaN;
+  const minute = String(Math.floor(seconds / 60));
+  if (value.dataset.minute !== minute) {
+    value.dataset.minute = minute;
+    value.textContent = formatDuration(seconds);
+  }
+}
+
 function jobRow(job) {
   const row = document.createElement("tr");
   row.setAttribute("role", "row");
@@ -173,6 +185,10 @@ function jobRow(job) {
   jobCell(row, "queue", job.queue ?? "—");
   jobCell(row, "node", shortNode(job.node) || "—");
   jobCell(row, "slots", String(job.slots));
+  const duration = document.createElement("span");
+  if (job.started_at) duration.dataset.startedAt = job.started_at;
+  updateJobDuration(duration, Date.now() / 1000);
+  jobCell(row, "historyRuntime", duration);
   return row;
 }
 
@@ -234,6 +250,10 @@ let manualCooldown = false;
 let signedOut = false;
 
 function renderRefreshStatus() {
+  if (!historyRefresh) {
+    const now = Date.now() / 1000;
+    for (const value of body.querySelectorAll("[data-started-at]")) updateJobDuration(value, now);
+  }
   const language = document.documentElement.lang;
   const updatedAt = historyRefresh ? historyRefresh.updatedAt : snapshotUpdatedAt;
   const lastUpdateLabel = historyRefresh ? "lastHistoryUpdate" : "lastJobsUpdate";

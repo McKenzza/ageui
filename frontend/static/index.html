@@ -123,7 +123,7 @@
         </div>
         <div class="table-wrap" tabindex="0" role="region" aria-label="Jobs table" data-i18n-aria="jobsTable">
           <table class="jobs-table" role="table">
-            <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" data-i18n="jobID">ID</th><th scope="col" role="columnheader" data-i18n="jobName">Job name</th><th scope="col" role="columnheader" data-i18n="status">Status</th><th scope="col" role="columnheader" data-i18n="queue">Queue</th><th scope="col" role="columnheader" data-i18n="node">Compute node</th><th scope="col" role="columnheader" data-i18n="slots">Slots</th></tr></thead>
+            <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" data-i18n="jobID">ID</th><th scope="col" role="columnheader" data-i18n="jobName">Job name</th><th scope="col" role="columnheader" data-i18n="status">Status</th><th scope="col" role="columnheader" data-i18n="queue">Queue</th><th scope="col" role="columnheader" data-i18n="node">Compute node</th><th scope="col" role="columnheader" data-i18n="slots">Slots</th><th scope="col" role="columnheader" data-i18n="historyRuntime">Run time</th></tr></thead>
             <tbody id="jobs" role="rowgroup"></tbody>
           </table>
         </div>
@@ -170,7 +170,8 @@
             <th scope="col" role="columnheader" data-i18n="queue">Queue</th>
             <th scope="col" role="columnheader" data-i18n="node">Compute node</th>
             <th scope="col" role="columnheader" data-i18n="historyLastRecord">Latest record</th>
-            <th scope="col" role="columnheader" data-i18n="historyFinished">Ended</th>
+            <th class="history-ended-column" scope="col" role="columnheader" data-i18n="historyFinished">Ended</th>
+            <th scope="col" role="columnheader" data-i18n="historyRuntime">Run time</th>
             <th scope="col" role="columnheader" data-i18n="historyExit">Exit code</th>
             <th scope="col" role="columnheader" data-i18n="historyFailedCode">Scheduler failure code</th>
           </tr></thead>

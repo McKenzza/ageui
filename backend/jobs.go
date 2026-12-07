@@ -21,6 +21,7 @@ type job struct {
 	Node           *string `json:"node"`
 	Slots          int     `json:"slots"`
 	StartTime      string  `json:"start_time,omitempty"`
+	StartedAt      int64   `json:"started_at,omitempty"`
 	SubmissionTime string  `json:"submission_time,omitempty"`
 }
 

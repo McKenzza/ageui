@@ -23,16 +23,17 @@ const (
 var errHistoryCursor = errors.New("history cursor outside the current window")
 
 type historyJob struct {
-	ID         int64  `json:"id"`
-	Name       string `json:"name"`
-	Queue      string `json:"queue"`
-	Node       string `json:"node"`
-	Submitted  int64  `json:"submission_time"`
-	Started    int64  `json:"start_time"`
-	Ended      int64  `json:"end_time"`
-	Failed     int64  `json:"failed"`
-	ExitStatus int64  `json:"exit_status"`
-	TaskNumber *int64 `json:"task_number"`
+	ID             int64    `json:"id"`
+	Name           string   `json:"name"`
+	Queue          string   `json:"queue"`
+	Node           string   `json:"node"`
+	Submitted      int64    `json:"submission_time"`
+	Started        int64    `json:"start_time"`
+	Ended          int64    `json:"end_time"`
+	Failed         int64    `json:"failed"`
+	ExitStatus     int64    `json:"exit_status"`
+	TaskNumber     *int64   `json:"task_number"`
+	RuntimeSeconds *float64 `json:"runtime_seconds"`
 }
 
 type historyPage struct {
@@ -228,7 +229,9 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 				page.NextCursor = snapshot.cursor(last)
 				break
 			}
-			job.TaskNumber = accountingTask(strings.SplitN(line, ":", 37))
+			columns := strings.SplitN(line, ":", 37)
+			job.TaskNumber = accountingTask(columns)
+			job.RuntimeSeconds = accountingRuntime(columns, job)
 			page.Jobs = append(page.Jobs, job)
 			last = record.offset
 		}
