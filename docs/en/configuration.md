@@ -13,6 +13,7 @@ Configure the services with command-line flags or environment variables. Flags t
 | `AGEUI_BACKEND_LISTEN` | `--listen` | No | `127.0.0.1:8001` | API listen address. |
 | `AGEUI_ORIGIN` | `--origin` | For access through an HTTPS proxy | `https://ageui.example.org` | External HTTPS origin without a trailing slash. The backend checks it against the `Origin` header for POST requests and marks the cookie `Secure`. Defaults to `http://127.0.0.1:8000`. |
 | `AGEUI_SESSION_TTL` | `--session-ttl` | No | `24h` | Session lifetime measured from sign-in, such as `8h` or `72h`. Minimum `1s`. The flag overrides the variable. |
+| — | `--accounting-tail-bytes` | No | `33554432` | History block size for older records. Defaults to 32 MiB, range 4–512 MiB. |
 | `SGE_ROOT` | `--sge-root` | Yes | `/fs/GE` | Absolute path to a Grid Engine installation accessible to the backend. Used to read jobs from Grid Engine. |
 | `SGE_CELL` | `--sge-cell` | No | `default` | Grid Engine cell name. When unset, `qstat` uses the `default` cell. |
 
@@ -58,6 +59,14 @@ The backend detects the architecture with `$SGE_ROOT/util/arch` and runs `qstat 
 
 The initial snapshot loads at startup. On failure or a 10-second timeout, the backend logs `grid_engine_check_failed` and exits. Each replica then refreshes one shared snapshot every 30 seconds. On transient failures, the API serves the last available result with a warning.
 
-The footer button refreshes the selected view. In History it fetches the latest records and returns to the first page with the selected page size. The settings menu contains the theme, language, and 1-, 2-, or 5-minute API polling interval. The browser remembers the setting, adds jitter, and pauses polling in hidden tabs. Manual refresh requests a new snapshot. The backend coalesces concurrent requests and runs `qstat` at least five seconds apart. The browser allows one manual click every 10 seconds.
+On desktop, the footer button refreshes active jobs or history. In History it fetches the latest records and returns to the first page with the selected page size. The settings menu contains the theme, language, and 1-, 2-, or 5-minute API polling interval. The browser remembers the setting, adds jitter, and pauses polling in hidden tabs. Manual refresh requests a new snapshot. The backend coalesces concurrent requests and runs `qstat` at least five seconds apart. The browser allows one manual click every 10 seconds.
 
-At startup, the backend reads cluster queue names from the qmaster spool's `cqueues` files. It takes the spool path from `qmaster_spool_dir` in `$SGE_ROOT/$SGE_CELL/common/bootstrap` and defaults to `$SGE_ROOT/$SGE_CELL/spool/qmaster`. If the files are unavailable, the filter uses queues found in the signed-in user's jobs. Queue instance names such as `queue@host` are displayed as `queue`.
+## Queues and nodes
+
+At startup, the backend reads cluster queue names from `cqueues` and execution hostnames from `exec_hosts` in the classic qmaster spool. It takes the spool path from `qmaster_spool_dir` in `$SGE_ROOT/$SGE_CELL/common/bootstrap` and defaults to `$SGE_ROOT/$SGE_CELL/spool/qmaster`. If queue files are unavailable, the My jobs filter uses queues found in the signed-in user's jobs. The Nodes view reports a loading error if `exec_hosts` is unavailable.
+
+The backend refreshes one shared `qstat -g c` snapshot per minute. Queue utilization divides the used slots by the configured total, which can include slots unavailable for new jobs. Queues without counters or with zero total slots show no percentage. The browser polls roughly once per minute while the Queues view is visible.
+
+## Multiple replicas
+
+Sessions, the history index, and cursor boundaries are local to each backend process. Load balancing must route requests from a session to the same backend replica. Restarting that replica requires signing in again and refreshing history.
