@@ -10,6 +10,7 @@ Configure the services with command-line flags or environment variables. Flags t
 | `AGEUI_LDAP_USER_DN` | `--ldap-user-dn` | Yes | `uid={username},ou=People,dc=example,dc=org` | DN template. The backend substitutes the submitted username for `{username}` and binds as that user. |
 | `AGEUI_LDAP_CA_FILE` | `--ldap-ca-file` | No | `/path/to/ldap-ca.pem` | PEM file for the trusted LDAP certificate authority. Defaults to the system trust store. |
 | `AGEUI_USETLS` | `--use-tls` | No | `true` | Defaults to `true`. With TLS enabled, `ldap://` uses StartTLS and `ldaps://` establishes TLS immediately. |
+| `AGEUI_LOG_LEVEL` | `--log-level` | No | `INFO` | Minimum level for JSON logs. Accepts `DEBUG`, `INFO`, `WARN`, and `ERROR`. |
 | `AGEUI_BACKEND_LISTEN` | `--listen` | No | `127.0.0.1:8001` | API listen address. |
 | `AGEUI_ORIGIN` | `--origin` | For access through an HTTPS proxy | `https://ageui.example.org` | External HTTPS origin without a trailing slash. The backend checks it against the `Origin` header for POST requests and marks the cookie `Secure`. Defaults to `http://127.0.0.1:8000`. |
 | `AGEUI_SESSION_TTL` | `--session-ttl` | No | `24h` | Session lifetime measured from sign-in, such as `8h` or `72h`. Minimum `1s`. The flag overrides the variable. |
@@ -21,6 +22,7 @@ Configure the services with command-line flags or environment variables. Flags t
 
 | Variable | Flag | Default | Purpose |
 | --- | --- | --- | --- |
+| `AGEUI_LOG_LEVEL` | `--log-level` | `INFO` | Minimum level for JSON logs. |
 | `AGEUI_FRONTEND_LISTEN` | `--listen` | `127.0.0.1:8000` | Web UI listen address. |
 | `AGEUI_BACKEND_URL` | `--backend-url` | `http://127.0.0.1:8001` | HTTP(S) API origin without a path. |
 

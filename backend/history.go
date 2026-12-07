@@ -7,10 +7,13 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"ageui/internal/logging"
 )
 
 const (
@@ -310,6 +313,21 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 	return page, err
 }
 
+func logHistoryFailure(ctx context.Context, operation string, err error) {
+	reason := "read_failed"
+	switch {
+	case errors.Is(err, context.Canceled):
+		return
+	case errors.Is(err, context.DeadlineExceeded):
+		reason = "timeout"
+	case errors.Is(err, os.ErrNotExist):
+		reason = "file_missing"
+	case errors.Is(err, os.ErrPermission):
+		reason = "permission_denied"
+	}
+	logging.RequestLogger(ctx).WarnContext(ctx, "accounting_read_failed", "operation", operation, "reason", reason)
+}
+
 func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, token, owner string) {
 	query := r.URL.Query()
 	limit := 20
@@ -341,6 +359,7 @@ func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, to
 	case errors.Is(err, errHistoryCursor):
 		writeError(w, http.StatusConflict, "history_changed", "История изменилась. Откройте первую страницу.")
 	case err != nil:
+		logHistoryFailure(r.Context(), "list", err)
 		writeError(w, http.StatusServiceUnavailable, "history_unavailable", "История заданий временно недоступна.")
 	default:
 		if _, signedIn := a.sessions.owner(token); !signedIn {

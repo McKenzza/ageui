@@ -94,11 +94,13 @@ func (c *jobCache) waitForRefresh(ctx context.Context) bool {
 
 func (c *jobCache) refresh(done chan struct{}) {
 	c.mu.Lock()
-	c.lastRefresh = time.Now()
+	started := time.Now()
+	c.lastRefresh = started
 	c.mu.Unlock()
 
 	ctx, cancel := context.WithTimeout(context.Background(), gridEngineTimeout)
 	jobs, err := c.query(ctx)
+	timedOut := ctx.Err() == context.DeadlineExceeded
 	cancel()
 
 	var queues map[string]queueJobStats
@@ -116,7 +118,10 @@ func (c *jobCache) refresh(done chan struct{}) {
 	close(done)
 	c.mu.Unlock()
 
+	duration := float64(time.Since(started)) / float64(time.Millisecond)
 	if err != nil {
-		slog.Warn("grid_engine_refresh_failed", "error", err)
+		slog.Warn("grid_engine_refresh_failed", "error", err, "timeout", timedOut, "duration_ms", duration)
+	} else {
+		slog.Debug("grid_engine_jobs_refreshed", "duration_ms", duration, "queue_count", len(queues))
 	}
 }

@@ -1,19 +1,66 @@
 package logging
 
 import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 )
 
-func New(component string) *slog.Logger {
-	return slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("component", component)
+const RequestIDHeader = "X-Request-ID"
+
+type requestLoggerKey struct{}
+
+func ConfiguredLevel(value string) (slog.Level, error) {
+	switch strings.ToUpper(strings.TrimSpace(value)) {
+	case "", "INFO":
+		return slog.LevelInfo, nil
+	case "DEBUG":
+		return slog.LevelDebug, nil
+	case "WARN":
+		return slog.LevelWarn, nil
+	case "ERROR":
+		return slog.LevelError, nil
+	default:
+		return 0, fmt.Errorf("log level must be DEBUG, INFO, WARN, or ERROR")
+	}
+}
+
+func New(component string, level slog.Level) *slog.Logger {
+	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level})).With("component", component)
+}
+
+func RequestLogger(ctx context.Context) *slog.Logger {
+	if logger, ok := ctx.Value(requestLoggerKey{}).(*slog.Logger); ok {
+		return logger
+	}
+	return slog.Default()
+}
+
+func requestID(r *http.Request, acceptUpstreamID bool) (string, error) {
+	if acceptUpstreamID {
+		if values := r.Header.Values(RequestIDHeader); len(values) == 1 && len(values[0]) == 32 {
+			if _, err := hex.DecodeString(values[0]); err == nil {
+				return strings.ToLower(values[0]), nil
+			}
+		}
+	}
+	var id [16]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(id[:]), nil
 }
 
 type responseStatus struct {
 	http.ResponseWriter
 	status int
+	bytes  int
 }
 
 // Unwrap lets http.ResponseController reach the original writer, including
@@ -33,12 +80,24 @@ func (w *responseStatus) Write(body []byte) (int, error) {
 	if w.status == 0 {
 		w.status = http.StatusOK
 	}
-	return w.ResponseWriter.Write(body)
+	n, err := w.ResponseWriter.Write(body)
+	w.bytes += n
+	return n, err
 }
 
-func Access(logger *slog.Logger, next http.Handler) http.Handler {
+func Access(logger *slog.Logger, next http.Handler, acceptUpstreamID bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		started := time.Now()
+		id, err := requestID(r, acceptUpstreamID)
+		if err != nil {
+			logger.ErrorContext(r.Context(), "request_id_generation_failed")
+			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+			return
+		}
+		requestLogger := logger.With("request_id", id)
+		r = r.Clone(context.WithValue(r.Context(), requestLoggerKey{}, requestLogger))
+		r.Header.Set(RequestIDHeader, id)
+		w.Header().Set(RequestIDHeader, id)
 		response := &responseStatus{ResponseWriter: w}
 		next.ServeHTTP(response, r)
 
@@ -46,10 +105,15 @@ func Access(logger *slog.Logger, next http.Handler) http.Handler {
 		if status == 0 {
 			status = http.StatusOK
 		}
-		logger.InfoContext(r.Context(), "http_request",
+		level := slog.LevelInfo
+		if status >= 500 {
+			level = slog.LevelError
+		}
+		requestLogger.Log(r.Context(), level, "http_request",
 			"method", r.Method,
 			"path", r.URL.EscapedPath(),
 			"status", status,
+			"response_bytes", response.bytes,
 			"duration_ms", float64(time.Since(started))/float64(time.Millisecond),
 		)
 	})

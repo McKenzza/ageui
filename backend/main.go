@@ -169,12 +169,12 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 	ok, err := a.authenticate(user[0], password[0])
 	if err != nil {
 		attrs := append([]any{"result", "directory_unavailable"}, ldapFailureAttrs(err)...)
-		slog.WarnContext(r.Context(), "ldap_login", attrs...)
+		logging.RequestLogger(r.Context()).WarnContext(r.Context(), "ldap_login", attrs...)
 		writeError(w, http.StatusServiceUnavailable, "ldap_unavailable", "Каталог LDAP временно недоступен.")
 		return
 	}
 	if !ok {
-		slog.InfoContext(r.Context(), "ldap_login", "result", "invalid_credentials")
+		logging.RequestLogger(r.Context()).InfoContext(r.Context(), "ldap_login", "result", "invalid_credentials")
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "Неверное имя пользователя или пароль.")
 		return
 	}
@@ -191,21 +191,21 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 	cookie := a.cookie(token, int(a.sessionTTL/time.Second))
 	cookie.Expires = expiresAt.UTC()
 	http.SetCookie(w, cookie)
-	slog.InfoContext(r.Context(), "ldap_login", "result", "success")
+	logging.RequestLogger(r.Context()).InfoContext(r.Context(), "ldap_login", "result", "success")
 	w.WriteHeader(http.StatusNoContent)
 }
 
 func main() {
-	logger := logging.New("backend")
-	slog.SetDefault(logger)
 	cfg, err := parseBackendConfig(flag.NewFlagSet("ageui-backend", flag.ContinueOnError), os.Args[1:])
 	if errors.Is(err, flag.ErrHelp) {
 		return
 	}
 	if err != nil {
-		logger.Error("startup_config_invalid", "error", err)
+		logging.New("backend", slog.LevelInfo).Error("startup_config_invalid", "error", err)
 		os.Exit(1)
 	}
+	logger := logging.New("backend", cfg.logLevel)
+	slog.SetDefault(logger)
 	directory, err := newDirectory(cfg.ldapURI, cfg.ldapUserDN, cfg.ldapCAFile, cfg.useTLS)
 	if err != nil {
 		logger.Error("ldap_config_invalid", "error", err)
@@ -251,11 +251,11 @@ func main() {
 	go app.sessions.cleanup(ctx)
 	go app.queueUsage.refresh(ctx, engine)
 	server := &http.Server{
-		Addr: cfg.listen, Handler: logging.Access(logger, app),
+		Addr: cfg.listen, Handler: logging.Access(logger, app, true),
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second,
 	}
-	logger.Info("server_listening", "address", server.Addr, "ldap_tls", cfg.useTLS)
+	logger.Info("server_listening", "address", server.Addr, "ldap_tls", cfg.useTLS, "log_level", cfg.logLevel.String())
 	if err := server.ListenAndServe(); err != nil {
 		logger.Error("server_stopped", "error", err)
 		os.Exit(1)

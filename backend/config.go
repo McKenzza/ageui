@@ -4,9 +4,12 @@ import (
 	"cmp"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
 	"strconv"
 	"time"
+
+	"ageui/internal/logging"
 )
 
 type backendConfig struct {
@@ -16,6 +19,7 @@ type backendConfig struct {
 	useTLS                          bool
 	accountingBytes                 int64
 	sessionTTL                      time.Duration
+	logLevel                        slog.Level
 }
 
 func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, error) {
@@ -30,12 +34,19 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	flags.StringVar(&cfg.sgeCell, "sge-cell", cmp.Or(os.Getenv("SGE_CELL"), "default"), "Grid Engine cell")
 	flags.Int64Var(&cfg.accountingBytes, "accounting-tail-bytes", defaultHistoryBytes, "Accounting history block size in bytes (4–512 MiB)")
 	flags.DurationVar(&cfg.sessionTTL, "session-ttl", defaultSessionTTL, "Session lifetime measured from sign-in (e.g. 8h or 24h)")
+	logLevel := flags.String("log-level", os.Getenv("AGEUI_LOG_LEVEL"), "Minimum log level: DEBUG, INFO, WARN, ERROR")
 	if err := flags.Parse(args); err != nil {
 		return cfg, err
 	}
 	if flags.NArg() != 0 {
 		return cfg, fmt.Errorf("unexpected positional arguments")
 	}
+	level, err := logging.ConfiguredLevel(*logLevel)
+	if err != nil {
+		return cfg, err
+	}
+	cfg.logLevel = level
+
 	if cfg.listen == "" {
 		return cfg, fmt.Errorf("--listen must not be empty")
 	}

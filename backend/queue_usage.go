@@ -124,14 +124,19 @@ func (cache *queueUsageCache) refresh(ctx context.Context, engine *gridEngine) {
 	ticker := time.NewTicker(queueUsageInterval)
 	defer ticker.Stop()
 	for {
+		started := time.Now()
 		queryCtx, cancel := context.WithTimeout(ctx, gridEngineTimeout)
 		slots, err := engine.queueUsage(queryCtx)
+		timedOut := queryCtx.Err() == context.DeadlineExceeded
 		cancel()
 		cache.mu.Lock()
 		cache.slots = slots
 		cache.mu.Unlock()
-		if err != nil && ctx.Err() == nil {
-			slog.Warn("grid_engine_queue_usage_failed", "error", err)
+		duration := float64(time.Since(started)) / float64(time.Millisecond)
+		if err == nil {
+			slog.DebugContext(ctx, "grid_engine_queue_usage_refreshed", "duration_ms", duration, "queue_count", len(slots))
+		} else if ctx.Err() == nil {
+			slog.WarnContext(ctx, "grid_engine_queue_usage_failed", "error", err, "timeout", timedOut, "duration_ms", duration)
 		}
 		select {
 		case <-ctx.Done():

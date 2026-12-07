@@ -3,6 +3,7 @@
 package tests
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -27,10 +28,10 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 	frontendAddr := serviceAddress(t)
 	backend := build(t, "backend")
 	frontend := build(t, "frontend")
-	stopBackend := start(t, backend, "--listen", backendAddr, "--origin", allowedOrigin,
+	stopBackend, backendLog := start(t, backend, "--listen", backendAddr, "--origin", allowedOrigin,
 		"--ldap-uri", ldapURL, "--ldap-user-dn", "uid={username},ou=people,dc=example,dc=org",
 		"--sge-root", root, "--sge-cell", "default", "--use-tls=false")
-	start(t, frontend, "--listen", frontendAddr, "--backend-url", "http://"+backendAddr)
+	_, frontendLog := start(t, frontend, "--listen", frontendAddr, "--backend-url", "http://"+backendAddr)
 	base := "http://" + frontendAddr
 	waitForHTTP(t, base+"/login", http.StatusOK)
 	waitForHTTP(t, base+"/api/jobs", http.StatusUnauthorized)
@@ -95,7 +96,17 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		do(t, http.MethodPost, "/api/login", "", credentials, 403)
 		do(t, http.MethodPost, "/api/login", allowedOrigin, credentials, 401)
 		credentials.Set("password", "fixture-password")
-		header, _ := do(t, http.MethodPost, "/api/login", allowedOrigin, credentials, 204)
+		header, _ := do(t, http.MethodPost, "/api/login?trace_test=log-query-marker", allowedOrigin, credentials, 204)
+		ids := header.Values("X-Request-ID")
+		if len(ids) != 1 || len(ids[0]) != 32 {
+			t.Fatalf("expected one request ID, got %v", ids)
+		}
+		if _, err := hex.DecodeString(ids[0]); err != nil {
+			t.Fatalf("invalid request ID: %v", err)
+		}
+		waitForLog(t, frontendLog, ids[0], "http_request")
+		waitForLog(t, backendLog, ids[0], "http_request")
+		waitForLog(t, backendLog, ids[0], "ldap_login")
 		if !strings.Contains(header.Get("Set-Cookie"), "HttpOnly") {
 			t.Fatal("login did not set an HttpOnly session cookie")
 		}
@@ -205,7 +216,7 @@ func build(t *testing.T, component string) string {
 	return path
 }
 
-func start(t *testing.T, binary string, args ...string) func() {
+func start(t *testing.T, binary string, args ...string) (func(), string) {
 	t.Helper()
 	log, err := os.CreateTemp(t.TempDir(), "service-*.log")
 	if err != nil {
@@ -234,7 +245,30 @@ func start(t *testing.T, binary string, args ...string) func() {
 			t.Logf("%s:\n%s", filepath.Base(binary), output)
 		}
 	})
-	return stop
+	return stop, log.Name()
+}
+
+func waitForLog(t *testing.T, path, id, message string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(data), "log-query-marker") {
+			t.Fatal("request query string appeared in logs")
+		}
+		for _, line := range strings.Split(string(data), "\n") {
+			if strings.Contains(line, `"request_id":"`+id+`"`) && strings.Contains(line, `"msg":"`+message+`"`) {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("missing log event %q for request %s", message, id)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 func waitForHTTP(t *testing.T, endpoint string, status int) {

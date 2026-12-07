@@ -187,6 +187,7 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 	case errors.Is(err, errHistoryCursor):
 		writeError(w, http.StatusConflict, "history_changed", "История изменилась. Откройте первую страницу.")
 	case err != nil:
+		logHistoryFailure(r.Context(), "details", err)
 		writeError(w, http.StatusServiceUnavailable, "history_unavailable", "История заданий временно недоступна.")
 	case details.Fields == nil:
 		writeError(w, http.StatusNotFound, "job_not_found", "Задание не найдено.")

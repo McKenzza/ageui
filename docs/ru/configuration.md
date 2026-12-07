@@ -10,6 +10,7 @@
 | `AGEUI_LDAP_USER_DN` | `--ldap-user-dn` | Да | `uid={username},ou=People,dc=example,dc=org` | Шаблон DN. Бэкенд подставляет имя из формы вместо `{username}` и выполняет LDAP bind от имени пользователя. |
 | `AGEUI_LDAP_CA_FILE` | `--ldap-ca-file` | Нет | `/path/to/ldap-ca.pem` | PEM-файл доверенного центра сертификации LDAP. По умолчанию используется системное хранилище сертификатов. |
 | `AGEUI_USETLS` | `--use-tls` | Нет | `true` | По умолчанию `true`. При включённом TLS адрес `ldap://` использует StartTLS, а `ldaps://` устанавливает TLS сразу. |
+| `AGEUI_LOG_LEVEL` | `--log-level` | Нет | `INFO` | Минимальный уровень JSON-логов. Допустимы `DEBUG`, `INFO`, `WARN` и `ERROR`. |
 | `AGEUI_BACKEND_LISTEN` | `--listen` | Нет | `127.0.0.1:8001` | Адрес прослушивания API. |
 | `AGEUI_ORIGIN` | `--origin` | Для доступа через HTTPS-прокси | `https://ageui.example.org` | Внешний HTTPS origin без завершающего слеша. Бэкенд сверяет с ним заголовок `Origin` POST-запросов и ставит атрибут `Secure` для cookie. По умолчанию используется `http://127.0.0.1:8000`. |
 | `AGEUI_SESSION_TTL` | `--session-ttl` | Нет | `24h` | Срок сессии с момента входа, например `8h` или `72h`. Минимум `1s`. Флаг имеет приоритет над переменной. |
@@ -21,6 +22,7 @@
 
 | Переменная | Флаг | Значение по умолчанию | Назначение |
 | --- | --- | --- | --- |
+| `AGEUI_LOG_LEVEL` | `--log-level` | `INFO` | Минимальный уровень JSON-логов. |
 | `AGEUI_FRONTEND_LISTEN` | `--listen` | `127.0.0.1:8000` | Адрес прослушивания веб-интерфейса. |
 | `AGEUI_BACKEND_URL` | `--backend-url` | `http://127.0.0.1:8001` | HTTP(S)-адрес API без пути. |
 

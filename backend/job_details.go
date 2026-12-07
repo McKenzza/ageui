@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"ageui/internal/logging"
 )
 
 type jobDetailField struct {
@@ -82,6 +84,10 @@ func (a *application) serveJobDetails(w http.ResponseWriter, r *http.Request, to
 	defer cancel()
 	fields, err := a.jobDetails(ctx, id)
 	if err != nil {
+		if r.Context().Err() == nil {
+			logging.RequestLogger(r.Context()).WarnContext(r.Context(), "grid_engine_job_details_failed",
+				"timeout", ctx.Err() == context.DeadlineExceeded)
+		}
 		writeError(w, http.StatusBadGateway, "job_details_unavailable", "Не удалось получить сведения о задании.")
 		return
 	}

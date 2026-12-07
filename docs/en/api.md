@@ -1,5 +1,7 @@
 # API
 
+For troubleshooting, use the `X-Request-ID` response header to find the corresponding `request_id` in the logs. The frontend generates the ID and passes it to the backend.
+
 - `POST /api/login` accepts `username` and `password` as `application/x-www-form-urlencoded` fields. On success it returns `204` and sets a session cookie.
 - `POST /api/logout` ends the session, clears the cookie, and returns `204`.
 - `GET /api/jobs` returns a JSON array containing only jobs whose Grid Engine owner matches the LDAP username in the session. An empty list is returned as `[]`. If a snapshot refresh fails, the response contains the last available list and the `X-AgeUI-Jobs-Stale: true` header. Requests without a valid session receive `401`. `started_at` contains the job start time in Unix seconds when Grid Engine reports it.
