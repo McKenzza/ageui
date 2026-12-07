@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -61,6 +62,8 @@ func TestHistoryReadsBoundedWindowAndPagesByOwner(t *testing.T) {
 	}
 	request("limit=10", false, http.StatusUnauthorized)
 	request("limit=500", true, http.StatusBadRequest)
+	request("ended_from=100&ended_before=100", true, http.StatusBadRequest)
+	request("result=unknown", true, http.StatusBadRequest)
 	request("cursor=123.1", true, http.StatusConflict)
 
 	first := request("limit=10&owner=bob", true, http.StatusOK)
@@ -91,7 +94,7 @@ func TestHistoryNormalizesMillisecondsAcrossReadBlocks(t *testing.T) {
 		t.Fatal(err)
 	}
 	var index accountingIndex
-	first, err := index.page(context.Background(), file, "alice", "", 1, defaultHistoryBytes)
+	first, err := index.page(context.Background(), file, "alice", "", 1, defaultHistoryBytes, historyFilters{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +102,7 @@ func TestHistoryNormalizesMillisecondsAcrossReadBlocks(t *testing.T) {
 		first.Jobs[0].Submitted != 1796510000 || first.Jobs[0].Started != 1796510012 {
 		t.Fatalf("unexpected normalized first page: %+v", first)
 	}
-	second, err := index.page(context.Background(), file, "alice", first.NextCursor, 1, defaultHistoryBytes)
+	second, err := index.page(context.Background(), file, "alice", first.NextCursor, 1, defaultHistoryBytes, historyFilters{})
 	if err != nil || len(second.Jobs) != 1 || second.Jobs[0].ID != 41 || second.Jobs[0].Ended != 1796500345 {
 		t.Fatalf("unexpected next page: %+v (%v)", second, err)
 	}
@@ -137,7 +140,7 @@ func TestHistorySnapshotSurvivesAppendedRecordsAndRejectsRotation(t *testing.T) 
 	}
 	var index accountingIndex
 	read := func(cursor string) (historyPage, error) {
-		return index.page(context.Background(), path, "alice", cursor, 2, int64(len(initial)-5))
+		return index.page(context.Background(), path, "alice", cursor, 2, int64(len(initial)-5), historyFilters{})
 	}
 	first, err := read("")
 	if err != nil || len(first.Jobs) != 2 || first.Jobs[0].ID != 3 || first.Jobs[1].ID != 2 || first.NextCursor == "" || first.SnapshotCursor == "" {
@@ -181,5 +184,53 @@ func TestHistorySnapshotSurvivesAppendedRecordsAndRejectsRotation(t *testing.T) 
 	}
 	if replacement, err := read(""); err != nil || !reflect.DeepEqual(replacement.Jobs, refreshed.Jobs) {
 		t.Fatalf("new snapshot after rotation: %+v, %v", replacement, err)
+	}
+}
+
+func TestHistoryFiltersBeforePaginationAndAfterDeduplication(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "accounting")
+	record := func(owner, queue, node, name string, id, ended, failure, exit int) string {
+		return fmt.Sprintf("%s:%s:group:%s:%s:%d:acct:0:1:2:%d:%d:%d:1\n",
+			queue, node, owner, name, id, ended, failure, exit)
+	}
+	data := record("alice", "batch.q", "node01.example.org", "mesh-small", 1, 100, 1, 0) +
+		record("alice", "batch.q", "node01.example.org", "mesh-large", 2, 120, 0, 7) +
+		record("alice", "batch.q", "node01.example.org", "mesh-retry", 3, 125, 0, 1) +
+		record("alice", "batch.q", "node01.example.org", "mesh-retry", 3, 130, 0, 0) +
+		record("alice", "test.q", "node01.example.org", "mesh-other-queue", 4, 140, 0, 1) +
+		record("alice", "batch.q", "node02.example.org", "mesh-other-node", 5, 145, 0, 1) +
+		record("alice", "batch.q", "node01.example.org", "mesh-too-new", 6, 150, 0, 1) +
+		record("bob", "batch.q", "node01.example.org", "mesh-private", 7, 149, 0, 1)
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	values, err := url.ParseQuery("q=MESH&queue=batch&node=NODE01&ended_from=100&ended_before=150&result=error")
+	if err != nil {
+		t.Fatal(err)
+	}
+	filters, err := parseHistoryFilters(values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var index accountingIndex
+	read := func(cursor string, filters historyFilters) historyPage {
+		t.Helper()
+		page, err := index.page(context.Background(), path, "alice", cursor, 1, defaultHistoryBytes, filters)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return page
+	}
+	first := read("", filters)
+	if len(first.Jobs) != 1 || first.Jobs[0].ID != 2 || first.NextCursor == "" {
+		t.Fatalf("unexpected first filtered page: %+v", first)
+	}
+	second := read(first.NextCursor, filters)
+	if len(second.Jobs) != 1 || second.Jobs[0].ID != 1 || second.NextCursor != "" {
+		t.Fatalf("unexpected second filtered page: %+v", second)
+	}
+	success := read("", historyFilters{query: "3", result: "success"})
+	if len(success.Jobs) != 1 || success.Jobs[0].ID != 3 || success.NextCursor != "" {
+		t.Fatalf("unexpected exact ID match: %+v", success)
 	}
 }

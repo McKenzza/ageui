@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -120,7 +121,62 @@ func (idx *accountingIndex) historySnapshot(cursor string, records []accountingR
 	return snapshot, nil
 }
 
-func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string, limit int, byteLimit int64) (historyPage, error) {
+type historyFilters struct {
+	query, queue, node, result string
+	from, until                int64
+}
+
+func parseHistoryFilters(values url.Values) (historyFilters, error) {
+	var filters historyFilters
+	for _, filter := range []struct {
+		key string
+		dst *string
+	}{
+		{"q", &filters.query}, {"queue", &filters.queue}, {"node", &filters.node},
+	} {
+		value := strings.TrimSpace(values.Get(filter.key))
+		if len(value) > 256 {
+			return filters, fmt.Errorf("history filter is too long")
+		}
+		*filter.dst = strings.ToLower(value)
+	}
+	for _, bound := range []struct {
+		key string
+		dst *int64
+	}{
+		{"ended_from", &filters.from}, {"ended_before", &filters.until},
+	} {
+		if values.Has(bound.key) {
+			stamp, err := strconv.ParseInt(values.Get(bound.key), 10, 64)
+			if err != nil || stamp <= 0 || stamp > 253_402_300_800 {
+				return filters, fmt.Errorf("invalid history date")
+			}
+			*bound.dst = stamp
+		}
+	}
+	filters.result = values.Get("result")
+	if (filters.from != 0 && filters.until != 0 && filters.from >= filters.until) ||
+		(filters.result != "" && filters.result != "error" && filters.result != "success") {
+		return filters, fmt.Errorf("invalid history range or result")
+	}
+	return filters, nil
+}
+
+func (filters historyFilters) matches(job historyJob) bool {
+	if (filters.from != 0 && job.Ended < filters.from) || (filters.until != 0 && job.Ended >= filters.until) {
+		return false
+	}
+	failed := job.Failed != 0 || job.ExitStatus != 0
+	if (filters.result == "error" && !failed) || (filters.result == "success" && failed) {
+		return false
+	}
+	return (filters.query == "" || filters.query == strconv.FormatInt(job.ID, 10) ||
+		strings.Contains(strings.ToLower(job.Name), filters.query)) &&
+		(filters.queue == "" || strings.Contains(strings.ToLower(job.Queue), filters.queue)) &&
+		(filters.node == "" || strings.Contains(strings.ToLower(job.Node), filters.node))
+}
+
+func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string, limit int, byteLimit int64, filters historyFilters) (historyPage, error) {
 	page := historyPage{Jobs: make([]historyJob, 0, limit)}
 	err := idx.read(ctx, path, byteLimit, func(file io.ReaderAt) error {
 		records := idx.recordsForOwner(owner)
@@ -134,6 +190,9 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 		seen := make(map[historyJobKey]struct{})
 		var last int64
 		for i := upper - 1; i >= 0 && records[i].offset >= snapshot.first; i-- {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			record := records[i]
 			if _, exists := seen[record.key]; exists {
 				continue
@@ -144,13 +203,20 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 			if record.offset >= snapshot.before {
 				continue
 			}
-			if len(page.Jobs) == limit {
+			if len(page.Jobs) == limit && filters == (historyFilters{}) {
 				page.NextCursor = snapshot.cursor(last)
 				break
 			}
 			line, job, err := readIndexedJob(file, record, owner)
 			if err != nil {
 				return err
+			}
+			if !filters.matches(job) {
+				continue
+			}
+			if len(page.Jobs) == limit {
+				page.NextCursor = snapshot.cursor(last)
+				break
 			}
 			job.TaskNumber = accountingTask(strings.SplitN(line, ":", 37))
 			page.Jobs = append(page.Jobs, job)
@@ -181,7 +247,12 @@ func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, to
 		writeError(w, http.StatusBadRequest, "invalid_history_cursor", "Недопустимый курсор истории.")
 		return
 	}
-	page, err := a.accounting.page(r.Context(), a.accountingFile, owner, cursor, limit, a.accountingBytes)
+	filters, err := parseHistoryFilters(query)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_history_filters", "Проверьте значения фильтров истории.")
+		return
+	}
+	page, err := a.accounting.page(r.Context(), a.accountingFile, owner, cursor, limit, a.accountingBytes, filters)
 	switch {
 	case errors.Is(err, errHistoryCursor):
 		writeError(w, http.StatusConflict, "history_changed", "История изменилась. Откройте первую страницу.")

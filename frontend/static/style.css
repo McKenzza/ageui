@@ -598,3 +598,24 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 #job-execution-list li { padding-block: .65rem; border-top: 1px solid var(--divider); }
 #job-execution-list h4 { margin: 0 0 .4rem; overflow-wrap: anywhere; }
 #job-execution-list dl { margin: 0; }
+
+
+.history-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+  gap: .55rem .75rem;
+  padding: .65rem;
+  border-top: 1px solid var(--divider);
+}
+.history-filters label { display: grid; gap: .25rem; min-inline-size: 0; }
+.history-filters input, .history-filters select { inline-size: 100%; min-inline-size: 0; }
+.history-filters input {
+  padding: .4rem .65rem;
+  border: 1px solid var(--field-border);
+  border-radius: .45rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.history-filter-actions { display: flex; flex-wrap: wrap; gap: .35rem; }

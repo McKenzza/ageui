@@ -6,12 +6,14 @@ const history = document.querySelector("#job-history");
 const activeButton = document.querySelector("#show-active-jobs");
 const historyButton = document.querySelector("#show-job-history");
 const limit = document.querySelector("#history-limit");
+const filtersForm = document.querySelector("#history-filters");
 const rows = document.querySelector("#history-rows");
 const status = document.querySelector("#history-status");
 const windowNote = document.querySelector("#history-window");
 const previous = document.querySelector("#history-previous");
 const next = document.querySelector("#history-next");
 
+let appliedFilters = new URLSearchParams();
 let page;
 let cursors = [""];
 let statusKey = "";
@@ -67,7 +69,8 @@ async function load(targetCursors, reset = false) {
   statusKey = "historyLoading";
   render();
 
-  const params = new URLSearchParams({ limit: limit.value });
+  const params = new URLSearchParams(appliedFilters);
+  params.set("limit", limit.value);
   if (targetCursors.at(-1)) params.set("cursor", targetCursors.at(-1));
   try {
     const response = await fetch(`/api/jobs/history?${params}`, { signal: controller.signal });
@@ -77,7 +80,8 @@ async function load(targetCursors, reset = false) {
       return;
     }
     if (!response.ok) {
-      statusKey = response.status === 409 ? "historyChanged" : "historyError";
+      statusKey = response.status === 409 ? "historyChanged" :
+        response.status === 400 ? "historyInvalidFilters" : "historyError";
       return;
     }
     const result = await response.json();
@@ -108,6 +112,38 @@ function showHistory(show) {
   if (show && !page && !request) void reloadHistory();
   else updateFooter();
 }
+
+filtersForm.addEventListener("submit", event => {
+  event.preventDefault();
+  const values = new FormData(filtersForm);
+  const from = values.get("ended_from");
+  const through = values.get("ended_before");
+  if (from && through && from > through) {
+    statusKey = "historyInvalidDates";
+    render();
+    return;
+  }
+  const filters = new URLSearchParams();
+  for (const [name, rawValue] of values) {
+    const value = rawValue.trim();
+    if (!value) continue;
+    if (name === "ended_from" || name === "ended_before") {
+      const date = new Date(`${value}T00:00:00`);
+      if (name === "ended_before") date.setDate(date.getDate() + 1);
+      filters.set(name, String(date.getTime() / 1000));
+    } else {
+      filters.set(name, value);
+    }
+  }
+  appliedFilters = filters;
+  void reloadHistory();
+});
+
+document.querySelector("#history-clear-filters").addEventListener("click", () => {
+  filtersForm.reset();
+  appliedFilters = new URLSearchParams();
+  void reloadHistory();
+});
 
 activeButton.addEventListener("click", () => showHistory(false));
 historyButton.addEventListener("click", () => showHistory(true));

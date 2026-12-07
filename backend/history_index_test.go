@@ -92,7 +92,7 @@ func TestAccountingIndexDropsOldOffsetsOnSlideAndRotation(t *testing.T) {
 	limit := int64(len(record(1))*4 + accountingBoundarySize)
 	check := func(want ...int64) {
 		t.Helper()
-		page, err := index.page(context.Background(), path, owner, "", 10, limit)
+		page, err := index.page(context.Background(), path, owner, "", 10, limit, historyFilters{})
 		if err != nil || len(page.Jobs) != len(want) {
 			t.Fatalf("page %+v, want IDs %v (%v)", page, want, err)
 		}
