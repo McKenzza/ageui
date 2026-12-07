@@ -258,7 +258,13 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .last-refresh, #refresh-countdown { font-size: .875rem; font-variant-numeric: tabular-nums; }
 .last-refresh { color: var(--muted); }
 #refresh-countdown { min-inline-size: 4ch; text-align: start; }
-.build-number { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; text-underline-offset: .15em; }
+.build-number {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+  text-underline-offset: .15em;
+}
 .build-number:hover { color: var(--text); }
 .icon-button, .language-trigger, .theme-toggle { block-size: 2.25rem; }
 .icon-button {
