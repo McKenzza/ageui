@@ -37,6 +37,7 @@ type historyJob struct {
 
 type historyPage struct {
 	Jobs           []historyJob `json:"jobs"`
+	BlockBytes     int64        `json:"block_bytes"`
 	PageCursor     string       `json:"page_cursor"`
 	SnapshotCursor string       `json:"snapshot_cursor"`
 	NextCursor     string       `json:"next_cursor,omitempty"`
@@ -177,7 +178,7 @@ func (filters historyFilters) matches(job historyJob) bool {
 }
 
 func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string, limit int, byteLimit int64, filters historyFilters, older bool) (historyPage, error) {
-	page := historyPage{Jobs: make([]historyJob, 0, limit)}
+	page := historyPage{Jobs: make([]historyJob, 0, limit), BlockBytes: byteLimit}
 	err := idx.read(ctx, path, byteLimit, func(file io.ReaderAt) error {
 		records := idx.recordsForOwner(owner)
 		snapshot, err := idx.historySnapshot(cursor, records)

@@ -15,6 +15,7 @@ const next = document.querySelector("#history-next");
 
 let appliedFilters = new URLSearchParams();
 let page;
+let loadedSnapshot = "";
 let cursors = [];
 let currentPage = 0;
 let statusKey = "";
@@ -71,27 +72,37 @@ async function load(targetPage, cursor, older = false) {
 
   const params = new URLSearchParams(appliedFilters);
   params.set("limit", limit.value);
-  if (cursor) params.set("cursor", cursor);
   if (older) params.set("older", "1");
+  const blockBytes = page?.block_bytes || 32 * 2 ** 20;
+  const blocks = older ? Math.max(1, Math.min(4, Math.floor(128 * 2 ** 20 / blockBytes))) : 1;
   try {
-    const response = await fetch(`/api/jobs/history?${params}`, { signal: controller.signal });
-    if (request !== controller) return;
-    if (response.status === 401) {
-      location.replace("/login");
-      return;
+    for (let block = 0; block < blocks; block++) {
+      if (cursor) params.set("cursor", cursor);
+      const response = await fetch(`/api/jobs/history?${params}`, { signal: controller.signal });
+      if (request !== controller) return;
+      if (response.status === 401) {
+        location.replace("/login");
+        return;
+      }
+      if (!response.ok) {
+        statusKey = response.status === 409 ? "historyChanged" :
+          response.status === 400 ? "historyInvalidFilters" : "historyError";
+        return;
+      }
+      const result = await response.json();
+      if (request !== controller) return;
+      page = result;
+      currentPage = targetPage;
+      cursors[targetPage] = result.page_cursor;
+      if (!cursor || older) loadedSnapshot = result.snapshot_cursor;
+      if (!cursor) updatedAt = Date.now();
+      if (!older || !result.truncated || block + 1 === blocks) {
+        statusKey = page.jobs.length ? "" : "historyEmpty";
+        break;
+      }
+      cursor = result.page_cursor;
+      render();
     }
-    if (!response.ok) {
-      statusKey = response.status === 409 ? "historyChanged" :
-        response.status === 400 ? "historyInvalidFilters" : "historyError";
-      return;
-    }
-    const result = await response.json();
-    if (request !== controller) return;
-    page = result;
-    currentPage = targetPage;
-    cursors[targetPage] = result.page_cursor;
-    if (!cursor) updatedAt = Date.now();
-    statusKey = page.jobs.length ? "" : "historyEmpty";
   } catch {
     if (request === controller) statusKey = "historyError";
   } finally {
@@ -102,11 +113,16 @@ async function load(targetPage, cursor, older = false) {
   }
 }
 
-function reloadHistory() {
+function resetHistory(cursor) {
   cursors = [];
   currentPage = 0;
   page = undefined;
-  return load(0, "");
+  return load(0, cursor);
+}
+
+function reloadHistory() {
+  loadedSnapshot = "";
+  return resetHistory("");
 }
 
 function showHistory(show) {
@@ -141,18 +157,18 @@ filtersForm.addEventListener("submit", event => {
     }
   }
   appliedFilters = filters;
-  void reloadHistory();
+  void resetHistory(loadedSnapshot);
 });
 
 document.querySelector("#history-clear-filters").addEventListener("click", () => {
   filtersForm.reset();
   appliedFilters = new URLSearchParams();
-  void reloadHistory();
+  void resetHistory(loadedSnapshot);
 });
 
 activeButton.addEventListener("click", () => showHistory(false));
 historyButton.addEventListener("click", () => showHistory(true));
-limit.addEventListener("change", reloadHistory);
+limit.addEventListener("change", () => resetHistory(loadedSnapshot));
 previous.addEventListener("click", () => {
   const targetPage = currentPage - 1;
   void load(targetPage, cursors[targetPage]);

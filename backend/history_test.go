@@ -270,6 +270,11 @@ func TestHistoryLoadsOlderBlocksWithoutRepeatingJobs(t *testing.T) {
 	}
 	read(expanded.NextCursor, false, 1)
 	read(expanded.PageCursor, false, 4, 2, 3)
+	filtered, err := index.page(context.Background(), path, "alice", expanded.SnapshotCursor, 3,
+		int64(2*len(record(4))+8), historyFilters{query: "1"}, false)
+	if err != nil || len(filtered.Jobs) != 1 || filtered.Jobs[0].ID != 1 || filtered.Truncated {
+		t.Fatalf("applying a filter lost the expanded history: %+v, %v", filtered, err)
+	}
 	read(first.PageCursor, false, 4, 2)
 	read("", false, 4, 2)
 }
