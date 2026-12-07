@@ -1,76 +1,78 @@
 # Grid Engine UI
 
-Пользовательский веб-интерфейс Grid Engine с входом через OpenLDAP.
+[Документация на русском](docs/ru/README.md)
 
-- **Задачи** — активные задачи вошедшего пользователя и история завершённых задач с поиском, фильтрами и подробностями выполнения.
-- **Очереди** — занятые и настроенные слоты, процент занятости по каждой кластерной очереди.
-- **Узлы** — каталог вычислительных узлов Grid Engine.
+A web interface for Grid Engine users with OpenLDAP sign-in.
 
-Интерфейс поддерживает английский, русский, сербский, хинди, испанский и китайский (упрощённый), светлую и тёмную темы и мобильную раскладку.
+- **Jobs** shows the signed-in user's active jobs and completed job history with search, filters, and execution details.
+- **Queues** shows used and configured slots, as well as slot utilization, for each cluster queue.
+- **Nodes** lists the execution hosts configured in Grid Engine.
 
-## Что установить
+The interface supports English, Russian, Serbian, Hindi, Spanish, and Simplified Chinese, with light and dark themes and a mobile layout.
 
-- Для сборки через Make нужны GNU Make и Go 1.23 или новее.
-- Для сборки через Nix нужны `nix-command` и `flakes`. Версия Nixpkgs закреплена в `flake.lock`, а Go и зависимости модуля загружает Nix.
+## Prerequisites
 
-## Сборка и запуск
+- Make builds require GNU Make and Go 1.23 or later.
+- Nix builds require the `nix-command` and `flakes` features. The `flake.lock` file pins Nixpkgs. Nix fetches Go and the module dependencies.
 
-Для сборки через Make выполните в корне проекта:
+## Build and run
+
+To build with Make, run the following command from the project root.
 
 ```sh
 make
 ```
 
-Бинарники появятся в `bin/`. Команды `make backend` и `make frontend` собирают компоненты по отдельности. Если `go` находится вне `PATH`, укажите путь, например `make GO=/usr/local/go/bin/go`.
+The binaries are written to `bin/`. Use `make backend` or `make frontend` to build one component. If Go is outside your `PATH`, pass its path, for example `make GO=/usr/local/go/bin/go`.
 
-Для сборки через Nix выполните:
+To build with Nix, run the following command.
 
 ```sh
 nix --extra-experimental-features 'nix-command flakes' build path:.
 ```
 
-Бинарники появятся в `result/bin/`. При включённых в конфигурации Nix возможностях `nix-command` и `flakes` достаточно `nix build path:.`. Вариант `path:.` работает и до добавления новых файлов flake в Git.
+The binaries are available in `result/bin/`. If your Nix configuration already enables `nix-command` and `flakes`, run `nix build path:.`. The `path:.` form also works before newly added flake files are tracked by Git.
 
-В первом терминале задайте [параметры LDAP и SGE_ROOT](docs/ru/configuration.md) и запустите API.
+In the first terminal, configure LDAP and `SGE_ROOT`, then start the backend. [Startup configuration](docs/en/configuration.md)
 
 ```sh
 BIN_DIR=./bin
-# После сборки через Nix используйте BIN_DIR=./result/bin
+# After building with Nix, use BIN_DIR=./result/bin
 "$BIN_DIR/ageui-backend"
 ```
 
-Во втором терминале запустите веб-интерфейс:
+In a second terminal, start the frontend.
 
 ```sh
 BIN_DIR=./bin
-# После сборки через Nix используйте BIN_DIR=./result/bin
+# After building with Nix, use BIN_DIR=./result/bin
 "$BIN_DIR/ageui-frontend"
 ```
 
-Откройте http://127.0.0.1:8000. По умолчанию фронтенд отдаёт статические страницы и проксирует запросы `/api/` на локальный бэкенд по адресу `127.0.0.1:8001`.
+Open <http://127.0.0.1:8000>. By default, the frontend serves static pages and proxies `/api/` requests to the backend at `127.0.0.1:8001`.
 
-Сессия действует 24 часа с момента входа. Укажите `AGEUI_SESSION_TTL=8h` или передайте бэкенду `--session-ttl=8h`, чтобы изменить срок. Просмотр и обновление заданий его не продлевают. Сессии хранятся в памяти процесса, поэтому после перезапуска, выхода или истечения срока потребуется войти снова.
+Sessions last 24 hours from sign-in by default. Set `AGEUI_SESSION_TTL=8h` or pass `--session-ttl=8h` to the backend to change the lifetime. The expiration time stays fixed while you browse or refresh jobs. Sessions live in process memory, so a backend restart, sign-out, or expiration requires signing in again.
 
-## Тесты
+## Tests
 
 ```sh
 go test ./...
 go test -tags=integration ./tests
 ```
 
-Первая команда запускает модульные тесты. Вторая собирает и запускает оба компонента, тестовый LDAP и фикстуры Grid Engine из временного каталога. Для неё требуется доступ к локальным TCP-сокетам. Реальные LDAP и Grid Engine не нужны.
+The first command runs unit tests. The second builds and starts both services with a test LDAP server and Grid Engine fixtures in a temporary directory. Integration tests need access to local TCP sockets and use fixtures in place of live LDAP and Grid Engine services.
 
-## Логи
+## Logs
 
-Фронтенд и бэкенд пишут логи в stdout в формате JSON, по одной записи на строку. Поле `component` показывает, какой процесс записал событие. Записи HTTP-запросов содержат метод, путь, статус и время обработки в миллисекундах. Бэкенд также записывает результат проверки входа, а фронтенд сообщает об ошибках проксирования API. Пароли, тела запросов, cookie и параметры URL не записываются.
+The frontend and backend write newline-delimited JSON logs to stdout. The `component` field identifies the process. HTTP request logs include the method, path, status, and duration in milliseconds. The backend logs sign-in outcomes, and the frontend logs API proxy failures. Logs omit passwords, request bodies, cookies, and URL query strings.
 
-При ошибке входа `directory_unavailable` запись `ldap_login` содержит этап (`stage`) и категорию ошибки (`reason`). Если LDAP вернул код результата, он доступен в поле `ldap_result_code`.
+When sign-in returns `directory_unavailable`, the `ldap_login` event includes the `stage` and `reason` fields. If LDAP returns a result code, the event also includes `ldap_result_code`.
 
-## Документация
+## Documentation
 
-| Язык | Структура | API | Настройки |
-| --- | --- | --- | --- |
-| Русский | [Структура проекта](docs/ru/structure.md) | [API](docs/ru/api.md) | [Настройки запуска](docs/ru/configuration.md) |
-| English | [Project structure](docs/en/structure.md) | [API](docs/en/api.md) | [Startup configuration](docs/en/configuration.md) |
+| Language | Overview | Structure | API | Configuration |
+| --- | --- | --- | --- | --- |
+| English | [README](README.md) | [Project structure](docs/en/structure.md) | [API reference](docs/en/api.md) | [Startup configuration](docs/en/configuration.md) |
+| Русский | [Обзор и запуск](docs/ru/README.md) | [Структура проекта](docs/ru/structure.md) | [API](docs/ru/api.md) | [Настройки запуска](docs/ru/configuration.md) |
 
-[TODO и план развития](TODO.md)
+[Project roadmap (Russian)](TODO.md)
