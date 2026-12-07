@@ -285,6 +285,9 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .icon-sign-out::before { content: "\f2f5"; }
 .icon-chevron-left::before { content: "\f053"; }
 .icon-chevron-right::before { content: "\f054"; }
+.icon-tasks::before { content: "\f0ae"; }
+.icon-list::before { content: "\f03a"; }
+.icon-server::before { content: "\f233"; }
 .theme-sun::before { content: "\f185"; }
 .theme-moon::before { content: "\f186"; }
 #refresh-jobs {
@@ -717,8 +720,18 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .table-tooltip[data-tone="signal"] { --tooltip-accent: #57348c; }
 :root[data-theme="dark"] .table-tooltip[data-tone="signal"] { --tooltip-accent: #e5d2ff; }
 
-.cluster-nav { display: flex; flex-wrap: wrap; gap: .3rem; }
+.cluster-nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 7.5rem));
+  gap: .3rem;
+}
 .cluster-nav button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  min-inline-size: 0;
+  white-space: nowrap;
   min-block-size: 2.75rem;
   padding-inline: .75rem;
   background: transparent;
@@ -732,8 +745,13 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .catalog-status:empty { display: none; }
 
 @media (max-width: 40rem) {
-  .cluster-nav { order: 1; flex-basis: 100%; }
-  .cluster-nav button { flex: 1; }
+  .jobs-page .topbar { padding-inline: .5rem; }
+  .cluster-nav {
+    order: 1;
+    flex-basis: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .cluster-nav button { gap: .25rem; padding-inline: .25rem; }
 }
 
 .queue-usage {
