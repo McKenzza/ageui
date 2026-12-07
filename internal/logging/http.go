@@ -16,6 +16,18 @@ const RequestIDHeader = "X-Request-ID"
 
 type requestLoggerKey struct{}
 
+type requestLog struct {
+	logger   *slog.Logger
+	username string
+}
+
+// SetAuthenticatedUser records the identity verified by the request handler.
+func SetAuthenticatedUser(ctx context.Context, username string) {
+	if entry, ok := ctx.Value(requestLoggerKey{}).(*requestLog); ok {
+		entry.username = username
+	}
+}
+
 func ConfiguredLevel(value string) (slog.Level, error) {
 	switch strings.ToUpper(strings.TrimSpace(value)) {
 	case "", "INFO":
@@ -36,8 +48,11 @@ func New(component string, level slog.Level) *slog.Logger {
 }
 
 func RequestLogger(ctx context.Context) *slog.Logger {
-	if logger, ok := ctx.Value(requestLoggerKey{}).(*slog.Logger); ok {
-		return logger
+	if entry, ok := ctx.Value(requestLoggerKey{}).(*requestLog); ok {
+		if entry.username != "" {
+			return entry.logger.With("username", entry.username)
+		}
+		return entry.logger
 	}
 	return slog.Default()
 }
@@ -94,8 +109,8 @@ func Access(logger *slog.Logger, next http.Handler, acceptUpstreamID bool) http.
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
 		}
-		requestLogger := logger.With("request_id", id)
-		r = r.Clone(context.WithValue(r.Context(), requestLoggerKey{}, requestLogger))
+		entry := &requestLog{logger: logger.With("request_id", id)}
+		r = r.Clone(context.WithValue(r.Context(), requestLoggerKey{}, entry))
 		r.Header.Set(RequestIDHeader, id)
 		w.Header().Set(RequestIDHeader, id)
 		response := &responseStatus{ResponseWriter: w}
@@ -109,7 +124,7 @@ func Access(logger *slog.Logger, next http.Handler, acceptUpstreamID bool) http.
 		if status >= 500 {
 			level = slog.LevelError
 		}
-		requestLogger.Log(r.Context(), level, "http_request",
+		RequestLogger(r.Context()).Log(r.Context(), level, "http_request",
 			"method", r.Method,
 			"path", r.URL.EscapedPath(),
 			"status", status,

@@ -88,7 +88,10 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		}
 	})
 	t.Run("session, jobs and accounting", func(t *testing.T) {
-		do(t, http.MethodGet, "/api/jobs", "", nil, 401)
+		anonymous, _ := do(t, http.MethodGet, "/api/jobs?user=bob", "", nil, 401)
+		if line := waitForLog(t, backendLog, anonymous.Get("X-Request-ID"), "http_request"); strings.Contains(line, `"username":`) {
+			t.Fatalf("anonymous request logged a username: %s", line)
+		}
 		do(t, http.MethodGet, "/api/jobs/history", "", nil, 401)
 		do(t, http.MethodGet, "/api/nodes", "", nil, 401)
 		do(t, http.MethodGet, "/api/queues/usage", "", nil, 401)
@@ -106,12 +109,17 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		}
 		waitForLog(t, frontendLog, ids[0], "http_request")
 		waitForLog(t, backendLog, ids[0], "http_request")
-		waitForLog(t, backendLog, ids[0], "ldap_login")
+		if line := waitForLog(t, backendLog, ids[0], "ldap_login"); !strings.Contains(line, `"username":"alice"`) {
+			t.Fatalf("successful LDAP login lacks verified username: %s", line)
+		}
 		if !strings.Contains(header.Get("Set-Cookie"), "HttpOnly") {
 			t.Fatal("login did not set an HttpOnly session cookie")
 		}
 
 		header, body := do(t, http.MethodGet, "/api/jobs?user=bob", "", nil, 200)
+		if line := waitForLog(t, backendLog, header.Get("X-Request-ID"), "http_request"); !strings.Contains(line, `"username":"alice"`) {
+			t.Fatalf("authenticated request lacks session username: %s", line)
+		}
 		var jobs []struct {
 			ID   int
 			Name string
@@ -248,7 +256,7 @@ func start(t *testing.T, binary string, args ...string) (func(), string) {
 	return stop, log.Name()
 }
 
-func waitForLog(t *testing.T, path, id, message string) {
+func waitForLog(t *testing.T, path, id, message string) string {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
 	for {
@@ -261,7 +269,7 @@ func waitForLog(t *testing.T, path, id, message string) {
 		}
 		for _, line := range strings.Split(string(data), "\n") {
 			if strings.Contains(line, `"request_id":"`+id+`"`) && strings.Contains(line, `"msg":"`+message+`"`) {
-				return
+				return line
 			}
 		}
 		if time.Now().After(deadline) {

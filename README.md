@@ -64,7 +64,7 @@ The first command runs unit tests. The second builds and starts both services wi
 
 ## Logs
 
-The frontend and backend write newline-delimited JSON logs to stdout. The `component` field identifies the process. HTTP request logs include the method, path, status, response size in bytes, and duration in milliseconds. Responses with status 5xx are logged at `ERROR`. Copy the `X-Request-ID` response header to find the same request in frontend and backend logs. The backend logs sign-in outcomes, and the frontend logs API proxy failures. Logs omit passwords, request bodies, cookies, and URL query strings.
+The frontend and backend write newline-delimited JSON logs to stdout. The `component` field identifies the process. HTTP request logs include the method, path, status, response size in bytes, and duration in milliseconds. Responses with status 5xx are logged at `ERROR`. Copy the `X-Request-ID` response header to find the same request in frontend and backend logs. The backend logs sign-in outcomes, and the frontend logs API proxy failures. Backend request logs include `username` for a valid session or a successful sign-in. The value comes from the session or verified LDAP identity. Logs omit passwords, request bodies, cookies, and URL query strings.
 
 Set `AGEUI_LOG_LEVEL=DEBUG` or pass `--log-level=DEBUG` to see successful Grid Engine refreshes and their timings in the backend log. The default level is `INFO`.
 

@@ -66,6 +66,11 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		token = cookie.Value
 	}
 
+	owner, signedIn := a.sessions.owner(token)
+	if signedIn {
+		logging.SetAuthenticatedUser(r.Context(), owner)
+	}
+
 	manualRefresh := r.Method == http.MethodPost && r.URL.Path == "/api/jobs/refresh"
 	jobHistory := r.Method == http.MethodGet && r.URL.Path == "/api/jobs/history"
 	jobHistoryID, jobHistoryDetails := strings.CutPrefix(r.URL.Path, "/api/jobs/history/")
@@ -81,7 +86,6 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
 			return
 		}
-		owner, signedIn := a.sessions.owner(token)
 		if !signedIn {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
 			return
@@ -191,6 +195,7 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 	cookie := a.cookie(token, int(a.sessionTTL/time.Second))
 	cookie.Expires = expiresAt.UTC()
 	http.SetCookie(w, cookie)
+	logging.SetAuthenticatedUser(r.Context(), user[0])
 	logging.RequestLogger(r.Context()).InfoContext(r.Context(), "ldap_login", "result", "success")
 	w.WriteHeader(http.StatusNoContent)
 }
