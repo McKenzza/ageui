@@ -251,6 +251,15 @@ let refreshing = false;
 let manualCooldown = false;
 let signedOut = false;
 
+const updateRefreshTooltip = attachTooltip(refreshButton, {
+  label: () => refreshButton.getAttribute("aria-label"),
+  content: () => refreshButton.getAttribute("aria-description"),
+});
+const updateLastRefreshTooltip = attachTooltip(lastRefresh, {
+  label: () => t(historyRefresh ? "historyTitle" : "activeJobs"),
+  content: () => lastRefresh.getAttribute("aria-label"),
+});
+
 function renderRefreshStatus() {
   if (!historyRefresh) {
     const now = Date.now() / 1000;
@@ -269,30 +278,34 @@ function renderRefreshStatus() {
       age < 60 ? t("refreshLessThanMinute") : new Intl.RelativeTimeFormat(language).format(-value, unit);
     lastRefreshTime.textContent = relative;
     lastRefreshTime.dateTime = new Date(updatedAt).toISOString();
-    lastRefresh.title = t(lastUpdateLabel, {
+    lastRefresh.setAttribute("aria-label", t(lastUpdateLabel, {
       time: new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "medium" }).format(updatedAt),
-    });
+    }));
   } else {
     lastRefreshTime.textContent = "—";
     lastRefreshTime.removeAttribute("datetime");
-    lastRefresh.title = t(lastUpdateLabel, { time: "—" });
+    lastRefresh.setAttribute("aria-label", t(lastUpdateLabel, { time: "—" }));
   }
   countdown.hidden = Boolean(historyRefresh) && !historyRefresh.loading;
+  let refreshDescription = "";
   if (historyRefresh) {
     countdown.textContent = historyRefresh.loading ? "…" : "";
-    refreshButton.title = t(historyRefresh.loading ? "historyLoading" : refreshLabel);
+    if (historyRefresh.loading) refreshDescription = t("historyLoading");
   } else if (refreshing) {
     countdown.textContent = "…";
-    refreshButton.title = t("jobsRefreshing");
+    refreshDescription = t("jobsRefreshing");
   } else if (scheduledRefresh !== undefined) {
     const seconds = Math.max(0, Math.ceil((scheduledRefresh - performance.now()) / 1000));
     const remaining = new Intl.NumberFormat(language, { style: "unit", unit: "second", unitDisplay: "narrow" }).format(seconds);
     countdown.textContent = remaining;
-    refreshButton.title = t("nextJobsUpdate", { time: remaining });
+    refreshDescription = t("nextJobsUpdate", { time: remaining });
   } else {
     countdown.textContent = "—";
-    refreshButton.title = t("refreshNow");
   }
+  if (refreshDescription) refreshButton.setAttribute("aria-description", refreshDescription);
+  else refreshButton.removeAttribute("aria-description");
+  updateRefreshTooltip();
+  updateLastRefreshTooltip();
 }
 
 function scheduleRefresh(spread = 0) {

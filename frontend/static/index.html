@@ -242,14 +242,14 @@
   <footer class="jobs-footer">
     <div class="jobs-footer-inner">
       <div class="jobs-refresh">
-        <span id="last-refresh" class="last-refresh">
-          <span class="semantic-icon icon-clock" aria-hidden="true"></span>
-          <time id="last-refresh-time">—</time>
-        </span>
         <button id="refresh-jobs" type="button" aria-label="Refresh now">
           <span class="semantic-icon icon-sync" aria-hidden="true"></span>
           <span id="refresh-countdown" aria-hidden="true">—</span>
         </button>
+        <span id="last-refresh" class="last-refresh" tabindex="0" role="group">
+          <span class="semantic-icon icon-clock" aria-hidden="true"></span>
+          <time id="last-refresh-time">—</time>
+        </span>
       </div>
       <a class="build-number" href="/changelog" aria-label="Changelog" data-i18n-aria="changelog" aria-describedby="build-id">
         <span data-i18n="build">Build</span> <code id="build-id">—</code>

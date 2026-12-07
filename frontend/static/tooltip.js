@@ -27,17 +27,24 @@ function showTooltip(trigger, label, content, tone) {
     tooltip.setAttribute("aria-hidden", "true");
     tooltip.addEventListener("pointerenter", () => clearTimeout(closeTimer));
     tooltip.addEventListener("pointerleave", scheduleClose);
+    const heading = document.createElement("div");
+    heading.className = "table-tooltip-heading";
+    tooltip.append(heading, document.createElement("div"));
     document.body.append(tooltip);
   }
   anchor = trigger;
   tooltip.dataset.tone = tone;
-  const heading = document.createElement("div");
-  heading.className = "table-tooltip-heading";
-  heading.textContent = label;
-  const detail = document.createElement("div");
-  detail.textContent = content;
-  tooltip.replaceChildren(heading, detail);
   tooltip.hidden = false;
+  renderTooltip(trigger, label, content);
+}
+
+function renderTooltip(trigger, label, content) {
+  const title = typeof label === "function" ? label() : label;
+  const text = typeof content === "function" ? content() : content;
+  const [heading, detail] = tooltip.children;
+  heading.textContent = title;
+  detail.textContent = text;
+  detail.hidden = !text || text === title;
 
   const edge = 8;
   const rect = trigger.getBoundingClientRect();
@@ -61,6 +68,9 @@ export function attachTooltip(trigger, { label, content, tone = "neutral", onlyW
   trigger.addEventListener("pointerleave", leave);
   trigger.addEventListener("focus", show);
   trigger.addEventListener("blur", leave);
+  return () => {
+    if (anchor === trigger) renderTooltip(trigger, label, content);
+  };
 }
 
 document.addEventListener("keydown", event => {
