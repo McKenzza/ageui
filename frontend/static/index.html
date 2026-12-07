@@ -173,9 +173,18 @@
       <p class="history-note" id="history-window" data-i18n="historyWindow" hidden>Showing recent records within the accounting window.</p>
       <div class="history-controls">
         <div class="history-pagination">
-          <button id="history-previous" type="button" data-i18n="historyPrevious" disabled>Previous</button>
+          <button id="history-previous" type="button" disabled>
+            <span class="semantic-icon icon-chevron-left" aria-hidden="true"></span>
+            <span data-i18n="historyPrevious">Previous</span>
+          </button>
           <output id="history-page-number" class="history-page-number" hidden></output>
-          <button id="history-next" type="button" data-i18n="historyNext" disabled>Next</button>
+          <button id="history-next" type="button" disabled>
+            <span class="history-next-label">
+              <span data-i18n="historyNext">Next</span>
+              <span data-i18n="historyLoadOlder">Load more</span>
+            </span>
+            <span class="semantic-icon icon-chevron-right" aria-hidden="true"></span>
+          </button>
         </div>
         <div class="history-page-size">
           <label for="history-limit" data-i18n="historyPageSize">Jobs per page</label>

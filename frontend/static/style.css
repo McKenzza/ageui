@@ -283,6 +283,8 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .icon-adjust::before { content: "\f042"; }
 .icon-code::before { content: "\f121"; }
 .icon-sign-out::before { content: "\f2f5"; }
+.icon-chevron-left::before { content: "\f053"; }
+.icon-chevron-right::before { content: "\f054"; }
 .theme-sun::before { content: "\f185"; }
 .theme-moon::before { content: "\f186"; }
 #refresh-jobs {
@@ -567,6 +569,16 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   padding: .65rem;
 }
 .history-pagination { display: contents; }
+.history-pagination button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+}
+.history-next-label { display: grid; min-inline-size: 0; }
+.history-next-label > span { grid-area: 1 / 1; align-self: center; }
+#history-next:not([data-older]) [data-i18n="historyLoadOlder"],
+#history-next[data-older] [data-i18n="historyNext"] { visibility: hidden; }
 .history-page-number { margin-inline-start: 0; font-variant-numeric: tabular-nums; }
 .history-page-size { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 @media (max-width: 40rem) {

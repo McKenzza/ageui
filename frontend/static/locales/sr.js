@@ -31,7 +31,7 @@ export default {
   "schedulerCgroupMemory": "Posao je prekoračio ograničenje memorije cgroup i OOM mehanizam ga je prekinuo.",
   "schedulerExecution": "Grid Engine je zabeležio grešku posle pokretanja ili problem sa paralelnim zadatkom.",
   "schedulerUnknown": "Opis ovog koda nije dostupan. Pogledajte dijagnostičku dokumentaciju za svoju verziju Grid Engine-a.",
-  "historyLoadOlder": "Učitaj starije zapise",
+  "historyLoadOlder": "Učitaj još",
   "historyFilters": "Filteri istorije",
   "historySearch": "ID ili naziv posla",
   "historyEndedFrom": "Završeno od",

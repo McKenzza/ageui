@@ -71,7 +71,7 @@ function render() {
   previous.disabled = Boolean(request) || currentPage === 0;
   const hasNextPage = cursors[currentPage + 1] || page?.next_cursor;
   const older = page?.truncated && !hasNextPage;
-  next.textContent = t(older ? "historyLoadOlder" : "historyNext");
+  next.toggleAttribute("data-older", Boolean(older));
   next.disabled = Boolean(request) || !(hasNextPage || older) || Boolean(statusKey && statusKey !== "historyEmpty");
   updateFooter();
 }
