@@ -4,6 +4,8 @@ export default {
   "jobsTab": "Задачи",
   "queuesTab": "Очереди",
   "nodesTab": "Узлы",
+  "queuesIntro": "Занятость слотов в каждой очереди Grid Engine.",
+  "nodesIntro": "Вычислительные узлы, настроенные в Grid Engine.",
   "clusterViews": "Разделы кластера",
   "catalogLoading": "Загрузка…",
   "catalogEmpty": "Записей нет.",

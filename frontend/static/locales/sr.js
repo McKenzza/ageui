@@ -4,6 +4,8 @@ export default {
   "jobsTab": "Zadaci",
   "queuesTab": "Redovi",
   "nodesTab": "Čvorovi",
+  "queuesIntro": "Zauzetost slotova u svakom redu Grid Engine-a.",
+  "nodesIntro": "Izvršni čvorovi podešeni u Grid Engine-u.",
   "clusterViews": "Odeljci klastera",
   "catalogLoading": "Učitavanje…",
   "catalogEmpty": "Nema stavki.",

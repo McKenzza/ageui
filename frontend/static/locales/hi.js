@@ -4,6 +4,8 @@ export default {
   "jobsTab": "कार्य",
   "queuesTab": "कतारें",
   "nodesTab": "नोड",
+  "queuesIntro": "हर Grid Engine कतार में स्लॉट का उपयोग।",
+  "nodesIntro": "Grid Engine में कॉन्फ़िगर किए गए निष्पादन नोड।",
   "clusterViews": "क्लस्टर अनुभाग",
   "catalogLoading": "लोड हो रहा है…",
   "catalogEmpty": "कोई प्रविष्टि नहीं है।",

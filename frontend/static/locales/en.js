@@ -4,6 +4,8 @@ export default {
   "jobsTab": "Jobs",
   "queuesTab": "Queues",
   "nodesTab": "Nodes",
+  "queuesIntro": "Slot usage for each Grid Engine queue.",
+  "nodesIntro": "Execution hosts configured in Grid Engine.",
   "clusterViews": "Cluster views",
   "catalogLoading": "Loading…",
   "catalogEmpty": "No entries.",

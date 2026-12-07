@@ -233,7 +233,7 @@ button {
 
 .jobs-page { display: flex; flex-direction: column; min-height: 100vh; }
 html:has(> body.jobs-page) { scrollbar-gutter: stable; }
-.jobs-page main { width: 100%; max-width: 90rem; }
+.jobs-page main { width: 100%; max-width: 120rem; }
 .current-user { max-width: 16rem; overflow-wrap: anywhere; }
 .jobs-footer {
   margin-top: auto;
@@ -719,6 +719,18 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .table-tooltip[data-tone="error"] { --tooltip-accent: var(--error-text); }
 .table-tooltip[data-tone="signal"] { --tooltip-accent: #57348c; }
 :root[data-theme="dark"] .table-tooltip[data-tone="signal"] { --tooltip-accent: #e5d2ff; }
+
+@media (min-width: 72rem) {
+  .cluster-view:not([hidden]) {
+    display: grid;
+    grid-template-columns: clamp(12rem, 16vw, 15rem) minmax(0, 1fr);
+    gap: clamp(1.5rem, 3vw, 3rem);
+    align-items: start;
+  }
+  .cluster-intro .intro { margin-block-end: 0; }
+  .cluster-content > .cluster-list:first-of-type { margin-block-start: 0; }
+  .cluster-content > .catalog-status { margin-block-start: 0; }
+}
 
 .cluster-nav {
   display: grid;
