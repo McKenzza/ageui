@@ -86,21 +86,9 @@ func handleBind(conn net.Conn) {
 func gridEngineFixture(t *testing.T, ended int64) string {
 	t.Helper()
 	root := t.TempDir()
-	writeFixture(t, root, "util/arch", "#!/bin/sh\nprintf '%s\\n' lx-amd64\n", 0o700)
-	writeFixture(t, root, "bin/lx-amd64/qstat", `#!/bin/sh
-set -eu
-case "$*" in
-  '-xml -u *') cat "$SGE_ROOT/snapshot.xml" ;;
-  '-g c') printf '%s\n' 'CLUSTER QUEUE CQLOAD USED RES AVAIL TOTAL aoACDS cdsuE' 'compute.q 0.41 12 2 10 24 0 0' ;;
-  '-j 42') cat "$SGE_ROOT/details.txt" ;;
-  *) exit 1 ;;
-esac
-`, 0o700)
-	writeFixture(t, root, "snapshot.xml", snapshot("initial"), 0o600)
-	writeFixture(t, root, "details.txt", "job_number: 42\nowner: alice\nscript_file: /fixture/job.sh\nenv_list: PRIVATE=hidden\nusage 1: cpu=00:01:00\n", 0o600)
-	writeFixture(t, root, "default/spool/qmaster/cqueues/compute.q", "qname compute.q\n", 0o600)
-	writeFixture(t, root, "default/spool/qmaster/exec_hosts/node1.example.com", "hostname node1.example.com\n", 0o600)
-	writeFixture(t, root, "default/spool/qmaster/exec_hosts/global", "hostname global\n", 0o600)
+	if err := os.CopyFS(root, os.DirFS("testdata/grid-engine")); err != nil {
+		t.Fatal(err)
+	}
 	var records strings.Builder
 	for id := 100; id <= 111; id++ {
 		fmt.Fprintf(&records, "compute.q:node1:eda:alice:job-%d:%d:acct:0:1796510000000:1796510012:%d:0:0:333\n", id, id, ended*1000+678)
@@ -110,11 +98,17 @@ esac
 	return root
 }
 
-func snapshot(name string) string {
-	return fmt.Sprintf(`<job_info><queue_info>
-<job_list state="running"><JB_job_number>42</JB_job_number><JB_name>%s</JB_name><JB_owner>alice</JB_owner><state>r</state><queue_name>compute.q@node1</queue_name><slots>4</slots></job_list>
-<job_list state="running"><JB_job_number>43</JB_job_number><JB_name>private</JB_name><JB_owner>bob</JB_owner><state>r</state><queue_name>compute.q@node2</queue_name><slots>2</slots></job_list>
-</queue_info></job_info>`, name)
+func updateSnapshot(t *testing.T, root string) {
+	t.Helper()
+	path := filepath.Join(root, "snapshot.xml")
+	initial, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := strings.Replace(string(initial), "<JB_name>initial</JB_name>", "<JB_name>updated</JB_name>", 1)
+	if err := os.WriteFile(path, []byte(updated), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func writeFixture(t *testing.T, root, name, contents string, mode os.FileMode) {

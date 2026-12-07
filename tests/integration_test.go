@@ -187,7 +187,7 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		do(t, http.MethodGet, "/api/jobs/history/900?submission_time=1796510000", "", nil, 404)
 
 		do(t, http.MethodPost, "/api/jobs/refresh", "", nil, 403)
-		writeFixture(t, root, "snapshot.xml", snapshot("updated"), 0o600)
+		updateSnapshot(t, root)
 		_, body = do(t, http.MethodPost, "/api/jobs/refresh", allowedOrigin, nil, 200)
 		if !strings.Contains(string(body), "updated") {
 			t.Fatalf("refresh used an old snapshot: %s", body)

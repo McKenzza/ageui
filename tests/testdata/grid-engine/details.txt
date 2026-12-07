@@ -1,0 +1,5 @@
+job_number: 42
+owner: alice
+script_file: /fixture/job.sh
+env_list: PRIVATE=hidden
+usage 1: cpu=00:01:00
