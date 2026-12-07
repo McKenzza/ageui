@@ -1,3 +1,4 @@
+import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 import { formatDuration } from "./duration.js";
 import { t } from "./i18n.js";
 import { refreshInterval } from "./settings.js";
@@ -134,7 +135,7 @@ export function jobDetailsButton(row, job, endpoint) {
   button.className = "job-details-trigger";
   button.setAttribute("aria-haspopup", "dialog");
   button.textContent = job.name || String(job.id);
-  button.title = button.textContent;
+  attachTooltip(button, { label: t("jobName"), content: button.textContent, onlyWhenClipped: true });
   row.classList.add("job-details-row");
   row.addEventListener("click", () => showJobDetails(job, button, endpoint));
   return button;
@@ -211,6 +212,7 @@ function render() {
     (!queueFilter.value || job.queue === queueFilter.value) &&
     (!nodeFilter.value || shortNode(job.node) === nodeFilter.value)
   );
+  dismissTooltipWithin(body);
   body.replaceChildren(...jobs.map(jobRow));
   count.value = t("count", { shown: jobs.length, total: allJobs.length });
   empty.hidden = jobs.length > 0;

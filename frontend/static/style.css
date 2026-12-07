@@ -637,3 +637,44 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   font: inherit;
 }
 .history-filter-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+
+.history-code {
+  display: inline-block;
+  min-inline-size: 2em;
+  padding: .12em .5em;
+  border-radius: .45rem;
+  background: var(--table-head);
+  color: var(--table-label);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  cursor: help;
+}
+.history-code-success { background: var(--running-bg); color: var(--running-text); }
+.history-code-warning { background: var(--pending-bg); color: var(--pending-text); }
+.history-code-error { background: var(--error-bg); color: var(--error-text); }
+.history-code-signal { background: #f0e7ff; color: #57348c; }
+:root[data-theme="dark"] .history-code-signal { background: #392852; color: #e5d2ff; }
+
+.table-tooltip {
+  --tooltip-accent: var(--table-label);
+  position: fixed;
+  z-index: 20;
+  inline-size: max-content;
+  max-inline-size: min(23rem, calc(100vw - 1rem));
+  padding: .6rem .75rem;
+  border: 1px solid var(--border);
+  border-inline-start: .2rem solid var(--tooltip-accent);
+  border-radius: .55rem;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 .45rem 1.25rem #0b132140;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.table-tooltip-heading { margin-bottom: .2rem; color: var(--tooltip-accent); font-weight: 700; }
+.table-tooltip[data-tone="success"] { --tooltip-accent: var(--running-text); }
+.table-tooltip[data-tone="warning"] { --tooltip-accent: var(--pending-text); }
+.table-tooltip[data-tone="error"] { --tooltip-accent: var(--error-text); }
+.table-tooltip[data-tone="signal"] { --tooltip-accent: #57348c; }
+:root[data-theme="dark"] .table-tooltip[data-tone="signal"] { --tooltip-accent: #e5d2ff; }

@@ -1,3 +1,5 @@
+import { dismissTooltipWithin } from "./tooltip.js";
+import { exitCodeBadge, schedulerCodeBadge } from "./history-codes.js";
 import { formatDuration } from "./duration.js";
 import { t } from "./i18n.js";
 import { historyRecordLabel, jobCell, jobDetailsButton, setHistoryRefreshState, shortNode } from "./jobs.js";
@@ -33,6 +35,7 @@ function render() {
   const format = new Intl.DateTimeFormat(document.documentElement.lang, {
     dateStyle: "medium", timeStyle: "short",
   });
+  dismissTooltipWithin(rows);
   rows.replaceChildren(...(page?.jobs ?? []).map(job => {
     const row = document.createElement("tr");
     row.setAttribute("role", "row");
@@ -51,8 +54,8 @@ function render() {
     jobCell(row, "historyLastRecord", historyRecordLabel(job));
     jobCell(row, "historyFinished", format.format(job.end_time * 1000));
     jobCell(row, "historyRuntime", formatDuration(job.runtime_seconds));
-    jobCell(row, "historyExit", String(job.exit_status));
-    jobCell(row, "historyFailedCode", String(job.failed));
+    jobCell(row, "historyExit", exitCodeBadge(job.exit_status, job.failed));
+    jobCell(row, "historyFailedCode", schedulerCodeBadge(job.failed));
     return row;
   }));
   status.textContent = statusKey ? t(statusKey) : "";
