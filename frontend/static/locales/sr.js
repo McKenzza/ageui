@@ -1,4 +1,12 @@
 export default {
+  "historyArrayTask": "Zadatak niza {number}",
+  "historyRunRecord": "Pokretanje",
+  "historyNumberedRecord": "{task} · Zapis {number}",
+  "historyStarted": "Početak",
+  "historyRuntime": "Vreme izvršavanja",
+  "historyLastRecord": "Poslednji zapis",
+  "historyExecutions": "Zapisi izvršavanja",
+  "historyRecordNote": "Izlazni kodovi i kodovi grešaka odnose se na pojedinačne zapise. Ukupan ishod posla nije poznat.",
   "jobViews": "Prikazi zadataka",
   "historyTitle": "Istorija",
   "activeJobs": "Aktivni",

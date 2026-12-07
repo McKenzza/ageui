@@ -31,6 +31,7 @@ type historyJob struct {
 	Ended      int64  `json:"end_time"`
 	Failed     int64  `json:"failed"`
 	ExitStatus int64  `json:"exit_status"`
+	TaskNumber *int64 `json:"task_number"`
 }
 
 type historyPage struct {
@@ -147,10 +148,11 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 				page.NextCursor = snapshot.cursor(last)
 				break
 			}
-			_, job, err := readIndexedJob(file, record, owner)
+			line, job, err := readIndexedJob(file, record, owner)
 			if err != nil {
 				return err
 			}
+			job.TaskNumber = accountingTask(strings.SplitN(line, ":", 37))
 			page.Jobs = append(page.Jobs, job)
 			last = record.offset
 		}

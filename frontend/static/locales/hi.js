@@ -1,4 +1,12 @@
 export default {
+  "historyArrayTask": "अरे कार्य {number}",
+  "historyRunRecord": "रन",
+  "historyNumberedRecord": "{task} · रिकॉर्ड {number}",
+  "historyStarted": "शुरू हुआ",
+  "historyRuntime": "चलने का समय",
+  "historyLastRecord": "नवीनतम रिकॉर्ड",
+  "historyExecutions": "निष्पादन रिकॉर्ड",
+  "historyRecordNote": "निकास और विफलता कोड अलग-अलग रिकॉर्ड पर लागू होते हैं। पूरे जॉब का परिणाम अज्ञात है।",
   "jobViews": "जॉब दृश्य",
   "historyTitle": "इतिहास",
   "activeJobs": "सक्रिय",

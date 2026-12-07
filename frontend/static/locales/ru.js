@@ -1,4 +1,12 @@
 export default {
+  "historyArrayTask": "Задача массива {number}",
+  "historyRunRecord": "Запуск",
+  "historyNumberedRecord": "{task} · Запись {number}",
+  "historyStarted": "Начало",
+  "historyRuntime": "Время выполнения",
+  "historyLastRecord": "Последняя запись",
+  "historyExecutions": "Записи о выполнении",
+  "historyRecordNote": "Коды относятся к отдельным записям. Общий результат задания неизвестен.",
   "jobViews": "Списки заданий",
   "historyTitle": "История",
   "activeJobs": "Активные",

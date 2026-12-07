@@ -19,6 +19,43 @@ let jobDetailsTrigger;
 let jobDetailsRegion;
 let jobDetailsRequest;
 
+export function historyRecordLabel(record) {
+  return record.task_number > 0 ? t("historyArrayTask", { number: record.task_number }) : t("historyRunRecord");
+}
+
+const executionSection = document.querySelector("#job-executions");
+const executionList = document.querySelector("#job-execution-list");
+
+function renderExecutions(records) {
+  executionSection.hidden = records.length === 0;
+  const items = document.createDocumentFragment();
+  const format = new Intl.NumberFormat(document.documentElement.lang, { style: "unit", unit: "second", maximumFractionDigits: 2 });
+  const timestamps = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: "medium", timeStyle: "short" });
+  for (const record of records) {
+    const item = document.createElement("li");
+    const title = document.createElement("h4");
+    title.textContent = t("historyNumberedRecord", { task: historyRecordLabel(record), number: record.record_number });
+    const details = document.createElement("dl");
+    details.className = "job-details-fields";
+    for (const [key, value] of [
+      ["historyStarted", record.start_time > 0 && record.start_time < 253402300800 ? timestamps.format(record.start_time * 1000) : "—"],
+      ["historyFinished", timestamps.format(record.end_time * 1000)],
+      ["historyRuntime", record.runtime_seconds == null ? "—" : format.format(record.runtime_seconds)],
+      ["historyExit", record.exit_status],
+      ["historyFailedCode", record.failed],
+    ]) {
+      const term = document.createElement("dt");
+      term.textContent = t(key);
+      const description = document.createElement("dd");
+      description.textContent = value;
+      details.append(term, description);
+    }
+    item.append(title, details);
+    items.append(item);
+  }
+  executionList.replaceChildren(items);
+}
+
 function renderJobDetails(job, fields = []) {
   const values = [
     { name: t("jobID"), value: job.id },
@@ -52,6 +89,7 @@ async function showJobDetails(job, trigger, endpoint) {
   jobDetailsRegion = trigger.closest(".table-wrap");
 
   renderJobDetails(job);
+  renderExecutions([]);
   jobDetailsStatus.textContent = t("jobDetailsLoading");
   jobDetails.showModal();
 
@@ -63,12 +101,17 @@ async function showJobDetails(job, trigger, endpoint) {
       return;
     }
     if (!response.ok) {
-      jobDetailsStatus.textContent = t(response.status === 404 ? "jobDetailsMissing" : "jobDetailsFailed");
+      jobDetailsStatus.textContent = t(response.status === 409 ? "historyChanged" : response.status === 404 ? "jobDetailsMissing" : "jobDetailsFailed");
       return;
     }
-    const fields = await response.json();
+    const details = await response.json();
     if (request.signal.aborted || !jobDetails.open) return;
-    renderJobDetails(job, fields);
+    if (Array.isArray(details)) {
+      renderJobDetails(job, details);
+    } else {
+      renderJobDetails(job, details.fields);
+      renderExecutions(details.records);
+    }
     jobDetailsStatus.textContent = "";
   } catch {
     if (!request.signal.aborted && jobDetails.open) {

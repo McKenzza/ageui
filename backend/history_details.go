@@ -1,12 +1,59 @@
 package main
 
 import (
+	"errors"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 )
+
+type historyDetails struct {
+	Fields  []jobDetailField   `json:"fields"`
+	Records []historyExecution `json:"records"`
+}
+
+type historyExecution struct {
+	TaskNumber     *int64   `json:"task_number"`
+	RecordNumber   int      `json:"record_number"`
+	Started        int64    `json:"start_time"`
+	Ended          int64    `json:"end_time"`
+	RuntimeSeconds *float64 `json:"runtime_seconds"`
+	Failed         int64    `json:"failed"`
+	ExitStatus     int64    `json:"exit_status"`
+}
+
+func accountingTask(columns []string) *int64 {
+	if len(columns) > 35 {
+		if number, err := strconv.ParseInt(strings.TrimSpace(columns[35]), 10, 64); err == nil && number >= 0 {
+			return &number
+		}
+	}
+	return nil
+}
+
+func executionTaskKey(task *int64) int64 {
+	if task == nil {
+		return -1
+	}
+	return *task
+}
+
+func accountingRuntime(columns []string, job historyJob) *float64 {
+	if len(columns) > 13 {
+		if seconds, err := strconv.ParseFloat(strings.TrimSpace(columns[13]), 64); err == nil &&
+			seconds >= 0 && !math.IsInf(seconds, 0) {
+			return &seconds
+		}
+	}
+	if job.Started > 0 && job.Started <= job.Ended {
+		seconds := float64(job.Ended - job.Started)
+		return &seconds
+	}
+	return nil
+}
 
 func historyDetailFields(record, owner string, job historyJob) []jobDetailField {
 	fields := []jobDetailField{
@@ -54,34 +101,72 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	var fields []jobDetailField
+	cursor := r.URL.Query().Get("cursor")
+	if len(cursor) > 120 {
+		writeError(w, http.StatusBadRequest, "invalid_history_cursor", "Недопустимый курсор истории.")
+		return
+	}
+	includeRecords := r.URL.Query().Get("records") == "1"
+	var details historyDetails
 	err := a.accounting.read(r.Context(), a.accountingFile, a.accountingBytes, func(file io.ReaderAt) error {
 		key := historyJobKey{id, submitted}
 		records := a.accounting.recordsForOwner(owner)
-		for i := len(records) - 1; i >= 0; i-- {
-			if records[i].key != key {
+		snapshot, err := a.accounting.historySnapshot(cursor, records)
+		if err != nil {
+			return err
+		}
+		numbers := make(map[int64]int)
+		for i := len(records) - 1; i >= 0 && records[i].offset >= snapshot.first; i-- {
+			record := records[i]
+			if record.offset >= snapshot.end || record.key != key {
 				continue
 			}
-			record, job, err := readIndexedJob(file, records[i], owner)
+			if err := r.Context().Err(); err != nil {
+				return err
+			}
+			line, job, err := readIndexedJob(file, record, owner)
 			if err != nil {
 				return err
 			}
-			fields = historyDetailFields(record, owner, job)
-			break
+			if details.Fields == nil {
+				details.Fields = historyDetailFields(line, owner, job)
+				if !includeRecords {
+					break
+				}
+			}
+			columns := strings.SplitN(line, ":", 37)
+			task := accountingTask(columns)
+			numbers[executionTaskKey(task)]++
+			details.Records = append(details.Records, historyExecution{
+				TaskNumber: task, Started: job.Started, Ended: job.Ended,
+				RuntimeSeconds: accountingRuntime(columns, job), Failed: job.Failed, ExitStatus: job.ExitStatus,
+			})
+		}
+		for i := range details.Records {
+			record := &details.Records[i]
+			key := executionTaskKey(record.TaskNumber)
+			record.RecordNumber = numbers[key]
+			numbers[key]--
 		}
 		return nil
 	})
 
 	switch {
+	case errors.Is(err, errHistoryCursor):
+		writeError(w, http.StatusConflict, "history_changed", "История изменилась. Откройте первую страницу.")
 	case err != nil:
 		writeError(w, http.StatusServiceUnavailable, "history_unavailable", "История заданий временно недоступна.")
-	case fields == nil:
+	case details.Fields == nil:
 		writeError(w, http.StatusNotFound, "job_not_found", "Задание не найдено.")
 	default:
 		if _, signedIn := a.sessions.owner(token); !signedIn {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
 			return
 		}
-		writeJSON(w, http.StatusOK, fields)
+		if includeRecords {
+			writeJSON(w, http.StatusOK, details)
+		} else {
+			writeJSON(w, http.StatusOK, details.Fields)
+		}
 	}
 }

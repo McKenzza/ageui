@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -76,5 +77,56 @@ func TestHistoryDetailsRequiresOwnerAndSubmissionTime(t *testing.T) {
 	app.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("job outside the window returned %d", rec.Code)
+	}
+}
+
+func TestHistoryExecutionRecordsKeepArrayFailuresAndRetriesInSnapshot(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "accounting")
+	record := func(owner, task, failed, exit, duration string) string {
+		fields := make([]string, 40)
+		copy(fields, []string{"compute.q", "node01", "group", owner, "array", "42", "acct", "0", "100", "110", "120", failed, exit, duration})
+		fields[35] = task
+		return strings.Join(fields, ":") + "\n"
+	}
+	initial := record("alice", "1", "37", "1", "0") + record("alice", "2", "0", "5", "10.5") +
+		record("alice", "1", "0", "0", "12") + record("bob", "3", "0", "9", "8")
+	if err := os.WriteFile(path, []byte(initial), 0600); err != nil {
+		t.Fatal(err)
+	}
+	app := &application{accountingFile: path, accountingBytes: defaultHistoryBytes}
+	app.sessions.start("token", "alice", time.Now().Add(defaultSessionTTL))
+	page, err := app.accounting.page(context.Background(), path, "alice", "", 20, defaultHistoryBytes)
+	if err != nil || len(page.Jobs) != 1 || page.Jobs[0].TaskNumber == nil || *page.Jobs[0].TaskNumber != 1 {
+		t.Fatalf("unexpected history page: %+v, %v", page, err)
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.WriteString(record("alice", "2", "0", "0", "14"))
+	closeErr := f.Close()
+	if err != nil || closeErr != nil {
+		t.Fatalf("append: %v, close: %v", err, closeErr)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/jobs/history/42?submission_time=100&records=1&cursor="+page.SnapshotCursor, nil)
+	req.AddCookie(&http.Cookie{Name: cookieName, Value: "token"})
+	rec := httptest.NewRecorder()
+	app.ServeHTTP(rec, req)
+	var details historyDetails
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &details) != nil || len(details.Records) != 3 {
+		t.Fatalf("unexpected details: %d %s", rec.Code, rec.Body)
+	}
+	for i, want := range []struct {
+		task    int64
+		number  int
+		failed  int64
+		exit    int64
+		runtime float64
+	}{{1, 2, 0, 0, 12}, {2, 1, 0, 5, 10.5}, {1, 1, 37, 1, 0}} {
+		got := details.Records[i]
+		if got.TaskNumber == nil || *got.TaskNumber != want.task || got.RecordNumber != want.number ||
+			got.Failed != want.failed || got.ExitStatus != want.exit || got.RuntimeSeconds == nil || *got.RuntimeSeconds != want.runtime {
+			t.Errorf("record %d: %+v, want %+v", i, got, want)
+		}
 	}
 }

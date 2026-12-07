@@ -148,6 +148,7 @@
             <th scope="col" role="columnheader" data-i18n="jobName">Job name</th>
             <th scope="col" role="columnheader" data-i18n="queue">Queue</th>
             <th scope="col" role="columnheader" data-i18n="node">Compute node</th>
+            <th scope="col" role="columnheader" data-i18n="historyLastRecord">Latest record</th>
             <th scope="col" role="columnheader" data-i18n="historyFinished">Ended</th>
             <th scope="col" role="columnheader" data-i18n="historyExit">Exit code</th>
             <th scope="col" role="columnheader" data-i18n="historyFailedCode">Scheduler failure code</th>
@@ -155,6 +156,7 @@
           <tbody id="history-rows" role="rowgroup"></tbody>
         </table>
       </div>
+      <p class="history-note" data-i18n="historyRecordNote">Exit and failure codes apply to individual accounting records. The overall job result is unknown.</p>
       <p class="history-note" id="history-window" data-i18n="historyWindow" hidden>Showing recent records within the accounting window.</p>
       <div class="history-controls">
         <button id="history-previous" type="button" data-i18n="historyPrevious" disabled>Previous</button>
@@ -188,6 +190,11 @@
     <div class="job-details-content">
       <p id="job-details-status" role="status"></p>
       <dl id="job-details-fields" class="job-details-fields"></dl>
+      <section id="job-executions" aria-labelledby="job-executions-heading" hidden>
+        <h3 id="job-executions-heading" data-i18n="historyExecutions">Execution records</h3>
+        <p data-i18n="historyRecordNote">Exit and failure codes apply to individual accounting records. The overall job result is unknown.</p>
+        <ol id="job-execution-list"></ol>
+      </section>
     </div>
   </dialog>
   <dialog id="logout-confirmation" class="confirmation" aria-labelledby="logout-heading">

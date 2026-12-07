@@ -1,4 +1,12 @@
 export default {
+  "historyArrayTask": "Array task {number}",
+  "historyRunRecord": "Run",
+  "historyNumberedRecord": "{task} · Record {number}",
+  "historyStarted": "Started",
+  "historyRuntime": "Run time",
+  "historyLastRecord": "Latest record",
+  "historyExecutions": "Execution records",
+  "historyRecordNote": "Exit and failure codes apply to individual accounting records. The overall job result is unknown.",
   "jobViews": "Job views",
   "historyTitle": "History",
   "activeJobs": "Active",
