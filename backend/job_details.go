@@ -55,6 +55,9 @@ func parseJobDetails(output string) []jobDetailField {
 			continue
 		}
 		name = strings.TrimSpace(name)
+		if name == "scheduling_info" {
+			name = "scheduling info"
+		}
 		base := name
 		for _, prefix := range []string{"usage", "binding", "start_time", "error reason"} {
 			if suffix, ok := strings.CutPrefix(name, prefix+" "); ok {

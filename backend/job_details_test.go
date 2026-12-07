@@ -88,3 +88,13 @@ script_file: /work/job.sh
 		}
 	}
 }
+
+func TestJobDetailsNormalizesSchedulingInfo(t *testing.T) {
+	for _, name := range []string{"scheduling info", "scheduling_info"} {
+		input := name + ": Job is in hold state\n    queue instance \"compute.q@node1\" dropped because it is full"
+		want := []jobDetailField{{Name: "scheduling info", Value: "Job is in hold state\nqueue instance \"compute.q@node1\" dropped because it is full"}}
+		if got := parseJobDetails(input); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %+v, want %+v", name, got, want)
+		}
+	}
+}

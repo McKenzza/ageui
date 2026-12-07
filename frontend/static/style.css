@@ -446,6 +446,20 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
              env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
 }
+.job-waiting {
+  margin-block-end: 1rem;
+  padding: .7rem .85rem;
+  border: 1px solid var(--divider);
+  border-inline-start: .2rem solid var(--pending-text);
+  border-radius: .5rem;
+  background: var(--table-head);
+}
+.job-waiting h3 { margin: 0 0 .35rem; font-size: 1rem; }
+.job-waiting :is(ul, p) { margin-block: .35rem; }
+.job-waiting ul { padding-inline-start: 1.25rem; }
+.job-waiting summary { color: var(--table-label); cursor: pointer; }
+.job-waiting pre { margin-block: .45rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
 #job-details-status { color: var(--muted); }
 #job-details-status:empty { margin: 0; }
 .job-details-fields {

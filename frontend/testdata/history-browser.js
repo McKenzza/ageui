@@ -8,7 +8,20 @@ window.fetch = async (input) => {
   const { pathname, searchParams } = new URL(input, location.origin);
   switch (pathname) {
     case "/api/jobs":
-      return Response.json([], { headers: { "X-AgeUI-Username": "alice" } });
+      return Response.json([
+        { id: 33, name: "waiting job", status: "pending", slots: 4 },
+        { id: 34, name: "unknown wait", status: "pending", slots: 2 },
+      ], { headers: { "X-AgeUI-Username": "alice" } });
+    case "/api/jobs/33":
+      return Response.json([{ name: "scheduling info", value: [
+        'queue instance "compute.q@node1" dropped because it is full',
+        'queue instance "compute.q@node1" dropped because it is full',
+        'queue instance "compute.q@node2" dropped because it is full',
+        'unrecognized scheduler message',
+        'Job is in hold state',
+      ].join("\n") }]);
+    case "/api/jobs/34":
+      return Response.json([]);
     case "/api/queues":
       return Response.json(["compute.q"]);
     case "/api/queues/usage":
@@ -54,6 +67,21 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
+    const pending = () => document.querySelectorAll("#jobs .job-details-trigger");
+    pending()[0].click();
+    await waitFor(() => !get("#job-waiting").hidden, "pending job explanation did not load");
+    const reasons = get("#job-waiting-reasons").textContent;
+    assert(reasons.startsWith("The job is on hold.") && reasons.includes("Queue instances: 2"), "wait reasons were not prioritized or deduplicated");
+    assert(!get("#job-waiting-details").open, "scheduler details should be collapsed");
+    get("#job-waiting-details summary").click();
+    assert(get("#job-waiting-details").open && get("#job-waiting-output").textContent.includes("unrecognized scheduler message"), "raw scheduler messages are unavailable");
+    get(".job-details-header button").click();
+    await waitFor(() => !get("#job-details").open, "waiting job details did not close");
+    pending()[1].click();
+    await waitFor(() => !get("#job-waiting").hidden, "missing scheduler information state did not load");
+    assert(!get("#job-waiting-note").hidden && get("#job-waiting-details").hidden, "missing scheduler information was not handled");
+    get(".job-details-header button").click();
+    await waitFor(() => !get("#job-details").open, "second waiting job details did not close");
     get("#show-job-history").click();
     await waitFor(() => page() === "Page 1/1", "initial history page did not load");
     assert(get("#active-jobs-view").hidden, "active jobs remained visible");

@@ -286,6 +286,15 @@
     </form>
     <div class="job-details-content">
       <p id="job-details-status" role="status"></p>
+      <section id="job-waiting" class="job-waiting" aria-labelledby="job-waiting-heading" hidden>
+        <h3 id="job-waiting-heading" data-i18n="jobWaitingTitle">Scheduling status</h3>
+        <ul id="job-waiting-reasons" hidden></ul>
+        <p id="job-waiting-note" hidden></p>
+        <details id="job-waiting-details" hidden>
+          <summary data-i18n="jobWaitingDetails">Scheduler details</summary>
+          <pre id="job-waiting-output"></pre>
+        </details>
+      </section>
       <dl id="job-details-fields" class="job-details-fields"></dl>
       <section id="job-executions" aria-labelledby="job-executions-heading" hidden>
         <h3 id="job-executions-heading" data-i18n="historyExecutions">Execution records</h3>

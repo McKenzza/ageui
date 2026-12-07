@@ -1,6 +1,7 @@
 import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 import { formatDuration } from "./duration.js";
 import { t } from "./i18n.js";
+import { summarizeWaiting } from "./job-waiting.js";
 import { refreshInterval } from "./settings.js";
 
 let allJobs = [];
@@ -58,6 +59,34 @@ function renderExecutions(records) {
   executionList.replaceChildren(items);
 }
 
+const waiting = document.querySelector("#job-waiting");
+const waitingReasons = document.querySelector("#job-waiting-reasons");
+const waitingNote = document.querySelector("#job-waiting-note");
+const waitingDetails = document.querySelector("#job-waiting-details");
+const waitingOutput = document.querySelector("#job-waiting-output");
+
+function renderWaiting(job, fields) {
+  waiting.hidden = job.status !== "pending" || !fields;
+  if (waiting.hidden) {
+    waitingDetails.open = false;
+    return;
+  }
+  const output = fields.filter(field => field.name === "scheduling info").map(field => field.value).join("\n").trim();
+  const reasons = summarizeWaiting(output);
+  const number = new Intl.NumberFormat(document.documentElement.lang);
+  waitingReasons.replaceChildren(...reasons.map(({ key, count, environment }) => {
+    const item = document.createElement("li");
+    item.textContent = t(key, { environment });
+    if (count) item.textContent += ` · ${t("jobWaitingQueueCount", { count: number.format(count) })}`;
+    return item;
+  }));
+  waitingReasons.hidden = reasons.length === 0;
+  waitingNote.hidden = reasons.length !== 0;
+  waitingNote.textContent = t(output ? "jobWaitingUnclassified" : "jobWaitingNoInfo");
+  waitingDetails.hidden = !output;
+  waitingOutput.textContent = output;
+}
+
 function renderJobDetails(job, fields = []) {
   const values = [
     { name: t("jobID"), value: job.id },
@@ -74,7 +103,7 @@ function renderJobDetails(job, fields = []) {
   })) {
     if (value && !fields.some(field => field.name === name)) values.push({ name, value });
   }
-  jobDetailsFields.replaceChildren(...values.concat(fields.filter(field => field.name !== "slots")).flatMap(({ name, value }) => {
+  jobDetailsFields.replaceChildren(...values.concat(fields.filter(field => field.name !== "slots" && (job.status !== "pending" || field.name !== "scheduling info"))).flatMap(({ name, value }) => {
     const label = document.createElement("dt");
     label.textContent = name;
     const description = document.createElement("dd");
@@ -91,6 +120,7 @@ async function showJobDetails(job, trigger, endpoint) {
   jobDetailsRegion = trigger.closest(".table-wrap");
 
   renderJobDetails(job);
+  renderWaiting(job);
   renderExecutions([]);
   jobDetailsStatus.textContent = t("jobDetailsLoading");
   jobDetails.showModal();
@@ -110,6 +140,7 @@ async function showJobDetails(job, trigger, endpoint) {
     if (request.signal.aborted || !jobDetails.open) return;
     if (Array.isArray(details)) {
       renderJobDetails(job, details);
+      renderWaiting(job, details);
     } else {
       renderJobDetails(job, details.fields);
       renderExecutions(details.records);
