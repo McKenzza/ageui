@@ -566,8 +566,34 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   gap: .5rem;
   padding: .65rem;
 }
+.history-pagination { display: contents; }
 .history-page-number { margin-inline-start: 0; font-variant-numeric: tabular-nums; }
-.history-controls h2 { margin: 0 auto 0 0; font-size: 1.15rem; }
+.history-page-size { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+@media (max-width: 40rem) {
+  #refresh-jobs, .jobs-footer .build-number,
+  .jobs-page:has(.settings[open]) .history-pagination { display: none; }
+  .jobs-page:has(#job-history:not([hidden])) {
+    padding-block-end: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+  .history-pagination {
+    position: fixed;
+    z-index: 1;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-areas: "previous page next";
+    align-items: center;
+    gap: .5rem;
+    padding: .5rem max(.65rem, env(safe-area-inset-right))
+             calc(.5rem + env(safe-area-inset-bottom)) max(.65rem, env(safe-area-inset-left));
+    background: var(--surface);
+    border-block-start: 1px solid var(--divider);
+  }
+  .history-pagination button { min-block-size: 2.75rem; overflow-wrap: anywhere; }
+  #history-previous { grid-area: previous; }
+  #history-page-number { grid-area: page; text-align: center; }
+  #history-next { grid-area: next; }
+}
 .job-view-tabs {
   display: flex;
   gap: .3rem;
@@ -617,7 +643,6 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 #job-execution-list dl { margin: 0; }
 
 
-.history-filter-panel { border-top: 1px solid var(--divider); }
 .history-filter-panel summary { cursor: pointer; padding: .5rem .65rem; font-weight: 600; }
 .history-filters {
   display: grid;

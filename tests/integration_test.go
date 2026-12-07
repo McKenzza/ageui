@@ -72,7 +72,7 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 			path, marker string
 			status       int
 		}{
-			{"/", "job-history-heading", 200},
+			{"/", "history-filters-heading", 200},
 			{"/login", "loginHeading", 200},
 			{"/docs/api", "/api/jobs/history", 200},
 			{"/missing", "Not Found", 404},

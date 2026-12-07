@@ -130,16 +130,7 @@
         <p class="empty" id="empty" hidden data-i18n="empty">No jobs with this status.</p>
       </section>
     </div>
-    <section id="job-history" class="panel" aria-labelledby="job-history-heading" hidden>
-      <div class="history-controls">
-        <h2 id="job-history-heading" data-i18n="historyTitle">History</h2>
-        <label for="history-limit" data-i18n="historyPageSize">Jobs per page</label>
-        <select id="history-limit">
-          <option value="10">10</option>
-          <option value="20" selected>20</option>
-          <option value="50">50</option>
-        </select>
-      </div>
+    <section id="job-history" class="panel" aria-labelledby="show-job-history" hidden>
       <details class="history-filter-panel">
         <summary id="history-filters-heading" data-i18n="historyFilters">History filters</summary>
         <form id="history-filters" class="history-filters" role="search" aria-labelledby="history-filters-heading">
@@ -181,9 +172,19 @@
       <p class="history-note" data-i18n="historyRecordNote">Exit and failure codes apply to individual accounting records. The overall job result is unknown.</p>
       <p class="history-note" id="history-window" data-i18n="historyWindow" hidden>Showing recent records within the accounting window.</p>
       <div class="history-controls">
-        <button id="history-previous" type="button" data-i18n="historyPrevious" disabled>Previous</button>
-        <output id="history-page-number" class="history-page-number" hidden></output>
-        <button id="history-next" type="button" data-i18n="historyNext" disabled>Next</button>
+        <div class="history-pagination">
+          <button id="history-previous" type="button" data-i18n="historyPrevious" disabled>Previous</button>
+          <output id="history-page-number" class="history-page-number" hidden></output>
+          <button id="history-next" type="button" data-i18n="historyNext" disabled>Next</button>
+        </div>
+        <div class="history-page-size">
+          <label for="history-limit" data-i18n="historyPageSize">Jobs per page</label>
+          <select id="history-limit">
+            <option value="10">10</option>
+            <option value="20" selected>20</option>
+            <option value="50">50</option>
+          </select>
+        </div>
       </div>
     </section>
     <noscript><p>Enable JavaScript to view jobs.</p></noscript>
