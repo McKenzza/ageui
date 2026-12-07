@@ -1,0 +1,120 @@
+const historyRequests = [];
+const job = {
+  id: 42, name: "Long-job-name-".repeat(12), queue: "compute.q", node: "node1.example.org",
+  submission_time: 1700000000, end_time: 1700000200, failed: 0, exit_status: 0,
+};
+
+window.fetch = async (input) => {
+  const { pathname, searchParams } = new URL(input, location.origin);
+  switch (pathname) {
+    case "/api/jobs":
+      return Response.json([], { headers: { "X-AgeUI-Username": "alice" } });
+    case "/api/queues":
+      return Response.json(["compute.q"]);
+    case "/api/queues/usage":
+      return Response.json([
+        { name: "unavailable.q", slots: null, jobs: null },
+        { name: "compute.q", slots: { used_slots: 10, total_slots: 20, available_slots: 10 }, jobs: { count: 4, average_slots: 2.5 } },
+        { name: "idle.q", slots: { used_slots: 0, total_slots: 20, available_slots: 20 }, jobs: { count: 0, average_slots: null } },
+      ]);
+    case "/api/jobs/history": {
+      historyRequests.push(searchParams);
+      const older = searchParams.get("older") === "1";
+      const expanded = older || searchParams.get("cursor") === "expanded";
+      const next = searchParams.get("cursor") === "next";
+      return Response.json({
+        jobs: [{ ...job, id: next ? 41 : 42 }],
+        page_cursor: "current",
+        snapshot_cursor: expanded ? "expanded" : "initial",
+        total_pages: expanded || next ? 2 : 1,
+        truncated: !expanded && !next,
+        ...((expanded && !next) ? { next_cursor: "next" } : {}),
+      });
+    }
+    case "/api/jobs/history/42":
+      return Response.json({ fields: [{ name: "cwd", value: "/work/alice" }], records: [] });
+    default:
+      return new Response(null, { status: 404 });
+  }
+};
+
+window.addEventListener("load", async () => {
+  const get = selector => document.querySelector(selector);
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const waitFor = async (predicate, message) => {
+    for (let attempt = 0; attempt < 40; attempt++) {
+      if (predicate()) return;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    throw new Error(message);
+  };
+  const page = () => get("#history-page-number").textContent;
+  const trigger = () => get("#history-rows .job-details-trigger");
+  try {
+    await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
+    get("#show-job-history").click();
+    await waitFor(() => page() === "Page 1/1", "initial history page did not load");
+    assert(get("#active-jobs-view").hidden, "active jobs remained visible");
+    const mobile = matchMedia("(max-width: 40rem)").matches;
+    assert((getComputedStyle(get(".history-pagination")).position === "fixed") === mobile, "incorrect pagination positioning");
+    if (mobile) {
+      const row = get("#history-rows tr");
+      assert(row.scrollWidth <= row.clientWidth, "mobile history card overflows");
+    }
+
+    assert(get("#history-next").hasAttribute("data-older"), "older action is missing");
+    get("#history-next").click();
+    await waitFor(() => page() === "Page 1/2" && !get("#history-next").disabled, "loading older items did not expand the page count");
+    get("#history-next").click();
+    await waitFor(() => page() === "Page 2/2", "next page did not load");
+    get("#history-previous").click();
+    await waitFor(() => page() === "Page 1/2", "previous page or expanded page count was lost");
+
+    const size = get("#history-limit");
+    for (const limit of ["10", "50", "20"]) {
+      size.value = limit;
+      size.dispatchEvent(new Event("change"));
+      await waitFor(() => Boolean(trigger()) && historyRequests.at(-1)?.get("limit") === limit, "page size was not applied");
+    }
+    get(".history-filter-panel").open = true;
+    get('#history-filters [name="q"]').value = "sample";
+    get("#history-filters").requestSubmit();
+    await waitFor(() => Boolean(trigger()) && historyRequests.at(-1)?.get("q") === "sample", "filter was not applied");
+    assert(historyRequests.at(-1).get("cursor") === "expanded", "filter lost the expanded history snapshot");
+
+    trigger().focus();
+    assert(document.activeElement === trigger(), "job details button could not receive focus");
+    trigger().click();
+    await waitFor(() => get("#job-details").open && get("#job-details-fields").textContent.includes("/work/alice"), "job details did not load");
+    get(".job-details-header button").click();
+    await waitFor(() => !get("#job-details").open && document.activeElement === trigger(), "closing details did not restore focus");
+
+    get("#settings > summary").click();
+    get('[data-open-panel="language"]').click();
+    const search = get(".language-search input");
+    assert(document.activeElement === search, "language search did not receive focus");
+    search.value = "espanol";
+    search.dispatchEvent(new Event("input"));
+    const options = document.querySelectorAll(".language-options li:not([hidden]) button");
+    assert(options.length === 1 && options[0].lang === "es", "language search did not find Spanish");
+    options[0].click();
+    assert(document.documentElement.lang === "es" && page() === "Página 1/2", "language switch did not update history");
+    get("[data-close-settings]").click();
+    get('[aria-controls="queues-view"]').click();
+    const queues = () => [...document.querySelectorAll(".queue-usage > span:first-child")].map(node => node.textContent);
+    await waitFor(() => queues().length === 3, "queue metrics did not load");
+    const sort = get("#queue-sort-by");
+    sort.value = "job_count";
+    sort.dispatchEvent(new Event("change"));
+    assert(queues().join() === "idle.q,compute.q,unavailable.q", "ascending job sort mishandled zero or missing counts");
+    const order = get("#queue-sort-order");
+    order.value = "desc";
+    order.dispatchEvent(new Event("change"));
+    assert(queues().join() === "compute.q,idle.q,unavailable.q", "descending job sort did not keep missing counts last");
+    document.body.dataset.browserResult = "passed";
+  } catch (error) {
+    document.body.dataset.browserResult = error.message;
+  }
+});

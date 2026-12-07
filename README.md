@@ -62,6 +62,12 @@ go test -tags=integration ./tests
 
 The first command runs unit tests. The second builds and starts both services with a test LDAP server and Grid Engine fixtures in a temporary directory. Integration tests need access to local TCP sockets and use fixtures in place of live LDAP and Grid Engine services.
 
+The optional browser suite runs the frontend JavaScript in headless Chrome or Chromium against local API fixtures. It needs local TCP sockets.
+
+```sh
+AGEUI_TEST_CHROME=/path/to/chromium go test -tags=browser ./frontend
+```
+
 ## Logs
 
 The frontend and backend write newline-delimited JSON logs to stdout. The `component` field identifies the process. HTTP request logs include the method, path, status, response size in bytes, and duration in milliseconds. Responses with status 5xx are logged at `ERROR`. Copy the `X-Request-ID` response header to find the same request in frontend and backend logs. The backend logs sign-in outcomes, and the frontend logs API proxy failures. Backend request logs include `username` for a valid session or a successful sign-in. The value comes from the session or verified LDAP identity. Logs omit passwords, request bodies, cookies, and URL query strings.

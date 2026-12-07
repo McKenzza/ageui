@@ -51,3 +51,52 @@ func TestAccessUsesInternalRequestIDAndLogsServerError(t *testing.T) {
 		}
 	}
 }
+
+func TestAccessAcceptsOnlyOneValidUpstreamID(t *testing.T) {
+	const id = "abcdef0123456789abcdef0123456789"
+	for _, tc := range []struct {
+		name     string
+		values   []string
+		preserve bool
+	}{
+		{"valid", []string{strings.ToUpper(id)}, true},
+		{"multiple", []string{id, id}, false},
+		{"invalid hex", []string{strings.Repeat("x", 32)}, false},
+		{"missing", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var output bytes.Buffer
+			logger := slog.New(slog.NewJSONHandler(&output, nil))
+			handler := Access(logger, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/authenticated" {
+					SetAuthenticatedUser(r.Context(), "alice")
+				}
+				w.Write([]byte("ok"))
+			}), true)
+			for _, path := range []string{"/authenticated", "/anonymous"} {
+				request := httptest.NewRequest(http.MethodGet, path, nil)
+				for _, value := range tc.values {
+					request.Header.Add(RequestIDHeader, value)
+				}
+				response := httptest.NewRecorder()
+				handler.ServeHTTP(response, request)
+				got := response.Header().Get(RequestIDHeader)
+				if len(got) != 32 || (got == id) != tc.preserve {
+					t.Fatalf("unexpected request ID %q", got)
+				}
+			}
+			decoder := json.NewDecoder(&output)
+			for _, username := range []string{"alice", ""} {
+				var event struct {
+					Username string `json:"username"`
+				}
+				if err := decoder.Decode(&event); err != nil {
+					t.Fatal(err)
+				}
+				if event.Username != username {
+					t.Fatalf("logged username %q, want %q", event.Username, username)
+				}
+			}
+		})
+	}
+}

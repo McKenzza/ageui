@@ -25,3 +25,31 @@ func TestLDAPTLSConfiguration(t *testing.T) {
 		})
 	}
 }
+
+func TestLogLevelConfiguration(t *testing.T) {
+	for _, tc := range []struct {
+		name, env, flag, want string
+	}{
+		{"default", "", "", "INFO"},
+		{"environment", "debug", "", "DEBUG"},
+		{"flag overrides invalid environment", "quiet", "warn", "WARN"},
+		{"only errors", "ERROR", "", "ERROR"},
+		{"invalid level", "quiet", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("AGEUI_LOG_LEVEL", tc.env)
+			var args []string
+			if tc.flag != "" {
+				args = []string{"--log-level=" + tc.flag}
+			}
+			cfg, err := parseBackendConfig(flag.NewFlagSet("backend", flag.ContinueOnError), args)
+			if tc.want == "" {
+				if err == nil {
+					t.Fatal("invalid log level accepted")
+				}
+			} else if err != nil || cfg.logLevel.String() != tc.want {
+				t.Fatalf("got level %s, error %v, want %s", cfg.logLevel, err, tc.want)
+			}
+		})
+	}
+}
