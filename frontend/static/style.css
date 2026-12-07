@@ -772,6 +772,14 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   .cluster-nav button { gap: .25rem; padding-inline: .25rem; }
 }
 
+.queue-sort {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  margin-block-end: 1rem;
+}
+.queue-sort label { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+
 .queue-usage {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -779,6 +787,17 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   gap: .3rem .75rem;
 }
 .queue-usage-summary { color: var(--muted); font-variant-numeric: tabular-nums; }
+.queue-metrics {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem 1.25rem;
+  margin: .2rem 0 0;
+  font-size: .875rem;
+}
+.queue-metrics > div { display: flex; flex-wrap: wrap; gap: .25rem .4rem; }
+.queue-metrics dt { color: var(--muted); }
+.queue-metrics dd { margin: 0; font-variant-numeric: tabular-nums; }
 .queue-usage meter {
   --usage-track: #e3eaf3;
   --usage-low: #16a34a;

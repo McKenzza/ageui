@@ -113,7 +113,7 @@ esac
 func snapshot(name string) string {
 	return fmt.Sprintf(`<job_info><queue_info>
 <job_list state="running"><JB_job_number>42</JB_job_number><JB_name>%s</JB_name><JB_owner>alice</JB_owner><state>r</state><queue_name>compute.q@node1</queue_name><slots>4</slots></job_list>
-<job_list state="running"><JB_job_number>43</JB_job_number><JB_name>private</JB_name><JB_owner>bob</JB_owner><state>r</state><slots>1</slots></job_list>
+<job_list state="running"><JB_job_number>43</JB_job_number><JB_name>private</JB_name><JB_owner>bob</JB_owner><state>r</state><queue_name>compute.q@node2</queue_name><slots>2</slots></job_list>
 </queue_info></job_info>`, name)
 }
 

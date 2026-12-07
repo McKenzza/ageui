@@ -5,14 +5,45 @@ const tabs = document.querySelectorAll(".cluster-nav button");
 const catalogs = new Map();
 
 const queuesPanel = document.querySelector("#queues-view");
+const queueSortBy = document.querySelector("#queue-sort-by");
+const queueSortOrder = document.querySelector("#queue-sort-order");
 let queueUsage;
+
+function slotUsage(slots) {
+  return slots?.total_slots > 0 ? slots.used_slots / slots.total_slots : undefined;
+}
+
+function queueSortValue(queue, key) {
+  switch (key) {
+    case "usage": return slotUsage(queue.slots);
+    case "job_count": return queue.jobs?.count;
+    case "average_slots": return queue.jobs?.average_slots ?? undefined;
+    default: return queue.slots?.[key];
+  }
+}
+
+function sortedQueues(queues, key, order, language) {
+  const collator = new Intl.Collator(language);
+  const direction = order === "desc" ? -1 : 1;
+  return [...queues].sort((a, b) => {
+    const byName = collator.compare(a.name, b.name);
+    if (key === "name") return direction * byName;
+    const left = queueSortValue(a, key);
+    const right = queueSortValue(b, key);
+    if (left === undefined && right === undefined) return byName;
+    if (left === undefined) return 1;
+    if (right === undefined) return -1;
+    return direction * (left - right) || byName;
+  });
+}
 
 function renderQueueUsage() {
   const language = document.documentElement.lang;
-  const number = new Intl.NumberFormat(language);
+  const number = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
   const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
   const list = queuesPanel.querySelector(".cluster-list");
-  list.replaceChildren(...queueUsage.map(({ name, slots }) => {
+  const queues = sortedQueues(queueUsage, queueSortBy.value, queueSortOrder.value, language);
+  list.replaceChildren(...queues.map(({ name, slots, jobs }) => {
     const row = document.createElement("li");
     row.className = "queue-usage";
     const title = document.createElement("span");
@@ -20,22 +51,36 @@ function renderQueueUsage() {
     const summary = document.createElement("span");
     summary.className = "queue-usage-summary";
     row.append(title, summary);
-    if (!slots || slots.total_slots === 0) {
-      summary.textContent = t("queueUsageUnavailable");
-      return row;
-    }
-    const ratio = slots.used_slots / slots.total_slots;
-    summary.textContent = t("queueUsageSummary", {
-      percent: percent.format(ratio),
+    const ratio = slotUsage(slots);
+    summary.textContent = slots ? t("queueUsageSummary", {
+      percent: ratio === undefined ? "—" : percent.format(ratio),
       used: number.format(slots.used_slots),
       total: number.format(slots.total_slots),
-    });
-    const meter = document.createElement("meter");
-    meter.dataset.usage = ratio >= .9 ? "high" : ratio >= .7 ? "medium" : "low";
-    meter.max = slots.total_slots;
-    meter.value = Math.min(slots.used_slots, slots.total_slots);
-    meter.setAttribute("aria-label", `${name}: ${summary.textContent}`);
-    row.append(meter);
+    }) : t("queueUsageUnavailable");
+    if (ratio !== undefined) {
+      const meter = document.createElement("meter");
+      meter.dataset.usage = ratio >= .9 ? "high" : ratio >= .7 ? "medium" : "low";
+      meter.max = slots.total_slots;
+      meter.value = Math.min(slots.used_slots, slots.total_slots);
+      meter.setAttribute("aria-label", `${name}: ${summary.textContent}`);
+      row.append(meter);
+    }
+    const metrics = document.createElement("dl");
+    metrics.className = "queue-metrics";
+    for (const [label, value] of [
+      ["queueJobCount", jobs?.count],
+      ["queueAverageSlots", jobs?.average_slots],
+      ["queueAvailableSlots", slots?.available_slots],
+    ]) {
+      const item = document.createElement("div");
+      const term = document.createElement("dt");
+      const definition = document.createElement("dd");
+      term.textContent = t(label);
+      definition.textContent = value == null ? "—" : number.format(value);
+      item.append(term, definition);
+      metrics.append(item);
+    }
+    row.append(metrics);
     return row;
   }));
   list.hidden = queueUsage.length === 0;
@@ -85,6 +130,12 @@ for (const tab of tabs) {
     if (panel.dataset.catalog && (!catalogs.has(panel) || catalogs.get(panel) === "catalogUnavailable")) {
       void loadCatalog(panel);
     }
+  });
+}
+
+for (const control of [queueSortBy, queueSortOrder]) {
+  control.addEventListener("change", () => {
+    if (queueUsage !== undefined) renderQueueUsage();
   });
 }
 

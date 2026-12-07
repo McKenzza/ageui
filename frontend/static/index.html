@@ -223,6 +223,27 @@
         <p class="intro" data-i18n="queuesIntro">Slot usage for each Grid Engine queue.</p>
       </div>
       <div class="cluster-content">
+        <div class="queue-sort">
+          <label>
+            <span data-i18n="queueSortBy">Sort by</span>
+            <select id="queue-sort-by">
+              <option value="name" data-i18n="queueSortName">Queue name</option>
+              <option value="usage" data-i18n="queueSortUsage">Utilization (%)</option>
+              <option value="total_slots" data-i18n="queueSortTotal">Total slots</option>
+              <option value="used_slots" data-i18n="queueSortUsed">Used slots</option>
+              <option value="job_count" data-i18n="queueJobCount">Active jobs</option>
+              <option value="average_slots" data-i18n="queueAverageSlots">Avg. slots per job</option>
+              <option value="available_slots" data-i18n="queueAvailableSlots">Available slots</option>
+            </select>
+          </label>
+          <label>
+            <span data-i18n="queueSortOrder">Order</span>
+            <select id="queue-sort-order">
+              <option value="asc" data-i18n="queueSortAscending">Ascending</option>
+              <option value="desc" data-i18n="queueSortDescending">Descending</option>
+            </select>
+          </label>
+        </div>
         <p class="catalog-status" role="status"></p>
         <ul class="panel cluster-list" hidden></ul>
       </div>

@@ -28,6 +28,7 @@ type job struct {
 type jobCache struct {
 	mu          sync.RWMutex
 	byOwner     map[string][]job
+	byQueue     map[string]queueJobStats
 	stale       bool
 	query       func(context.Context) (map[string][]job, error)
 	refreshDone chan struct{}
@@ -44,6 +45,15 @@ func (c *jobCache) forOwner(owner string) ([]job, bool, time.Time) {
 		return []job{}, c.stale, c.updatedAt
 	}
 	return jobs, c.stale, c.updatedAt
+}
+
+func (c *jobCache) queueStats() map[string]queueJobStats {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.stale {
+		return nil
+	}
+	return c.byQueue
 }
 
 func (c *jobCache) refreshInBackground(ctx context.Context) {
@@ -91,10 +101,15 @@ func (c *jobCache) refresh(done chan struct{}) {
 	jobs, err := c.query(ctx)
 	cancel()
 
+	var queues map[string]queueJobStats
+	if err == nil {
+		queues = summarizeQueueJobs(jobs)
+	}
 	c.mu.Lock()
 	c.stale = err != nil
 	if err == nil {
 		c.byOwner = jobs
+		c.byQueue = queues
 		c.updatedAt = time.Now()
 	}
 	c.refreshDone = nil

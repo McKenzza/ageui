@@ -15,10 +15,11 @@ idle.q                             -NA-      0      0      0      0      0     0
 		t.Fatal(err)
 	}
 	cache := &queueUsageCache{slots: slots}
-	got := cache.rows([]string{"compute.q", "inactive.q"})
+	got := cache.rows([]string{"compute.q", "inactive.q"}, nil)
+	ten, zero := 10, 0
 	want := []queueUsageRow{
-		{Name: "compute.q", Slots: &queueSlots{Used: 12, Total: 24}},
-		{Name: "idle.q", Slots: &queueSlots{}},
+		{Name: "compute.q", Slots: &queueSlots{Used: 12, Total: 24, Available: &ten}},
+		{Name: "idle.q", Slots: &queueSlots{Available: &zero}},
 		{Name: "inactive.q"},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -26,5 +27,23 @@ idle.q                             -NA-      0      0      0      0      0     0
 	}
 	if _, err := parseQueueUsage("CLUSTER QUEUE CQLOAD USED TOTAL\nq 0 broken 12"); err == nil {
 		t.Fatal("invalid slot counts were accepted")
+	}
+}
+
+func TestSummarizeQueueJobs(t *testing.T) {
+	queue := "compute.q"
+	jobs := map[string][]job{
+		"alice": {
+			{ID: 1, Queue: &queue, Status: "running", Slots: 2},
+			{ID: 1, Queue: &queue, Status: "running", Slots: 4},
+			{ID: 3, Queue: &queue, Status: "pending", Slots: 32},
+		},
+		"bob": {{ID: 2, Queue: &queue, Status: "suspended", Slots: 1}},
+	}
+	cache := &queueUsageCache{}
+	rows := cache.rows([]string{queue, "idle.q"}, summarizeQueueJobs(jobs))
+	if len(rows) != 2 || rows[0].Jobs.Count != 2 || *rows[0].Jobs.AverageSlots != 3.5 ||
+		rows[1].Jobs.Count != 0 || rows[1].Jobs.AverageSlots != nil {
+		t.Fatalf("unexpected queue job stats: %+v", rows)
 	}
 }

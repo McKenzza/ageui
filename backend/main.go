@@ -103,7 +103,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if queueUsage {
-			writeJSON(w, http.StatusOK, a.queueUsage.rows(a.queues))
+			writeJSON(w, http.StatusOK, a.queueUsage.rows(a.queues, a.jobs.queueStats()))
 			return
 		}
 		if nodeList {
@@ -244,7 +244,7 @@ func main() {
 		logger.Warn("grid_engine_node_files_unavailable", "error", err)
 	}
 	updatedAt := time.Now()
-	cache := &jobCache{byOwner: initialJobs, query: engine.jobs, lastRefresh: updatedAt, updatedAt: updatedAt}
+	cache := &jobCache{byOwner: initialJobs, byQueue: summarizeQueueJobs(initialJobs), query: engine.jobs, lastRefresh: updatedAt, updatedAt: updatedAt}
 	go cache.refreshInBackground(ctx)
 	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails, queues: queues, nodes: nodes,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL}
