@@ -1,4 +1,5 @@
 export default {
+  "historyPageNumber": "Страница {number}",
   "exitCodeSuccess": "Программа вернула ноль, Grid Engine не зарегистрировал сбой.",
   "exitCodeZeroWithFailure": "В записи указан нулевой код выхода и отдельный сбой Grid Engine. См. код планировщика.",
   "exitCodeUndefined": "При принудительном удалении код выхода не определён.",

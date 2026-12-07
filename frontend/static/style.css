@@ -566,6 +566,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   gap: .5rem;
   padding: .65rem;
 }
+.history-page-number { margin-inline-start: 0; font-variant-numeric: tabular-nums; }
 .history-controls h2 { margin: 0 auto 0 0; font-size: 1.15rem; }
 .job-view-tabs {
   display: flex;

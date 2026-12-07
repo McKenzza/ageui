@@ -1,4 +1,5 @@
 export default {
+  "historyPageNumber": "पेज {number}",
   "exitCodeSuccess": "प्रोग्राम ने शून्य लौटाया और Grid Engine ने कोई विफलता दर्ज नहीं की।",
   "exitCodeZeroWithFailure": "रिकॉर्ड में निकास कोड शून्य है और Grid Engine की अलग विफलता दर्ज है। शेड्यूलर कोड देखें।",
   "exitCodeUndefined": "बलपूर्वक हटाने पर निकास कोड निर्धारित नहीं होता।",

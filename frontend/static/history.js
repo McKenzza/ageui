@@ -14,6 +14,7 @@ const rows = document.querySelector("#history-rows");
 const status = document.querySelector("#history-status");
 const windowNote = document.querySelector("#history-window");
 const previous = document.querySelector("#history-previous");
+const pageNumber = document.querySelector("#history-page-number");
 const next = document.querySelector("#history-next");
 
 let appliedFilters = new URLSearchParams();
@@ -60,6 +61,8 @@ function render() {
   }));
   status.textContent = statusKey ? t(statusKey) : "";
   windowNote.hidden = !page?.truncated;
+  pageNumber.hidden = !page;
+  pageNumber.textContent = page ? t("historyPageNumber", { number: new Intl.NumberFormat(document.documentElement.lang).format(currentPage + 1) }) : "";
   previous.disabled = Boolean(request) || currentPage === 0;
   const hasNextPage = cursors[currentPage + 1] || page?.next_cursor;
   const older = page?.truncated && !hasNextPage;

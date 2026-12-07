@@ -1,4 +1,5 @@
 export default {
+  "historyPageNumber": "Stranica {number}",
   "exitCodeSuccess": "Program je vratio nulu i Grid Engine nije prijavio grešku.",
   "exitCodeZeroWithFailure": "Zapis sadrži nulti izlazni kod i zasebnu grešku Grid Engine-a. Pogledajte kod planera.",
   "exitCodeUndefined": "Pri prinudnom brisanju izlazni kod nije definisan.",
