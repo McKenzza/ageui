@@ -65,7 +65,7 @@ On desktop, the footer button refreshes active jobs or history. In History it fe
 
 ## Queues and nodes
 
-At startup, the backend reads cluster queue names from `cqueues` and execution hostnames from `exec_hosts` in the classic qmaster spool. It takes the spool path from `qmaster_spool_dir` in `$SGE_ROOT/$SGE_CELL/common/bootstrap` and defaults to `$SGE_ROOT/$SGE_CELL/spool/qmaster`. If queue files are unavailable, the My jobs filter uses queues found in the signed-in user's jobs. The Nodes view reports a loading error if `exec_hosts` is unavailable.
+At startup, the backend reads cluster queue names from `cqueues` and execution hostnames from `exec_hosts` in the classic qmaster spool. It takes the spool path from `qmaster_spool_dir` in `$SGE_ROOT/$SGE_CELL/common/bootstrap` and defaults to `$SGE_ROOT/$SGE_CELL/spool/qmaster`. If queue files are unavailable, the My jobs filter uses queues found in the signed-in user's jobs. The Nodes view uses a live `qhost` snapshot and falls back to the configured names while waiting for the first successful poll.
 
 The backend refreshes one shared `qstat -g c` snapshot per minute. Queue utilization divides the used slots by the configured total, which can include slots unavailable for new jobs. Queues without counters or with zero total slots show no percentage. The browser polls roughly once per minute while the Queues view is visible.
 

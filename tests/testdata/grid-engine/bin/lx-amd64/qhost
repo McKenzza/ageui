@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+[ "$*" = "-xml -q -F m_mem_free,cpu" ]
+cat "$SGE_ROOT/nodes.xml"

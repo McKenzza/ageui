@@ -1,0 +1,208 @@
+package main
+
+import (
+	"context"
+	"encoding/xml"
+	"fmt"
+	"log/slog"
+	"math"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const nodeRefreshInterval = time.Minute
+
+type nodeResource struct {
+	Value string `json:"value"`
+	Scope string `json:"scope,omitempty"`
+}
+
+type nodeQueue struct {
+	Name     string  `json:"name"`
+	State    *string `json:"state"`
+	Used     *int    `json:"used_slots,omitempty"`
+	Reserved *int    `json:"reserved_slots,omitempty"`
+	Total    *int    `json:"total_slots,omitempty"`
+}
+
+type nodeStatus struct {
+	Name         string        `json:"name"`
+	Architecture string        `json:"architecture,omitempty"`
+	Processors   *int          `json:"processors,omitempty"`
+	Load         string        `json:"load,omitempty"`
+	CPUPercent   *float64      `json:"cpu_percent,omitempty"`
+	MemoryUsed   string        `json:"memory_used,omitempty"`
+	MemoryTotal  string        `json:"memory_total,omitempty"`
+	MemoryFree   *nodeResource `json:"m_mem_free,omitempty"`
+	Queues       []nodeQueue   `json:"queues"`
+}
+
+type qhostValue struct {
+	Name  string `xml:"name,attr"`
+	Value string `xml:",chardata"`
+}
+
+func qhostNumber(value string) *int {
+	if n, err := strconv.Atoi(value); err == nil && n >= 0 {
+		return &n
+	}
+	return nil
+}
+
+func parseNodeStatus(output []byte) ([]nodeStatus, error) {
+	var report struct {
+		XMLName xml.Name `xml:"qhost"`
+		Hosts   []struct {
+			Name      string       `xml:"name,attr"`
+			Values    []qhostValue `xml:"hostvalue"`
+			Resources []struct {
+				qhostValue
+				Scope string `xml:"dominance,attr"`
+			} `xml:"resourcevalue"`
+			Queues []struct {
+				Name   string       `xml:"name,attr"`
+				Values []qhostValue `xml:"queuevalue"`
+			} `xml:"queue"`
+		} `xml:"host"`
+	}
+	if err := xml.Unmarshal(output, &report); err != nil {
+		return nil, fmt.Errorf("decode Grid Engine qhost XML: %w", err)
+	}
+
+	nodes := make([]nodeStatus, 0, len(report.Hosts))
+	for _, host := range report.Hosts {
+		if host.Name == "" || host.Name == "global" {
+			continue
+		}
+		node := nodeStatus{Name: host.Name, Queues: make([]nodeQueue, 0, len(host.Queues))}
+		for _, field := range host.Values {
+			value := strings.TrimSpace(field.Value)
+			if value == "-" || strings.EqualFold(value, "-NA-") {
+				continue
+			}
+			switch field.Name {
+			case "arch_string", "arch":
+				node.Architecture = value
+			case "num_proc":
+				node.Processors = qhostNumber(value)
+			case "load_avg":
+				node.Load = value
+			case "mem_used":
+				node.MemoryUsed = value
+			case "mem_total":
+				node.MemoryTotal = value
+			}
+		}
+		for _, resource := range host.Resources {
+			value := strings.TrimSpace(resource.Value)
+			switch resource.Name {
+			case "m_mem_free":
+				if value != "" && value != "-" && !strings.EqualFold(value, "-NA-") {
+					node.MemoryFree = &nodeResource{Value: value, Scope: strings.TrimSpace(resource.Scope)}
+				}
+			case "cpu":
+				if n, err := strconv.ParseFloat(value, 64); err == nil && !math.IsNaN(n) && n >= 0 && n <= 100 {
+					node.CPUPercent = &n
+				}
+			}
+		}
+		for _, entry := range host.Queues {
+			if entry.Name == "" {
+				continue
+			}
+			queue := nodeQueue{Name: entry.Name}
+			for _, field := range entry.Values {
+				value := strings.TrimSpace(field.Value)
+				switch field.Name {
+				case "state_string":
+					queue.State = &value
+				case "slots_used":
+					queue.Used = qhostNumber(value)
+				case "slots_resv":
+					queue.Reserved = qhostNumber(value)
+				case "slots":
+					queue.Total = qhostNumber(value)
+				}
+			}
+			node.Queues = append(node.Queues, queue)
+		}
+		sort.Slice(node.Queues, func(i, j int) bool { return node.Queues[i].Name < node.Queues[j].Name })
+		nodes = append(nodes, node)
+	}
+	sort.Slice(nodes, func(i, j int) bool { return nodes[i].Name < nodes[j].Name })
+	return nodes, nil
+}
+
+func (g *gridEngine) nodeStatus(ctx context.Context) ([]nodeStatus, error) {
+	query := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qhost"), "-xml", "-q", "-F", "m_mem_free,cpu")
+	query.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
+	output, err := query.Output()
+	if err != nil {
+		return nil, fmt.Errorf("run Grid Engine qhost: %w", err)
+	}
+	return parseNodeStatus(output)
+}
+
+type nodeStatusSnapshot struct {
+	Nodes     []nodeStatus `json:"nodes"`
+	UpdatedAt *time.Time   `json:"updated_at"`
+	Stale     bool         `json:"stale"`
+}
+
+type nodeStatusCache struct {
+	mu       sync.RWMutex
+	snapshot nodeStatusSnapshot
+}
+
+func (cache *nodeStatusCache) refresh(ctx context.Context, engine *gridEngine) {
+	ticker := time.NewTicker(nodeRefreshInterval)
+	defer ticker.Stop()
+	for {
+		queryCtx, cancel := context.WithTimeout(ctx, gridEngineTimeout)
+		nodes, err := engine.nodeStatus(queryCtx)
+		cancel()
+		if ctx.Err() != nil {
+			return
+		}
+		cache.record(nodes, err)
+		if err != nil {
+			slog.WarnContext(ctx, "grid_engine_node_status_failed", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (cache *nodeStatusCache) record(nodes []nodeStatus, err error) {
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if err != nil {
+		cache.snapshot.Stale = true
+		return
+	}
+	now := time.Now().UTC()
+	cache.snapshot = nodeStatusSnapshot{Nodes: nodes, UpdatedAt: &now}
+}
+
+func (cache *nodeStatusCache) current(configured []string) nodeStatusSnapshot {
+	cache.mu.RLock()
+	snapshot := cache.snapshot
+	cache.mu.RUnlock()
+	if snapshot.UpdatedAt != nil {
+		return snapshot
+	}
+	// The spool still provides a catalog before the first successful qhost poll.
+	snapshot.Nodes = make([]nodeStatus, 0, len(configured))
+	for _, name := range configured {
+		snapshot.Nodes = append(snapshot.Nodes, nodeStatus{Name: name, Queues: []nodeQueue{}})
+	}
+	return snapshot
+}

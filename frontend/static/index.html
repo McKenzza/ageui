@@ -250,14 +250,39 @@
         <ul class="panel cluster-list" hidden></ul>
       </div>
     </section>
-    <section id="nodes-view" class="cluster-view" data-catalog="/api/nodes" aria-labelledby="nodes-heading" hidden>
+    <section id="nodes-view" class="cluster-view" data-catalog="/api/nodes/status" aria-labelledby="nodes-heading" hidden>
       <div class="cluster-intro">
         <h1 id="nodes-heading" data-i18n="nodesTab">Nodes</h1>
         <p class="intro" data-i18n="nodesIntro">Execution hosts configured in Grid Engine.</p>
       </div>
       <div class="cluster-content">
+        <div class="node-filters">
+          <label><span data-i18n="nodeName">Node name</span><input id="node-name-search" type="search"></label>
+          <label><span data-i18n="queue">Queue</span>
+            <select id="node-queue-filter"><option value="" data-i18n="allQueues">All queues</option></select>
+          </label>
+          <label><span data-i18n="nodeArchitecture">Architecture</span>
+            <select id="node-architecture-filter"><option value="" data-i18n="nodeAllArchitectures">All architectures</option></select>
+          </label>
+          <label><span data-i18n="queueSortBy">Sort by</span>
+            <select id="node-sort-by">
+              <option value="name" data-i18n="nodeName">Node name</option>
+              <option value="queue" data-i18n="queueSortName">Queue name</option>
+              <option value="processors" data-i18n="nodeProcessors">Logical processors</option>
+              <option value="memory_total" data-i18n="nodeRAM">RAM</option>
+              <option value="memory_free" data-i18n="nodeSchedulerMemory">Scheduler memory (m_mem_free)</option>
+            </select>
+          </label>
+          <label><span data-i18n="queueSortOrder">Order</span>
+            <select id="node-sort-order">
+              <option value="asc" data-i18n="queueSortAscending">Ascending</option>
+              <option value="desc" data-i18n="queueSortDescending">Descending</option>
+            </select>
+          </label>
+        </div>
         <p class="catalog-status" role="status"></p>
-        <ul class="panel cluster-list" hidden></ul>
+        <p class="node-filter-empty" role="status" hidden data-i18n="nodeNoMatches">No nodes match the filters.</p>
+        <ul class="cluster-list node-cards" hidden></ul>
       </div>
     </section>
     <noscript><p>Enable JavaScript to view jobs.</p></noscript>
@@ -302,6 +327,13 @@
         <ol id="job-execution-list"></ol>
       </section>
     </div>
+  </dialog>
+  <dialog id="node-details" class="confirmation" aria-labelledby="node-details-heading">
+    <form method="dialog" class="job-details-header">
+      <h2 id="node-details-heading"></h2>
+      <button class="settings-action" type="submit" data-i18n="close" autofocus>Close</button>
+    </form>
+    <div class="job-details-content" id="node-details-content"></div>
   </dialog>
   <dialog id="logout-confirmation" class="confirmation" aria-labelledby="logout-heading">
     <form id="logout" method="post" action="/api/logout">

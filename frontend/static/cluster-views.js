@@ -1,13 +1,16 @@
 import { t } from "./i18n.js";
-import { shortNode } from "./jobs.js";
+import { renderNodeCards } from "./node-cards.js";
+import { usageMeter } from "./usage-meter.js";
 
 const tabs = document.querySelectorAll(".cluster-nav button");
 const catalogs = new Map();
 
 const queuesPanel = document.querySelector("#queues-view");
+const nodesPanel = document.querySelector("#nodes-view");
 const queueSortBy = document.querySelector("#queue-sort-by");
 const queueSortOrder = document.querySelector("#queue-sort-order");
 let queueUsage;
+let nodeSnapshot;
 
 function slotUsage(slots) {
   return slots?.total_slots > 0 ? slots.used_slots / slots.total_slots : undefined;
@@ -57,14 +60,8 @@ function renderQueueUsage() {
       used: number.format(slots.used_slots),
       total: number.format(slots.total_slots),
     }) : t("queueUsageUnavailable");
-    if (ratio !== undefined) {
-      const meter = document.createElement("meter");
-      meter.dataset.usage = ratio >= .9 ? "high" : ratio >= .7 ? "medium" : "low";
-      meter.max = slots.total_slots;
-      meter.value = Math.min(slots.used_slots, slots.total_slots);
-      meter.setAttribute("aria-label", `${name}: ${summary.textContent}`);
-      row.append(meter);
-    }
+    const meter = usageMeter(slots?.used_slots, slots?.total_slots, `${name}: ${summary.textContent}`);
+    if (meter) row.append(meter);
     const metrics = document.createElement("dl");
     metrics.className = "queue-metrics";
     for (const [label, value] of [
@@ -86,10 +83,24 @@ function renderQueueUsage() {
   list.hidden = queueUsage.length === 0;
 }
 
+function renderCatalogStatus(panel) {
+  const status = panel.querySelector(".catalog-status");
+  const message = catalogs.get(panel);
+  if (message) {
+    status.textContent = t(message);
+  } else if (panel === nodesPanel && nodeSnapshot?.updated_at) {
+    const time = new Intl.DateTimeFormat(document.documentElement.lang, {
+      dateStyle: "medium", timeStyle: "short",
+    }).format(new Date(nodeSnapshot.updated_at));
+    status.textContent = t(nodeSnapshot.stale ? "nodeSnapshotStale" : "nodeSnapshotUpdated", { time });
+  } else {
+    status.textContent = "";
+  }
+}
+
 async function loadCatalog(panel) {
   catalogs.set(panel, "catalogLoading");
-  const status = panel.querySelector(".catalog-status");
-  if (panel !== queuesPanel || queueUsage === undefined) status.textContent = t("catalogLoading");
+  if (panel === queuesPanel ? queueUsage === undefined : nodeSnapshot === undefined) renderCatalogStatus(panel);
   try {
     const response = await fetch(panel.dataset.catalog, { signal: AbortSignal.timeout(10000) });
     if (response.status === 401) {
@@ -101,22 +112,16 @@ async function loadCatalog(panel) {
     if (panel === queuesPanel) {
       queueUsage = entries;
       renderQueueUsage();
+      catalogs.set(panel, entries.length === 0 ? "catalogEmpty" : "");
     } else {
-      const list = panel.querySelector(".cluster-list");
-      list.replaceChildren(...entries.map(name => {
-        const row = document.createElement("li");
-        row.textContent = shortNode(name);
-        if (row.textContent !== name) row.title = name;
-        return row;
-      }));
-      list.hidden = entries.length === 0;
+      nodeSnapshot = entries;
+      renderNodeCards(panel, entries);
+      catalogs.set(panel, entries.updated_at ? (entries.nodes.length ? "" : "catalogEmpty") : "nodeSnapshotUnavailable");
     }
-    catalogs.set(panel, entries.length === 0 ? "catalogEmpty" : "");
   } catch {
     catalogs.set(panel, "catalogUnavailable");
   }
-  const message = catalogs.get(panel);
-  status.textContent = message ? t(message) : "";
+  renderCatalogStatus(panel);
 }
 
 for (const tab of tabs) {
@@ -127,7 +132,7 @@ for (const tab of tabs) {
       document.getElementById(candidate.getAttribute("aria-controls")).hidden = !selected;
     }
     const panel = document.getElementById(tab.getAttribute("aria-controls"));
-    if (panel.dataset.catalog && (!catalogs.has(panel) || catalogs.get(panel) === "catalogUnavailable")) {
+    if (panel.dataset.catalog && (!catalogs.has(panel) || ["catalogUnavailable", "nodeSnapshotUnavailable"].includes(catalogs.get(panel)))) {
       void loadCatalog(panel);
     }
   });
@@ -139,15 +144,23 @@ for (const control of [queueSortBy, queueSortOrder]) {
   });
 }
 
+function updateNodes() {
+  if (nodeSnapshot !== undefined) renderNodeCards(nodesPanel, nodeSnapshot);
+}
+
+nodesPanel.querySelector(".node-filters").addEventListener("change", updateNodes);
+nodesPanel.querySelector("#node-name-search").addEventListener("input", updateNodes);
+
 setInterval(() => {
-  if (!document.hidden && !queuesPanel.hidden && catalogs.get(queuesPanel) !== "catalogLoading") {
-    void loadCatalog(queuesPanel);
+  for (const panel of [queuesPanel, nodesPanel]) {
+    if (!document.hidden && !panel.hidden && catalogs.get(panel) !== "catalogLoading") {
+      void loadCatalog(panel);
+    }
   }
 }, 60000 + Math.random() * 15000);
 
 document.addEventListener("languagechange", () => {
   if (queueUsage !== undefined) renderQueueUsage();
-  for (const [panel, message] of catalogs) {
-    panel.querySelector(".catalog-status").textContent = message ? t(message) : "";
-  }
+  updateNodes();
+  for (const panel of catalogs.keys()) renderCatalogStatus(panel);
 });

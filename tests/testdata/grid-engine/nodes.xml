@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<qhost>
+  <host name="global"/>
+  <host name="node1.example.com">
+    <hostvalue name="arch_string">lx-amd64</hostvalue>
+    <hostvalue name="num_proc">128</hostvalue>
+    <hostvalue name="load_avg">12.4</hostvalue>
+    <hostvalue name="mem_total">1024G</hostvalue>
+    <hostvalue name="mem_used">508.3G</hostvalue>
+    <resourcevalue name="m_mem_free" dominance="hc">515.747G</resourcevalue>
+    <resourcevalue name="cpu" dominance="hl">31.25</resourcevalue>
+    <queue name="compute.q">
+      <queuevalue qname="compute.q" name="slots_used">8</queuevalue>
+      <queuevalue qname="compute.q" name="slots_resv">0</queuevalue>
+      <queuevalue qname="compute.q" name="slots">32</queuevalue>
+      <queuevalue qname="compute.q" name="state_string">au</queuevalue>
+    </queue>
+  </host>
+</qhost>

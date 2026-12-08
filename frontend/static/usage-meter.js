@@ -1,0 +1,14 @@
+export function usageMeter(used, total, label, { showZeroCapacity = false } = {}) {
+  if (!Number.isFinite(used) || !Number.isFinite(total) || used < 0 || total < 0 ||
+      (total === 0 && !showZeroCapacity)) return null;
+  const max = total || 1;
+  const ratio = used / max;
+  const meter = document.createElement("meter");
+  meter.className = "usage-meter";
+  meter.dataset.usage = ratio >= .9 ? "high" : ratio >= .7 ? "medium" : "low";
+  meter.max = max;
+  meter.value = Math.min(used, max);
+  meter.setAttribute("aria-label", label);
+  if (total === 0 || used > total) meter.setAttribute("aria-valuetext", label);
+  return meter;
+}

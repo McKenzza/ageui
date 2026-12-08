@@ -1,0 +1,244 @@
+import { t } from "./i18n.js";
+import { shortNode } from "./jobs.js";
+import { usageMeter } from "./usage-meter.js";
+
+const queueStates = {
+  a: "nodeQueueAlarm", A: "nodeQueueAlarm", C: "suspended",
+  c: "nodeQueueAmbiguous", d: "nodeQueueDisabled", D: "nodeQueueDisabled",
+  E: "error", o: "nodeQueueOrphaned", P: "nodeQueuePreempted",
+  s: "suspended", S: "suspended", u: "nodeQueueUnreachable",
+};
+
+function queueStatus(state) {
+  if (state == null) return "—";
+  if (!state) return t("nodeQueueEnabled");
+  return [...new Set([...state].map(code => queueStates[code] ? t(queueStates[code]) : code))].join(" · ");
+}
+
+const memoryPowers = ["", "K", "M", "G", "T", "P", "E"];
+
+function memoryBytes(value) {
+  const match = /^(\d+(?:\.\d+)?)\s*([KMGTPE]?)(?:i?B)?$/i.exec(value ?? "");
+  if (!match) return undefined;
+  const bytes = Number(match[1]) * 1024 ** memoryPowers.indexOf(match[2].toUpperCase());
+  return Number.isFinite(bytes) ? bytes : undefined;
+}
+
+function queueName(queue) {
+  return queue.name.split("@")[0];
+}
+
+function updateOptions(select, values, collator) {
+  const selected = select.value;
+  const options = new Set(values.filter(Boolean));
+  if (selected) options.add(selected);
+  const names = [...options].sort(collator.compare);
+  const current = [...select.options].slice(1).map(option => option.value);
+  if (names.length === current.length && names.every((name, i) => name === current[i])) return;
+  select.replaceChildren(select.options[0], ...names.map(name => new Option(name, name)));
+  select.value = selected;
+}
+
+function filteredNodes(panel, nodes, language) {
+  const collator = new Intl.Collator(language);
+  const queueFilter = panel.querySelector("#node-queue-filter");
+  const architectureFilter = panel.querySelector("#node-architecture-filter");
+  updateOptions(queueFilter, nodes.flatMap(node => node.queues.map(queueName)), collator);
+  updateOptions(architectureFilter, nodes.map(node => node.architecture), collator);
+
+  const search = panel.querySelector("#node-name-search").value.trim().toLowerCase();
+  const field = panel.querySelector("#node-sort-by").value;
+  const direction = panel.querySelector("#node-sort-order").value === "desc" ? -1 : 1;
+  const queue = queueFilter.value;
+  const architecture = architectureFilter.value;
+  const valueFor = node => {
+    switch (field) {
+      case "queue": return node.queues.map(queueName).sort(collator.compare)[0];
+      case "processors": return node.processors ?? undefined;
+      case "memory_total": return memoryBytes(node.memory_total);
+      case "memory_free": return memoryBytes(node.m_mem_free?.value);
+      default: return shortNode(node.name);
+    }
+  };
+
+  return nodes.filter(node => (!search || node.name.toLowerCase().includes(search)) &&
+    (!architecture || node.architecture === architecture))
+    .map(node => queue ? { ...node, queues: node.queues.filter(item => queueName(item) === queue) } : node)
+    .filter(node => !queue || node.queues.length)
+    .map(node => ({ node, value: valueFor(node) }))
+    .sort((a, b) => {
+      const byName = collator.compare(a.node.name, b.node.name);
+      if (a.value === undefined) return b.value === undefined ? byName : 1;
+      if (b.value === undefined) return -1;
+      const comparison = typeof a.value === "number" ? a.value - b.value : collator.compare(a.value, b.value);
+      return direction * comparison || byName;
+    }).map(entry => entry.node);
+}
+
+const details = document.querySelector("#node-details");
+const detailsHeading = document.querySelector("#node-details-heading");
+const detailsContent = document.querySelector("#node-details-content");
+let openNode;
+
+function nodeAvailability(queues, stale) {
+  if (stale || queues.length === 0) return "limited";
+  if (queues.every(queue => /[cCdDEosuS]/.test(queue.state ?? ""))) return "down";
+  if (queues.every(queue => queue.state === "" && queue.used_slots != null &&
+      queue.total_slots != null && queue.used_slots < queue.total_slots)) return "up";
+  return "limited";
+}
+
+const availabilityLabels = {
+  up: "nodeAvailable", limited: "nodeLimited", down: "nodeUnavailable",
+};
+
+function nodeMemoryText(node) {
+  if (node.memory_used == null && node.memory_total == null) return "—";
+  return t("nodeMemoryUsage", { used: node.memory_used ?? "—", total: node.memory_total ?? "—" });
+}
+
+function cpuText(node, language) {
+  return node.cpu_percent == null ? "—" :
+    new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 }).format(node.cpu_percent / 100);
+}
+
+function queueSlotTotals(queues) {
+  if (!queues.length || queues.some(queue => queue.used_slots == null || queue.total_slots == null)) return {};
+  return {
+    used: queues.reduce((sum, queue) => sum + queue.used_slots, 0),
+    total: queues.reduce((sum, queue) => sum + queue.total_slots, 0),
+  };
+}
+
+function slotsInUseWithZeroCapacity(queue) {
+  return queue.total_slots === 0 && queue.used_slots > 0;
+}
+
+function appendSlotWarning(row) {
+  const warning = document.createElement("span");
+  warning.className = "node-slot-warning";
+  warning.textContent = t("nodeSlotsInUseWithZeroCapacity");
+  row.append(warning);
+}
+
+function renderNodeDetails(node, snapshot) {
+  detailsHeading.textContent = shortNode(node.name);
+  const language = document.documentElement.lang;
+  const number = new Intl.NumberFormat(language);
+  const numberOrDash = value => value == null ? "—" : number.format(value);
+  const load = Number(node.load);
+  const available = node.m_mem_free;
+
+  const metrics = document.createElement("dl");
+  metrics.className = "node-metrics";
+  for (const [label, value] of [
+    ["status", t(availabilityLabels[nodeAvailability(node.queues, snapshot.stale || !snapshot.updated_at)])],
+    ["nodeArchitecture", node.architecture ?? "—"],
+    ["nodeProcessors", numberOrDash(node.processors)],
+    ["nodeLoad", Number.isFinite(load) ? number.format(load) : "—"],
+    ["nodeCPU", cpuText(node, language)],
+    ["nodeRAM", nodeMemoryText(node)],
+    ["nodeSchedulerMemory", available ? [available.value, available.scope].filter(Boolean).join(" · ") : "—"],
+  ]) {
+    const term = document.createElement("dt");
+    const definition = document.createElement("dd");
+    term.textContent = t(label);
+    definition.textContent = value;
+    metrics.append(term, definition);
+  }
+  detailsContent.replaceChildren(metrics);
+
+  if (node.queues.length) {
+    const title = document.createElement("h3");
+    title.textContent = t("queuesTab");
+    const queues = document.createElement("ul");
+    queues.className = "node-queues";
+    for (const queue of node.queues) {
+      const row = document.createElement("li");
+      const name = document.createElement("strong");
+      name.textContent = queueName(queue);
+      const description = document.createElement("span");
+      const counts = t("nodeQueueSlots", {
+        used: numberOrDash(queue.used_slots),
+        reserved: numberOrDash(queue.reserved_slots),
+        total: numberOrDash(queue.total_slots),
+      });
+      description.textContent = `${queueStatus(queue.state)} · ${counts}`;
+      row.append(name, description);
+      const meter = usageMeter(queue.used_slots, queue.total_slots, `${name.textContent}: ${counts}`, { showZeroCapacity: true });
+      if (meter) row.append(meter);
+      if (slotsInUseWithZeroCapacity(queue)) appendSlotWarning(row);
+      queues.append(row);
+    }
+    detailsContent.append(title, queues);
+  }
+}
+
+details.addEventListener("close", () => {
+  if (details.open || !openNode) return;
+  const button = document.querySelector(`.node-card-trigger[data-node-name="${CSS.escape(openNode)}"]`);
+  (button ?? document.querySelector("#node-name-search")).focus();
+  openNode = undefined;
+});
+
+export function renderNodeCards(panel, snapshot) {
+  const language = document.documentElement.lang;
+  const number = new Intl.NumberFormat(language);
+  const list = panel.querySelector(".cluster-list");
+  const nodes = filteredNodes(panel, snapshot.nodes, language);
+  const fullNodes = new Map(snapshot.nodes.map(node => [node.name, node]));
+  panel.querySelector(".node-filter-empty").hidden = !snapshot.nodes.length || nodes.length > 0;
+  list.replaceChildren(...nodes.map(node => {
+    const card = document.createElement("li");
+    card.className = "panel node-card";
+    const fullNode = fullNodes.get(node.name);
+    const availability = nodeAvailability(fullNode.queues, snapshot.stale || !snapshot.updated_at);
+    const heading = document.createElement("h2");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "node-card-trigger";
+    button.dataset.nodeName = node.name;
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("aria-label", `${shortNode(node.name)} · ${t(availabilityLabels[availability])}`);
+    const dot = document.createElement("span");
+    dot.className = "node-status-dot";
+    dot.dataset.state = availability;
+    dot.setAttribute("aria-hidden", "true");
+    const name = document.createElement("span");
+    name.className = "node-card-name";
+    name.textContent = shortNode(node.name);
+    button.append(dot, name);
+    button.addEventListener("click", () => {
+      openNode = node.name;
+      renderNodeDetails(fullNode, snapshot);
+      details.showModal();
+    });
+    heading.append(button);
+    card.append(heading);
+
+    const slots = queueSlotTotals(node.queues);
+    const slotText = slots.total === undefined ? "—" : t("nodeMemoryUsage", {
+      used: number.format(slots.used), total: number.format(slots.total),
+    });
+    for (const [label, value, used, total] of [
+      ["nodeRAM", nodeMemoryText(node), memoryBytes(node.memory_used), memoryBytes(node.memory_total)],
+      ["nodeCPU", cpuText(node, language), node.cpu_percent, 100],
+      ["nodeSlotUsage", slotText, slots.used, slots.total],
+    ]) {
+      const row = document.createElement("div");
+      row.className = "node-card-metric";
+      const caption = document.createElement("span");
+      caption.textContent = t(label);
+      const text = document.createElement("span");
+      text.textContent = value;
+      row.append(caption, text);
+      const meter = usageMeter(used, total, `${caption.textContent}: ${value}`, { showZeroCapacity: label === "nodeSlotUsage" });
+      if (meter) row.append(meter);
+      if (label === "nodeSlotUsage" && node.queues.some(slotsInUseWithZeroCapacity)) appendSlotWarning(row);
+      card.append(row);
+    }
+    return card;
+  }));
+  list.hidden = nodes.length === 0;
+  if (details.open && fullNodes.has(openNode)) renderNodeDetails(fullNodes.get(openNode), snapshot);
+}

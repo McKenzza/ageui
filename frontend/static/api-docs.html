@@ -52,6 +52,8 @@
         <dd>Returns used and total slots per cluster queue from a shared snapshot refreshed once per minute. Queues without counters have <code>slots: null</code>. Includes available slots when reported by Grid Engine and aggregate active job counts and average allocated slots from the shared jobs snapshot.</dd>
         <dt><code>GET /api/nodes</code></dt>
         <dd>Returns configured execution hostnames from the classic qmaster spool, cached at backend startup. Returns <code>503</code> if the node catalog is unavailable.</dd>
+        <dt><code>GET /api/nodes/status</code></dt>
+        <dd>Returns the shared node and queue instance snapshot from <code>qhost</code>, with <code>updated_at</code> and <code>stale</code>. Before the first successful refresh, configured node names are available from the spool.</dd>
       </dl>
       <h3>Example job list</h3>
       <pre><code>[

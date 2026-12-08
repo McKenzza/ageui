@@ -35,6 +35,7 @@ type application struct {
 	queues          []string
 	queueUsage      queueUsageCache
 	nodes           []string
+	nodeStatus      nodeStatusCache
 	accounting      accountingIndex
 	accountingFile  string
 	accountingBytes int64
@@ -79,9 +80,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	jobDetailsRoute = r.Method == http.MethodGet && !jobHistory && jobDetailsRoute && jobDetailsID != "" && !strings.Contains(jobDetailsID, "/")
 	queueList := r.Method == http.MethodGet && r.URL.Path == "/api/queues"
 	queueUsage := r.Method == http.MethodGet && r.URL.Path == "/api/queues/usage"
+	nodeStatus := r.Method == http.MethodGet && r.URL.Path == "/api/nodes/status"
 	nodeList := r.Method == http.MethodGet && r.URL.Path == "/api/nodes"
 	switch {
-	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || nodeList || jobHistory || jobHistoryDetails || jobDetailsRoute:
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || nodeList || nodeStatus || jobHistory || jobHistoryDetails || jobDetailsRoute:
 		if manualRefresh && r.Header.Get("Origin") != a.origin {
 			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
 			return
@@ -108,6 +110,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if queueUsage {
 			writeJSON(w, http.StatusOK, a.queueUsage.rows(a.queues, a.jobs.queueStats()))
+			return
+		}
+		if nodeStatus {
+			writeJSON(w, http.StatusOK, a.nodeStatus.current(a.nodes))
 			return
 		}
 		if nodeList {
@@ -255,6 +261,7 @@ func main() {
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL}
 	go app.sessions.cleanup(ctx)
 	go app.queueUsage.refresh(ctx, engine)
+	go app.nodeStatus.refresh(ctx, engine)
 	server := &http.Server{
 		Addr: cfg.listen, Handler: logging.Access(logger, app, true),
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),

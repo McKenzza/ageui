@@ -33,6 +33,25 @@ window.fetch = async (input) => {
       ].join("\n") }]);
     case "/api/queues":
       return Response.json(["compute.q"]);
+    case "/api/nodes/status":
+      return Response.json({
+        updated_at: "2026-12-08T10:00:00Z", stale: false,
+        nodes: [{
+          name: "node1.example.org", architecture: "lx-amd64", processors: 128, load: "12.4", cpu_percent: 31.25,
+          memory_used: "508.3G", memory_total: "1T", m_mem_free: { value: "515.747G", scope: "hc" },
+          queues: [
+            { name: "compute.q@node1.example.org", state: "du", used_slots: 8, reserved_slots: 0, total_slots: 32 },
+            { name: "draining.q", state: "d", used_slots: 3, reserved_slots: 0, total_slots: 0 },
+            { name: "render.q", state: "d", used_slots: 0, reserved_slots: 0, total_slots: 0 },
+          ],
+        }, {
+          name: "node2.example.org", architecture: "lx-arm64", processors: 64,
+          memory_used: "80G", memory_total: "900G", m_mem_free: { value: "1T" },
+          queues: [{ name: "batch.q", state: "", used_slots: 0, total_slots: 16 }],
+        }, {
+          name: "node3.example.org", queues: [],
+        }],
+      });
     case "/api/queues/usage":
       return Response.json([
         { name: "unavailable.q", slots: null, jobs: null },
@@ -163,6 +182,77 @@ window.addEventListener("load", async () => {
     order.value = "desc";
     order.dispatchEvent(new Event("change"));
     assert(queues().join() === "compute.q,idle.q,unavailable.q", "descending job sort did not keep missing counts last");
+    get('[aria-controls="nodes-view"]').click();
+    await waitFor(() => Boolean(get(".node-card")), "node metrics did not load");
+    const node = get(".node-card");
+    assert(node.querySelector("h2").textContent === "node1" && !node.hasAttribute("title"), "node name or tooltip changed");
+    const meters = node.querySelectorAll(".node-card-metric meter");
+    assert(meters.length === 3 && meters[0].max === 1024 ** 4 &&
+      Math.abs(meters[0].value / 1024 ** 3 - 508.3) < 0.001, "RAM meter did not normalize units");
+    assert(meters[1].value === 31.25 && meters[1].max === 100, "CPU meter did not render");
+    assert(meters[2].value === 11 && meters[2].max === 32, "slot meter did not aggregate the queues");
+    assert([...document.querySelectorAll(".node-status-dot")].map(dot => dot.dataset.state).join() === "down,up,limited",
+      "node availability indicators did not distinguish three states");
+    assert(node.querySelector(".node-slot-warning"), "zero-capacity queue with work did not mark the host card");
+    assert(!node.textContent.includes("515.747G") && !node.textContent.includes("compute.q"), "compact card shows detail fields");
+    const triggerNode = node.querySelector(".node-card-trigger");
+    const longName = triggerNode.querySelector(".node-card-name");
+    const originalName = longName.textContent;
+    const lineHeight = longName.getBoundingClientRect().height;
+    longName.textContent = "node-c04-compute";
+    assert(longName.getBoundingClientRect().height === lineHeight && longName.scrollWidth <= longName.clientWidth,
+      "node name did not fit in the available width");
+    longName.textContent = "long-node-name-".repeat(12);
+    assert(longName.getBoundingClientRect().height > lineHeight && longName.scrollWidth <= longName.clientWidth,
+      "exceptionally long node name should wrap without clipping");
+    longName.textContent = originalName;
+    triggerNode.focus();
+    triggerNode.click();
+    assert(get("#node-details").open, "node details did not open");
+    const details = get("#node-details-content");
+    assert(details.textContent.includes("515.747G") && details.textContent.includes("508.3G"), "details lost scheduler memory or RAM");
+    assert(details.textContent.includes("Deshabilitada") && details.textContent.includes("0 reservados"), "queue state or reservations missing in details");
+    const emptyQueueMeter = details.querySelector(".node-queues li:last-child meter");
+    assert(emptyQueueMeter?.value === 0 && emptyQueueMeter.hasAttribute("aria-valuetext"), "zero-capacity queue lost its empty scale");
+    const occupiedZero = details.querySelector(".node-queues .node-slot-warning").parentElement.querySelector("meter");
+    assert(occupiedZero.dataset.usage === "high" && occupiedZero.value === occupiedZero.max, "busy zero-capacity queue lost its indicator");
+    get("#node-details button").click();
+    await waitFor(() => !get("#node-details").open && document.activeElement === get(".node-card-trigger"), "node dialog did not restore focus");
+    const names = () => [...document.querySelectorAll(".node-card h2")].map(heading => heading.textContent).join();
+    const selectNodeOption = (id, value) => {
+      const field = get(id);
+      field.value = value;
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    for (const [field, ascending, descending] of [
+      ["queue", "node2,node1,node3", "node1,node2,node3"],
+      ["processors", "node2,node1,node3", "node1,node2,node3"],
+      ["memory_total", "node2,node1,node3", "node1,node2,node3"],
+      ["memory_free", "node1,node2,node3", "node2,node1,node3"],
+    ]) {
+      selectNodeOption("#node-sort-by", field);
+      selectNodeOption("#node-sort-order", "asc");
+      assert(names() === ascending, `node sort ascending failed for ${field}`);
+      selectNodeOption("#node-sort-order", "desc");
+      assert(names() === descending, `node sort descending failed for ${field}`);
+    }
+    selectNodeOption("#node-queue-filter", "draining.q");
+    const occupiedMeter = get(".node-card-metric:last-child meter");
+    assert(names() === "node1" && occupiedMeter?.dataset.usage === "high" &&
+      get(".node-card-metric:last-child").textContent.includes("3 / 0"), "compact card did not render 3 / 0 slots");
+    selectNodeOption("#node-queue-filter", "render.q");
+    const selectedQueueMeter = get(".node-card-metric:last-child meter");
+    assert(names() === "node1" && selectedQueueMeter?.value === 0 && selectedQueueMeter.hasAttribute("aria-valuetext"),
+      "queue filter did not scope cards and slot aggregation");
+    selectNodeOption("#node-architecture-filter", "lx-arm64");
+    assert(names() === "" && !get(".node-filter-empty").hidden, "combined filters did not show an empty state");
+    selectNodeOption("#node-queue-filter", "");
+    assert(names() === "node2", "architecture filter did not match");
+    selectNodeOption("#node-architecture-filter", "");
+    const nodeSearch = get("#node-name-search");
+    nodeSearch.value = " NODE3 ";
+    nodeSearch.dispatchEvent(new Event("input"));
+    assert(names() === "node3", "node search is not case-insensitive");
     document.body.dataset.browserResult = "passed";
   } catch (error) {
     document.body.dataset.browserResult = error.message;

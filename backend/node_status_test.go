@@ -1,0 +1,71 @@
+package main
+
+import (
+	"errors"
+	"testing"
+)
+
+func TestParseNodeStatus(t *testing.T) {
+	nodes, err := parseNodeStatus([]byte(`<?xml version="1.0"?>
+<qhost>
+  <host name="global"/>
+  <host name="node1.example.com">
+    <hostvalue name="arch_string">lx-amd64</hostvalue>
+    <hostvalue name="num_proc">128</hostvalue>
+    <hostvalue name="load_avg">12.4</hostvalue>
+    <hostvalue name="mem_total">1024G</hostvalue>
+    <hostvalue name="mem_used">508.3G</hostvalue>
+    <resourcevalue name="m_mem_free" dominance="hc">515.747G</resourcevalue>
+    <resourcevalue name="cpu" dominance="hl">31.25</resourcevalue>
+    <queue name="compute.q">
+      <queuevalue qname="compute.q" name="slots_used">8</queuevalue>
+      <queuevalue qname="compute.q" name="slots_resv">0</queuevalue>
+      <queuevalue qname="compute.q" name="slots">32</queuevalue>
+      <queuevalue qname="compute.q" name="state_string">au</queuevalue>
+    </queue>
+  </host>
+</qhost>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(nodes) != 1 {
+		t.Fatalf("want one physical node, got %+v", nodes)
+	}
+	node := nodes[0]
+	if node.Name != "node1.example.com" || node.Architecture != "lx-amd64" || node.Load != "12.4" ||
+		node.MemoryUsed != "508.3G" || node.MemoryTotal != "1024G" || node.Processors == nil || *node.Processors != 128 {
+		t.Fatalf("unexpected host fields: %+v", node)
+	}
+	if node.CPUPercent == nil || *node.CPUPercent != 31.25 {
+		t.Fatalf("unexpected CPU utilization: %v", node.CPUPercent)
+	}
+	if node.MemoryFree == nil || *node.MemoryFree != (nodeResource{Value: "515.747G", Scope: "hc"}) {
+		t.Fatalf("unexpected memory resource: %+v", node.MemoryFree)
+	}
+	if len(node.Queues) != 1 {
+		t.Fatalf("unexpected queues: %+v", node.Queues)
+	}
+	queue := node.Queues[0]
+	if queue.Name != "compute.q" || queue.State == nil || *queue.State != "au" ||
+		queue.Used == nil || *queue.Used != 8 || queue.Reserved == nil || *queue.Reserved != 0 ||
+		queue.Total == nil || *queue.Total != 32 {
+		t.Fatalf("unexpected queue fields: %+v", queue)
+	}
+}
+
+func TestNodeStatusKeepsLastSuccessfulSnapshot(t *testing.T) {
+	var cache nodeStatusCache
+	cache.record(nil, errors.New("qhost unavailable"))
+	initial := cache.current([]string{"configured"})
+	if initial.UpdatedAt != nil || len(initial.Nodes) != 1 || initial.Nodes[0].Name != "configured" {
+		t.Fatalf("configured fallback not returned: %+v", initial)
+	}
+	cache.record([]nodeStatus{{Name: "online", Load: "0"}}, nil)
+	fresh := cache.current(nil)
+	cache.record(nil, errors.New("qhost unavailable"))
+	stale := cache.current(nil)
+	if fresh.UpdatedAt == nil || !stale.Stale || stale.UpdatedAt != fresh.UpdatedAt ||
+		len(stale.Nodes) != 1 || stale.Nodes[0].Load != "0" {
+		t.Fatalf("last successful metrics not retained: %+v", stale)
+	}
+}

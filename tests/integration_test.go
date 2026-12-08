@@ -94,6 +94,7 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		}
 		do(t, http.MethodGet, "/api/jobs/history", "", nil, 401)
 		do(t, http.MethodGet, "/api/nodes", "", nil, 401)
+		do(t, http.MethodGet, "/api/nodes/status", "", nil, 401)
 		do(t, http.MethodGet, "/api/queues/usage", "", nil, 401)
 		credentials := url.Values{"username": {"alice"}, "password": {"wrong"}}
 		do(t, http.MethodPost, "/api/login", "", credentials, 403)
@@ -146,6 +147,18 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		decode(t, body, &nodes)
 		if len(nodes) != 1 || nodes[0] != "node1.example.com" {
 			t.Fatalf("unexpected execution nodes: %s", body)
+		}
+
+		nodeDeadline := time.Now().Add(5 * time.Second)
+		for {
+			_, body = do(t, http.MethodGet, "/api/nodes/status", "", nil, 200)
+			if strings.Contains(string(body), `"m_mem_free":{"value":"515.747G","scope":"hc"}`) && strings.Contains(string(body), `"used_slots":8`) && strings.Contains(string(body), `"cpu_percent":31.25`) {
+				break
+			}
+			if time.Now().After(nodeDeadline) {
+				t.Fatalf("unexpected node metrics: %s", body)
+			}
+			time.Sleep(50 * time.Millisecond)
 		}
 
 		deadline := time.Now().Add(5 * time.Second)
