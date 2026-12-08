@@ -1,6 +1,8 @@
+import { complexLabel, knownComplex } from "./complex-help.js";
 import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 import { formatDuration } from "./duration.js";
 import { t } from "./i18n.js";
+import { dependencyFields, renderJobContext, renderDependencies } from "./job-detail-context.js";
 import { summarizeWaiting } from "./job-waiting.js";
 import { refreshInterval } from "./settings.js";
 
@@ -76,27 +78,50 @@ function renderWaiting(job, fields) {
   const output = fields.filter(field => field.name === "scheduling info").map(field => field.value).join("\n").trim();
   const reasons = summarizeWaiting(output);
   const number = new Intl.NumberFormat(document.documentElement.lang);
+  dismissTooltipWithin(waitingReasons);
   waitingReasons.replaceChildren(...reasons.map(({ key, count, environment, values }) => {
     const item = document.createElement("li");
-    item.textContent = t(key, values ?? { environment });
+    if (knownComplex(values?.resource)) {
+      const marker = "\u0000";
+      const [before, after] = t(key, { ...values, resource: marker }).split(marker);
+      item.append(before, complexLabel(values.resource, values.resource), after ?? "");
+    } else {
+      item.textContent = t(key, values ?? { environment });
+    }
     if (count) item.textContent += ` · ${t("jobWaitingQueueCount", { count: number.format(count) })}`;
     return item;
   }));
   waitingReasons.hidden = reasons.length === 0;
-  waitingNote.hidden = reasons.length !== 0;
+  const hasDependencies = renderDependencies(fields);
+  waitingNote.hidden = reasons.length !== 0 || hasDependencies;
   waitingNote.textContent = t(output ? "jobWaitingUnclassified" : "jobWaitingNoInfo");
   waitingDetails.hidden = !output;
   waitingOutput.textContent = output;
 }
 
-function renderJobDetails(job, fields = []) {
+function jobResourceValues(value) {
+  const fragment = document.createDocumentFragment();
+  let end = 0;
+  for (const match of value.matchAll(/(?:^|[,\s])([\w.]+)(?==)/g)) {
+    const [, name] = match;
+    if (!knownComplex(name)) continue;
+    const start = match.index + match[0].length - name.length;
+    fragment.append(value.slice(end, start), complexLabel(name, name));
+    end = start + name.length;
+  }
+  fragment.append(value.slice(end));
+  return fragment;
+}
+
+function renderJobDetails(job, fields = [], fromHistory = false) {
+  const { remaining, showSlots } = renderJobContext(job, fields, fromHistory);
   const values = [
     { name: t("jobID"), value: job.id },
     { name: t("jobName"), value: job.name },
     { name: t("status"), value: t(job.status) },
     { name: t("queue"), value: job.queue },
     { name: t("node"), value: job.node },
-    { name: t("slots"), value: fields.find(field => field.name === "slots")?.value ?? job.slots },
+    ...(showSlots ? [{ name: t("slots"), value: fields.find(field => field.name === "slots")?.value ?? job.slots }] : []),
   ];
   for (const [name, value] of Object.entries({
     owner: currentUser.textContent,
@@ -105,11 +130,17 @@ function renderJobDetails(job, fields = []) {
   })) {
     if (value && !fields.some(field => field.name === name)) values.push({ name, value });
   }
-  jobDetailsFields.replaceChildren(...values.concat(fields.filter(field => field.name !== "slots" && (job.status !== "pending" || field.name !== "scheduling info"))).flatMap(({ name, value }) => {
+  dismissTooltipWithin(jobDetailsFields);
+  jobDetailsFields.replaceChildren(...values.concat(remaining.filter(field => field.name !== "slots" &&
+    (job.status !== "pending" || (field.name !== "scheduling info" && !dependencyFields.has(field.name))))).flatMap(({ name, value }) => {
     const label = document.createElement("dt");
     label.textContent = name;
     const description = document.createElement("dd");
-    description.textContent = value === "" ? "—" : (value ?? "—");
+    if (typeof value === "string" && value && (name === "hard resource_list" || name === "soft resource_list")) {
+      description.append(jobResourceValues(value));
+    } else {
+      description.textContent = value === "" ? "—" : (value ?? "—");
+    }
     return [label, description];
   }));
 }
@@ -144,7 +175,7 @@ async function showJobDetails(job, trigger, endpoint) {
       renderJobDetails(job, details);
       renderWaiting(job, details);
     } else {
-      renderJobDetails(job, details.fields);
+      renderJobDetails(job, details.fields, true);
       renderExecutions(details.records);
     }
     jobDetailsStatus.textContent = "";

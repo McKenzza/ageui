@@ -449,6 +449,13 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   border-radius: .5rem;
   background: var(--table-head);
 }
+.job-context {
+  margin-block-start: 1rem;
+  padding-block-start: .65rem;
+  border-block-start: 1px solid var(--divider);
+}
+.job-context h3 { margin: 0 0 .45rem; font-size: 1rem; }
+.job-context dl, #job-dependencies { margin-block: .35rem; }
 .job-waiting h3 { margin: 0 0 .35rem; font-size: 1rem; }
 .job-waiting :is(ul, p) { margin-block: .35rem; }
 .job-waiting ul { padding-inline-start: 1.25rem; }
@@ -883,6 +890,26 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .node-cards > .node-card { position: relative; border: 1px solid var(--border); padding: .8rem 1rem; }
 .node-card h2 { margin: 0 0 .45rem; font-size: 1.15rem; }
 #node-details h3 { margin: .65rem 0 .25rem; font-size: 1rem; }
+.complex-label {
+  display: inline;
+  border: 0;
+  border-radius: .2rem;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline dotted;
+  text-underline-offset: .2em;
+  cursor: help;
+}
+.node-metrics.complex-metrics { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.complex-metrics :is(dt, dd) { overflow-wrap: anywhere; }
+.complex-metrics dd ul { list-style: none; padding: 0; margin: .2rem 0 0; color: var(--muted); font-size: .875rem; }
+.queue-parameter-section h3 { margin-block-end: .4rem; }
+.queue-parameter-section details { margin-block-start: .65rem; }
+.queue-parameter-section summary { cursor: pointer; font-weight: 600; }
+.queue-parameter-section details dl { margin-block-start: .4rem; }
 .node-metrics { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .55rem; margin: 0; }
 .node-metrics dt, .node-queues span { color: var(--muted); }
 .node-metrics dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }

@@ -21,6 +21,11 @@ gid: 100
 cwd: /work
 submit_cmd: qsub -pe threads 4 job.sh
 parallel environment: threads range: 4
+jid_predecessor_list: 17,18
+jid_ad_predecessor_list: 19
+job_class: simulation
+ar_id: 7
+checkpoint_name: saved
 hard resource_list: h_vmem=4G
 env_list: SECRET=private
           HIDDEN=private
@@ -67,7 +72,9 @@ script_file: /work/job.sh
 		{"submission_time", "Thu Mar 11 19:58:35 2011"},
 		{"owner", "alice"}, {"uid", "1000"}, {"group", "engineering"}, {"gid", "100"},
 		{"cwd", "/work"}, {"submit_cmd", "qsub -pe threads 4 job.sh"},
-		{"parallel environment", "threads range: 4"}, {"hard resource_list", "h_vmem=4G"},
+		{"parallel environment", "threads range: 4"}, {"jid_predecessor_list", "17,18"},
+		{"jid_ad_predecessor_list", "19"}, {"job_class", "simulation"}, {"ar_id", "7"},
+		{"checkpoint_name", "saved"}, {"hard resource_list", "h_vmem=4G"},
 		{"usage 1", "cpu=00:00:00, mem=0.00000 GBs,\nmaxvmem=8.008M"},
 		{"usage 2", "cpu=00:00:02"}, {"script_file", "/work/job.sh"},
 	}

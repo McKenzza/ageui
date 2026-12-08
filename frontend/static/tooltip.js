@@ -30,8 +30,9 @@ function showTooltip(trigger, label, content, tone) {
     const heading = document.createElement("div");
     heading.className = "table-tooltip-heading";
     tooltip.append(heading, document.createElement("div"));
-    document.body.append(tooltip);
   }
+  const container = trigger.closest("dialog[open]") ?? document.body;
+  if (tooltip.parentElement !== container) container.append(tooltip);
   anchor = trigger;
   tooltip.dataset.tone = tone;
   tooltip.hidden = false;
@@ -55,7 +56,7 @@ function renderTooltip(trigger, label, content) {
   tooltip.style.top = `${Math.max(edge, Math.min(top, innerHeight - height - edge))}px`;
 }
 
-export function attachTooltip(trigger, { label, content, tone = "neutral", onlyWhenClipped = false }) {
+export function attachTooltip(trigger, { label, content, tone = "neutral", onlyWhenClipped = false, onClick = false }) {
   function show() {
     if (!onlyWhenClipped || trigger.scrollWidth > trigger.clientWidth) {
       showTooltip(trigger, label, content, tone);
@@ -68,6 +69,7 @@ export function attachTooltip(trigger, { label, content, tone = "neutral", onlyW
   trigger.addEventListener("pointerleave", leave);
   trigger.addEventListener("focus", show);
   trigger.addEventListener("blur", leave);
+  if (onClick) trigger.addEventListener("click", show);
   return () => {
     if (anchor === trigger) renderTooltip(trigger, label, content);
   };
@@ -76,5 +78,6 @@ export function attachTooltip(trigger, { label, content, tone = "neutral", onlyW
 document.addEventListener("keydown", event => {
   if (event.key === "Escape") closeTooltip();
 });
+document.addEventListener("close", event => dismissTooltipWithin(event.target), true);
 window.addEventListener("resize", closeTooltip);
 window.addEventListener("scroll", closeTooltip, true);

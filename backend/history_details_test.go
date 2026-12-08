@@ -80,6 +80,19 @@ func TestHistoryDetailsRequiresOwnerAndSubmissionTime(t *testing.T) {
 	}
 }
 
+func TestHistoryDetailFieldsIncludeRecordedSubmissionAttributes(t *testing.T) {
+	columns := make([]string, 44)
+	columns[39] = "-pe mpi 8-32 -ckpt checkpoint"
+	columns[43] = "19"
+	got := make(map[string]string)
+	for _, field := range historyDetailFields(strings.Join(columns, ":"), "alice", historyJob{}) {
+		got[field.Name] = field.Value
+	}
+	if got["parallel environment"] != "mpi range: 8-32" || got["checkpoint_name"] != "checkpoint" || got["arid"] != "19" {
+		t.Fatalf("unexpected accounting fields: %+v", got)
+	}
+}
+
 func TestHistoryExecutionRecordsKeepArrayFailuresAndRetriesInSnapshot(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "accounting")
 	record := func(owner, task, failed, exit, duration string) string {

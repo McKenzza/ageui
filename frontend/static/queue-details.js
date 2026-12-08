@@ -1,8 +1,10 @@
+import { complexLabel } from "./complex-help.js";
 import { t } from "./i18n.js";
 import { countOwnQueueJobs, shortNode, showOwnQueueJobs } from "./jobs.js";
 import {
   availabilityRank, cpuText, nodeAvailability, nodeMemoryText, queueName, queueStatus, showNodeDetails,
 } from "./node-cards.js";
+import { dismissTooltipWithin } from "./tooltip.js";
 import { usageMeter } from "./usage-meter.js";
 
 export const queueDetails = document.querySelector("#queue-details");
@@ -14,6 +16,10 @@ const hostList = document.querySelector("#queue-details-hosts");
 const hostStatus = document.querySelector("#queue-details-hosts-status");
 const nodeList = document.querySelector("#queue-details-nodes");
 const nodeStatus = document.querySelector("#queue-details-nodes-status");
+
+const parametersSection = document.querySelector("#queue-parameters");
+const mainParameters = document.querySelector("#queue-main-parameters");
+const extraParameters = document.querySelector("#queue-extra-parameters");
 
 let selectedQueue;
 let hostRequest;
@@ -48,6 +54,8 @@ queueDetails.addEventListener("close", () => {
 export function showQueueDetails(queue, snapshot, nodeMessage) {
   selectedQueue = queue.name;
   hostMembership = undefined;
+  extraParameters.open = false;
+  renderQueueParameters();
   queueDetails.returnValue = "";
   updateQueueDetails([queue], snapshot, nodeMessage);
   queueDetails.showModal();
@@ -75,6 +83,7 @@ async function loadQueueHosts(name) {
   if (hostRequest !== controller || !queueDetails.open) return;
   hostMembership = membership;
   renderQueueHosts();
+  renderQueueParameters();
 }
 
 function renderQueueHosts() {
@@ -104,13 +113,63 @@ function renderQueueHosts() {
   hostStatus.hidden = hostStatus.textContent === "";
 }
 
+function configuredValue(value) {
+  switch (value.trim().toUpperCase()) {
+    case "INFINITY": return t("complexUnlimited");
+    case "NONE": return t("complexNone");
+    default: return value.trim();
+  }
+}
+
+function queueParameterValue(raw) {
+  const openingBracket = raw.indexOf("[");
+  if (openingBracket === -1) return configuredValue(raw);
+  const overrides = raw.slice(openingBracket);
+  const pattern = /\[([^=\]]+)=([^\]]*)\]/g;
+  const matches = [...overrides.matchAll(pattern)];
+  if (overrides.replace(pattern, "").replace(/[\s,]/g, "")) return raw;
+
+  const value = document.createDocumentFragment();
+  const base = configuredValue(raw.slice(0, openingBracket).replace(/,\s*$/, ""));
+  if (base) value.append(base);
+  if (!matches.length) return value;
+  const list = document.createElement("ul");
+  for (const [, target, setting] of matches) {
+    const item = document.createElement("li");
+    item.textContent = `${target.trim()} · ${configuredValue(setting)}`;
+    list.append(item);
+  }
+  value.append(list);
+  return value;
+}
+
+function renderQueueParameters() {
+  const parameters = hostMembership?.parameters ?? {};
+  const rows = names => names.filter(name => parameters[name]).map(name => {
+    return [null, queueParameterValue(parameters[name]), name];
+  });
+  const primary = rows(["qtype", "pe_list", "h_rt", "s_rt", "h_vmem", "s_vmem", "calendar", "rerun", "tmpdir"]);
+  const secondary = rows(["h_cpu", "s_cpu", "h_rss", "s_rss", "h_fsize", "s_fsize"]);
+  dismissTooltipWithin(parametersSection);
+  parametersSection.hidden = !primary.length && !secondary.length;
+  mainParameters.hidden = !primary.length;
+  mainParameters.replaceChildren(metrics(primary));
+  extraParameters.hidden = !secondary.length;
+  extraParameters.querySelector("dl").replaceChildren(metrics(secondary));
+}
+
+document.addEventListener("languagechange", () => {
+  if (queueDetails.open) renderQueueParameters();
+});
+
 function metrics(values) {
   const fields = document.createDocumentFragment();
-  for (const [label, value] of values) {
+  for (const [label, value, resource] of values) {
     const term = document.createElement("dt");
-    term.textContent = t(label);
+    const text = label ? t(label) : undefined;
+    term.append(resource ? complexLabel(resource, text) : text);
     const definition = document.createElement("dd");
-    definition.textContent = value;
+    definition.append(value);
     fields.append(term, definition);
   }
   return fields;
@@ -135,11 +194,12 @@ export function updateQueueDetails(queues, snapshot, nodeMessage) {
   const number = value => value == null ? "—" : numbers.format(value);
   const localizedTime = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
 
+  dismissTooltipWithin(slotsList);
   slotsList.replaceChildren(metrics([
     ["queueSortUsed", number(queue?.slots?.used_slots)],
     ["queueAvailableSlots", number(queue?.slots?.available_slots)],
     ["queueReservedSlots", number(queue?.slots?.reserved_slots)],
-    ["queueSortTotal", number(queue?.slots?.total_slots)],
+    ["queueSortTotal", number(queue?.slots?.total_slots), "slots"],
   ]));
   slotsStatus.textContent = queue?.updated_at
     ? timeLabel(queue, localizedTime, "queueSlotsStale", "queueSlotsUpdated")
@@ -161,6 +221,7 @@ export function updateQueueDetails(queues, snapshot, nodeMessage) {
     : t(nodeMessage || "nodeSnapshotUnavailable");
   nodeStatus.textContent = snapshot?.updated_at && !matches.length ? `${status} · ${t("queueNoNodes")}` : status;
 
+  dismissTooltipWithin(nodeList);
   nodeList.replaceChildren(...matches.map(({ node, instance, rank }) => {
     const row = document.createElement("li");
     const trigger = document.createElement("button");
@@ -184,9 +245,9 @@ export function updateQueueDetails(queues, snapshot, nodeMessage) {
     const hostMetrics = document.createElement("dl");
     hostMetrics.className = "node-metrics queue-instance-metrics";
     hostMetrics.append(metrics([
-      ["nodeCPU", cpuText(node, language)],
-      ["nodeRAM", nodeMemoryText(node)],
-      ["nodeSchedulerMemory", node.m_mem_free?.value ?? "—"],
+      ["nodeCPU", cpuText(node, language), "cpu"],
+      ["nodeRAM", nodeMemoryText(node), "mem_used"],
+      ["nodeSchedulerMemory", node.m_mem_free?.value ?? "—", "m_mem_free"],
     ]));
     row.append(trigger, state, caption);
     const meter = usageMeter(instance.used_slots, instance.total_slots, `${trigger.textContent} · ${caption.textContent}`, {

@@ -8,6 +8,7 @@ import (
 	"math"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,6 +17,11 @@ import (
 )
 
 const nodeRefreshInterval = time.Minute
+
+var nodeComplexNames = []string{
+	"m_socket", "m_core", "m_thread", "load_short", "load_medium", "load_long", "np_load_avg",
+	"mem_free", "swap_total", "swap_used", "swap_free", "virtual_total", "virtual_used", "virtual_free",
+}
 
 type nodeResource struct {
 	Value string `json:"value"`
@@ -31,15 +37,16 @@ type nodeQueue struct {
 }
 
 type nodeStatus struct {
-	Name         string        `json:"name"`
-	Architecture string        `json:"architecture,omitempty"`
-	Processors   *int          `json:"processors,omitempty"`
-	Load         string        `json:"load,omitempty"`
-	CPUPercent   *float64      `json:"cpu_percent,omitempty"`
-	MemoryUsed   string        `json:"memory_used,omitempty"`
-	MemoryTotal  string        `json:"memory_total,omitempty"`
-	MemoryFree   *nodeResource `json:"m_mem_free,omitempty"`
-	Queues       []nodeQueue   `json:"queues"`
+	Name         string            `json:"name"`
+	Architecture string            `json:"architecture,omitempty"`
+	Processors   *int              `json:"processors,omitempty"`
+	Load         string            `json:"load,omitempty"`
+	CPUPercent   *float64          `json:"cpu_percent,omitempty"`
+	MemoryUsed   string            `json:"memory_used,omitempty"`
+	MemoryTotal  string            `json:"memory_total,omitempty"`
+	MemoryFree   *nodeResource     `json:"m_mem_free,omitempty"`
+	Complexes    map[string]string `json:"complexes,omitempty"`
+	Queues       []nodeQueue       `json:"queues"`
 }
 
 type qhostValue struct {
@@ -52,6 +59,18 @@ func nonnegativeInt(value string) *int {
 		return &n
 	}
 	return nil
+}
+
+func (node *nodeStatus) addComplex(name, value string) {
+	if value == "" || value == "-" || strings.EqualFold(value, "-NA-") || !slices.Contains(nodeComplexNames, name) {
+		return
+	}
+	if node.Complexes == nil {
+		node.Complexes = make(map[string]string)
+	}
+	if _, found := node.Complexes[name]; !found {
+		node.Complexes[name] = value
+	}
 }
 
 func parseNodeStatus(output []byte) ([]nodeStatus, error) {
@@ -96,6 +115,8 @@ func parseNodeStatus(output []byte) ([]nodeStatus, error) {
 				node.MemoryUsed = value
 			case "mem_total":
 				node.MemoryTotal = value
+			default:
+				node.addComplex(field.Name, value)
 			}
 		}
 		for _, resource := range host.Resources {
@@ -109,6 +130,8 @@ func parseNodeStatus(output []byte) ([]nodeStatus, error) {
 				if n, err := strconv.ParseFloat(value, 64); err == nil && !math.IsNaN(n) && n >= 0 && n <= 100 {
 					node.CPUPercent = &n
 				}
+			default:
+				node.addComplex(resource.Name, value)
 			}
 		}
 		for _, entry := range host.Queues {
@@ -139,7 +162,7 @@ func parseNodeStatus(output []byte) ([]nodeStatus, error) {
 }
 
 func (g *gridEngine) nodeStatus(ctx context.Context) ([]nodeStatus, error) {
-	query := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qhost"), "-xml", "-q", "-F", "m_mem_free,cpu")
+	query := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qhost"), "-xml", "-q", "-F", "m_mem_free,cpu,"+strings.Join(nodeComplexNames, ","))
 	query.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
 	output, err := query.Output()
 	if err != nil {

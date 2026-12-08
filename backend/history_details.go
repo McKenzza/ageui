@@ -90,24 +90,51 @@ func historyDetailFields(record, owner string, job historyJob) []jobDetailField 
 			}
 		}
 	}
+	// Older accounting formats end before some of these columns.
+	extended := strings.SplitN(record, ":", 53)
+	if len(extended) > 39 {
+		fields = appendAccountingCategory(fields, extended[39])
+	}
+	if len(extended) > 43 {
+		value := strings.TrimSpace(extended[43])
+		if id, err := strconv.ParseUint(value, 10, 64); err == nil && id > 0 {
+			fields = append(fields, jobDetailField{Name: "arid", Value: value})
+		}
+	}
 	// Altair Grid Engine appends submission metadata after the binding fields.
-	// Older accounting formats end before these columns.
-	submission := strings.SplitN(record, ":", 53)
 	for _, column := range []struct {
 		index int
 		name  string
 	}{
 		{49, "submit_host"}, {50, "cwd"}, {51, "submit_cmd"},
 	} {
-		if column.index >= len(submission) {
+		if column.index >= len(extended) {
 			break
 		}
-		value := strings.TrimSpace(submission[column.index])
+		value := strings.TrimSpace(extended[column.index])
 		if column.name == "cwd" || column.name == "submit_cmd" {
 			value = strings.ReplaceAll(value, "\xff", ":")
 		}
 		if value != "" && value != "NONE" {
 			fields = append(fields, jobDetailField{Name: column.name, Value: value})
+		}
+	}
+	return fields
+}
+
+func appendAccountingCategory(fields []jobDetailField, category string) []jobDetailField {
+	options := strings.Fields(category)
+	for i, option := range options {
+		if i+1 >= len(options) || strings.HasPrefix(options[i+1], "-") {
+			continue
+		}
+		switch option {
+		case "-pe":
+			if i+2 < len(options) && !strings.HasPrefix(options[i+2], "-") {
+				fields = append(fields, jobDetailField{Name: "parallel environment", Value: options[i+1] + " range: " + options[i+2]})
+			}
+		case "-ckpt":
+			fields = append(fields, jobDetailField{Name: "checkpoint_name", Value: options[i+1]})
 		}
 	}
 	return fields

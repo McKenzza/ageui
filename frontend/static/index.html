@@ -346,12 +346,25 @@
         <h3 id="job-waiting-heading" data-i18n="jobWaitingTitle">Scheduling status</h3>
         <ul id="job-waiting-reasons" hidden></ul>
         <p id="job-waiting-note" hidden></p>
+        <dl id="job-dependencies" class="job-details-fields" hidden></dl>
         <details id="job-waiting-details" hidden>
           <summary data-i18n="jobWaitingDetails">Scheduler details</summary>
           <pre id="job-waiting-output"></pre>
         </details>
       </section>
       <dl id="job-details-fields" class="job-details-fields"></dl>
+      <section id="job-accounting" class="job-context" aria-labelledby="job-accounting-heading" hidden>
+        <h3 id="job-accounting-heading" data-i18n="jobAccountingTitle">Accounting</h3>
+        <dl class="job-details-fields"></dl>
+      </section>
+      <section id="job-parallel" class="job-context" aria-labelledby="job-parallel-heading" hidden>
+        <h3 id="job-parallel-heading" data-i18n="jobParallelTitle">Parallel execution</h3>
+        <dl class="job-details-fields"></dl>
+      </section>
+      <section id="job-submission" class="job-context" aria-labelledby="job-submission-heading" hidden>
+        <h3 id="job-submission-heading" data-i18n="jobSubmissionTitle">Submission</h3>
+        <dl class="job-details-fields"></dl>
+      </section>
       <section id="job-executions" aria-labelledby="job-executions-heading" hidden>
         <h3 id="job-executions-heading" data-i18n="historyExecutions">Execution records</h3>
         <p data-i18n="historyRecordNote">Exit and failure codes apply to individual accounting records. The overall job result is unknown.</p>
@@ -371,6 +384,14 @@
         <p><span data-i18n="jobsHeading">My jobs</span> <strong id="queue-details-job-count">—</strong></p>
         <button id="queue-details-open-jobs" type="button" class="settings-action" data-i18n="queueOpenMyJobs">Open my jobs</button>
       </div>
+      <section id="queue-parameters" class="queue-parameter-section" aria-labelledby="queue-parameters-heading" hidden>
+        <h3 id="queue-parameters-heading" data-i18n="complexQueueConditions">Job submission conditions</h3>
+        <dl class="node-metrics complex-metrics" id="queue-main-parameters"></dl>
+        <details id="queue-extra-parameters" hidden>
+          <summary data-i18n="complexAdditionalLimits">Additional limits</summary>
+          <dl class="node-metrics complex-metrics"></dl>
+        </details>
+      </section>
       <section aria-labelledby="queue-details-hosts-heading">
         <h3 id="queue-details-hosts-heading" data-i18n="queueHosts">Queue hosts</h3>
         <p id="queue-details-hosts-status" class="queue-overview-note" role="status"></p>

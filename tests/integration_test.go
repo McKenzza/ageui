@@ -145,9 +145,18 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		}
 
 		_, body = do(t, http.MethodGet, "/api/queues/hosts?queue=compute.q", "", nil, 200)
-		if string(body) != "{\"hosts\":[\"node1.example.com\",\"node2.example.com\"],\"complete\":true}\n" {
-			t.Fatalf("unexpected configured queue hosts: %s", body)
+		var queueConfig struct {
+			Hosts      []string
+			Complete   bool
+			Parameters map[string]string
 		}
+		decode(t, body, &queueConfig)
+		if strings.Join(queueConfig.Hosts, ",") != "node1.example.com,node2.example.com" ||
+			!queueConfig.Complete || queueConfig.Parameters["h_rt"] != "24:00:00,[node2.example.com=48:00:00]" ||
+			queueConfig.Parameters["h_vmem"] != "64G" {
+			t.Fatalf("unexpected queue configuration: %s", body)
+		}
+
 		do(t, http.MethodGet, "/api/queues/hosts?queue=missing.q", "", nil, 404)
 
 		_, body = do(t, http.MethodGet, "/api/nodes", "", nil, 200)
@@ -160,7 +169,8 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		nodeDeadline := time.Now().Add(5 * time.Second)
 		for {
 			_, body = do(t, http.MethodGet, "/api/nodes/status", "", nil, 200)
-			if strings.Contains(string(body), `"m_mem_free":{"value":"515.747G","scope":"hc"}`) && strings.Contains(string(body), `"used_slots":8`) && strings.Contains(string(body), `"cpu_percent":31.25`) {
+			if strings.Contains(string(body), `"m_mem_free":{"value":"515.747G","scope":"hc"}`) && strings.Contains(string(body), `"used_slots":8`) && strings.Contains(string(body), `"cpu_percent":31.25`) &&
+				strings.Contains(string(body), `"complexes":{"m_core":"64","mem_free":"515.7G","swap_free":"52G","swap_used":"12G"}`) {
 				break
 			}
 			if time.Now().After(nodeDeadline) {

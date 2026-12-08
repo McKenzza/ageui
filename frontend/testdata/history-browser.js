@@ -22,7 +22,10 @@ window.fetch = async (input) => {
         'queue instance "compute.q@node2" dropped because it is full',
         'unrecognized scheduler message',
         'Job is in hold state',
-      ].join("\n") }]);
+      ].join("\n") },
+      { name: "jid_predecessor_list", value: "30, 31, 30" },
+      { name: "jid_ad_predecessor_list", value: "32" },
+      { name: "jid_request_list", value: "submit-*" }]);
     case "/api/jobs/34":
       return Response.json([]);
     case "/api/jobs/35":
@@ -32,7 +35,14 @@ window.fetch = async (input) => {
         'All queues dropped because of overload or full',
         '(-l hostname=node-c04,m_mem_free=1500G,versionOS=8|7) cannot run at host "node-c04" because',
         'it offers only hc:m_mem_free=515.747G',
-      ].join("\n") }]);
+      ].join("\n") }, { name: "hard resource_list", value: "h_vmem=64G,m_mem_free=1500G" },
+      { name: "parallel environment", value: "mpi range: 8-32" }]);
+    case "/api/jobs/36":
+      return Response.json([
+        { name: "project", value: "simulation" }, { name: "department", value: "eda" }, { name: "account", value: "cost-12" },
+        { name: "parallel environment", value: "threads range: 2-4" }, { name: "granted_pe", value: "threads" },
+        { name: "job class", value: "eda.large" }, { name: "ar_id", value: "19" }, { name: "checkpoint_name", value: "ckpt" },
+      ]);
     case "/api/queues":
       return Response.json(["compute.q"]);
     case "/api/nodes/status":
@@ -41,6 +51,7 @@ window.fetch = async (input) => {
         nodes: [{
           name: "node1.example.org", architecture: "lx-amd64", processors: 128, load: "12.4", cpu_percent: 31.25,
           memory_used: "508.3G", memory_total: "1T", m_mem_free: { value: "515.747G", scope: "hc" },
+          complexes: { m_core: "64", mem_free: "515.7G", swap_free: "52G", np_load_avg: "0.097" },
           queues: [
             { name: "compute.q@node1.example.org", state: "du", used_slots: 8, reserved_slots: 0, total_slots: 32 },
             { name: "draining.q", state: "d", used_slots: 3, reserved_slots: 0, total_slots: 0 },
@@ -56,7 +67,11 @@ window.fetch = async (input) => {
       });
     case "/api/queues/hosts":
       if (!queueHostConfigUnavailable && searchParams.get("queue") === "compute.q") {
-        return Response.json({ hosts: ["node1.example.org", "node12.example.org", "node2.example.org"], complete: true });
+        return Response.json({
+          hosts: ["node1.example.org", "node12.example.org", "node2.example.org"], complete: true,
+          parameters: { qtype: "BATCH INTERACTIVE", pe_list: "threads", h_rt: "24:00:00,[node2.example.org=48:00:00]",
+            h_vmem: "64G", h_cpu: "INFINITY" },
+        });
       }
       return new Response(null, { status: 404 });
     case "/api/queues/usage":
@@ -86,7 +101,10 @@ window.fetch = async (input) => {
       });
     }
     case "/api/jobs/history/42":
-      return Response.json({ fields: [{ name: "cwd", value: "/work/alice" }], records: [] });
+      return Response.json({ fields: [
+        { name: "cwd", value: "/work/alice" }, { name: "project", value: "simulation" }, { name: "department", value: "NONE" },
+        { name: "granted_pe", value: "mpi" }, { name: "slots", value: "16" }, { name: "arid", value: "19" },
+      ], records: [] });
     default:
       return new Response(null, { status: 404 });
   }
@@ -113,6 +131,9 @@ window.addEventListener("load", async () => {
     await waitFor(() => !get("#job-waiting").hidden, "pending job explanation did not load");
     const reasons = get("#job-waiting-reasons").textContent;
     assert(reasons.startsWith("The job is on hold.") && reasons.includes("Queue instances: 2"), "wait reasons were not prioritized or deduplicated");
+    const detailValues = selector => [...get(selector).querySelectorAll("dd")].map(field => field.textContent);
+    assert(detailValues("#job-dependencies").join("|") === "30, 31|32" && !get("#job-dependencies").hidden,
+      "resolved job and array dependencies were not displayed with the scheduling status");
     assert(!get("#job-waiting-details").open, "scheduler details should be collapsed");
     get("#job-waiting-details summary").click();
     assert(get("#job-waiting-details").open && get("#job-waiting-output").textContent.includes("unrecognized scheduler message"), "raw scheduler messages are unavailable");
@@ -127,7 +148,16 @@ window.addEventListener("load", async () => {
     await waitFor(() => !get("#job-waiting").hidden, "memory shortage explanation did not load");
     const memoryReason = get("#job-waiting-reasons").textContent;
     assert(memoryReason === "Not enough memory on node-c04 (m_mem_free): requested 1500G, available 515.747G.", "target host memory shortage was lost in slot diagnostics");
+    assert(detailValues("#job-parallel").join("|") === "mpi|8-32" && get("#job-dependencies").hidden,
+      "a pending job reported granted slots or inherited another job's dependencies");
     assert(get("#job-waiting-output").textContent.includes("host slots are full"), "slot diagnostics were removed from the original output");
+    const memoryHelp = get("#job-waiting-reasons .complex-label");
+    memoryHelp.dispatchEvent(new Event("pointerenter"));
+    assert(get("#job-details > .table-tooltip:not([hidden])").textContent.includes("Grid Engine can offer"),
+      "memory shortage tooltip is not visible inside the job dialog");
+    assert([...document.querySelectorAll("#job-details-fields .complex-label")].map(node => node.textContent).join() === "h_vmem,m_mem_free",
+      "job request parameters did not get help");
+
     get(".job-details-header button").click();
     await waitFor(() => !get("#job-details").open, "memory shortage details did not close");
     get("#show-job-history").click();
@@ -164,6 +194,9 @@ window.addEventListener("load", async () => {
     assert(document.activeElement === trigger(), "job details button could not receive focus");
     trigger().click();
     await waitFor(() => get("#job-details").open && get("#job-details-fields").textContent.includes("/work/alice"), "job details did not load");
+    assert(detailValues("#job-accounting").join("|") === "simulation" &&
+      detailValues("#job-parallel").join("|") === "mpi|16" && detailValues("#job-submission").join("|") === "19",
+      "completed job details did not show accounting, granted PE or reservation");
     get(".job-details-header button").click();
     await waitFor(() => !get("#job-details").open && document.activeElement === trigger(), "closing details did not restore focus");
 
@@ -312,6 +345,19 @@ window.addEventListener("load", async () => {
     const configuredHosts = () => [...document.querySelectorAll("#queue-details-hosts li")].map(node => node.textContent);
     await waitFor(() => configuredHosts().join() === "node1,node2,node12",
       "queue card did not list configured hosts without telemetry");
+    assert(!get("#queue-parameters").hidden && get("#queue-main-parameters").textContent.includes("24:00:00") &&
+      get("#queue-main-parameters dd li").textContent === "node2.example.org · 48:00:00" &&
+      get("#queue-extra-parameters dd").textContent === "Sin límite",
+      "queue conditions did not preserve the default, override and optional limits");
+    const runtimeHelp = [...get("#queue-main-parameters").querySelectorAll(".complex-label")]
+      .find(button => button.textContent.includes("duración"));
+    runtimeHelp.dispatchEvent(new Event("pointerenter"));
+    const runtimeTooltip = get("#queue-details > .table-tooltip:not([hidden])");
+    const tooltipBounds = runtimeTooltip.getBoundingClientRect();
+    const tooltipTarget = document.elementFromPoint(tooltipBounds.left + 5, tooltipBounds.top + 5);
+    assert(runtimeTooltip.textContent.includes("tiempo transcurrido") && runtimeTooltip.contains(tooltipTarget),
+      "queue runtime help did not open visibly above the dialog on hover");
+
     const queueNode = () => get("#queue-details-nodes button");
     await waitFor(() => Boolean(queueNode()), "queue node metrics did not load");
     assert(get("#queue-details-nodes").children.length === 1 && queueNode().textContent === "node1" &&
@@ -320,6 +366,14 @@ window.addEventListener("load", async () => {
     queueNode().focus();
     queueNode().click();
     assert(get("#node-details").open && queueDialog.open, "queue node link did not open the node card");
+    assert(get("#node-details-content").textContent.includes("52G") && get("#node-details-content").textContent.includes("515.7G"),
+      "node dialog omitted resource metrics");
+    const swapHelp = [...get("#node-details-content").querySelectorAll(".complex-label")]
+      .find(button => button.textContent === "Swap libre");
+    swapHelp.focus();
+    assert(get("#node-details > .table-tooltip:not([hidden])").textContent.includes("espacio de swap libre"),
+      "node resource help did not open on keyboard focus");
+
     get("#node-details button").click();
     await waitFor(() => !get("#node-details").open && document.activeElement === queueNode(), "node dialog did not return to queue");
     queueDialog.querySelector("form button").click();
@@ -335,6 +389,14 @@ window.addEventListener("load", async () => {
     assert(!get("#my-jobs-view").hidden && !get("#active-jobs-view").hidden &&
       get("#queue-filter").value === "compute.q" && get("#jobs").rows.length === 1 &&
       get("#jobs").textContent.includes("running in compute"), "queue job shortcut did not filter the user's active jobs");
+    get("#jobs .job-details-trigger").click();
+    await waitFor(() => !get("#job-accounting").hidden, "active job accounting details did not load");
+    assert(detailValues("#job-accounting").join("|") === "simulation|eda|cost-12" &&
+      detailValues("#job-parallel").join("|") === "threads|2-4|threads|2" &&
+      detailValues("#job-submission").join("|") === "eda.large|19|ckpt",
+      "active job details did not distinguish requested and granted PE slots or show submission attributes");
+    get("#job-details button").click();
+    await waitFor(() => !get("#job-details").open, "active job card could not close");
     get('[aria-controls="nodes-view"]').click();
     await waitFor(() => Boolean(get(".node-card")), "node metrics did not load");
     const node = get(".node-card");

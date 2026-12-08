@@ -13,23 +13,36 @@ import (
 	"unicode"
 )
 
-type queueHostMembership struct {
-	Hosts    []string `json:"hosts"`
-	Complete bool     `json:"complete"`
-	Stale    bool     `json:"stale,omitempty"`
+var queueParameterNames = []string{
+	"qtype", "pe_list", "calendar", "rerun", "tmpdir",
+	"s_rt", "h_rt", "s_vmem", "h_vmem", "s_cpu", "h_cpu",
+	"s_rss", "h_rss", "s_fsize", "h_fsize",
 }
 
-func readGridEngineHostlists(dir, nameField string) (map[string][]string, error) {
+type queueHostMembership struct {
+	Hosts      []string          `json:"hosts"`
+	Complete   bool              `json:"complete"`
+	Stale      bool              `json:"stale,omitempty"`
+	Parameters map[string]string `json:"parameters,omitempty"`
+}
+
+type gridEngineHostlist struct {
+	hosts      []string
+	parameters map[string]string
+}
+
+func readGridEngineHostlists(dir, nameField string, parameters ...string) (map[string]gridEngineHostlist, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
-	lists := make(map[string][]string)
+	lists := make(map[string]gridEngineHostlist)
+	fieldsToRead := append([]string{nameField, "hostlist"}, parameters...)
 	for _, entry := range entries {
 		if !entry.Type().IsRegular() || strings.HasPrefix(entry.Name(), ".") {
 			continue
 		}
-		fields, err := readGridEngineFields(filepath.Join(dir, entry.Name()), nameField, "hostlist")
+		fields, err := readGridEngineFields(filepath.Join(dir, entry.Name()), fieldsToRead...)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
@@ -40,7 +53,10 @@ func readGridEngineHostlists(dir, nameField string) (map[string][]string, error)
 		if name == "" || hostlist == "" {
 			continue
 		}
-		lists[name] = strings.FieldsFunc(hostlist, func(r rune) bool { return unicode.IsSpace(r) || r == ',' })
+		delete(fields, nameField)
+		delete(fields, "hostlist")
+		hosts := strings.FieldsFunc(hostlist, func(r rune) bool { return unicode.IsSpace(r) || r == ',' })
+		lists[name] = gridEngineHostlist{hosts: hosts, parameters: fields}
 	}
 	return lists, nil
 }
@@ -50,7 +66,7 @@ func readQueueHostMembership(root, cell string) (map[string]queueHostMembership,
 	if err != nil {
 		return nil, err
 	}
-	queues, err := readGridEngineHostlists(filepath.Join(spool, "cqueues"), "qname")
+	queues, err := readGridEngineHostlists(filepath.Join(spool, "cqueues"), "qname", queueParameterNames...)
 	if err != nil {
 		return nil, err
 	}
@@ -60,13 +76,17 @@ func readQueueHostMembership(root, cell string) (map[string]queueHostMembership,
 	}
 	allHosts := sync.OnceValues(func() ([]string, error) { return readGridEngineNodes(root, cell) })
 	membership := make(map[string]queueHostMembership, len(queues))
-	for name, hosts := range queues {
-		membership[name] = resolveQueueHosts(hosts, groups, allHosts)
+	for name, config := range queues {
+		queue := resolveQueueHosts(config.hosts, groups, allHosts)
+		if len(config.parameters) > 0 {
+			queue.Parameters = config.parameters
+		}
+		membership[name] = queue
 	}
 	return membership, nil
 }
 
-func resolveQueueHosts(hostlist []string, groups map[string][]string, allHosts func() ([]string, error)) queueHostMembership {
+func resolveQueueHosts(hostlist []string, groups map[string]gridEngineHostlist, allHosts func() ([]string, error)) queueHostMembership {
 	hosts := make(map[string]struct{})
 	expanded := make(map[string]bool)
 	active := make(map[string]bool)
@@ -92,7 +112,7 @@ func resolveQueueHosts(hostlist []string, groups map[string][]string, allHosts f
 				}
 				if !expanded[entry] {
 					active[entry] = true
-					expand(members)
+					expand(members.hosts)
 					delete(active, entry)
 					expanded[entry] = true
 				}

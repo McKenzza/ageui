@@ -1,5 +1,7 @@
+import { complexLabel } from "./complex-help.js";
 import { t } from "./i18n.js";
 import { shortNode } from "./jobs.js";
+import { dismissTooltipWithin } from "./tooltip.js";
 import { usageMeter } from "./usage-meter.js";
 
 const queueStates = {
@@ -139,26 +141,32 @@ function renderNodeDetails(node, snapshot) {
   const language = document.documentElement.lang;
   const number = new Intl.NumberFormat(language);
   const numberOrDash = value => value == null ? "—" : number.format(value);
-  const load = Number(node.load);
+  const load = node.load && Number(node.load);
+  const complexes = node.complexes ?? {};
   const available = node.m_mem_free;
 
   const metrics = document.createElement("dl");
-  metrics.className = "node-metrics";
-  for (const [label, value] of [
+  metrics.className = "node-metrics complex-metrics";
+  for (const [label, value, resource] of [
     ["status", t(availabilityLabels[nodeAvailability(node.queues, snapshot.stale || !snapshot.updated_at)])],
-    ["nodeArchitecture", node.architecture ?? "—"],
-    ["nodeProcessors", numberOrDash(node.processors)],
-    ["nodeLoad", Number.isFinite(load) ? number.format(load) : "—"],
-    ["nodeCPU", cpuText(node, language)],
-    ["nodeRAM", nodeMemoryText(node)],
-    ["nodeSchedulerMemory", available ? [available.value, available.scope].filter(Boolean).join(" · ") : "—"],
+    ["nodeArchitecture", node.architecture ?? "—", "arch"],
+    ["nodeProcessors", numberOrDash(node.processors), "num_proc"],
+    ["nodeLoad", Number.isFinite(load) ? number.format(load) : "—", "load_avg"],
+    ["nodeCPU", cpuText(node, language), "cpu"],
+    ["nodeRAM", nodeMemoryText(node), "mem_used"],
+    ["nodeSchedulerMemory", available ? [available.value, available.scope].filter(Boolean).join(" · ") : "—", "m_mem_free"],
+    ...["m_socket", "m_core", "m_thread", "load_short", "load_medium", "load_long", "np_load_avg",
+      "mem_free", "swap_total", "swap_used", "swap_free", "virtual_total", "virtual_used", "virtual_free"]
+      .filter(name => complexes[name] != null).map(name => [null, complexes[name], name]),
   ]) {
     const term = document.createElement("dt");
     const definition = document.createElement("dd");
-    term.textContent = t(label);
+    const text = label ? t(label) : undefined;
+    term.append(resource ? complexLabel(resource, text) : text);
     definition.textContent = value;
     metrics.append(term, definition);
   }
+  dismissTooltipWithin(detailsContent);
   detailsContent.replaceChildren(metrics);
 
   if (node.queues.length) {

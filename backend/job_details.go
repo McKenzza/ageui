@@ -20,7 +20,11 @@ type jobDetailField struct {
 var jobDetailNames = []string{
 	"start_time", "submission_time", "submit_cmd", "owner", "uid", "group", "gid",
 	"cwd", "sge_o_workdir", "sge_o_host", "script_file", "job_args",
-	"parallel environment", "granted_pe", "hard resource_list", "soft resource_list",
+	"parallel environment", "granted_pe", "granted parallel environment", "granted_slots", "slots",
+	"jid_predecessor_list", "jid_ad_predecessor_list", "jid_request_list", "jid_ad_request_list",
+	"hold_jid", "hold_jid_ad", "job_class", "job class", "ar", "ar_id", "arid", "advance reservation",
+	"checkpoint_name", "checkpoint_name_type", "checkpoint environment", "checkpoint object",
+	"hard resource_list", "soft resource_list",
 	"hard_queue_list", "soft_queue_list", "usage", "binding",
 	"project", "department", "account", "stdout_path_list", "stderr_path_list",
 	"scheduling info", "error reason",
