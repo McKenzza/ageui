@@ -49,7 +49,7 @@
         <dt><code>GET /api/queues</code></dt>
         <dd>Returns <code>200</code> and an array of queue names, or <code>[]</code> when queue information is unavailable.</dd>
         <dt><code>GET /api/queues/usage</code></dt>
-        <dd>Returns used and total slots per cluster queue from a shared snapshot refreshed once per minute. Queues without counters have <code>slots: null</code>. Includes available slots when reported by Grid Engine and aggregate active job counts and average allocated slots from the shared jobs snapshot. The optional <code>memory</code> field contains aggregate used and total RAM across reporting hosts in the queue, plus snapshot coverage and staleness.</dd>
+        <dd>Returns used and total slots per cluster queue from a shared snapshot refreshed once per minute. Queues without counters have <code>slots: null</code>. Includes available slots when reported by Grid Engine and aggregate active job counts and average allocated slots from the shared jobs snapshot. The optional <code>memory</code> field contains aggregate used and total RAM across reporting hosts in the queue, plus snapshot coverage and staleness. The optional <code>cpu</code> field reports used and total logical processor equivalents across reporting hosts, weighted by each host’s processor count. Use <code>summary=1</code> to include overall RAM, counting shared hosts once.</dd>
         <dt><code>GET /api/nodes</code></dt>
         <dd>Returns configured execution hostnames from the classic qmaster spool, cached at backend startup. Returns <code>503</code> if the node catalog is unavailable.</dd>
         <dt><code>GET /api/nodes/status</code></dt>

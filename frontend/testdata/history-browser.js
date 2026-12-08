@@ -59,8 +59,9 @@ window.fetch = async (input) => {
           name: "compute.q", slots: { used_slots: 10, total_slots: 20, available_slots: 10 },
           jobs: { count: 4, average_slots: 2.5 },
           memory: { used_bytes: 8 * 1024 ** 3, total_bytes: 16 * 1024 ** 3, reported_hosts: 2, total_hosts: 3, stale: true },
+          cpu: { used_processors: 40, total_processors: 128, reported_hosts: 1, total_hosts: 3, stale: true },
         },
-        { name: "idle.q", slots: { used_slots: 0, total_slots: 20, available_slots: 20 }, jobs: { count: 0, average_slots: null } },
+        { name: "compute.q-idle", slots: { used_slots: 0, total_slots: 20, available_slots: 15 }, jobs: { count: 0, average_slots: null } },
       ]);
     case "/api/jobs/history": {
       historyRequests.push(searchParams);
@@ -181,17 +182,103 @@ window.addEventListener("load", async () => {
     const queueMemory = get(".queue-memory-summary");
     assert(/^RAM: 50\s*% · 8\sGiB \/ 16\sGiB/.test(queueMemory.textContent) && queueMemory.textContent.includes("2/3 nodos") &&
       queueMemory.textContent.includes("Datos desactualizados"), "queue RAM summary is missing or incorrect");
+    const cpuSummary = get(".queue-cpu-summary");
+    assert(/^CPU: 31,3\s*% · 40 \/ 128/.test(cpuSummary.textContent) &&
+      cpuSummary.textContent.includes("1/3 nodos") && cpuSummary.textContent.includes("Datos desactualizados"),
+      "queue CPU summary is missing or incorrect");
+    assert(queueMemory.nextElementSibling?.textContent === "|" && queueMemory.nextElementSibling.nextElementSibling === cpuSummary,
+      "RAM and CPU are not separated by a pipe");
+    assert(getComputedStyle(get(".queue-overview")).borderBlockStartStyle === "solid", "queue overview divider is missing");
     const queueMeter = get(".queue-usage meter");
     assert(queueMemory.getBoundingClientRect().top >= queueMeter.getBoundingClientRect().bottom,
       "queue RAM summary is not below the slot meter");
+    const overviewSlots = get("#queue-overview-slot-count");
+    assert(overviewSlots.textContent === "10 de 40 slots", "overview did not sum used and total queue slots");
+    const slotPercent = get("#queue-overview-slot-percent");
+    assert(/^25\s*%$/.test(slotPercent.textContent), "queue chart did not show the localized percentage");
+    const canvas = get(".queue-slot-chart canvas");
+    const chart = window.Chart.getChart(canvas);
+    assert(chart.data.datasets[0].data.join() === "10,30", "queue chart did not show aggregate slot usage");
+    const [occupied, remaining] = chart.getDatasetMeta(0).data;
+    assert(Math.abs(occupied.startAngle - Math.PI / 2) < 0.001 && Math.abs(occupied.endAngle - Math.PI) < 0.001,
+      "queue chart did not fill clockwise from the bottom");
+    const thickness = occupied.outerRadius - occupied.innerRadius;
+    assert(remaining.outerRadius === occupied.outerRadius &&
+      Math.abs((remaining.outerRadius - remaining.innerRadius) / thickness - 0.7) < 0.001,
+      "the gray segment is not 70% as wide as the filled segment");
+    const paletteMatches = meter => {
+      const meterStyle = getComputedStyle(meter);
+      const expected = ["--usage-fill", "--usage-track"].map(color => meterStyle.getPropertyValue(color).trim());
+      return chart.data.datasets[0].backgroundColor.join() === expected.join();
+    };
+    assert(paletteMatches(queueMeter), "queue chart colors did not match the queue meter in the light theme");
+    const themeToggle = get(".theme-toggle");
+    themeToggle.click();
+    assert(document.documentElement.dataset.theme === "dark" && paletteMatches(queueMeter),
+      "queue chart colors did not update to the dark theme");
+    themeToggle.click();
+    const ringTop = canvas.getBoundingClientRect().top + occupied.y - occupied.outerRadius;
+    const ringBottom = ringTop + 2 * occupied.outerRadius;
+    const headingGap = ringTop - get("#queue-overview-heading").getBoundingClientRect().bottom;
+    const countGap = overviewSlots.getBoundingClientRect().top - ringBottom;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    assert([headingGap, countGap].every(gap => gap >= rem / 2 - 0.5 && gap <= rem),
+      "the ring did not leave space above and below");
+    assert(!get(".queue-slot-legend") && !get(".queue-overview-ram"), "queue overview still shows a legend or overall RAM");
+    const queueSearch = get("#queue-name-search");
+    queueSearch.value = " IDLE ";
+    queueSearch.dispatchEvent(new Event("input"));
+    assert(queues().join() === "compute.q-idle" && overviewSlots.textContent === "0 de 20 slots" &&
+      /^0\s*%$/.test(slotPercent.textContent) && chart.data.datasets[0].data.join() === "0,20",
+      "queue search did not filter the slot chart");
+    queueSearch.value = "missing-name";
+    queueSearch.dispatchEvent(new Event("input"));
+    assert(queues().length === 0 && !get(".queue-filter-empty").hidden &&
+      overviewSlots.textContent === "—" && slotPercent.textContent === "—" && chart.data.datasets[0].data.join() === "0,0",
+      "empty queue search left stale rows or chart data");
+    queueSearch.value = "";
+    queueSearch.dispatchEvent(new Event("input"));
+    const picker = get(".queue-picker");
+    picker.querySelector("summary").click();
+    get('.queue-picker input[value="compute.q"]').click();
+    assert(queues().join() === "compute.q" && overviewSlots.textContent === "10 de 20 slots" &&
+      /^50\s*%$/.test(slotPercent.textContent), "single queue selection did not filter the list and chart");
+    get('.queue-picker input[value="compute.q-idle"]').click();
+    assert(picker.open && queues().join() === "compute.q,compute.q-idle" && overviewSlots.textContent === "10 de 40 slots" &&
+      picker.querySelector("summary").textContent === "Colas seleccionadas: 2",
+      "multiple queue selection did not filter the list and chart");
+    queueSearch.value = "idle";
+    queueSearch.dispatchEvent(new Event("input"));
+    assert(queues().join() === "compute.q-idle" && overviewSlots.textContent === "0 de 20 slots",
+      "queue selection and search did not intersect");
+    queueSearch.value = "unavailable";
+    queueSearch.dispatchEvent(new Event("input"));
+    assert(queues().length === 0, "queue search ignored the current selection");
+    get(".queue-picker-clear").click();
+    assert(queues().join() === "unavailable.q" && !picker.querySelector("input:checked"),
+      "clearing the selection did not preserve the search");
+    queueSearch.value = "";
+    queueSearch.dispatchEvent(new Event("input"));
+    assert(queues().length === 3 && overviewSlots.textContent === "10 de 40 slots", "clearing filters did not restore the queue totals");
     const sort = get("#queue-sort-by");
     sort.value = "job_count";
     sort.dispatchEvent(new Event("change"));
-    assert(queues().join() === "idle.q,compute.q,unavailable.q", "ascending job sort mishandled zero or missing counts");
+    assert(queues().join() === "compute.q-idle,compute.q,unavailable.q", "ascending job sort mishandled zero or missing counts");
     const order = get("#queue-sort-order");
     order.value = "desc";
     order.dispatchEvent(new Event("change"));
-    assert(queues().join() === "compute.q,idle.q,unavailable.q", "descending job sort did not keep missing counts last");
+    assert(queues().join() === "compute.q,compute.q-idle,unavailable.q", "descending job sort did not keep missing counts last");
+    const { renderQueueSlotChart } = await import("/queue-slot-chart.js");
+    const { usageMeter } = await import("/usage-meter.js");
+    for (const [used, level] of [[69, "low"], [70, "medium"], [90, "high"]]) {
+      renderQueueSlotChart(get(".queue-overview"), [{ slots: { used_slots: used, total_slots: 100 } }]);
+      const reference = usageMeter(used, 100, "");
+      get(".queue-usage meter").after(reference);
+      assert(get(".queue-slot-ring").dataset.usage === level && paletteMatches(reference),
+        "queue chart did not use the same utilization thresholds as the meters");
+      reference.remove();
+    }
+    queueSearch.dispatchEvent(new Event("input"));
     get('[aria-controls="nodes-view"]').click();
     await waitFor(() => Boolean(get(".node-card")), "node metrics did not load");
     const node = get(".node-card");

@@ -167,13 +167,28 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 			_, body = do(t, http.MethodGet, "/api/queues/usage", "", nil, 200)
 			if strings.Contains(string(body), `"used_slots":12,"total_slots":24,"available_slots":10`) &&
 				strings.Contains(string(body), `"count":2,"average_slots":3`) &&
-				strings.Contains(string(body), `"total_bytes":1099511627776,"reported_hosts":1,"total_hosts":1`) {
+				strings.Contains(string(body), `"total_bytes":1099511627776,"reported_hosts":1,"total_hosts":1`) &&
+				strings.Contains(string(body), `"cpu":{"used_processors":40,"total_processors":128,"reported_hosts":1,"total_hosts":1`) {
 				break
 			}
 			if time.Now().After(deadline) {
 				t.Fatalf("unexpected queue slot counts: %s", body)
 			}
 			time.Sleep(50 * time.Millisecond)
+		}
+
+		_, body = do(t, http.MethodGet, "/api/queues/usage?summary=1", "", nil, 200)
+		var queueOverview struct {
+			Queues []json.RawMessage `json:"queues"`
+			Memory struct {
+				TotalBytes    uint64 `json:"total_bytes"`
+				ReportedHosts int    `json:"reported_hosts"`
+			} `json:"memory"`
+		}
+		decode(t, body, &queueOverview)
+		if len(queueOverview.Queues) != 1 || queueOverview.Memory.TotalBytes != 1<<40 ||
+			queueOverview.Memory.ReportedHosts != 1 {
+			t.Fatalf("unexpected queue overview: %s", body)
 		}
 
 		type historyPage struct {

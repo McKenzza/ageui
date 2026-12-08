@@ -1,5 +1,6 @@
 import { t } from "./i18n.js";
 import { renderNodeCards } from "./node-cards.js";
+import { renderQueueSlotChart } from "./queue-slot-chart.js";
 import { usageMeter } from "./usage-meter.js";
 
 const tabs = document.querySelectorAll(".cluster-nav button");
@@ -9,6 +10,12 @@ const queuesPanel = document.querySelector("#queues-view");
 const nodesPanel = document.querySelector("#nodes-view");
 const queueSortBy = document.querySelector("#queue-sort-by");
 const queueSortOrder = document.querySelector("#queue-sort-order");
+const queueSearch = document.querySelector("#queue-name-search");
+const queuePicker = queuesPanel.querySelector(".queue-picker");
+const queueOptions = queuePicker.querySelector(".queue-picker-options");
+const clearQueueSelection = queuePicker.querySelector(".queue-picker-clear");
+const selectedQueues = new Set();
+const queueOverview = queuesPanel.querySelector(".queue-overview");
 let queueUsage;
 let nodeSnapshot;
 
@@ -50,21 +57,57 @@ function formatMemory(bytes, number) {
   return `${number.format(bytes)} ${units[unit]}`;
 }
 
+function queueResourceText(summary, stats, number) {
+  const parts = [summary];
+  if (stats.reported_hosts < stats.total_hosts) {
+    parts.push(t("queueResourceCoverage", {
+      reported: number.format(stats.reported_hosts),
+      total: number.format(stats.total_hosts),
+    }));
+  }
+  if (stats.stale) parts.push(t("queueResourceStale"));
+  return parts.join(" · ");
+}
+
 function queueMemoryText(memory, number, percent) {
   if (!memory?.reported_hosts) return t("queueMemoryUnavailable");
-  const parts = [t("queueMemorySummary", {
+  const summary = t("queueMemorySummary", {
     used: formatMemory(memory.used_bytes, number),
     total: formatMemory(memory.total_bytes, number),
     percent: percent.format(memory.used_bytes / memory.total_bytes),
-  })];
-  if (memory.reported_hosts < memory.total_hosts) {
-    parts.push(t("queueMemoryCoverage", {
-      reported: number.format(memory.reported_hosts),
-      total: number.format(memory.total_hosts),
-    }));
+  });
+  return queueResourceText(summary, memory, number);
+}
+
+function queueCPUText(cpu, number, percent) {
+  if (!cpu?.reported_hosts || !(cpu.total_processors > 0)) return t("queueCPUUnavailable");
+  const summary = t("queueCPUSummary", {
+    used: number.format(cpu.used_processors),
+    total: number.format(cpu.total_processors),
+    percent: percent.format(cpu.used_processors / cpu.total_processors),
+  });
+  return queueResourceText(summary, cpu, number);
+}
+
+function renderQueueOptions() {
+  queuePicker.hidden = queueUsage.length === 0;
+  const inputs = [...queueOptions.querySelectorAll("input")];
+  const names = queueUsage.map(({ name }) => name);
+  if (inputs.length === names.length && inputs.every((input, index) => input.value === names[index])) return;
+
+  const available = new Set(names);
+  for (const name of selectedQueues) {
+    if (!available.has(name)) selectedQueues.delete(name);
   }
-  if (memory.stale) parts.push(t("queueMemoryStale"));
-  return parts.join(" · ");
+  queueOptions.replaceChildren(...names.map(name => {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.value = name;
+    input.checked = selectedQueues.has(name);
+    label.append(input, name);
+    return label;
+  }));
 }
 
 function renderQueueUsage() {
@@ -72,8 +115,18 @@ function renderQueueUsage() {
   const number = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
   const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
   const list = queuesPanel.querySelector(".cluster-list");
-  const queues = sortedQueues(queueUsage, queueSortBy.value, queueSortOrder.value, language);
-  list.replaceChildren(...queues.map(({ name, slots, jobs, memory }) => {
+  const search = queueSearch.value.trim().toLowerCase();
+  const matching = queueUsage.filter(({ name }) =>
+    (selectedQueues.size === 0 || selectedQueues.has(name)) && name.toLowerCase().includes(search)
+  );
+  queuePicker.querySelector("summary span").textContent = selectedQueues.size
+    ? t("queueSelectedCount", { count: number.format(selectedQueues.size) })
+    : t("allQueues");
+  clearQueueSelection.disabled = selectedQueues.size === 0;
+  renderQueueSlotChart(queueOverview, matching);
+  const queues = sortedQueues(matching, queueSortBy.value, queueSortOrder.value, language);
+  queuesPanel.querySelector(".queue-filter-empty").hidden = !queueUsage.length || queues.length > 0;
+  list.replaceChildren(...queues.map(({ name, slots, jobs, memory, cpu }) => {
     const row = document.createElement("li");
     row.className = "queue-usage";
     const title = document.createElement("span");
@@ -109,11 +162,21 @@ function renderQueueUsage() {
     const memorySummary = document.createElement("span");
     memorySummary.className = "queue-memory-summary";
     memorySummary.textContent = queueMemoryText(memory, number, percent);
-    details.append(metrics, memorySummary);
+    const separator = document.createElement("span");
+    separator.className = "queue-resource-divider";
+    separator.setAttribute("aria-hidden", "true");
+    separator.textContent = "|";
+    const cpuSummary = document.createElement("span");
+    cpuSummary.className = "queue-cpu-summary";
+    cpuSummary.textContent = queueCPUText(cpu, number, percent);
+    const resources = document.createElement("div");
+    resources.className = "queue-resource-summary";
+    resources.append(memorySummary, separator, cpuSummary);
+    details.append(metrics, resources);
     row.append(details);
     return row;
   }));
-  list.hidden = queueUsage.length === 0;
+  list.hidden = queues.length === 0;
 }
 
 function renderCatalogStatus(panel) {
@@ -144,8 +207,9 @@ async function loadCatalog(panel) {
     const entries = await response.json();
     if (panel === queuesPanel) {
       queueUsage = entries;
+      renderQueueOptions();
       renderQueueUsage();
-      catalogs.set(panel, entries.length === 0 ? "catalogEmpty" : "");
+      catalogs.set(panel, queueUsage.length === 0 ? "catalogEmpty" : "");
     } else {
       nodeSnapshot = entries;
       renderNodeCards(panel, entries);
@@ -176,6 +240,34 @@ for (const control of [queueSortBy, queueSortOrder]) {
     if (queueUsage !== undefined) renderQueueUsage();
   });
 }
+
+queueSearch.addEventListener("input", () => {
+  if (queueUsage !== undefined) renderQueueUsage();
+});
+
+queueOptions.addEventListener("change", ({ target }) => {
+  if (target.checked) selectedQueues.add(target.value);
+  else selectedQueues.delete(target.value);
+  renderQueueUsage();
+});
+
+clearQueueSelection.addEventListener("click", () => {
+  selectedQueues.clear();
+  for (const input of queueOptions.querySelectorAll("input:checked")) input.checked = false;
+  queuePicker.querySelector("summary").focus();
+  renderQueueUsage();
+});
+
+queuePicker.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || !queuePicker.open) return;
+  event.preventDefault();
+  queuePicker.open = false;
+  queuePicker.querySelector("summary").focus();
+});
+
+document.addEventListener("click", event => {
+  if (queuePicker.open && !queuePicker.contains(event.target)) queuePicker.open = false;
+});
 
 function updateNodes() {
   if (nodeSnapshot !== undefined) renderNodeCards(nodesPanel, nodeSnapshot);

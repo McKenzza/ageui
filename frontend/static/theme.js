@@ -21,6 +21,7 @@
       dark = !dark;
       root.dataset.theme = dark ? "dark" : "light";
       toggle.setAttribute("aria-checked", String(dark));
+      document.dispatchEvent(new Event("themechange"));
       try {
         localStorage.setItem(storageKey, root.dataset.theme);
       } catch {

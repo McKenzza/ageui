@@ -26,6 +26,7 @@ type queueUsageRow struct {
 	Slots  *queueSlots    `json:"slots"`
 	Jobs   *queueJobStats `json:"jobs"`
 	Memory *queueMemory   `json:"memory,omitempty"`
+	CPU    *queueCPU      `json:"cpu,omitempty"`
 }
 
 type queueJobStats struct {
@@ -147,7 +148,7 @@ func (cache *queueUsageCache) refresh(ctx context.Context, engine *gridEngine) {
 	}
 }
 
-func (cache *queueUsageCache) rows(configured []string, jobs map[string]queueJobStats, memory map[string]queueMemory, memoryStale bool) []queueUsageRow {
+func (cache *queueUsageCache) rows(configured []string, jobs map[string]queueJobStats, resources map[string]queueResources, stale bool) []queueUsageRow {
 	cache.mu.RLock()
 	slots := cache.slots
 	cache.mu.RUnlock()
@@ -164,7 +165,7 @@ func (cache *queueUsageCache) rows(configured []string, jobs map[string]queueJob
 			names[name] = nil
 		}
 	}
-	for name := range memory {
+	for name := range resources {
 		if _, exists := names[name]; !exists {
 			names[name] = nil
 		}
@@ -176,9 +177,9 @@ func (cache *queueUsageCache) rows(configured []string, jobs map[string]queueJob
 			stats := jobs[name]
 			row.Jobs = &stats
 		}
-		if stats, exists := memory[name]; exists {
-			stats.Stale = memoryStale
-			row.Memory = &stats
+		if stats, exists := resources[name]; exists {
+			stats.memory.Stale, stats.cpu.Stale = stale, stale
+			row.Memory, row.CPU = &stats.memory, &stats.cpu
 		}
 		rows = append(rows, row)
 	}

@@ -814,13 +814,17 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   align-items: baseline;
   gap: .3rem 1rem;
 }
-.queue-memory-summary {
+.queue-resource-summary {
+  display: flex;
+  align-items: baseline;
+  gap: .45rem;
   margin-inline-start: auto;
   color: var(--muted);
   font-size: .875rem;
   font-variant-numeric: tabular-nums;
   text-align: end;
 }
+.queue-resource-divider { color: var(--field-border); }
 .queue-metrics {
   display: flex;
   flex-wrap: wrap;
@@ -831,12 +835,14 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .queue-metrics > div { display: flex; flex-wrap: wrap; gap: .25rem .4rem; }
 .queue-metrics dt { color: var(--muted); }
 .queue-metrics dd { margin: 0; font-variant-numeric: tabular-nums; }
-.usage-meter {
+.usage-meter, .queue-slot-ring {
   --usage-track: #e3eaf3;
   --usage-low: #16a34a;
   --usage-medium: #eab308;
   --usage-high: #dc2626;
   --usage-fill: var(--usage-low);
+}
+.usage-meter {
   appearance: none;
   grid-column: 1 / -1;
   inline-size: 100%;
@@ -846,14 +852,14 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   border-radius: .375rem;
   background: var(--usage-track);
 }
-:root[data-theme="dark"] .usage-meter {
+:root[data-theme="dark"] :is(.usage-meter, .queue-slot-ring) {
   --usage-track: #2b3a51;
   --usage-low: #538573;
   --usage-medium: #a38a51;
   --usage-high: #a6606b;
 }
-.usage-meter[data-usage="medium"] { --usage-fill: var(--usage-medium); }
-.usage-meter[data-usage="high"] { --usage-fill: var(--usage-high); }
+:is(.usage-meter, .queue-slot-ring)[data-usage="medium"] { --usage-fill: var(--usage-medium); }
+:is(.usage-meter, .queue-slot-ring)[data-usage="high"] { --usage-fill: var(--usage-high); }
 .usage-meter::-webkit-meter-bar {
   border: 0;
   border-radius: inherit;
@@ -939,3 +945,87 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   color: var(--error-text);
   font-size: .8125rem;
 }
+
+.queue-sort input[type="search"], .queue-picker summary {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  padding: .4rem .65rem;
+  border: 1px solid var(--field-border);
+  border-radius: .45rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.queue-picker { position: relative; max-inline-size: 100%; }
+.queue-picker summary { cursor: pointer; }
+.queue-picker-menu {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: calc(100% + .25rem);
+  inset-inline-start: 0;
+  inline-size: min(18rem, calc(100vw - 2rem));
+  padding: .35rem;
+  border: 1px solid var(--field-border);
+  border-radius: .45rem;
+  background: var(--surface);
+  box-shadow: 0 .4rem 1rem #0002;
+}
+.queue-picker-options { max-block-size: 14rem; overflow: auto; }
+.queue-picker-options label {
+  flex-wrap: nowrap;
+  min-block-size: 2rem;
+  padding: .25rem .4rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.queue-picker-options label:hover, .queue-picker-options label:focus-within { background: var(--selected); }
+.queue-picker-options input { flex: none; margin: 0; }
+.queue-picker-clear {
+  inline-size: 100%;
+  margin-block-start: .25rem;
+  background: var(--selected);
+  color: var(--text);
+  padding: .25rem .5rem;
+}
+.queue-picker-clear:disabled { opacity: .5; cursor: default; }
+@media (max-width: 40rem) {
+  .queue-picker { flex-basis: 100%; }
+  .queue-picker summary { inline-size: fit-content; }
+}
+.queue-filter-empty, .queue-overview-note { color: var(--muted); }
+.queue-overview {
+  margin-block: 1rem 1.5rem;
+  padding-block-start: .55rem;
+  border-block-start: 1px solid var(--field-border);
+}
+.queue-overview h2 { margin: 0 0 .5rem; font-size: 1rem; line-height: 1.25; }
+.queue-slot-chart {
+  inline-size: min(100%, 12rem);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.queue-slot-ring {
+  position: relative;
+  aspect-ratio: 1;
+}
+.queue-slot-ring canvas {
+  position: absolute;
+  inset: 0;
+}
+#queue-overview-slot-percent {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-inline: 16%;
+  pointer-events: none;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+#queue-overview-slot-count {
+  margin: .5rem 0 0;
+  color: var(--muted);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.queue-overview-note { margin: .25rem 0 .4rem; font-size: .875rem; }

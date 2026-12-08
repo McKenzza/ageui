@@ -109,8 +109,16 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if queueUsage {
-			memory, stale := a.nodeStatus.memoryForQueues()
-			writeJSON(w, http.StatusOK, a.queueUsage.rows(a.queues, a.jobs.queueStats(), memory, stale))
+			resources, total := a.nodeStatus.resourcesForQueues()
+			rows := a.queueUsage.rows(a.queues, a.jobs.queueStats(), resources, total.Stale)
+			if r.URL.Query().Get("summary") == "1" {
+				writeJSON(w, http.StatusOK, struct {
+					Queues []queueUsageRow `json:"queues"`
+					Memory queueMemory     `json:"memory"`
+				}{Queues: rows, Memory: total})
+				return
+			}
+			writeJSON(w, http.StatusOK, rows)
 			return
 		}
 		if nodeStatus {

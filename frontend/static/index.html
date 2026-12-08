@@ -223,9 +223,28 @@
       <div class="cluster-intro">
         <h1 id="queues-heading" data-i18n="queuesTab">Queues</h1>
         <p class="intro" data-i18n="queuesIntro">Slot usage for each Grid Engine queue.</p>
+        <section class="queue-overview" aria-labelledby="queue-overview-heading" hidden>
+          <h2 id="queue-overview-heading" data-i18n="queueOverviewSlots">Queue slot usage</h2>
+          <div class="queue-slot-chart">
+            <div class="queue-slot-ring">
+              <canvas aria-hidden="true"></canvas>
+              <span id="queue-overview-slot-percent">—</span>
+            </div>
+            <p id="queue-overview-slot-count">—</p>
+          </div>
+          <p id="queue-overview-slot-coverage" class="queue-overview-note" hidden></p>
+        </section>
       </div>
       <div class="cluster-content">
         <div class="queue-sort">
+          <label><span data-i18n="queueSortName">Queue name</span><input id="queue-name-search" type="search"></label>
+          <details class="queue-picker" hidden>
+            <summary><span data-i18n="allQueues">All queues</span></summary>
+            <div class="queue-picker-menu">
+              <div class="queue-picker-options" role="group" data-i18n-aria="queuesTab" aria-label="Queues"></div>
+              <button type="button" class="queue-picker-clear" data-i18n="historyClearFilters" disabled>Clear</button>
+            </div>
+          </details>
           <label>
             <span data-i18n="queueSortBy">Sort by</span>
             <select id="queue-sort-by">
@@ -247,6 +266,7 @@
           </label>
         </div>
         <p class="catalog-status" role="status"></p>
+        <p class="queue-filter-empty" role="status" hidden data-i18n="queueNoMatches">No queues match the search.</p>
         <ul class="panel cluster-list" hidden></ul>
       </div>
     </section>
