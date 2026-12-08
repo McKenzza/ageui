@@ -223,11 +223,9 @@ func main() {
 		os.Exit(1)
 	}
 	origin := cfg.origin
-	endpoint, err := url.Parse(origin)
-	secure := strings.HasPrefix(origin, "https://")
-	if origin != localOrigin && (err != nil || !secure || endpoint.Hostname() == "" ||
-		endpoint.User != nil || origin != "https://"+endpoint.Host) {
-		logger.Error("origin_config_invalid", "requirement", "Use an HTTPS origin without a trailing slash or "+localOrigin)
+	secure, err := validateBrowserOrigin(origin)
+	if err != nil {
+		logger.Error("origin_config_invalid", "error", err)
 		os.Exit(1)
 	}
 	ctx := context.Background()

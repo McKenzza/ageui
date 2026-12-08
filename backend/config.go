@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"strconv"
 	"time"
@@ -82,4 +83,13 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 		return cfg, fmt.Errorf("session lifetime must be at least one second")
 	}
 	return cfg, nil
+}
+
+func validateBrowserOrigin(origin string) (secure bool, err error) {
+	endpoint, err := url.Parse(origin)
+	if err != nil || (endpoint.Scheme != "http" && endpoint.Scheme != "https") ||
+		endpoint.Hostname() == "" || endpoint.User != nil || origin != endpoint.Scheme+"://"+endpoint.Host {
+		return false, fmt.Errorf("browser origin must be an HTTP(S) URL with only a host and optional port, without a trailing slash")
+	}
+	return endpoint.Scheme == "https", nil
 }

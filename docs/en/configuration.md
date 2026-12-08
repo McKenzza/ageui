@@ -12,7 +12,7 @@ Configure the services with command-line flags or environment variables. Flags t
 | `AGEUI_USETLS` | `--use-tls` | No | `true` | Defaults to `true`. With TLS enabled, `ldap://` uses StartTLS and `ldaps://` establishes TLS immediately. |
 | `AGEUI_LOG_LEVEL` | `--log-level` | No | `INFO` | Minimum level for JSON logs. Accepts `DEBUG`, `INFO`, `WARN`, and `ERROR`. |
 | `AGEUI_BACKEND_LISTEN` | `--listen` | No | `127.0.0.1:8001` | API listen address. |
-| `AGEUI_ORIGIN` | `--origin` | For access through an HTTPS proxy | `https://ageui.example.org` | External HTTPS origin without a trailing slash. The backend checks it against the `Origin` header for POST requests and marks the cookie `Secure`. Defaults to `http://127.0.0.1:8000`. |
+| `AGEUI_ORIGIN` | `--origin` | When the browser URL differs from the default | `https://ageui.example.org` | Browser-facing HTTP or HTTPS origin without a trailing slash. The backend requires an exact match for the `Origin` header of POST requests. Session cookies use `Secure` with HTTPS. Defaults to `http://127.0.0.1:8000`. |
 | `AGEUI_SESSION_TTL` | `--session-ttl` | No | `24h` | Session lifetime measured from sign-in, such as `8h` or `72h`. Minimum `1s`. The flag overrides the variable. |
 | — | `--accounting-tail-bytes` | No | `33554432` | History block size for older records. Defaults to 32 MiB, range 4–512 MiB. |
 | `SGE_ROOT` | `--sge-root` | Yes | `/fs/GE` | Absolute path to a Grid Engine installation accessible to the backend. Used to read jobs from Grid Engine. |
@@ -54,6 +54,12 @@ Example using flags and StartTLS:
 ```
 
 The previous `LDAP_URI`, `LDAP_USER_DN`, and `LDAP_CA_FILE` variables now require the `AGEUI_` prefix. The corresponding flags are also available.
+
+## Direct access by HTTP
+
+For a browser URL such as `http://192.0.2.10:8000`, set `AGEUI_ORIGIN=http://192.0.2.10:8000` on the backend. Run the frontend with `--listen=0.0.0.0:8000` or bind it to a specific local interface. The listening address and the browser origin serve different purposes.
+
+Use HTTPS for access over untrusted networks. Direct HTTP sends login credentials and session cookies without transport encryption between the browser and the frontend. LDAP TLS is configured separately.
 
 ## Job refresh
 

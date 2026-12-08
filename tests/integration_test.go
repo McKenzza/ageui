@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-const allowedOrigin = "http://127.0.0.1:8000"
+const allowedOrigin = "http://192.0.2.10:8000"
 
 func TestAgeUIThroughFrontend(t *testing.T) {
 	ended := time.Now().Unix()
@@ -98,6 +98,7 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		do(t, http.MethodGet, "/api/queues/usage", "", nil, 401)
 		credentials := url.Values{"username": {"alice"}, "password": {"wrong"}}
 		do(t, http.MethodPost, "/api/login", "", credentials, 403)
+		do(t, http.MethodPost, "/api/login", "http://192.0.2.10:8001", credentials, 403)
 		do(t, http.MethodPost, "/api/login", allowedOrigin, credentials, 401)
 		credentials.Set("password", "fixture-password")
 		header, _ := do(t, http.MethodPost, "/api/login?trace_test=log-query-marker", allowedOrigin, credentials, 204)

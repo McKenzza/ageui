@@ -53,3 +53,30 @@ func TestLogLevelConfiguration(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateBrowserOrigin(t *testing.T) {
+	for _, tc := range []struct {
+		origin          string
+		secure, invalid bool
+	}{
+		{localOrigin, false, false},
+		{"http://192.0.2.10:8000", false, false},
+		{"http://[2001:db8::1]:8000", false, false},
+		{"https://ageui.example.org", true, false},
+		{"http://ageui.example.org/", false, true},
+		{"https://ageui.example.org/app", false, true},
+		{"http://ageui.example.org?query", false, true},
+		{"http://ageui.example.org#fragment", false, true},
+		{"http://user@ageui.example.org", false, true},
+		{"ftp://ageui.example.org", false, true},
+		{"http://", false, true},
+		{"http://ageui.example.org:bad", false, true},
+	} {
+		t.Run(tc.origin, func(t *testing.T) {
+			secure, err := validateBrowserOrigin(tc.origin)
+			if (err != nil) != tc.invalid || secure != tc.secure {
+				t.Fatalf("secure=%v, error=%v", secure, err)
+			}
+		})
+	}
+}
