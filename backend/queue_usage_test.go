@@ -15,7 +15,7 @@ idle.q                             -NA-      0      0      0      0      0     0
 		t.Fatal(err)
 	}
 	cache := &queueUsageCache{slots: slots}
-	got := cache.rows([]string{"compute.q", "inactive.q"}, nil)
+	got := cache.rows([]string{"compute.q", "inactive.q"}, nil, nil, false)
 	ten, zero := 10, 0
 	want := []queueUsageRow{
 		{Name: "compute.q", Slots: &queueSlots{Used: 12, Total: 24, Available: &ten}},
@@ -41,7 +41,7 @@ func TestSummarizeQueueJobs(t *testing.T) {
 		"bob": {{ID: 2, Queue: &queue, Status: "suspended", Slots: 1}},
 	}
 	cache := &queueUsageCache{}
-	rows := cache.rows([]string{queue, "idle.q"}, summarizeQueueJobs(jobs))
+	rows := cache.rows([]string{queue, "idle.q"}, summarizeQueueJobs(jobs), nil, false)
 	if len(rows) != 2 || rows[0].Jobs.Count != 2 || *rows[0].Jobs.AverageSlots != 3.5 ||
 		rows[1].Jobs.Count != 0 || rows[1].Jobs.AverageSlots != nil {
 		t.Fatalf("unexpected queue job stats: %+v", rows)

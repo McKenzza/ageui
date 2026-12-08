@@ -109,7 +109,8 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if queueUsage {
-			writeJSON(w, http.StatusOK, a.queueUsage.rows(a.queues, a.jobs.queueStats()))
+			memory, stale := a.nodeStatus.memoryForQueues()
+			writeJSON(w, http.StatusOK, a.queueUsage.rows(a.queues, a.jobs.queueStats(), memory, stale))
 			return
 		}
 		if nodeStatus {

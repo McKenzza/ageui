@@ -807,8 +807,21 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   gap: .3rem .75rem;
 }
 .queue-usage-summary { color: var(--muted); font-variant-numeric: tabular-nums; }
-.queue-metrics {
+.queue-usage-details {
   grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .3rem 1rem;
+}
+.queue-memory-summary {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.queue-metrics {
   display: flex;
   flex-wrap: wrap;
   gap: .3rem 1.25rem;

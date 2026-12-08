@@ -155,8 +155,9 @@ type nodeStatusSnapshot struct {
 }
 
 type nodeStatusCache struct {
-	mu       sync.RWMutex
-	snapshot nodeStatusSnapshot
+	mu          sync.RWMutex
+	snapshot    nodeStatusSnapshot
+	queueMemory map[string]queueMemory
 }
 
 func (cache *nodeStatusCache) refresh(ctx context.Context, engine *gridEngine) {
@@ -182,6 +183,10 @@ func (cache *nodeStatusCache) refresh(ctx context.Context, engine *gridEngine) {
 }
 
 func (cache *nodeStatusCache) record(nodes []nodeStatus, err error) {
+	var memory map[string]queueMemory
+	if err == nil {
+		memory = summarizeQueueMemory(nodes)
+	}
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
 	if err != nil {
@@ -190,6 +195,13 @@ func (cache *nodeStatusCache) record(nodes []nodeStatus, err error) {
 	}
 	now := time.Now().UTC()
 	cache.snapshot = nodeStatusSnapshot{Nodes: nodes, UpdatedAt: &now}
+	cache.queueMemory = memory
+}
+
+func (cache *nodeStatusCache) memoryForQueues() (map[string]queueMemory, bool) {
+	cache.mu.RLock()
+	defer cache.mu.RUnlock()
+	return cache.queueMemory, cache.snapshot.Stale
 }
 
 func (cache *nodeStatusCache) current(configured []string) nodeStatusSnapshot {

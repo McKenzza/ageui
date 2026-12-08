@@ -40,13 +40,40 @@ function sortedQueues(queues, key, order, language) {
   });
 }
 
+function formatMemory(bytes, number) {
+  const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
+  let unit = 0;
+  while (bytes >= 1024 && unit < units.length - 1) {
+    bytes /= 1024;
+    unit++;
+  }
+  return `${number.format(bytes)} ${units[unit]}`;
+}
+
+function queueMemoryText(memory, number, percent) {
+  if (!memory?.reported_hosts) return t("queueMemoryUnavailable");
+  const parts = [t("queueMemorySummary", {
+    used: formatMemory(memory.used_bytes, number),
+    total: formatMemory(memory.total_bytes, number),
+    percent: percent.format(memory.used_bytes / memory.total_bytes),
+  })];
+  if (memory.reported_hosts < memory.total_hosts) {
+    parts.push(t("queueMemoryCoverage", {
+      reported: number.format(memory.reported_hosts),
+      total: number.format(memory.total_hosts),
+    }));
+  }
+  if (memory.stale) parts.push(t("queueMemoryStale"));
+  return parts.join(" · ");
+}
+
 function renderQueueUsage() {
   const language = document.documentElement.lang;
   const number = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
   const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
   const list = queuesPanel.querySelector(".cluster-list");
   const queues = sortedQueues(queueUsage, queueSortBy.value, queueSortOrder.value, language);
-  list.replaceChildren(...queues.map(({ name, slots, jobs }) => {
+  list.replaceChildren(...queues.map(({ name, slots, jobs, memory }) => {
     const row = document.createElement("li");
     row.className = "queue-usage";
     const title = document.createElement("span");
@@ -77,7 +104,13 @@ function renderQueueUsage() {
       item.append(term, definition);
       metrics.append(item);
     }
-    row.append(metrics);
+    const details = document.createElement("div");
+    details.className = "queue-usage-details";
+    const memorySummary = document.createElement("span");
+    memorySummary.className = "queue-memory-summary";
+    memorySummary.textContent = queueMemoryText(memory, number, percent);
+    details.append(metrics, memorySummary);
+    row.append(details);
     return row;
   }));
   list.hidden = queueUsage.length === 0;

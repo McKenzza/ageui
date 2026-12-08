@@ -166,7 +166,8 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		for {
 			_, body = do(t, http.MethodGet, "/api/queues/usage", "", nil, 200)
 			if strings.Contains(string(body), `"used_slots":12,"total_slots":24,"available_slots":10`) &&
-				strings.Contains(string(body), `"count":2,"average_slots":3`) {
+				strings.Contains(string(body), `"count":2,"average_slots":3`) &&
+				strings.Contains(string(body), `"total_bytes":1099511627776,"reported_hosts":1,"total_hosts":1`) {
 				break
 			}
 			if time.Now().After(deadline) {

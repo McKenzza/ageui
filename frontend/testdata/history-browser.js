@@ -55,7 +55,11 @@ window.fetch = async (input) => {
     case "/api/queues/usage":
       return Response.json([
         { name: "unavailable.q", slots: null, jobs: null },
-        { name: "compute.q", slots: { used_slots: 10, total_slots: 20, available_slots: 10 }, jobs: { count: 4, average_slots: 2.5 } },
+        {
+          name: "compute.q", slots: { used_slots: 10, total_slots: 20, available_slots: 10 },
+          jobs: { count: 4, average_slots: 2.5 },
+          memory: { used_bytes: 8 * 1024 ** 3, total_bytes: 16 * 1024 ** 3, reported_hosts: 2, total_hosts: 3, stale: true },
+        },
         { name: "idle.q", slots: { used_slots: 0, total_slots: 20, available_slots: 20 }, jobs: { count: 0, average_slots: null } },
       ]);
     case "/api/jobs/history": {
@@ -174,6 +178,12 @@ window.addEventListener("load", async () => {
     get('[aria-controls="queues-view"]').click();
     const queues = () => [...document.querySelectorAll(".queue-usage > span:first-child")].map(node => node.textContent);
     await waitFor(() => queues().length === 3, "queue metrics did not load");
+    const queueMemory = get(".queue-memory-summary");
+    assert(/^RAM: 50\s*% · 8\sGiB \/ 16\sGiB/.test(queueMemory.textContent) && queueMemory.textContent.includes("2/3 nodos") &&
+      queueMemory.textContent.includes("Datos desactualizados"), "queue RAM summary is missing or incorrect");
+    const queueMeter = get(".queue-usage meter");
+    assert(queueMemory.getBoundingClientRect().top >= queueMeter.getBoundingClientRect().bottom,
+      "queue RAM summary is not below the slot meter");
     const sort = get("#queue-sort-by");
     sort.value = "job_count";
     sort.dispatchEvent(new Event("change"));
