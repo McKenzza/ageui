@@ -177,7 +177,7 @@ window.addEventListener("load", async () => {
     assert(get('[data-open-panel="language"] img.locale-flag')?.getAttribute("src") === "/flags/es.png", "current locale flag was not updated");
     get("[data-close-settings]").click();
     get('[aria-controls="queues-view"]').click();
-    const queues = () => [...document.querySelectorAll(".queue-usage > span:first-child")].map(node => node.textContent);
+    const queues = () => [...document.querySelectorAll(".queue-usage-name")].map(node => node.textContent);
     await waitFor(() => queues().length === 3, "queue metrics did not load");
     const queueMemory = get(".queue-memory-summary");
     assert(/^RAM: 50\s*% · 8\sGiB \/ 16\sGiB/.test(queueMemory.textContent) && queueMemory.textContent.includes("2/3 nodos") &&
@@ -186,8 +186,15 @@ window.addEventListener("load", async () => {
     assert(/^CPU: 31,3\s*% · 40 \/ 128/.test(cpuSummary.textContent) &&
       cpuSummary.textContent.includes("1/3 nodos") && cpuSummary.textContent.includes("Datos desactualizados"),
       "queue CPU summary is missing or incorrect");
-    assert(queueMemory.nextElementSibling?.textContent === "|" && queueMemory.nextElementSibling.nextElementSibling === cpuSummary,
-      "RAM and CPU are not separated by a pipe");
+    assert(cpuSummary.nextElementSibling?.textContent === "|" && cpuSummary.nextElementSibling.nextElementSibling === queueMemory,
+      "queue resource summaries are not displayed in CPU | RAM order");
+    const [firstCard, secondCard] = get(".queue-cards").children;
+    assert(firstCard.classList.contains("panel") && secondCard.classList.contains("panel") &&
+      secondCard.getBoundingClientRect().top > firstCard.getBoundingClientRect().bottom,
+      "queue cards are not visually separated");
+    for (const selector of [".queue-usage-name", ".queue-usage-summary"]) {
+      assert(Number(getComputedStyle(get(selector)).fontWeight) >= 600, "queue name or slot count is not emphasized");
+    }
     assert(getComputedStyle(get(".queue-overview")).borderBlockStartStyle === "solid", "queue overview divider is missing");
     const queueMeter = get(".queue-usage meter");
     assert(queueMemory.getBoundingClientRect().top >= queueMeter.getBoundingClientRect().bottom,
@@ -198,6 +205,11 @@ window.addEventListener("load", async () => {
     assert(/^25\s*%$/.test(slotPercent.textContent), "queue chart did not show the localized percentage");
     const canvas = get(".queue-slot-chart canvas");
     const chart = window.Chart.getChart(canvas);
+    if (matchMedia("(width < 72rem)").matches) {
+      const bounds = get(".queue-slot-chart").getBoundingClientRect();
+      assert(Math.abs(bounds.left + bounds.width / 2 - document.documentElement.clientWidth / 2) <= 1,
+        "queue chart is not centered on the mobile viewport");
+    }
     assert(chart.data.datasets[0].data.join() === "10,30", "queue chart did not show aggregate slot usage");
     const [occupied, remaining] = chart.getDatasetMeta(0).data;
     assert(Math.abs(occupied.startAngle - Math.PI / 2) < 0.001 && Math.abs(occupied.endAngle - Math.PI) < 0.001,

@@ -128,8 +128,9 @@ function renderQueueUsage() {
   queuesPanel.querySelector(".queue-filter-empty").hidden = !queueUsage.length || queues.length > 0;
   list.replaceChildren(...queues.map(({ name, slots, jobs, memory, cpu }) => {
     const row = document.createElement("li");
-    row.className = "queue-usage";
+    row.className = "panel queue-usage";
     const title = document.createElement("span");
+    title.className = "queue-usage-name";
     title.textContent = name;
     const summary = document.createElement("span");
     summary.className = "queue-usage-summary";
@@ -171,7 +172,7 @@ function renderQueueUsage() {
     cpuSummary.textContent = queueCPUText(cpu, number, percent);
     const resources = document.createElement("div");
     resources.className = "queue-resource-summary";
-    resources.append(memorySummary, separator, cpuSummary);
+    resources.append(cpuSummary, separator, memorySummary);
     details.append(metrics, resources);
     row.append(details);
     return row;

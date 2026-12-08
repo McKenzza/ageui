@@ -779,7 +779,6 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .jobs-page:has(#my-jobs-view[hidden]) .jobs-refresh { display: none; }
 .cluster-list { list-style: none; margin-block: 1rem 0; padding: 0; }
 .cluster-list li { padding: .65rem 1rem; overflow-wrap: anywhere; }
-.cluster-list li + li { border-block-start: 1px solid var(--divider); }
 .catalog-status:empty { display: none; }
 
 @media (max-width: 40rem) {
@@ -800,13 +799,15 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 }
 .queue-sort label { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 
+.queue-cards:not([hidden]) { display: grid; gap: .65rem; }
 .queue-usage {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: .3rem .75rem;
 }
-.queue-usage-summary { color: var(--muted); font-variant-numeric: tabular-nums; }
+.queue-usage-name { font-weight: 600; }
+.queue-usage-summary { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; text-align: end; }
 .queue-usage-details {
   grid-column: 1 / -1;
   display: flex;
@@ -1029,3 +1030,8 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   line-height: 1.25;
 }
 .queue-overview-note { margin: .25rem 0 .4rem; font-size: .875rem; }
+
+@media (width < 72rem) {
+  .queue-overview { text-align: center; }
+  .queue-slot-chart { margin-inline: auto; }
+}
