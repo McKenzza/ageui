@@ -146,17 +146,12 @@ button {
   cursor: pointer;
 }
 .language-trigger::-webkit-details-marker { display: none; }
-@font-face {
-  font-family: "Noto Color Emoji Flags";
-  src: url("fonts/noto-color-emoji-flags.woff2") format("woff2");
-  font-display: swap;
-  unicode-range: U+1F1E7-1F1E8, U+1F1EA, U+1F1EC, U+1F1EE, U+1F1F3, U+1F1F7-1F1F8, U+1F1FA;
-}
 .locale-flag {
-  font-family: "Noto Color Emoji Flags", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
-  font-size: 1.25rem;
-  font-weight: 400;
-  line-height: 1;
+  display: block;
+  flex: none;
+  inline-size: 1.5rem;
+  block-size: 1rem;
+  object-fit: contain;
 }
 details.language-picker > .language-menu {
   position: absolute;

@@ -6,12 +6,12 @@ import es from "./locales/es.js";
 import zh from "./locales/zh.js";
 
 const locales = {
-  en: { name: "English", flag: "🇬🇧", messages: en },
-  ru: { name: "Русский", flag: "🇷🇺", messages: ru },
-  sr: { name: "Српски", flag: "🇷🇸", messages: sr },
-  hi: { name: "हिन्दी", flag: "🇮🇳", messages: hi },
-  es: { name: "Español", flag: "🇪🇸", messages: es },
-  zh: { name: "简体中文", flag: "🇨🇳", messages: zh },
+  en: { name: "English", country: "gb", messages: en },
+  ru: { name: "Русский", country: "ru", messages: ru },
+  sr: { name: "Српски", country: "rs", messages: sr },
+  hi: { name: "हिन्दी", country: "in", messages: hi },
+  es: { name: "Español", country: "es", messages: es },
+  zh: { name: "简体中文", country: "cn", messages: zh },
 };
 const storageKey = "ageui.language";
 const picker = document.querySelector(".language-picker");
@@ -22,16 +22,16 @@ const list = picker.querySelector(".language-options");
 const empty = picker.querySelector(".language-empty");
 const options = [];
 
-for (const [code, { name, flag }] of Object.entries(locales)) {
+for (const [code, locale] of Object.entries(locales)) {
   const row = document.createElement("li");
   const button = document.createElement("button");
   button.type = "button";
   button.lang = code;
-  const icon = document.createElement("span");
+  const icon = document.createElement("img");
   icon.className = "locale-flag";
-  icon.setAttribute("aria-hidden", "true");
-  icon.textContent = flag;
-  button.append(icon, name);
+  icon.alt = "";
+  icon.src = `/flags/${locale.country}.png`;
+  button.append(icon, locale.name);
   row.append(button);
   list.append(row);
   options.push({ code, row, button });
@@ -53,9 +53,9 @@ export function t(key, values = {}) {
 
 function translatePage() {
   document.documentElement.lang = language;
-  const { flag, name } = locales[language];
-  trigger.querySelector(".locale-flag").textContent = flag;
-  trigger.setAttribute("aria-label", `${t("language")}: ${name}`);
+  const locale = locales[language];
+  trigger.querySelector(".locale-flag").src = `/flags/${locale.country}.png`;
+  trigger.setAttribute("aria-label", `${t("language")}: ${locale.name}`);
   for (const { code, button } of options) {
     button.setAttribute("aria-current", String(code === language));
   }

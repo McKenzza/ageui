@@ -123,12 +123,18 @@ window.addEventListener("load", async () => {
     get('[data-open-panel="language"]').click();
     const search = get(".language-search input");
     assert(document.activeElement === search, "language search did not receive focus");
+    for (const [language, country] of [["en", "gb"], ["ru", "ru"], ["sr", "rs"], ["hi", "in"], ["es", "es"], ["zh", "cn"]]) {
+      const flag = get(`.language-options [lang="${language}"] img`);
+      assert(flag?.getAttribute("src") === `/flags/${country}.png`, "locale flag is missing");
+      await waitFor(() => flag.complete && flag.naturalWidth > flag.naturalHeight && flag.naturalHeight > 0, "locale flag failed to load");
+    }
     search.value = "espanol";
     search.dispatchEvent(new Event("input"));
     const options = document.querySelectorAll(".language-options li:not([hidden]) button");
     assert(options.length === 1 && options[0].lang === "es", "language search did not find Spanish");
     options[0].click();
     assert(document.documentElement.lang === "es" && page() === "Página 1/2", "language switch did not update history");
+    assert(get('[data-open-panel="language"] img.locale-flag')?.getAttribute("src") === "/flags/es.png", "current locale flag was not updated");
     get("[data-close-settings]").click();
     get('[aria-controls="queues-view"]').click();
     const queues = () => [...document.querySelectorAll(".queue-usage > span:first-child")].map(node => node.textContent);
