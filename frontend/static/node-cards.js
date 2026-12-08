@@ -39,7 +39,7 @@ function updateOptions(select, values, collator) {
   select.value = selected;
 }
 
-function filteredNodes(panel, nodes, language) {
+function filteredNodes(panel, nodes, language, availabilityByName) {
   const collator = new Intl.Collator(language);
   const queueFilter = panel.querySelector("#node-queue-filter");
   const architectureFilter = panel.querySelector("#node-architecture-filter");
@@ -53,8 +53,21 @@ function filteredNodes(panel, nodes, language) {
   const architecture = architectureFilter.value;
   const valueFor = node => {
     switch (field) {
+      case "status": return availabilityRank[availabilityByName.get(node.name)];
       case "queue": return node.queues.map(queueName).sort(collator.compare)[0];
       case "processors": return node.processors ?? undefined;
+      case "cpu_percent": return node.cpu_percent ?? undefined;
+      case "used_slots": return sumQueueSlots(node.queues, "used_slots");
+      case "slot_utilization": {
+        const used = sumQueueSlots(node.queues, "used_slots");
+        const total = sumQueueSlots(node.queues, "total_slots");
+        return used !== undefined && total > 0 ? used / total : undefined;
+      }
+      case "ram_utilization": {
+        const used = memoryBytes(node.memory_used);
+        const total = memoryBytes(node.memory_total);
+        return used !== undefined && total > 0 ? used / total : undefined;
+      }
       case "memory_total": return memoryBytes(node.memory_total);
       case "memory_free": return memoryBytes(node.m_mem_free?.value);
       default: return shortNode(node.name);
@@ -88,6 +101,8 @@ function nodeAvailability(queues, stale) {
   return "limited";
 }
 
+const availabilityRank = { down: 0, limited: 1, up: 2 };
+
 const availabilityLabels = {
   up: "nodeAvailable", limited: "nodeLimited", down: "nodeUnavailable",
 };
@@ -102,12 +117,9 @@ function cpuText(node, language) {
     new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 }).format(node.cpu_percent / 100);
 }
 
-function queueSlotTotals(queues) {
-  if (!queues.length || queues.some(queue => queue.used_slots == null || queue.total_slots == null)) return {};
-  return {
-    used: queues.reduce((sum, queue) => sum + queue.used_slots, 0),
-    total: queues.reduce((sum, queue) => sum + queue.total_slots, 0),
-  };
+function sumQueueSlots(queues, field) {
+  if (!queues.length || queues.some(queue => queue[field] == null)) return undefined;
+  return queues.reduce((sum, queue) => sum + queue[field], 0);
 }
 
 function slotsInUseWithZeroCapacity(queue) {
@@ -185,14 +197,16 @@ export function renderNodeCards(panel, snapshot) {
   const language = document.documentElement.lang;
   const number = new Intl.NumberFormat(language);
   const list = panel.querySelector(".cluster-list");
-  const nodes = filteredNodes(panel, snapshot.nodes, language);
   const fullNodes = new Map(snapshot.nodes.map(node => [node.name, node]));
+  const stale = snapshot.stale || !snapshot.updated_at;
+  const availabilityByName = new Map(snapshot.nodes.map(node => [node.name, nodeAvailability(node.queues, stale)]));
+  const nodes = filteredNodes(panel, snapshot.nodes, language, availabilityByName);
   panel.querySelector(".node-filter-empty").hidden = !snapshot.nodes.length || nodes.length > 0;
   list.replaceChildren(...nodes.map(node => {
     const card = document.createElement("li");
     card.className = "panel node-card";
     const fullNode = fullNodes.get(node.name);
-    const availability = nodeAvailability(fullNode.queues, snapshot.stale || !snapshot.updated_at);
+    const availability = availabilityByName.get(node.name);
     const heading = document.createElement("h2");
     const button = document.createElement("button");
     button.type = "button";
@@ -216,14 +230,16 @@ export function renderNodeCards(panel, snapshot) {
     heading.append(button);
     card.append(heading);
 
-    const slots = queueSlotTotals(node.queues);
-    const slotText = slots.total === undefined ? "—" : t("nodeMemoryUsage", {
-      used: number.format(slots.used), total: number.format(slots.total),
+    const slotsUsed = sumQueueSlots(node.queues, "used_slots");
+    const slotsTotal = sumQueueSlots(node.queues, "total_slots");
+    const slotText = slotsUsed === undefined && slotsTotal === undefined ? "—" : t("nodeMemoryUsage", {
+      used: slotsUsed === undefined ? "—" : number.format(slotsUsed),
+      total: slotsTotal === undefined ? "—" : number.format(slotsTotal),
     });
     for (const [label, value, used, total] of [
       ["nodeRAM", nodeMemoryText(node), memoryBytes(node.memory_used), memoryBytes(node.memory_total)],
       ["nodeCPU", cpuText(node, language), node.cpu_percent, 100],
-      ["nodeSlotUsage", slotText, slots.used, slots.total],
+      ["nodeSlotUsage", slotText, slotsUsed, slotsTotal],
     ]) {
       const row = document.createElement("div");
       row.className = "node-card-metric";

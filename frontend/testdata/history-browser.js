@@ -45,8 +45,8 @@ window.fetch = async (input) => {
             { name: "render.q", state: "d", used_slots: 0, reserved_slots: 0, total_slots: 0 },
           ],
         }, {
-          name: "node2.example.org", architecture: "lx-arm64", processors: 64,
-          memory_used: "80G", memory_total: "900G", m_mem_free: { value: "1T" },
+          name: "node2.example.org", architecture: "lx-arm64", processors: 64, cpu_percent: 0,
+          memory_used: "480G", memory_total: "900G", m_mem_free: { value: "1T" },
           queues: [{ name: "batch.q", state: "", used_slots: 0, total_slots: 16 }],
         }, {
           name: "node3.example.org", queues: [],
@@ -219,14 +219,25 @@ window.addEventListener("load", async () => {
     get("#node-details button").click();
     await waitFor(() => !get("#node-details").open && document.activeElement === get(".node-card-trigger"), "node dialog did not restore focus");
     const names = () => [...document.querySelectorAll(".node-card h2")].map(heading => heading.textContent).join();
+    const groups = [...document.querySelectorAll("#node-sort-by optgroup")];
+    assert(groups.map(group => group.label).join("|") === "General|Cantidades y capacidad|Utilización",
+      "node sort groups were not localized");
+    assert(groups.map(group => [...group.querySelectorAll("option")].map(option => option.value).join()).join("|") ===
+      "name,status,queue|processors,memory_total,memory_free,used_slots|cpu_percent,ram_utilization,slot_utilization",
+      "node sort options are not in the expected groups");
     const selectNodeOption = (id, value) => {
       const field = get(id);
       field.value = value;
       field.dispatchEvent(new Event("change", { bubbles: true }));
     };
     for (const [field, ascending, descending] of [
+      ["status", "node1,node3,node2", "node2,node3,node1"],
+      ["slot_utilization", "node2,node1,node3", "node1,node2,node3"],
       ["queue", "node2,node1,node3", "node1,node2,node3"],
       ["processors", "node2,node1,node3", "node1,node2,node3"],
+      ["cpu_percent", "node2,node1,node3", "node1,node2,node3"],
+      ["used_slots", "node2,node1,node3", "node1,node2,node3"],
+      ["ram_utilization", "node1,node2,node3", "node2,node1,node3"],
       ["memory_total", "node2,node1,node3", "node1,node2,node3"],
       ["memory_free", "node1,node2,node3", "node2,node1,node3"],
     ]) {

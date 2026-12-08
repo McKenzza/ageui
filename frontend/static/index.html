@@ -266,11 +266,22 @@
           </label>
           <label><span data-i18n="queueSortBy">Sort by</span>
             <select id="node-sort-by">
-              <option value="name" data-i18n="nodeName">Node name</option>
-              <option value="queue" data-i18n="queueSortName">Queue name</option>
-              <option value="processors" data-i18n="nodeProcessors">Logical processors</option>
-              <option value="memory_total" data-i18n="nodeRAM">RAM</option>
-              <option value="memory_free" data-i18n="nodeSchedulerMemory">Scheduler memory (m_mem_free)</option>
+              <optgroup label="General" data-i18n-label="nodeSortGeneral">
+                <option value="name" data-i18n="nodeName">Node name</option>
+                <option value="status" data-i18n="status">Status</option>
+                <option value="queue" data-i18n="queueSortName">Queue name</option>
+              </optgroup>
+              <optgroup label="Counts and capacity" data-i18n-label="nodeSortCapacity">
+                <option value="processors" data-i18n="nodeProcessorCount">Logical processor count</option>
+                <option value="memory_total" data-i18n="nodeRAMTotal">Total RAM</option>
+                <option value="memory_free" data-i18n="nodeSchedulerMemory">Scheduler memory (m_mem_free)</option>
+                <option value="used_slots" data-i18n="queueSortUsed">Used slots</option>
+              </optgroup>
+              <optgroup label="Utilization" data-i18n-label="nodeSortUtilization">
+                <option value="cpu_percent" data-i18n="nodeCPUUtilization">CPU utilization</option>
+                <option value="ram_utilization" data-i18n="nodeRAMUtilization">RAM utilization</option>
+                <option value="slot_utilization" data-i18n="nodeSlotPercent">Slot usage %</option>
+              </optgroup>
             </select>
           </label>
           <label><span data-i18n="queueSortOrder">Order</span>
