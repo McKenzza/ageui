@@ -19,14 +19,17 @@ type queueSlots struct {
 	Used      int  `json:"used_slots"`
 	Total     int  `json:"total_slots"`
 	Available *int `json:"available_slots,omitempty"`
+	Reserved  *int `json:"reserved_slots,omitempty"`
 }
 
 type queueUsageRow struct {
-	Name   string         `json:"name"`
-	Slots  *queueSlots    `json:"slots"`
-	Jobs   *queueJobStats `json:"jobs"`
-	Memory *queueMemory   `json:"memory,omitempty"`
-	CPU    *queueCPU      `json:"cpu,omitempty"`
+	Name      string         `json:"name"`
+	Slots     *queueSlots    `json:"slots"`
+	Jobs      *queueJobStats `json:"jobs"`
+	Memory    *queueMemory   `json:"memory,omitempty"`
+	CPU       *queueCPU      `json:"cpu,omitempty"`
+	UpdatedAt *time.Time     `json:"updated_at,omitempty"`
+	Stale     bool           `json:"stale,omitempty"`
 }
 
 type queueJobStats struct {
@@ -65,8 +68,10 @@ func summarizeQueueJobs(byOwner map[string][]job) map[string]queueJobStats {
 }
 
 type queueUsageCache struct {
-	mu    sync.RWMutex
-	slots map[string]queueSlots
+	mu        sync.RWMutex
+	slots     map[string]queueSlots
+	updatedAt *time.Time
+	stale     bool
 }
 
 func (g *gridEngine) queueUsage(ctx context.Context) (map[string]queueSlots, error) {
@@ -94,6 +99,7 @@ func parseQueueUsage(output string) (map[string]queueSlots, error) {
 	used := slices.Index(columns[2:], "USED") + 1
 	total := slices.Index(columns[2:], "TOTAL") + 1
 	available := slices.Index(columns[2:], "AVAIL") + 1
+	reserved := slices.Index(columns[2:], "RES") + 1
 	if used == 0 || total == 0 {
 		return nil, fmt.Errorf("qstat cluster queue header is missing slot columns")
 	}
@@ -112,14 +118,28 @@ func parseQueueUsage(output string) (map[string]queueSlots, error) {
 			return nil, fmt.Errorf("invalid qstat cluster queue slot counts")
 		}
 		slots := queueSlots{Used: busy, Total: capacity}
-		if available > 0 && available < len(fields) {
-			if free, err := strconv.Atoi(fields[available]); err == nil && free >= 0 {
-				slots.Available = &free
-			}
-		}
+		slots.Available = optionalQueueCount(fields, available)
+		slots.Reserved = optionalQueueCount(fields, reserved)
 		result[fields[0]] = slots
 	}
 	return result, nil
+}
+
+func optionalQueueCount(fields []string, column int) *int {
+	if column <= 0 || column >= len(fields) {
+		return nil
+	}
+	return nonnegativeInt(fields[column])
+}
+
+func (cache *queueUsageCache) record(slots map[string]queueSlots, err error) {
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	cache.stale = err != nil
+	if err == nil {
+		now := time.Now().UTC()
+		cache.slots, cache.updatedAt = slots, &now
+	}
 }
 
 func (cache *queueUsageCache) refresh(ctx context.Context, engine *gridEngine) {
@@ -131,9 +151,7 @@ func (cache *queueUsageCache) refresh(ctx context.Context, engine *gridEngine) {
 		slots, err := engine.queueUsage(queryCtx)
 		timedOut := queryCtx.Err() == context.DeadlineExceeded
 		cancel()
-		cache.mu.Lock()
-		cache.slots = slots
-		cache.mu.Unlock()
+		cache.record(slots, err)
 		duration := float64(time.Since(started)) / float64(time.Millisecond)
 		if err == nil {
 			slog.DebugContext(ctx, "grid_engine_queue_usage_refreshed", "duration_ms", duration, "queue_count", len(slots))
@@ -150,7 +168,7 @@ func (cache *queueUsageCache) refresh(ctx context.Context, engine *gridEngine) {
 
 func (cache *queueUsageCache) rows(configured []string, jobs map[string]queueJobStats, resources map[string]queueResources, stale bool) []queueUsageRow {
 	cache.mu.RLock()
-	slots := cache.slots
+	slots, updatedAt, slotsStale := cache.slots, cache.updatedAt, cache.stale
 	cache.mu.RUnlock()
 
 	names := make(map[string]*queueSlots, len(configured)+len(slots))
@@ -173,6 +191,9 @@ func (cache *queueUsageCache) rows(configured []string, jobs map[string]queueJob
 	rows := make([]queueUsageRow, 0, len(names))
 	for name, counts := range names {
 		row := queueUsageRow{Name: name, Slots: counts}
+		if counts != nil {
+			row.UpdatedAt, row.Stale = updatedAt, slotsStale
+		}
 		if jobs != nil {
 			stats := jobs[name]
 			row.Jobs = &stats

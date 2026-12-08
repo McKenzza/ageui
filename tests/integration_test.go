@@ -95,6 +95,7 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		do(t, http.MethodGet, "/api/jobs/history", "", nil, 401)
 		do(t, http.MethodGet, "/api/nodes", "", nil, 401)
 		do(t, http.MethodGet, "/api/nodes/status", "", nil, 401)
+		do(t, http.MethodGet, "/api/queues/hosts?queue=compute.q", "", nil, 401)
 		do(t, http.MethodGet, "/api/queues/usage", "", nil, 401)
 		credentials := url.Values{"username": {"alice"}, "password": {"wrong"}}
 		do(t, http.MethodPost, "/api/login", "", credentials, 403)
@@ -143,6 +144,12 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 			t.Fatalf("unexpected queues: %s", body)
 		}
 
+		_, body = do(t, http.MethodGet, "/api/queues/hosts?queue=compute.q", "", nil, 200)
+		if string(body) != "{\"hosts\":[\"node1.example.com\",\"node2.example.com\"],\"complete\":true}\n" {
+			t.Fatalf("unexpected configured queue hosts: %s", body)
+		}
+		do(t, http.MethodGet, "/api/queues/hosts?queue=missing.q", "", nil, 404)
+
 		_, body = do(t, http.MethodGet, "/api/nodes", "", nil, 200)
 		var nodes []string
 		decode(t, body, &nodes)
@@ -165,7 +172,7 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		deadline := time.Now().Add(5 * time.Second)
 		for {
 			_, body = do(t, http.MethodGet, "/api/queues/usage", "", nil, 200)
-			if strings.Contains(string(body), `"used_slots":12,"total_slots":24,"available_slots":10`) &&
+			if strings.Contains(string(body), `"used_slots":12,"total_slots":24,"available_slots":10,"reserved_slots":2`) &&
 				strings.Contains(string(body), `"count":2,"average_slots":3`) &&
 				strings.Contains(string(body), `"total_bytes":1099511627776,"reported_hosts":1,"total_hosts":1`) &&
 				strings.Contains(string(body), `"cpu":{"used_processors":40,"total_processors":128,"reported_hosts":1,"total_hosts":1`) {

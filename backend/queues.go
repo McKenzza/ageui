@@ -76,21 +76,54 @@ func readGridEngineNames(root, cell, directory, field, exclude string) ([]string
 }
 
 func readGridEngineField(path, field string) (string, error) {
+	fields, err := readGridEngineFields(path, field)
+	return fields[field], err
+}
+
+func readGridEngineFields(path string, names ...string) (map[string]string, error) {
 	file, err := os.Open(path)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer file.Close()
 
+	fields := make(map[string]string, len(names))
 	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 4096), 1024*1024)
+	var field string
+	var value strings.Builder
 	for scanner.Scan() {
 		line, _, _ := strings.Cut(scanner.Text(), "#")
 		line = strings.TrimSpace(line)
-		if end := strings.IndexAny(line, " \t"); end >= 0 && line[:end] == field {
-			return strings.TrimSpace(line[end:]), nil
+		if line == "" {
+			continue
 		}
+		if field == "" {
+			end := strings.IndexAny(line, " \t")
+			if end < 0 {
+				continue
+			}
+			field, line = line[:end], strings.TrimSpace(line[end:])
+		}
+		part, continued := strings.CutSuffix(line, "\\")
+		value.WriteString(part)
+		if continued {
+			value.WriteByte(' ')
+			continue
+		}
+		for _, name := range names {
+			if name == field {
+				fields[field] = strings.TrimSpace(value.String())
+				break
+			}
+		}
+		if len(fields) == len(names) {
+			break
+		}
+		field = ""
+		value.Reset()
 	}
-	return "", scanner.Err()
+	return fields, scanner.Err()
 }
 
 func splitQueueInstance(instance *string) (queue, node *string) {

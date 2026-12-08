@@ -33,3 +33,41 @@ func TestReadGridEngineQueues(t *testing.T) {
 		t.Fatalf("queues = %v, want %v", queues, want)
 	}
 }
+
+func TestReadQueueHostMembership(t *testing.T) {
+	root := t.TempDir()
+	spool := filepath.Join(root, "default", "spool", "qmaster")
+	for file, contents := range map[string]string{
+		"cqueues/main":      "qname main.q\nhostlist node1 @top \\\n node3\n",
+		"cqueues/empty":     "qname empty.q\nhostlist NONE\n",
+		"cqueues/partial":   "qname partial.q\nhostlist node4 @missing @cycle\n",
+		"cqueues/all":       "qname all.q\nhostlist @all\n",
+		"hostgroups/@top":   "group_name @top\nhostlist node1, @nested\n",
+		"hostgroups/@sub":   "group_name @nested\nhostlist node2 node3\n",
+		"hostgroups/@cycle": "group_name @cycle\nhostlist @cycle\n",
+		"exec_hosts/node1":  "hostname node1\n",
+		"exec_hosts/global": "hostname global\n",
+	} {
+		path := filepath.Join(spool, file)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := readQueueHostMembership(root, "default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]queueHostMembership{
+		"main.q":    {Hosts: []string{"node1", "node2", "node3"}, Complete: true},
+		"empty.q":   {Hosts: []string{}, Complete: true},
+		"partial.q": {Hosts: []string{"node4"}},
+		"all.q":     {Hosts: []string{"node1"}, Complete: true},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("queue host membership = %+v, want %+v", got, want)
+	}
+}

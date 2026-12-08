@@ -34,6 +34,7 @@ type application struct {
 	jobDetails      func(context.Context, int) ([]jobDetailField, error)
 	queues          []string
 	queueUsage      queueUsageCache
+	queueHosts      queueHostCache
 	nodes           []string
 	nodeStatus      nodeStatusCache
 	accounting      accountingIndex
@@ -80,10 +81,11 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	jobDetailsRoute = r.Method == http.MethodGet && !jobHistory && jobDetailsRoute && jobDetailsID != "" && !strings.Contains(jobDetailsID, "/")
 	queueList := r.Method == http.MethodGet && r.URL.Path == "/api/queues"
 	queueUsage := r.Method == http.MethodGet && r.URL.Path == "/api/queues/usage"
+	queueHosts := r.Method == http.MethodGet && r.URL.Path == "/api/queues/hosts"
 	nodeStatus := r.Method == http.MethodGet && r.URL.Path == "/api/nodes/status"
 	nodeList := r.Method == http.MethodGet && r.URL.Path == "/api/nodes"
 	switch {
-	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || nodeList || nodeStatus || jobHistory || jobHistoryDetails || jobDetailsRoute:
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || jobHistory || jobHistoryDetails || jobDetailsRoute:
 		if manualRefresh && r.Header.Get("Origin") != a.origin {
 			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
 			return
@@ -106,6 +108,15 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if queueList {
 			writeJSON(w, http.StatusOK, a.queues)
+			return
+		}
+		if queueHosts {
+			hosts, found := a.queueHosts.lookup(r.URL.Query().Get("queue"))
+			if !found {
+				writeError(w, http.StatusNotFound, "queue_hosts_unavailable", "Конфигурация хостов очереди недоступна.")
+				return
+			}
+			writeJSON(w, http.StatusOK, hosts)
 			return
 		}
 		if queueUsage {
@@ -268,6 +279,7 @@ func main() {
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL}
 	go app.sessions.cleanup(ctx)
 	go app.queueUsage.refresh(ctx, engine)
+	go app.queueHosts.refresh(ctx, cfg.sgeRoot, cfg.sgeCell)
 	go app.nodeStatus.refresh(ctx, engine)
 	server := &http.Server{
 		Addr: cfg.listen, Handler: logging.Access(logger, app, true),

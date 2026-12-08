@@ -9,7 +9,7 @@ const queueStates = {
   s: "suspended", S: "suspended", u: "nodeQueueUnreachable",
 };
 
-function queueStatus(state) {
+export function queueStatus(state) {
   if (state == null) return "—";
   if (!state) return t("nodeQueueEnabled");
   return [...new Set([...state].map(code => queueStates[code] ? t(queueStates[code]) : code))].join(" · ");
@@ -24,7 +24,7 @@ function memoryBytes(value) {
   return Number.isFinite(bytes) ? bytes : undefined;
 }
 
-function queueName(queue) {
+export function queueName(queue) {
   return queue.name.split("@")[0];
 }
 
@@ -92,8 +92,9 @@ const details = document.querySelector("#node-details");
 const detailsHeading = document.querySelector("#node-details-heading");
 const detailsContent = document.querySelector("#node-details-content");
 let openNode;
+let detailsReturnFocus;
 
-function nodeAvailability(queues, stale) {
+export function nodeAvailability(queues, stale) {
   if (stale || queues.length === 0) return "limited";
   if (queues.every(queue => /[cCdDEosuS]/.test(queue.state ?? ""))) return "down";
   if (queues.every(queue => queue.state === "" && queue.used_slots != null &&
@@ -101,18 +102,18 @@ function nodeAvailability(queues, stale) {
   return "limited";
 }
 
-const availabilityRank = { down: 0, limited: 1, up: 2 };
+export const availabilityRank = { down: 0, limited: 1, up: 2 };
 
 const availabilityLabels = {
   up: "nodeAvailable", limited: "nodeLimited", down: "nodeUnavailable",
 };
 
-function nodeMemoryText(node) {
+export function nodeMemoryText(node) {
   if (node.memory_used == null && node.memory_total == null) return "—";
   return t("nodeMemoryUsage", { used: node.memory_used ?? "—", total: node.memory_total ?? "—" });
 }
 
-function cpuText(node, language) {
+export function cpuText(node, language) {
   return node.cpu_percent == null ? "—" :
     new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 }).format(node.cpu_percent / 100);
 }
@@ -186,11 +187,19 @@ function renderNodeDetails(node, snapshot) {
   }
 }
 
+export function showNodeDetails(node, snapshot, returnFocus) {
+  openNode = node.name;
+  detailsReturnFocus = returnFocus;
+  renderNodeDetails(node, snapshot);
+  details.showModal();
+}
+
 details.addEventListener("close", () => {
   if (details.open || !openNode) return;
   const button = document.querySelector(`.node-card-trigger[data-node-name="${CSS.escape(openNode)}"]`);
-  (button ?? document.querySelector("#node-name-search")).focus();
+  (detailsReturnFocus?.() ?? button ?? document.querySelector("#node-name-search")).focus();
   openNode = undefined;
+  detailsReturnFocus = undefined;
 });
 
 export function renderNodeCards(panel, snapshot) {
@@ -222,11 +231,7 @@ export function renderNodeCards(panel, snapshot) {
     name.className = "node-card-name";
     name.textContent = shortNode(node.name);
     button.append(dot, name);
-    button.addEventListener("click", () => {
-      openNode = node.name;
-      renderNodeDetails(fullNode, snapshot);
-      details.showModal();
-    });
+    button.addEventListener("click", () => showNodeDetails(fullNode, snapshot));
     heading.append(button);
     card.append(heading);
 

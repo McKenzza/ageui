@@ -1,5 +1,6 @@
 import { t } from "./i18n.js";
 import { renderNodeCards } from "./node-cards.js";
+import { queueDetails, showQueueDetails, updateQueueDetails } from "./queue-details.js";
 import { renderQueueSlotChart } from "./queue-slot-chart.js";
 import { usageMeter } from "./usage-meter.js";
 
@@ -126,12 +127,22 @@ function renderQueueUsage() {
   renderQueueSlotChart(queueOverview, matching);
   const queues = sortedQueues(matching, queueSortBy.value, queueSortOrder.value, language);
   queuesPanel.querySelector(".queue-filter-empty").hidden = !queueUsage.length || queues.length > 0;
-  list.replaceChildren(...queues.map(({ name, slots, jobs, memory, cpu }) => {
+  list.replaceChildren(...queues.map(queue => {
+    const { name, slots, jobs, memory, cpu } = queue;
     const row = document.createElement("li");
     row.className = "panel queue-usage";
-    const title = document.createElement("span");
-    title.className = "queue-usage-name";
+    const title = document.createElement("button");
+    title.type = "button";
+    title.className = "job-details-trigger queue-usage-name";
+    title.dataset.queue = name;
     title.textContent = name;
+    title.setAttribute("aria-haspopup", "dialog");
+    title.addEventListener("click", () => {
+      showQueueDetails(queue, queueNodeSnapshot(), catalogs.get(nodesPanel));
+      if (!nodeSnapshot?.updated_at && catalogs.get(nodesPanel) !== "catalogLoading") {
+        void loadCatalog(nodesPanel);
+      }
+    });
     const summary = document.createElement("span");
     summary.className = "queue-usage-summary";
     row.append(title, summary);
@@ -180,6 +191,15 @@ function renderQueueUsage() {
   list.hidden = queues.length === 0;
 }
 
+function queueNodeSnapshot() {
+  if (nodeSnapshot && catalogs.get(nodesPanel) === "catalogUnavailable") return { ...nodeSnapshot, stale: true };
+  return nodeSnapshot;
+}
+
+function refreshQueueDetails() {
+  if (queueDetails.open) updateQueueDetails(queueUsage, queueNodeSnapshot(), catalogs.get(nodesPanel));
+}
+
 function renderCatalogStatus(panel) {
   const status = panel.querySelector(".catalog-status");
   const message = catalogs.get(panel);
@@ -197,6 +217,7 @@ function renderCatalogStatus(panel) {
 
 async function loadCatalog(panel) {
   catalogs.set(panel, "catalogLoading");
+  if (panel === nodesPanel && !nodeSnapshot?.updated_at) refreshQueueDetails();
   if (panel === queuesPanel ? queueUsage === undefined : nodeSnapshot === undefined) renderCatalogStatus(panel);
   try {
     const response = await fetch(panel.dataset.catalog, { signal: AbortSignal.timeout(10000) });
@@ -220,6 +241,7 @@ async function loadCatalog(panel) {
     catalogs.set(panel, "catalogUnavailable");
   }
   renderCatalogStatus(panel);
+  refreshQueueDetails();
 }
 
 for (const tab of tabs) {
@@ -279,7 +301,8 @@ nodesPanel.querySelector("#node-name-search").addEventListener("input", updateNo
 
 setInterval(() => {
   for (const panel of [queuesPanel, nodesPanel]) {
-    if (!document.hidden && !panel.hidden && catalogs.get(panel) !== "catalogLoading") {
+    const visible = !panel.hidden || (panel === nodesPanel && queueDetails.open);
+    if (!document.hidden && visible && catalogs.get(panel) !== "catalogLoading") {
       void loadCatalog(panel);
     }
   }
@@ -288,5 +311,6 @@ setInterval(() => {
 document.addEventListener("languagechange", () => {
   if (queueUsage !== undefined) renderQueueUsage();
   updateNodes();
+  refreshQueueDetails();
   for (const panel of catalogs.keys()) renderCatalogStatus(panel);
 });

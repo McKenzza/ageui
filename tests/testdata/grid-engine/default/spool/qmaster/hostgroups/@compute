@@ -1,0 +1,2 @@
+group_name @compute
+hostlist node2.example.com

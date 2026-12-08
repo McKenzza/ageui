@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 )
@@ -16,14 +17,21 @@ idle.q                             -NA-      0      0      0      0      0     0
 	}
 	cache := &queueUsageCache{slots: slots}
 	got := cache.rows([]string{"compute.q", "inactive.q"}, nil, nil, false)
-	ten, zero := 10, 0
+	ten, two, zero := 10, 2, 0
 	want := []queueUsageRow{
-		{Name: "compute.q", Slots: &queueSlots{Used: 12, Total: 24, Available: &ten}},
-		{Name: "idle.q", Slots: &queueSlots{Available: &zero}},
+		{Name: "compute.q", Slots: &queueSlots{Used: 12, Total: 24, Available: &ten, Reserved: &two}},
+		{Name: "idle.q", Slots: &queueSlots{Available: &zero, Reserved: &zero}},
 		{Name: "inactive.q"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("unexpected queue usage: %+v", got)
+	}
+	cache.record(slots, nil)
+	fresh := cache.rows(nil, nil, nil, false)[0]
+	cache.record(nil, errors.New("qstat unavailable"))
+	stale := cache.rows(nil, nil, nil, false)[0]
+	if fresh.UpdatedAt == nil || fresh.Stale || !stale.Stale || stale.UpdatedAt != fresh.UpdatedAt || stale.Slots.Used != 12 {
+		t.Fatal("queue snapshot was not preserved after a failed refresh")
 	}
 	if _, err := parseQueueUsage("CLUSTER QUEUE CQLOAD USED TOTAL\nq 0 broken 12"); err == nil {
 		t.Fatal("invalid slot counts were accepted")

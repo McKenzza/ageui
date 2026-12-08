@@ -7,6 +7,8 @@ import { refreshInterval } from "./settings.js";
 let allJobs = [];
 let configuredQueues = [];
 let queueCatalogLoaded = false;
+let jobsLoaded = false;
+let queueFromDetails;
 
 const filter = document.querySelector("#status");
 const queueFilter = document.querySelector("#queue-filter");
@@ -233,7 +235,7 @@ function updateFilter(select, values) {
 }
 
 function updateFilters() {
-  updateFilter(queueFilter, [...configuredQueues, ...allJobs.map(job => job.queue)]);
+  updateFilter(queueFilter, [queueFromDetails, ...configuredQueues, ...allJobs.map(job => job.queue)]);
   updateFilter(nodeFilter, allJobs.map(job => shortNode(job.node)));
 }
 
@@ -249,6 +251,25 @@ function render() {
   empty.hidden = jobs.length > 0;
 }
 
+export function countOwnQueueJobs(name) {
+  if (!jobsLoaded) return undefined;
+  return new Set(allJobs.filter(job => job.queue === name).map(job => job.id)).size;
+}
+
+export function showOwnQueueJobs(name) {
+  queueFromDetails = name;
+  updateFilters();
+  filter.value = "all";
+  nodeFilter.value = "";
+  queueFilter.value = name;
+  const tab = document.querySelector('.cluster-nav [aria-controls="my-jobs-view"]');
+  tab.click();
+  document.querySelector("#show-active-jobs").click();
+  render();
+  (document.querySelector("#jobs-screen").hidden ? tab : queueFilter).focus();
+}
+
+queueFilter.addEventListener("change", () => { queueFromDetails = undefined; });
 for (const control of [filter, queueFilter, nodeFilter]) control.addEventListener("change", render);
 
 const error = document.querySelector("#request-error");
@@ -410,6 +431,7 @@ async function refreshJobs(manual = false) {
       throw new Error("Cannot load jobs");
     }
     allJobs = await response.json();
+    jobsLoaded = true;
     updateFilters();
     const username = response.headers.get("X-AgeUI-Username");
     if (username) {
@@ -423,6 +445,7 @@ async function refreshJobs(manual = false) {
     if (Number.isFinite(updatedAt)) snapshotUpdatedAt = updatedAt;
     showError(stale ? "jobsStale" : "");
     document.querySelector("#jobs-screen").hidden = false;
+    document.dispatchEvent(new Event("jobsupdated"));
     if (!queueCatalogLoaded) void loadQueueCatalog();
   } catch {
     showError("loadFailed");

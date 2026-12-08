@@ -1,4 +1,5 @@
 const historyRequests = [];
+let queueHostConfigUnavailable = false;
 const job = {
   id: 42, name: "Long-job-name-".repeat(12), queue: "compute.q", node: "node1.example.org",
   submission_time: 1700000000, end_time: 1700000200, failed: 0, exit_status: 0,
@@ -12,6 +13,7 @@ window.fetch = async (input) => {
         { id: 33, name: "waiting job", status: "pending", slots: 4 },
         { id: 34, name: "unknown wait", status: "pending", slots: 2 },
         { id: 35, name: "memory wait", status: "pending", slots: 1 },
+        { id: 36, name: "running in compute", status: "running", slots: 2, queue: "compute.q" },
       ], { headers: { "X-AgeUI-Username": "alice" } });
     case "/api/jobs/33":
       return Response.json([{ name: "scheduling info", value: [
@@ -52,11 +54,17 @@ window.fetch = async (input) => {
           name: "node3.example.org", queues: [],
         }],
       });
+    case "/api/queues/hosts":
+      if (!queueHostConfigUnavailable && searchParams.get("queue") === "compute.q") {
+        return Response.json({ hosts: ["node1.example.org", "node12.example.org", "node2.example.org"], complete: true });
+      }
+      return new Response(null, { status: 404 });
     case "/api/queues/usage":
       return Response.json([
         { name: "unavailable.q", slots: null, jobs: null },
         {
-          name: "compute.q", slots: { used_slots: 10, total_slots: 20, available_slots: 10 },
+          name: "compute.q", slots: { used_slots: 10, total_slots: 20, available_slots: 8, reserved_slots: 2 },
+          updated_at: "2026-12-08T10:00:00Z", stale: true,
           jobs: { count: 4, average_slots: 2.5 },
           memory: { used_bytes: 8 * 1024 ** 3, total_bytes: 16 * 1024 ** 3, reported_hosts: 2, total_hosts: 3, stale: true },
           cpu: { used_processors: 40, total_processors: 128, reported_hosts: 1, total_hosts: 3, stale: true },
@@ -291,6 +299,42 @@ window.addEventListener("load", async () => {
       reference.remove();
     }
     queueSearch.dispatchEvent(new Event("input"));
+    const queueTrigger = get('.queue-usage-name[data-queue="compute.q"]');
+    const queueDialog = get("#queue-details");
+    queueTrigger.focus();
+    queueTrigger.click();
+    assert(queueDialog.open && get("#queue-details-heading").textContent === "compute.q",
+      "queue card did not open its details");
+    assert([...get("#queue-details-slots").querySelectorAll("dd")].map(node => node.textContent).join() === "10,8,2,20" &&
+      get("#queue-details-slots-status").textContent.includes("desactualizados"),
+      "queue details did not show scheduler slot counts and freshness");
+    assert(get("#queue-details-job-count").textContent === "1", "queue details did not count the signed-in user's jobs");
+    const configuredHosts = () => [...document.querySelectorAll("#queue-details-hosts li")].map(node => node.textContent);
+    await waitFor(() => configuredHosts().join() === "node1,node2,node12",
+      "queue card did not list configured hosts without telemetry");
+    const queueNode = () => get("#queue-details-nodes button");
+    await waitFor(() => Boolean(queueNode()), "queue node metrics did not load");
+    assert(get("#queue-details-nodes").children.length === 1 && queueNode().textContent === "node1" &&
+      get("#queue-details-nodes").textContent.includes("515.747G") &&
+      get(".queue-instance-state").textContent.includes("Deshabilitada"), "queue nodes were not scoped or rendered");
+    queueNode().focus();
+    queueNode().click();
+    assert(get("#node-details").open && queueDialog.open, "queue node link did not open the node card");
+    get("#node-details button").click();
+    await waitFor(() => !get("#node-details").open && document.activeElement === queueNode(), "node dialog did not return to queue");
+    queueDialog.querySelector("form button").click();
+    await waitFor(() => !queueDialog.open && document.activeElement === queueTrigger, "queue details did not restore focus");
+    queueHostConfigUnavailable = true;
+    queueTrigger.click();
+    await waitFor(() => configuredHosts().join() === "node1" &&
+      get("#queue-details-hosts-status").textContent.includes("instantánea"),
+      "queue host list did not fall back to the latest node snapshot");
+    get("#queue-details-open-jobs").click();
+    await waitFor(() => !queueDialog.open && document.activeElement === get("#queue-filter"),
+      "queue job shortcut did not focus the active jobs filter");
+    assert(!get("#my-jobs-view").hidden && !get("#active-jobs-view").hidden &&
+      get("#queue-filter").value === "compute.q" && get("#jobs").rows.length === 1 &&
+      get("#jobs").textContent.includes("running in compute"), "queue job shortcut did not filter the user's active jobs");
     get('[aria-controls="nodes-view"]').click();
     await waitFor(() => Boolean(get(".node-card")), "node metrics did not load");
     const node = get(".node-card");

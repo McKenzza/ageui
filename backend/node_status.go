@@ -47,7 +47,7 @@ type qhostValue struct {
 	Value string `xml:",chardata"`
 }
 
-func qhostNumber(value string) *int {
+func nonnegativeInt(value string) *int {
 	if n, err := strconv.Atoi(value); err == nil && n >= 0 {
 		return &n
 	}
@@ -89,7 +89,7 @@ func parseNodeStatus(output []byte) ([]nodeStatus, error) {
 			case "arch_string", "arch":
 				node.Architecture = value
 			case "num_proc":
-				node.Processors = qhostNumber(value)
+				node.Processors = nonnegativeInt(value)
 			case "load_avg":
 				node.Load = value
 			case "mem_used":
@@ -122,11 +122,11 @@ func parseNodeStatus(output []byte) ([]nodeStatus, error) {
 				case "state_string":
 					queue.State = &value
 				case "slots_used":
-					queue.Used = qhostNumber(value)
+					queue.Used = nonnegativeInt(value)
 				case "slots_resv":
-					queue.Reserved = qhostNumber(value)
+					queue.Reserved = nonnegativeInt(value)
 				case "slots":
-					queue.Total = qhostNumber(value)
+					queue.Total = nonnegativeInt(value)
 				}
 			}
 			node.Queues = append(node.Queues, queue)

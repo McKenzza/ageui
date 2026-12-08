@@ -359,6 +359,30 @@
       </section>
     </div>
   </dialog>
+  <dialog id="queue-details" class="confirmation" aria-labelledby="queue-details-heading">
+    <form method="dialog" class="job-details-header">
+      <h2 id="queue-details-heading"></h2>
+      <button class="settings-action" type="submit" data-i18n="close" autofocus>Close</button>
+    </form>
+    <div class="job-details-content">
+      <dl class="node-metrics" id="queue-details-slots"></dl>
+      <p class="queue-overview-note" id="queue-details-slots-status"></p>
+      <div class="queue-details-jobs">
+        <p><span data-i18n="jobsHeading">My jobs</span> <strong id="queue-details-job-count">—</strong></p>
+        <button id="queue-details-open-jobs" type="button" class="settings-action" data-i18n="queueOpenMyJobs">Open my jobs</button>
+      </div>
+      <section aria-labelledby="queue-details-hosts-heading">
+        <h3 id="queue-details-hosts-heading" data-i18n="queueHosts">Queue hosts</h3>
+        <p id="queue-details-hosts-status" class="queue-overview-note" role="status"></p>
+        <ul id="queue-details-hosts" class="queue-host-list"></ul>
+      </section>
+      <section aria-labelledby="queue-details-nodes-heading">
+        <h3 id="queue-details-nodes-heading" data-i18n="nodesTab">Nodes</h3>
+        <p class="queue-overview-note" id="queue-details-nodes-status" role="status"></p>
+        <ul class="node-queues" id="queue-details-nodes"></ul>
+      </section>
+    </div>
+  </dialog>
   <dialog id="node-details" class="confirmation" aria-labelledby="node-details-heading">
     <form method="dialog" class="job-details-header">
       <h2 id="node-details-heading"></h2>

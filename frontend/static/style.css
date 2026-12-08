@@ -402,13 +402,13 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   overflow-wrap: anywhere;
   cursor: pointer;
 }
-:is(#job-details, #node-details) {
+:is(#job-details, #node-details, #queue-details) {
   inline-size: min(64rem, calc(100% - 2rem));
   max-block-size: calc(100dvh - 2rem);
   padding: 0;
   overflow: hidden;
 }
-:is(#job-details, #node-details)[open] { display: flex; flex-direction: column; }
+:is(#job-details, #node-details, #queue-details)[open] { display: flex; flex-direction: column; }
 .job-details-header {
   display: flex;
   flex: none;
@@ -427,7 +427,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   padding: 1rem;
 }
 @media (max-width: 40rem) {
-  :is(#job-details, #node-details) {
+  :is(#job-details, #node-details, #queue-details) {
     position: fixed;
     inset: 0;
     inline-size: 100%;
@@ -801,12 +801,15 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 
 .queue-cards:not([hidden]) { display: grid; gap: .65rem; }
 .queue-usage {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: .3rem .75rem;
 }
-.queue-usage-name { font-weight: 600; }
+.queue-usage-name { font-weight: 600; justify-self: start; }
+.queue-usage-name::after { content: ""; position: absolute; inset: 0; }
+.queue-usage:has(.queue-usage-name:is(:hover, :focus-visible)) { border-color: var(--field-border); }
 .queue-usage-summary { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; text-align: end; }
 .queue-usage-details {
   grid-column: 1 / -1;
@@ -1035,3 +1038,51 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   .queue-overview { text-align: center; }
   .queue-slot-chart { margin-inline: auto; }
 }
+
+.queue-details-jobs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-block-start: 1rem;
+  padding-block: .65rem;
+  border-block: 1px solid var(--divider);
+}
+.queue-details-jobs p { margin: 0; }
+#queue-details-heading { overflow-wrap: anywhere; min-inline-size: 0; }
+#queue-details-hosts-heading, #queue-details-nodes-heading { margin-block-end: .3rem; }
+.queue-host-list:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+.queue-host-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.queue-host-list li {
+  min-inline-size: 0;
+  padding: .18rem .5rem;
+  border-radius: .35rem;
+  background: var(--table-head);
+  color: var(--text);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+#queue-details-nodes { display: grid; gap: .55rem; margin-block-end: 0; }
+#queue-details-nodes li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  padding: .6rem .75rem;
+  gap: .3rem .6rem;
+  border: 1px solid var(--border);
+  border-radius: .55rem;
+}
+#queue-details-nodes button { justify-self: start; font-weight: 600; }
+#queue-details-nodes .queue-instance-state { font-size: .875rem; text-align: end; }
+#queue-details-nodes .queue-instance-state[data-rank="0"] { color: var(--error-text); }
+#queue-details-nodes .queue-instance-state[data-rank="1"] { color: var(--pending-text); }
+.queue-instance-slots, .queue-instance-metrics { grid-column: 1 / -1; font-size: .875rem; }
