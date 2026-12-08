@@ -1,4 +1,6 @@
 export default {
+  "jobWaitingHostMemory": "Memoria insuficiente en {host} ({resource}): se solicitó {requested}, disponible {available}.",
+  "jobWaitingHostResource": "El recurso {resource} en {host} no cumple la solicitud: se solicitó {requested}, se ofrece {available}.",
   "jobWaitingTitle": "Motivos de espera",
   "jobWaitingDetails": "Detalles del planificador",
   "jobWaitingHold": "El trabajo está retenido.",

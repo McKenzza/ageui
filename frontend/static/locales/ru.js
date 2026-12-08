@@ -1,4 +1,6 @@
 export default {
+  "jobWaitingHostMemory": "Недостаточно памяти на узле {host} ({resource}): запрошено {requested}, доступно {available}.",
+  "jobWaitingHostResource": "Ресурс {resource} на узле {host} не соответствует запросу: запрошено {requested}, узел предлагает {available}.",
   "jobWaitingTitle": "Причины ожидания",
   "jobWaitingDetails": "Подробности планировщика",
   "jobWaitingHold": "Задача удерживается.",

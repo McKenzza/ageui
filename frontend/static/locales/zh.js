@@ -1,4 +1,6 @@
 export default {
+  "jobWaitingHostMemory": "节点 {host} 的内存不足（{resource}）：请求 {requested}，可用 {available}。",
+  "jobWaitingHostResource": "节点 {host} 的资源 {resource} 不符合请求：请求 {requested}，节点提供 {available}。",
   "jobWaitingTitle": "等待原因",
   "jobWaitingDetails": "调度器详情",
   "jobWaitingHold": "作业处于挂起等待状态。",

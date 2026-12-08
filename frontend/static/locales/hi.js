@@ -1,4 +1,6 @@
 export default {
+  "jobWaitingHostMemory": "{host} पर पर्याप्त मेमोरी नहीं है ({resource}): अनुरोधित {requested}, उपलब्ध {available}।",
+  "jobWaitingHostResource": "{host} पर संसाधन {resource} अनुरोध से मेल नहीं खाता: अनुरोधित {requested}, नोड पर उपलब्ध {available}।",
   "jobWaitingTitle": "प्रतीक्षा के कारण",
   "jobWaitingDetails": "शेड्यूलर का विवरण",
   "jobWaitingHold": "कार्य होल्ड पर है।",

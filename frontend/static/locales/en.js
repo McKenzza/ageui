@@ -1,4 +1,6 @@
 export default {
+  "jobWaitingHostMemory": "Not enough memory on {host} ({resource}): requested {requested}, available {available}.",
+  "jobWaitingHostResource": "{resource} on {host} does not meet the request: requested {requested}, offered {available}.",
   "jobWaitingTitle": "Scheduling status",
   "jobWaitingDetails": "Scheduler details",
   "jobWaitingHold": "The job is on hold.",

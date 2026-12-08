@@ -74,9 +74,9 @@ function renderWaiting(job, fields) {
   const output = fields.filter(field => field.name === "scheduling info").map(field => field.value).join("\n").trim();
   const reasons = summarizeWaiting(output);
   const number = new Intl.NumberFormat(document.documentElement.lang);
-  waitingReasons.replaceChildren(...reasons.map(({ key, count, environment }) => {
+  waitingReasons.replaceChildren(...reasons.map(({ key, count, environment, values }) => {
     const item = document.createElement("li");
-    item.textContent = t(key, { environment });
+    item.textContent = t(key, values ?? { environment });
     if (count) item.textContent += ` · ${t("jobWaitingQueueCount", { count: number.format(count) })}`;
     return item;
   }));

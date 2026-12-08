@@ -1,4 +1,6 @@
 export default {
+  "jobWaitingHostMemory": "Nedovoljno memorije na čvoru {host} ({resource}): traženo {requested}, dostupno {available}.",
+  "jobWaitingHostResource": "Resurs {resource} na čvoru {host} ne ispunjava zahtev: traženo {requested}, ponuđeno {available}.",
   "jobWaitingTitle": "Razlozi čekanja",
   "jobWaitingDetails": "Detalji planera",
   "jobWaitingHold": "Zadatak je zadržan.",

@@ -11,6 +11,7 @@ window.fetch = async (input) => {
       return Response.json([
         { id: 33, name: "waiting job", status: "pending", slots: 4 },
         { id: 34, name: "unknown wait", status: "pending", slots: 2 },
+        { id: 35, name: "memory wait", status: "pending", slots: 1 },
       ], { headers: { "X-AgeUI-Username": "alice" } });
     case "/api/jobs/33":
       return Response.json([{ name: "scheduling info", value: [
@@ -22,6 +23,14 @@ window.fetch = async (input) => {
       ].join("\n") }]);
     case "/api/jobs/34":
       return Response.json([]);
+    case "/api/jobs/35":
+      return Response.json([{ name: "scheduling info", value: [
+        'queue instance "compute.q@node1" dropped because it is full',
+        'queue instance "compute.q@node2" dropped because host slots are full',
+        'All queues dropped because of overload or full',
+        '(-l hostname=node-c04,m_mem_free=1500G,versionOS=8|7) cannot run at host "node-c04" because',
+        'it offers only hc:m_mem_free=515.747G',
+      ].join("\n") }]);
     case "/api/queues":
       return Response.json(["compute.q"]);
     case "/api/queues/usage":
@@ -82,6 +91,13 @@ window.addEventListener("load", async () => {
     assert(!get("#job-waiting-note").hidden && get("#job-waiting-details").hidden, "missing scheduler information was not handled");
     get(".job-details-header button").click();
     await waitFor(() => !get("#job-details").open, "second waiting job details did not close");
+    pending()[2].click();
+    await waitFor(() => !get("#job-waiting").hidden, "memory shortage explanation did not load");
+    const memoryReason = get("#job-waiting-reasons").textContent;
+    assert(memoryReason === "Not enough memory on node-c04 (m_mem_free): requested 1500G, available 515.747G.", "target host memory shortage was lost in slot diagnostics");
+    assert(get("#job-waiting-output").textContent.includes("host slots are full"), "slot diagnostics were removed from the original output");
+    get(".job-details-header button").click();
+    await waitFor(() => !get("#job-details").open, "memory shortage details did not close");
     get("#show-job-history").click();
     await waitFor(() => page() === "Page 1/1", "initial history page did not load");
     assert(get("#active-jobs-view").hidden, "active jobs remained visible");
