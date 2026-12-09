@@ -476,10 +476,21 @@
       <div class="utilization-history-header">
         <p id="utilization-history-selection" hidden></p>
         <label>
+          <span data-i18n="utilizationHistoryMode">View</span>
+          <select id="utilization-history-mode">
+            <option value="sum" data-i18n="utilizationHistorySum">Total</option>
+            <option value="separate" data-i18n="utilizationHistorySeparate">Separate</option>
+          </select>
+        </label>
+        <label>
           <span data-i18n="queueHistoryPeriod">Period</span>
           <select id="utilization-history-period">
             <option value="custom" data-i18n="queueHistoryCustom">Custom</option>
           </select>
+        </label>
+        <label id="utilization-history-line-pages" hidden>
+          <span data-i18n="utilizationHistoryLines">Lines</span>
+          <select id="utilization-history-line-page"></select>
         </label>
       </div>
       <form id="utilization-history-dates" hidden>

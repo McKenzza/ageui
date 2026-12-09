@@ -91,6 +91,20 @@ window.fetch = async (input, options) => {
       const step = 60;
       const latest = Math.floor(Number(query.get("to")) / step) * step - step;
       const names = query.getAll("name");
+      if (query.get("mode") === "separate") {
+        const ram = query.get("view") === "node_ram";
+        const values = {
+          "compute.q": [10, 20], "compute.q-idle": [0, 20],
+          "node1.example.org": ram ? [512, 1024] : [40, 128],
+          "node2.example.org": ram ? [256, 1024] : [0, 64],
+        };
+        const scale = ram ? 1024 ** 3 : 1;
+        const series = names.filter(name => values[name] || name.startsWith("extra-")).map(name => {
+          const [used, total] = values[name] ?? [3, 10];
+          return { name, points: [{ at: latest, used: used * scale, total: total * scale, samples: 1 }] };
+        });
+        return Response.json({ step_seconds: step, series });
+      }
       if (query.get("kind") === "node") {
         const node1 = names.includes("node1.example.org");
         const node2 = names.includes("node2.example.org");
@@ -446,6 +460,38 @@ window.addEventListener("load", async () => {
     historyChart.update("none");
     assert(historyChart.tooltip.body?.[0]?.lines[0].includes("10 de 40"),
       "slot history tooltip did not show occupied and total slots");
+    const historyMode = get("#utilization-history-mode");
+    const changeHistoryMode = value => {
+      historyMode.value = value;
+      historyMode.dispatchEvent(new Event("change"));
+    };
+    const plottedLines = () => window.Chart.getChart(slotHistoryCanvas)?.data.datasets ?? [];
+    changeHistoryMode("separate");
+    await waitFor(() => plottedLines().length === 2, "queue history did not switch to separate lines");
+    assert(plottedLines().map(line => line.label).join() === "compute.q,compute.q-idle" &&
+      plottedLines().map(line => line.data[0].y).join() === "50,0" &&
+      plottedLines()[0].borderColor !== plottedLines()[1].borderColor &&
+      queueHistoryRequests.at(-1).get("from") === historyRequest.get("from"),
+      "separate queue lines lost their labels, values, colors or time range");
+    const { updateUtilizationSelection } = await import("/utilization-history.js");
+    updateUtilizationSelection("queue", ["compute.q", ...Array.from({ length: 12 }, (_, index) => `extra-${index}.q`)]);
+    const linePage = get("#utilization-history-line-page");
+    assert(!get("#utilization-history-line-pages").hidden && linePage.options.length === 2,
+      "large selections did not offer pages of lines");
+    const legend = () => window.Chart.getChart(slotHistoryCanvas)?.legend;
+    await waitFor(() => legend()?.legendItems.length === 12, "separate chart legend did not show all lines on the page");
+    const { legendItems, options: { labels: legendLabels } } = legend();
+    assert(legendLabels.usePointStyle && legendItems[0].pointStyle === "line" && legendItems[0].lineDash.length === 0 &&
+      legendItems[6].pointStyle === "line" && legendItems[6].lineDash.join() === plottedLines()[6].borderDash.join() &&
+      legendItems[6].lineDash.length > 0, "legend did not draw separate solid and dashed line samples");
+    linePage.value = "1";
+    linePage.dispatchEvent(new Event("change"));
+    assert(queueHistoryRequests.at(-1).getAll("name").join() === "extra-9.q",
+      "changing the line page did not request the remaining queue");
+    queueSearch.dispatchEvent(new Event("input"));
+    changeHistoryMode("sum");
+    await waitFor(() => plottedLines().length === 1 && plottedLines()[0].data[0].y === 25,
+      "queue history did not return to the total line");
     const historyPeriod = get("#utilization-history-period");
     historyPeriod.value = 90 * 86400;
     historyPeriod.dispatchEvent(new Event("change"));
@@ -693,6 +739,16 @@ window.addEventListener("load", async () => {
     assert(names().split(",").sort().join() === "node1,node2" && cpuChart.data.datasets[0].data.join() === "40,152" &&
       nodeQueueFilter.querySelector("summary").textContent === "Colas seleccionadas: 3",
       "multiple queue selection did not combine nodes across queues");
+    for (const [view, percentages] of [["node_cpu", "31.25,0"], ["node_ram", "50,25"]]) {
+      get(`[data-utilization-history="${view}"]`).click();
+      changeHistoryMode("separate");
+      await waitFor(() => plottedLines().length === 2, `${view} did not plot one line per filtered node`);
+      assert(plottedLines().map(line => line.label).join() === "node1,node2" &&
+        plottedLines().map(line => line.data[0].y).join() === percentages &&
+        queueHistoryRequests.at(-1).getAll("name").join() === "node1.example.org,node2.example.org",
+        `${view} separate history lost the node filters or the expected percentages`);
+      slotHistoryDialog.querySelector(".job-details-header button").click();
+    }
     toggleNodeQueue("draining.q");
     toggleNodeQueue("compute.q");
     toggleNodeQueue("batch.q");

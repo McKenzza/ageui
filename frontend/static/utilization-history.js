@@ -7,6 +7,9 @@ const minute = 60;
 const hour = 60 * minute;
 const day = 24 * hour;
 const maxRange = 90 * day;
+const linesPerPage = 12;
+const lightColors = ["#2154c5", "#087b62", "#ac3c72", "#a35413", "#6b46bc", "#357187"];
+const darkColors = ["#86a7ff", "#59d1b3", "#f38cb7", "#f4af66", "#bfa2ff", "#71bcd7"];
 const presets = [
   [5, "minute", minute], [15, "minute", minute], [30, "minute", minute],
   [1, "hour", hour], [6, "hour", hour], [24, "hour", hour],
@@ -17,6 +20,9 @@ const dialog = document.querySelector("#utilization-history");
 const heading = document.querySelector("#utilization-history-heading");
 const summary = document.querySelector("#utilization-history-selection");
 const period = document.querySelector("#utilization-history-period");
+const mode = document.querySelector("#utilization-history-mode");
+const linePages = document.querySelector("#utilization-history-line-pages");
+const linePage = document.querySelector("#utilization-history-line-page");
 const dates = document.querySelector("#utilization-history-dates");
 const status = document.querySelector("#utilization-history-status");
 const plot = document.querySelector("#utilization-history-plot");
@@ -42,6 +48,22 @@ let range;
 let history;
 let chart;
 let statusKey;
+
+function updateLinePages() {
+  const count = selections[metric.kind].length;
+  linePages.hidden = mode.value !== "separate" || count <= linesPerPage;
+  if (linePages.hidden) {
+    linePage.replaceChildren();
+    return;
+  }
+  const number = new Intl.NumberFormat(document.documentElement.lang);
+  const current = Number(linePage.value);
+  linePage.replaceChildren(...Array.from({ length: Math.ceil(count / linesPerPage) }, (_, index) => {
+    const start = index * linesPerPage;
+    return new Option(`${number.format(start + 1)}–${number.format(Math.min(count, start + linesPerPage))} / ${number.format(count)}`, index);
+  }));
+  linePage.value = Math.min(current, linePage.options.length - 1);
+}
 
 function translatePresets() {
   const language = document.documentElement.lang;
@@ -74,27 +96,43 @@ function clearChart() {
   plot.hidden = true;
 }
 
-function chartPoints(points, step) {
+function chartPoints(points, step, separate) {
   const values = [];
   for (const point of points) {
     const previous = values.at(-1);
     if (previous && point.at - previous.x > step) {
       values.push({ x: previous.x + step, y: null });
     }
-    const used = point[metric.used];
-    const total = point[metric.total];
+    const used = separate ? point.used : point[metric.used];
+    const total = separate ? point.total : point[metric.total];
     const y = total > 0 ? Math.min(100, 100 * used / total) : null;
     values.push({ x: point.at, y, used, total });
   }
   return values;
 }
 
+function seriesLabels() {
+  const names = selections[metric.kind];
+  if (metric.kind !== "node") return new Map(names.map(name => [name, name]));
+  const short = names.map(shortNode);
+  const seen = new Set();
+  const duplicates = new Set();
+  for (const name of short) {
+    if (seen.has(name)) duplicates.add(name);
+    seen.add(name);
+  }
+  return new Map(names.map((name, index) => [name, duplicates.has(short[index]) ? name : short[index]]));
+}
+
 function renderChart() {
   clearChart();
-  const { points, step_seconds: step } = history;
-  const values = chartPoints(points, step);
-  if (!values.some(point => point.y !== null)) {
-    setStatus(points.length ? "queueHistoryZeroCapacity" : "utilizationHistoryEmpty");
+  const step = history.step_seconds;
+  const separate = Array.isArray(history.series);
+  const series = separate ? history.series : [{ points: history.points }];
+  const lines = series.map(({ name, points }) => ({ name, data: chartPoints(points, step, separate) }))
+    .filter(({ data }) => data.some(point => point.y !== null));
+  if (!lines.length) {
+    setStatus(series.some(({ points }) => points.length) ? "queueHistoryZeroCapacity" : "utilizationHistoryEmpty");
     return;
   }
   setStatus(step > minute ? "utilizationHistoryAverage" : undefined);
@@ -105,33 +143,43 @@ function renderChart() {
   const formatCount = view === "node_ram" ? value => formatMemory(value, counts) : value => counts.format(value);
   const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
   const time = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
-  const first = values[0].x;
-  const last = values.at(-1).x;
+  const first = Math.min(...lines.map(({ data }) => data[0].x));
+  const last = Math.max(...lines.map(({ data }) => data.at(-1).x));
   const axisDates = new Intl.DateTimeFormat(language, last - first > day
     ? { month: "short", day: "numeric" }
     : { hour: "numeric", minute: "2-digit" });
   const padding = first === last ? step / 2 : Math.min(step / 2, (last - first) * .03);
   const tickColor = color("--muted");
   const gridColor = color("--divider");
-  const markerRadius = values.length < 60 ? 2 : 0;
+  const labels = seriesLabels();
+  const colors = document.documentElement.dataset.theme === "dark" ? darkColors : lightColors;
+  const names = selections[metric.kind];
+  const datasets = lines.map(({ name, data }) => {
+    const position = separate ? names.indexOf(name) % linesPerPage : 0;
+    const lineColor = separate ? colors[position % colors.length] : color("--utilization-history-line");
+    const visiblePoints = data.filter(point => point.y !== null).length;
+    return {
+      label: separate ? labels.get(name) ?? name : t("utilizationHistorySum"),
+      data,
+      borderColor: lineColor,
+      backgroundColor: lineColor,
+      borderDash: separate && position >= colors.length ? [5, 3] : [],
+      borderWidth: 2,
+      pointRadius: data.length < 60 || visiblePoints === 1 ? 2 : 0,
+      pointHoverRadius: 4,
+      spanGaps: false,
+    };
+  });
   plot.hidden = false;
   chart = new globalThis.Chart(canvas, {
     type: "line",
-    data: { datasets: [{
-      data: values,
-      borderColor: color("--utilization-history-line"),
-      backgroundColor: color("--utilization-history-line"),
-      borderWidth: 2,
-      pointRadius: markerRadius,
-      pointHoverRadius: 4,
-      spanGaps: false,
-    }] },
+    data: { datasets },
     options: {
       animation: false,
       parsing: false,
-      normalized: true,
+      normalized: !separate,
       maintainAspectRatio: false,
-      interaction: { mode: "nearest", axis: "x", intersect: false },
+      interaction: { mode: "nearest", axis: separate ? "xy" : "x", intersect: false },
       scales: {
         x: {
           type: "linear", min: first - padding, max: last + padding,
@@ -150,9 +198,25 @@ function renderChart() {
         },
       },
       plugins: {
-        legend: { display: false },
+        legend: {
+          display: separate,
+          position: "bottom",
+          labels: {
+            color: tickColor,
+            usePointStyle: true,
+            pointStyle: "line",
+            pointStyleWidth: 24,
+            generateLabels(chart) {
+              return globalThis.Chart.defaults.plugins.legend.labels.generateLabels(chart).map(item => {
+                const line = chart.data.datasets[item.datasetIndex];
+                // With point-style samples, Chart.js reads the marker style instead of the line style.
+                return { ...item, strokeStyle: line.borderColor, lineWidth: line.borderWidth, lineDash: line.borderDash };
+              });
+            },
+          },
+        },
         tooltip: {
-          displayColors: false,
+          displayColors: separate,
           backgroundColor: color("--surface"),
           borderColor: color("--field-border"),
           borderWidth: 1,
@@ -165,9 +229,10 @@ function renderChart() {
               const end = new Date(Math.min(range.to, item.raw.x + step) * 1000);
               return time.formatRange(start, end);
             },
-            label({ raw }) {
+            label({ raw, dataset }) {
+              const counts = t(metric.counts, { used: formatCount(raw.used), total: formatCount(raw.total) });
               return [
-                t(metric.counts, { used: formatCount(raw.used), total: formatCount(raw.total) }),
+                separate ? `${dataset.label} · ${counts}` : counts,
                 percent.format(raw.y / 100),
               ];
             },
@@ -184,7 +249,10 @@ async function loadHistory(from, to) {
   range = { from, to };
   history = undefined;
   clearChart();
-  const names = selections[metric.kind];
+  const separate = mode.value === "separate";
+  const start = Number(linePage.value) * linesPerPage;
+  const selected = selections[metric.kind];
+  const names = separate ? selected.slice(start, start + linesPerPage) : selected;
   if (!names.length) {
     setStatus(metric.kind === "node" ? "nodeHistoryNoNodes" : "queueHistoryNoQueues");
     return;
@@ -194,6 +262,7 @@ async function loadHistory(from, to) {
   setStatus("historyLoading");
   try {
     const body = new URLSearchParams({ kind: metric.kind, view, from, to });
+    if (separate) body.set("mode", "separate");
     for (const name of names) body.append("name", name);
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]);
     const response = await fetch("/api/metrics/history", { method: "POST", body, signal });
@@ -207,6 +276,8 @@ async function loadHistory(from, to) {
     if (!response.ok) {
       if (result.code === "metrics_disabled") {
         period.closest("label").hidden = true;
+        mode.closest("label").hidden = true;
+        linePages.hidden = true;
         dates.hidden = true;
         setStatus("utilizationHistoryDisabled");
         return;
@@ -247,6 +318,14 @@ period.addEventListener("change", () => {
   if (dates.hidden) loadPreset();
 });
 
+mode.addEventListener("change", () => {
+  updateLinePages();
+  void loadHistory(range.from, range.to);
+});
+linePage.addEventListener("change", () => {
+  void loadHistory(range.from, range.to);
+});
+
 dates.addEventListener("submit", event => {
   event.preventDefault();
   const from = Date.parse(dates.elements.from.value) / 1000;
@@ -270,6 +349,7 @@ export function updateUtilizationSelection(kind, names) {
   selections[kind] = next;
   if (dialog.open && metric.kind === kind) {
     renderSelection();
+    updateLinePages();
     loadSelectedRange();
   }
 }
@@ -281,8 +361,12 @@ function openHistory(event) {
   metric = metrics[view];
   const saved = periods.get(view);
   period.value = saved?.value ?? day;
+  mode.value = saved?.mode ?? "sum";
+  linePage.replaceChildren();
   range = saved?.range;
   period.closest("label").hidden = false;
+  mode.closest("label").hidden = false;
+  updateLinePages();
   updateDates();
   renderSelection();
   dialog.showModal();
@@ -295,7 +379,7 @@ for (const trigger of document.querySelectorAll("[data-utilization-history]")) {
 
 function closeHistory(event) {
   event.preventDefault();
-  periods.set(view, { value: period.value, range });
+  periods.set(view, { value: period.value, mode: mode.value, range });
   dialog.close();
   request?.abort();
   request = undefined;
@@ -312,6 +396,7 @@ document.addEventListener("languagechange", () => {
   translatePresets();
   if (!dialog.open) return;
   renderSelection();
+  if (!mode.closest("label").hidden) updateLinePages();
   if (history) renderChart();
   else setStatus(statusKey);
 });

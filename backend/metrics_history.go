@@ -30,6 +30,7 @@ func (a *application) serveMetricsHistory(w http.ResponseWriter, r *http.Request
 	}
 	kind, names := query.Get("kind"), query["name"]
 	view := query.Get("view")
+	mode := query.Get("mode")
 	maxRange := maxMetricsRange
 	if view != "" {
 		maxRange = maxUtilizationRange
@@ -39,8 +40,9 @@ func (a *application) serveMetricsHistory(w http.ResponseWriter, r *http.Request
 	validView := (view == "" && r.Method == http.MethodGet && len(names) == 1) ||
 		(view == queueSlotsView && kind == queueMetricKind) ||
 		((view == nodeCPUView || view == nodeRAMView) && kind == nodeMetricKind)
+	validMode := mode == "" || (mode == "separate" && view != "" && len(names) <= maxUtilizationSeries)
 	if (kind != queueMetricKind && kind != nodeMetricKind) || len(names) == 0 ||
-		len(query["kind"]) != 1 || len(query["view"]) > 1 || !validView ||
+		len(query["kind"]) != 1 || len(query["view"]) > 1 || len(query["mode"]) > 1 || !validView || !validMode ||
 		!validTo || !validFrom || from >= to || to-from > int64(maxRange/time.Second) {
 		writeError(w, http.StatusBadRequest, "invalid_metrics_query", "Некорректные параметры истории метрик.")
 		return
@@ -57,6 +59,15 @@ func (a *application) serveMetricsHistory(w http.ResponseWriter, r *http.Request
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), metricsTimeout)
 	defer cancel()
+	if mode == "separate" {
+		history, err := a.metrics.queryUtilization(ctx, view, kind, names, from, to, true)
+		if err != nil {
+			a.metricsHistoryError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, history)
+		return
+	}
 	if view == queueSlotsView {
 		history, err := a.metrics.queueSlotsHistory(ctx, names, from, to)
 		if err != nil {

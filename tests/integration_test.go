@@ -159,6 +159,12 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 			if !strings.Contains(string(body), metric.count) {
 				t.Fatalf("unexpected %s history: %s", metric.view, body)
 			}
+			form.Set("mode", "separate")
+			_, body = do(t, http.MethodPost, "/api/metrics/history", allowedOrigin, form, 200)
+			if !strings.Contains(string(body), `"series":[{"name":"node1.example.com"`) ||
+				strings.Contains(string(body), "unreported.example.com") || !strings.Contains(string(body), metric.count) {
+				t.Fatalf("unexpected separate %s history: %s", metric.view, body)
+			}
 		}
 
 		header, body := do(t, http.MethodGet, "/api/jobs?user=bob", "", nil, 200)
