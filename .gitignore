@@ -12,5 +12,11 @@ __pycache__/
 .env.*
 !.env.example
 
+# Local metrics databases
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+
 # Nix build output
 /result

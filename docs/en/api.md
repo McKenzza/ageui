@@ -23,3 +23,25 @@ The active jobs list and refresh responses include `X-AgeUI-Username` (the perce
 Job ownership comes only from the server-side session established after LDAP password verification. Request parameters, bodies, and username headers cannot select another owner. The backend runs `qstat` as its own system account and filters the shared snapshot before returning it.
 
 Each job has a cluster queue name in `queue` and an execution host in `node`, parsed from its `queue@host` instance. When Grid Engine has not assigned or reported a host, `node` is `null`.
+
+## Metrics history
+
+`GET /api/metrics/history?kind=queue&name=sandbox` requires a valid session. Set `kind` to `queue` or `node` and use the exact queue name or execution hostname from the live API, including its domain if present. The backend uses its configured cluster ID.
+
+Optional `from` (inclusive) and `to` (exclusive) are UTC Unix seconds. By default the endpoint returns the 24 hours ending at the current time. Use consecutive ranges of up to 31 days each for longer periods.
+
+```json
+{
+  "cluster_id": "production-ge",
+  "kind": "queue",
+  "name": "sandbox",
+  "samples": [
+    { "sampled_at": 1796806800, "data": { "used_slots": 12, "total_slots": 48 } }
+  ]
+}
+```
+
+- Queues report `used_slots`, `total_slots`, and, when available, `available_slots`, `reserved_slots`, `jobs`, `memory` and `cpu`. The latter two include the counts of reporting and total hosts, as in the live API.
+- Nodes report `queues` with instance state and slot counts and, when available, `processors`, `load`, `cpu_percent`, `memory_used_bytes`, `memory_total_bytes` and `m_mem_free_bytes`.
+- Samples are ordered by ascending UTC minute. Unknown values are omitted where possible, and missing minutes have no sample. A range without data returns `samples: []`.
+- Invalid parameters return `400 invalid_metrics_query`. Disabled storage returns `503 metrics_disabled`, and a database failure returns `503 metrics_unavailable`.

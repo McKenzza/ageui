@@ -30,7 +30,9 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 	frontend := build(t, "frontend")
 	stopBackend, backendLog := start(t, backend, "--listen", backendAddr, "--origin", allowedOrigin,
 		"--ldap-uri", ldapURL, "--ldap-user-dn", "uid={username},ou=people,dc=example,dc=org",
-		"--sge-root", root, "--sge-cell", "default", "--use-tls=false")
+		"--sge-root", root, "--sge-cell", "default", "--use-tls=false",
+		"--db-driver=sqlite", "--db-sqlite-path="+filepath.Join(t.TempDir(), "metrics.sqlite"),
+		"--metrics-write", "--metrics-cluster-id=integration")
 	_, frontendLog := start(t, frontend, "--listen", frontendAddr, "--backend-url", "http://"+backendAddr)
 	base := "http://" + frontendAddr
 	waitForHTTP(t, base+"/login", http.StatusOK)
@@ -97,6 +99,7 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		do(t, http.MethodGet, "/api/nodes/status", "", nil, 401)
 		do(t, http.MethodGet, "/api/queues/hosts?queue=compute.q", "", nil, 401)
 		do(t, http.MethodGet, "/api/queues/usage", "", nil, 401)
+		do(t, http.MethodGet, "/api/metrics/history?kind=queue&name=compute.q", "", nil, 401)
 		credentials := url.Values{"username": {"alice"}, "password": {"wrong"}}
 		do(t, http.MethodPost, "/api/login", "", credentials, 403)
 		do(t, http.MethodPost, "/api/login", "http://192.0.2.10:8001", credentials, 403)
@@ -117,6 +120,32 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		}
 		if !strings.Contains(header.Get("Set-Cookie"), "HttpOnly") {
 			t.Fatal("login did not set an HttpOnly session cookie")
+		}
+
+		for _, metric := range []struct{ query, field string }{
+			{"kind=queue&name=compute.q", `"used_slots":12`},
+			{"kind=node&name=node1.example.com", `"cpu_percent":31.25`},
+		} {
+			path := "/api/metrics/history?" + metric.query
+			deadline := time.Now().Add(5 * time.Second)
+			for {
+				resp, err := client.Get(base + path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				body, err := io.ReadAll(resp.Body)
+				resp.Body.Close()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if resp.StatusCode == 200 && strings.Contains(string(body), metric.field) {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("%s did not collect metrics: %d %s", path, resp.StatusCode, body)
+				}
+				time.Sleep(25 * time.Millisecond)
+			}
 		}
 
 		header, body := do(t, http.MethodGet, "/api/jobs?user=bob", "", nil, 200)

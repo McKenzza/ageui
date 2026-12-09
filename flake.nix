@@ -23,7 +23,7 @@
             ];
           };
 
-          vendorHash = "sha256-LY2B7zlXpIYOuQJ6pPYEH5b+WWYkvW2/zGZ7MGWGa/w=";
+          vendorHash = "sha256-jXaA+E5GsnHnsBdPETa4lVLlZV9yfGjealuH4D1yaGM=";
           ldflags = [ "-X main.buildRevision=${self.shortRev or (builtins.substring 7 12 (self.narHash or "sha256-dev"))}" ];
           subPackages = [ "backend" "frontend" ];
           env.CGO_ENABLED = 0;

@@ -53,6 +53,8 @@ Open <http://127.0.0.1:8000>. By default, the frontend serves static pages and p
 
 Sessions last 24 hours from sign-in by default. Set `AGEUI_SESSION_TTL=8h` or pass `--session-ttl=8h` to the backend to change the lifetime. The expiration time stays fixed while you browse or refresh jobs. Sessions live in process memory, so a backend restart, sign-out, or expiration requires signing in again.
 
+The backend can optionally store minute-by-minute queue and node metrics in SQLite or PostgreSQL. [Metrics storage configuration](docs/en/configuration.md#metrics-storage)
+
 ## Tests
 
 ```sh
@@ -61,6 +63,8 @@ go test -tags=integration ./tests
 ```
 
 The first command runs unit tests. The second builds and starts both services with a test LDAP server and Grid Engine fixtures in a temporary directory. Integration tests need access to local TCP sockets and use fixtures in place of live LDAP and Grid Engine services.
+
+Set `AGEUI_TEST_POSTGRES_DSN` to a disposable PostgreSQL test database to run the PostgreSQL storage test. The test creates the metrics schema and removes its own samples.
 
 The optional browser suite runs the frontend JavaScript in headless Chrome or Chromium against local API fixtures. It needs local TCP sockets.
 

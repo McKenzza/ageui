@@ -21,6 +21,7 @@ type backendConfig struct {
 	accountingBytes                 int64
 	sessionTTL                      time.Duration
 	logLevel                        slog.Level
+	metrics                         metricsConfig
 }
 
 func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, error) {
@@ -36,6 +37,7 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	flags.Int64Var(&cfg.accountingBytes, "accounting-tail-bytes", defaultHistoryBytes, "Accounting history block size in bytes (4–512 MiB)")
 	flags.DurationVar(&cfg.sessionTTL, "session-ttl", defaultSessionTTL, "Session lifetime measured from sign-in (e.g. 8h or 24h)")
 	logLevel := flags.String("log-level", os.Getenv("AGEUI_LOG_LEVEL"), "Minimum log level: DEBUG, INFO, WARN, ERROR")
+	cfg.metrics.registerFlags(flags)
 	if err := flags.Parse(args); err != nil {
 		return cfg, err
 	}
@@ -81,6 +83,9 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	}
 	if cfg.sessionTTL < time.Second {
 		return cfg, fmt.Errorf("session lifetime must be at least one second")
+	}
+	if err := cfg.metrics.resolve(flags, cfg.sgeCell); err != nil {
+		return cfg, err
 	}
 	return cfg, nil
 }

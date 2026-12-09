@@ -184,10 +184,11 @@ type nodeStatusCache struct {
 	totalQueueMemory queueMemory
 }
 
-func (cache *nodeStatusCache) refresh(ctx context.Context, engine *gridEngine) {
+func (cache *nodeStatusCache) refresh(ctx context.Context, engine *gridEngine, collect func(context.Context, time.Time, []nodeStatus)) {
 	ticker := time.NewTicker(nodeRefreshInterval)
 	defer ticker.Stop()
 	for {
+		started := time.Now()
 		queryCtx, cancel := context.WithTimeout(ctx, gridEngineTimeout)
 		nodes, err := engine.nodeStatus(queryCtx)
 		cancel()
@@ -197,6 +198,8 @@ func (cache *nodeStatusCache) refresh(ctx context.Context, engine *gridEngine) {
 		cache.record(nodes, err)
 		if err != nil {
 			slog.WarnContext(ctx, "grid_engine_node_status_failed", "error", err)
+		} else if collect != nil {
+			collect(ctx, started, nodes)
 		}
 		select {
 		case <-ctx.Done():

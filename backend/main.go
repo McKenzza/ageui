@@ -40,6 +40,8 @@ type application struct {
 	accounting      accountingIndex
 	accountingFile  string
 	accountingBytes int64
+	metricsEnabled  bool
+	metrics         *metricsStore
 }
 
 func (a *application) cookie(value string, maxAge int) *http.Cookie {
@@ -84,14 +86,19 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	queueHosts := r.Method == http.MethodGet && r.URL.Path == "/api/queues/hosts"
 	nodeStatus := r.Method == http.MethodGet && r.URL.Path == "/api/nodes/status"
 	nodeList := r.Method == http.MethodGet && r.URL.Path == "/api/nodes"
+	metricsHistory := r.Method == http.MethodGet && r.URL.Path == "/api/metrics/history"
 	switch {
-	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || jobHistory || jobHistoryDetails || jobDetailsRoute:
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || jobHistory || jobHistoryDetails || jobDetailsRoute || metricsHistory:
 		if manualRefresh && r.Header.Get("Origin") != a.origin {
 			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
 			return
 		}
 		if !signedIn {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
+			return
+		}
+		if metricsHistory {
+			a.serveMetricsHistory(w, r)
 			return
 		}
 		if jobHistory {
@@ -277,16 +284,28 @@ func main() {
 	go cache.refreshInBackground(ctx)
 	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails, queues: queues, nodes: nodes,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL}
+	app.metricsEnabled = cfg.metrics.driver != "none"
+	app.metrics, err = openMetrics(cfg.metrics)
+	if err != nil {
+		logMetricsFailure(ctx, cfg.metrics.driver, "open", err)
+	}
+	var queueCollector func(context.Context, time.Time, map[string]queueSlots)
+	var nodeCollector func(context.Context, time.Time, []nodeStatus)
+	if app.metrics.canWrite() {
+		queueCollector, nodeCollector = app.collectQueueMetrics, app.collectNodeMetrics
+		go app.metrics.maintain(ctx)
+	}
 	go app.sessions.cleanup(ctx)
-	go app.queueUsage.refresh(ctx, engine)
+	go app.queueUsage.refresh(ctx, engine, queueCollector)
 	go app.queueHosts.refresh(ctx, cfg.sgeRoot, cfg.sgeCell)
-	go app.nodeStatus.refresh(ctx, engine)
+	go app.nodeStatus.refresh(ctx, engine, nodeCollector)
 	server := &http.Server{
 		Addr: cfg.listen, Handler: logging.Access(logger, app, true),
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second,
 	}
-	logger.Info("server_listening", "address", server.Addr, "ldap_tls", cfg.useTLS, "log_level", cfg.logLevel.String())
+	logger.Info("server_listening", "address", server.Addr, "ldap_tls", cfg.useTLS, "log_level", cfg.logLevel.String(),
+		"metrics_driver", cfg.metrics.driver, "metrics_write", app.metrics.canWrite())
 	if err := server.ListenAndServe(); err != nil {
 		logger.Error("server_stopped", "error", err)
 		os.Exit(1)

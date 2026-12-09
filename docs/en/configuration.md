@@ -2,7 +2,7 @@
 
 Configure the services with command-line flags or environment variables. Flags take precedence. For example, `--use-tls=false` disables TLS when `AGEUI_USETLS=true`. Run either binary with `--help` to list its flags.
 
-### Backend
+## Backend
 
 | Variable | Flag | Required | Example | Purpose |
 | --- | --- | --- | --- | --- |
@@ -18,7 +18,80 @@ Configure the services with command-line flags or environment variables. Flags t
 | `SGE_ROOT` | `--sge-root` | Yes | `/fs/GE` | Absolute path to a Grid Engine installation accessible to the backend. Used to read jobs from Grid Engine. |
 | `SGE_CELL` | `--sge-cell` | No | `default` | Grid Engine cell name. When unset, `qstat` uses the `default` cell. |
 
-### Frontend
+### Metrics storage
+
+The backend can store queue and node metrics in SQLite or PostgreSQL. Storage is disabled by default.
+
+#### Common settings
+
+| Variable | Flag | Required | Example | Purpose |
+| --- | --- | --- | --- | --- |
+| `AGEUI_DB_DRIVER` | `--db-driver` | No | `sqlite` | Metrics database. Accepts `none` (default), `sqlite`, or `postgres`. |
+| `AGEUI_METRICS_WRITE` | `--metrics-write` | No | `true` | Enables schema creation, collection and retention cleanup on this replica. Defaults to `false`. |
+| `AGEUI_METRICS_RETENTION` | `--metrics-retention` | No | `720h` | Retention period on the writer. Defaults to 30 days. Minimum `1m`. |
+| `AGEUI_METRICS_CLUSTER_ID` | `--metrics-cluster-id` | No | `production-ge` | Stable identifier used to partition data. Defaults to the Grid Engine cell. Use a distinct identifier for each cluster sharing a database. |
+
+#### SQLite
+
+| Variable | Flag | Required | Example | Purpose |
+| --- | --- | --- | --- | --- |
+| `AGEUI_DB_SQLITE_PATH` | `--db-sqlite-path` | For SQLite | `/var/lib/ageui/metrics.sqlite` | Database file. Its parent directory must already exist. |
+
+For one backend replica, use a persistent local volume with a directory writable by the backend account
+
+```sh
+./bin/ageui-backend --db-driver=sqlite --db-sqlite-path=/var/lib/ageui/metrics.sqlite --metrics-write
+```
+
+#### PostgreSQL
+
+For several replicas, point all backends for the same cluster to a shared PostgreSQL database and set the same cluster ID. Enable writes on one backend. The writer creates the table and index in its configured schema, and reader roles need `SELECT` on the table. The other replicas continue their own live polls.
+
+The backend checks for a DSN flag first, then a DSN environment variable, then the individual connection variables. Use either a direct DSN or a DSN file at a given precedence level. For deployments that mount credentials as secrets, pass the path to the DSN file.
+
+##### DSN and DSN file
+
+| Variable | Flag | Required | Example | Purpose |
+| --- | --- | --- | --- | --- |
+| `AGEUI_DB_POSTGRES_DSN` | `--db-postgres-dsn` | No | `postgres://ageui@db.example.org/ageui?sslmode=verify-full` | PostgreSQL URI or keyword/value connection string. |
+| `AGEUI_DB_POSTGRES_DSN_FILE` | `--db-postgres-dsn-file` | No | `/run/secrets/ageui-postgres-dsn` | File containing the connection string. |
+
+Pass a connection string such as `host=db.example.org port=5432 dbname=ageui user=ageui password=… sslmode=verify-full` directly or save it in a file.
+
+```sh
+./bin/ageui-backend --db-driver=postgres --db-postgres-dsn-file=/run/secrets/ageui-postgres-dsn \
+  --metrics-cluster-id=production-ge --metrics-write
+```
+
+##### Individual environment variables
+
+| Variable | Flag | Required | Example | Purpose |
+| --- | --- | --- | --- | --- |
+| `AGEUI_DB_POSTGRES_HOST` | — | Without a DSN | `db.example.org` | PostgreSQL server hostname, IP address or Unix socket directory. |
+| `AGEUI_DB_POSTGRES_PORT` | — | No | `5432` | PostgreSQL port. Defaults to `5432`. |
+| `AGEUI_DB_POSTGRES_DBNAME` | — | Without a DSN | `ageui` | Name of the existing database. |
+| `AGEUI_DB_POSTGRES_USER` | — | Without a DSN | `ageui` | Database user. |
+| `AGEUI_DB_POSTGRES_PASSWORD` | — | If required by PostgreSQL | — | Password for the database user. |
+| `AGEUI_DB_POSTGRES_SSLMODE` | — | No | `verify-full` | TLS mode when using individual variables. Defaults to `require`. |
+
+```sh
+export AGEUI_DB_DRIVER=postgres
+export AGEUI_DB_POSTGRES_HOST=db.example.org
+export AGEUI_DB_POSTGRES_PORT=5432
+export AGEUI_DB_POSTGRES_DBNAME=ageui
+export AGEUI_DB_POSTGRES_USER=ageui
+export AGEUI_DB_POSTGRES_SSLMODE=verify-full
+# Set AGEUI_DB_POSTGRES_PASSWORD through your secret manager if required.
+./bin/ageui-backend --metrics-cluster-id=production-ge --metrics-write
+```
+
+#### Collection and retention
+
+The writer records successful shared polls of queues and nodes about once per minute. A failed poll leaves a gap. The writer keeps the first sample per cluster, object and UTC minute, and deletes expired samples at startup and once per hour. Metrics use the existing Grid Engine commands and work independently of the qmaster spool format. If the database is unavailable, the live views keep working and the writer tries again on the next poll. The [metrics history API](api.md#metrics-history) is available to signed-in users.
+
+Estimate storage from the number of nodes and queues multiplied by 1,440 samples per day and the retention period in days. Deleted SQLite pages are reused for future writes. The database file may retain its size after cleanup.
+
+## Frontend
 
 | Variable | Flag | Default | Purpose |
 | --- | --- | --- | --- |
