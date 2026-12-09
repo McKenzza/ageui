@@ -1167,11 +1167,44 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   grid-template-columns: repeat(2, minmax(0, 12rem));
   gap: clamp(.5rem, 3vw, 1.5rem);
 }
+.node-availability-filters {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: .35rem;
+}
+.node-availability-filters button {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  min-inline-size: 0;
+  min-block-size: 2.5rem;
+  padding: .3rem .5rem;
+  border: 1px solid var(--border);
+  border-radius: .45rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: .875rem;
+  line-height: 1.25;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.node-availability-filters button:hover { border-color: var(--field-border); }
+.node-availability-filters button[aria-pressed="true"] { border-color: var(--field-border); background: var(--selected); }
+.node-availability-filters strong {
+  flex: none;
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 @media (min-width: 72rem) {
   .node-overview:not([hidden]) {
     justify-content: start;
-    grid-template-columns: minmax(0, 10rem);
+    grid-template-columns: minmax(0, 1fr);
   }
+  .node-overview .utilization-chart { inline-size: min(100%, 10rem); }
 }
 @media (width < 72rem) {
   .queue-overview { text-align: center; }

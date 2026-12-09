@@ -20,6 +20,7 @@ const nodeQueuePicker = createQueuePicker(nodesPanel.querySelector(".queue-picke
 const queueOverview = queuesPanel.querySelector(".queue-overview");
 let queueUsage;
 let nodeSnapshot;
+let nodeAvailabilityFilter = "";
 
 function slotUsage(slots) {
   return slots?.total_slots > 0 ? slots.used_slots / slots.total_slots : undefined;
@@ -237,7 +238,15 @@ queueSearch.addEventListener("input", () => {
 });
 
 function updateNodes() {
-  if (nodeSnapshot !== undefined) renderNodeCards(nodesPanel, nodeSnapshot, nodeQueuePicker);
+  if (nodeSnapshot !== undefined) renderNodeCards(nodesPanel, nodeSnapshot, nodeQueuePicker, nodeAvailabilityFilter);
+}
+
+for (const button of nodesPanel.querySelectorAll("[data-node-availability]")) {
+  button.addEventListener("click", () => {
+    const state = button.dataset.nodeAvailability;
+    nodeAvailabilityFilter = nodeAvailabilityFilter === state ? "" : state;
+    updateNodes();
+  });
 }
 
 nodesPanel.querySelector(".node-filters").addEventListener("change", event => {

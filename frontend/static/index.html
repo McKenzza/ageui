@@ -279,6 +279,23 @@
         <h1 id="nodes-heading" data-i18n="nodesTab">Nodes</h1>
         <p class="intro" data-i18n="nodesIntro">Execution hosts configured in Grid Engine.</p>
         <div class="node-overview" hidden>
+          <div class="node-availability-filters" role="group" data-i18n-aria="status" aria-label="Status">
+            <button type="button" data-node-availability="up" aria-pressed="false">
+              <span class="node-status-dot" data-state="up" aria-hidden="true"></span>
+              <span data-i18n="nodeAvailabilityUp">Available</span>
+              <strong>0</strong>
+            </button>
+            <button type="button" data-node-availability="limited" aria-pressed="false">
+              <span class="node-status-dot" data-state="limited" aria-hidden="true"></span>
+              <span data-i18n="nodeAvailabilityLimited">Limited</span>
+              <strong>0</strong>
+            </button>
+            <button type="button" data-node-availability="down" aria-pressed="false">
+              <span class="node-status-dot" data-state="down" aria-hidden="true"></span>
+              <span data-i18n="nodeAvailabilityDown">Unavailable</span>
+              <strong>0</strong>
+            </button>
+          </div>
           <section class="utilization-chart" data-node-utilization="cpu" aria-labelledby="node-overview-cpu">
             <h2 id="node-overview-cpu" data-i18n="nodeCPUUtilization">CPU utilization</h2>
             <button type="button" class="utilization-ring" id="node-cpu-history-trigger" data-utilization-history="node_cpu"

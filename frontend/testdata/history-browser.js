@@ -645,6 +645,39 @@ window.addEventListener("load", async () => {
       }).format([40 / 192, 988.3 / 1924][index])) &&
       nodeCoverage().map(note => note.textContent).join("|") === "2/3 nodos|2/3 nodos",
       "node overview did not aggregate CPU and RAM or report missing data");
+    const availabilityButtons = [...document.querySelectorAll(".node-availability-filters button")];
+    const availabilityCounts = () => availabilityButtons.map(button => button.querySelector("strong").textContent).join();
+    const visibleNodes = () => [...document.querySelectorAll(".node-card-name")].map(node => node.textContent).join();
+    assert(availabilityCounts() === "1,1,1", "availability counts did not match the node statuses");
+    const filterBounds = get(".node-availability-filters").getBoundingClientRect();
+    const cpuBounds = get('[data-node-utilization="cpu"]').getBoundingClientRect();
+    assert(filterBounds.bottom <= cpuBounds.top && (mobile || filterBounds.width > cpuBounds.width),
+      "availability buttons were not above the charts or were too narrow");
+    const limitedCount = availabilityButtons[1].querySelector("strong");
+    const singleDigitHeight = limitedCount.getBoundingClientRect().height;
+    limitedCount.textContent = "1234";
+    assert(limitedCount.getBoundingClientRect().height === singleDigitHeight &&
+      getComputedStyle(limitedCount).whiteSpace === "nowrap", "the availability count wrapped");
+    limitedCount.textContent = "1";
+    assert(get('[data-i18n="nodeAvailabilityLimited"]').textContent === "Limitados",
+      "the limited status label was not shortened");
+    for (const [index, name] of [[0, "node2"], [1, "node3"], [2, "node1"]]) {
+      availabilityButtons[index].click();
+      assert(visibleNodes() === name && availabilityCounts() === "1,1,1" &&
+        availabilityButtons.filter(button => button.getAttribute("aria-pressed") === "true").length === 1,
+        "status summary did not filter the node list or preserved the wrong counts");
+    }
+    assert(cpuChart.data.datasets[0].data.join() === "40,88", "availability filtering did not update the CPU ring");
+    const availabilitySearch = get("#node-name-search");
+    availabilitySearch.value = "node2";
+    availabilitySearch.dispatchEvent(new Event("input"));
+    assert(visibleNodes() === "" && availabilityCounts() === "1,0,0" && !get(".node-filter-empty").hidden,
+      "availability filtering ignored the name query");
+    availabilityButtons[2].click();
+    assert(visibleNodes() === "node2" && availabilityButtons.every(button => button.getAttribute("aria-pressed") === "false"),
+      "clicking the active availability filter did not clear it");
+    availabilitySearch.value = "";
+    availabilitySearch.dispatchEvent(new Event("input"));
     themeToggle.click();
     assert(nodeCharts.every((candidate, index) => candidate.data.datasets[0].backgroundColor[1] ===
       getComputedStyle(nodeRings[index]).getPropertyValue("--usage-track").trim()),
@@ -658,7 +691,7 @@ window.addEventListener("load", async () => {
       Math.abs(meters[0].value / 1024 ** 3 - 508.3) < 0.001, "RAM meter did not normalize units");
     assert(meters[1].value === 31.25 && meters[1].max === 100, "CPU meter did not render");
     assert(meters[2].value === 11 && meters[2].max === 32, "slot meter did not aggregate the queues");
-    assert([...document.querySelectorAll(".node-status-dot")].map(dot => dot.dataset.state).join() === "down,up,limited",
+    assert([...document.querySelectorAll(".node-card .node-status-dot")].map(dot => dot.dataset.state).join() === "down,up,limited",
       "node availability indicators did not distinguish three states");
     assert(node.querySelector(".node-slot-warning"), "zero-capacity queue with work did not mark the host card");
     assert(!node.textContent.includes("515.747G") && !node.textContent.includes("compute.q"), "compact card shows detail fields");

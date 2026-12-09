@@ -204,15 +204,27 @@ details.addEventListener("close", () => {
   detailsReturnFocus = undefined;
 });
 
-export function renderNodeCards(panel, snapshot, queuePicker) {
+export function renderNodeCards(panel, snapshot, queuePicker, availabilityFilter) {
   const language = document.documentElement.lang;
   const number = new Intl.NumberFormat(language);
   const list = panel.querySelector(".cluster-list");
   const fullNodes = new Map(snapshot.nodes.map(node => [node.name, node]));
   const stale = snapshot.stale || !snapshot.updated_at;
   const availabilityByName = new Map(snapshot.nodes.map(node => [node.name, nodeAvailability(node.queues, stale)]));
-  const nodes = filteredNodes(panel, snapshot.nodes, language, availabilityByName, queuePicker);
-  if (!panel.hidden) renderNodeUtilization(panel.querySelector(".node-overview"), nodes);
+  const matching = filteredNodes(panel, snapshot.nodes, language, availabilityByName, queuePicker);
+  const nodes = availabilityFilter ? matching.filter(node => availabilityByName.get(node.name) === availabilityFilter) : matching;
+  if (!panel.hidden) {
+    const overview = panel.querySelector(".node-overview");
+    const counts = { up: 0, limited: 0, down: 0 };
+    for (const { name } of matching) counts[availabilityByName.get(name)]++;
+    // Count the candidates before applying the status filter so users can switch statuses.
+    for (const button of overview.querySelectorAll("[data-node-availability]")) {
+      const state = button.dataset.nodeAvailability;
+      button.setAttribute("aria-pressed", String(state === availabilityFilter));
+      button.querySelector("strong").textContent = number.format(counts[state]);
+    }
+    renderNodeUtilization(overview, nodes);
+  }
   panel.querySelector(".node-filter-empty").hidden = !snapshot.nodes.length || nodes.length > 0;
   list.replaceChildren(...nodes.map(node => {
     const card = document.createElement("li");
