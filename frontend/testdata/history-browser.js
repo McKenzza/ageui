@@ -521,21 +521,38 @@ window.addEventListener("load", async () => {
       selectNodeOption("#node-sort-order", "desc");
       assert(names() === descending, `node sort descending failed for ${field}`);
     }
-    selectNodeOption("#node-queue-filter", "draining.q");
+    const nodeQueueFilter = get("#node-queue-filter");
+    nodeQueueFilter.querySelector("summary").click();
+    const pickerBounds = nodeQueueFilter.querySelector(".queue-picker-menu").getBoundingClientRect();
+    assert(pickerBounds.left >= 0 && pickerBounds.right <= document.documentElement.clientWidth,
+      "node queue picker overflows the viewport");
+    const toggleNodeQueue = name => nodeQueueFilter.querySelector(`input[value="${name}"]`).click();
+    toggleNodeQueue("draining.q");
     const occupiedMeter = get(".node-card-metric:last-child meter");
     assert(names() === "node1" && occupiedMeter?.dataset.usage === "high" &&
       get(".node-card-metric:last-child").textContent.includes("3 / 0"), "compact card did not render 3 / 0 slots");
-    selectNodeOption("#node-queue-filter", "render.q");
+    toggleNodeQueue("compute.q");
+    assert(names() === "node1" && get(".node-card-metric:last-child").textContent.includes("11 / 32") &&
+      cpuChart.data.datasets[0].data.join() === "40,88",
+      "a node in two selected queues was duplicated or its slots were not combined");
+    toggleNodeQueue("batch.q");
+    assert(names().split(",").sort().join() === "node1,node2" && cpuChart.data.datasets[0].data.join() === "40,152" &&
+      nodeQueueFilter.querySelector("summary").textContent === "Colas seleccionadas: 3",
+      "multiple queue selection did not combine nodes across queues");
+    toggleNodeQueue("draining.q");
+    toggleNodeQueue("compute.q");
+    toggleNodeQueue("batch.q");
+    toggleNodeQueue("render.q");
     const selectedQueueMeter = get(".node-card-metric:last-child meter");
     assert(names() === "node1" && selectedQueueMeter?.value === 0 && selectedQueueMeter.hasAttribute("aria-valuetext"),
       "queue filter did not scope cards and slot aggregation");
     selectNodeOption("#node-architecture-filter", "lx-arm64");
     assert(names() === "" && !get(".node-filter-empty").hidden && nodePercents().join() === "—,—",
       "combined filters did not clear the list and the node charts");
-    selectNodeOption("#node-queue-filter", "");
+    nodeQueueFilter.querySelector(".queue-picker-clear").click();
     assert(names() === "node2" && cpuChart.data.datasets[0].data.join() === "0,64" &&
       ramChart.data.datasets[0].data[0] === 480 * 1024 ** 3 && !nodeCoverage().length,
-      "architecture filter did not update both node charts");
+      "resetting the queue filter did not preserve the architecture filter or update both charts");
     selectNodeOption("#node-architecture-filter", "");
     const nodeSearch = get("#node-name-search");
     nodeSearch.value = " NODE3 ";

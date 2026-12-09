@@ -2,6 +2,7 @@ import { formatMemory } from "./memory-size.js";
 import { t } from "./i18n.js";
 import { renderNodeCards } from "./node-cards.js";
 import { queueDetails, showQueueDetails, updateQueueDetails } from "./queue-details.js";
+import { createQueuePicker } from "./queue-picker.js";
 import { renderQueueSlotChart } from "./queue-slot-chart.js";
 import { usageMeter } from "./usage-meter.js";
 
@@ -13,10 +14,8 @@ const nodesPanel = document.querySelector("#nodes-view");
 const queueSortBy = document.querySelector("#queue-sort-by");
 const queueSortOrder = document.querySelector("#queue-sort-order");
 const queueSearch = document.querySelector("#queue-name-search");
-const queuePicker = queuesPanel.querySelector(".queue-picker");
-const queueOptions = queuePicker.querySelector(".queue-picker-options");
-const clearQueueSelection = queuePicker.querySelector(".queue-picker-clear");
-const selectedQueues = new Set();
+const queuePicker = createQueuePicker(queuesPanel.querySelector(".queue-picker"), renderQueueUsage);
+const nodeQueuePicker = createQueuePicker(nodesPanel.querySelector(".queue-picker"), updateNodes);
 const queueOverview = queuesPanel.querySelector(".queue-overview");
 let queueUsage;
 let nodeSnapshot;
@@ -81,40 +80,16 @@ function queueCPUText(cpu, number, percent) {
   return queueResourceText(summary, cpu, number);
 }
 
-function renderQueueOptions() {
-  queuePicker.hidden = queueUsage.length === 0;
-  const inputs = [...queueOptions.querySelectorAll("input")];
-  const names = queueUsage.map(({ name }) => name);
-  if (inputs.length === names.length && inputs.every((input, index) => input.value === names[index])) return;
-
-  const available = new Set(names);
-  for (const name of selectedQueues) {
-    if (!available.has(name)) selectedQueues.delete(name);
-  }
-  queueOptions.replaceChildren(...names.map(name => {
-    const label = document.createElement("label");
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.value = name;
-    input.checked = selectedQueues.has(name);
-    label.append(input, name);
-    return label;
-  }));
-}
-
 function renderQueueUsage() {
   const language = document.documentElement.lang;
   const number = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
   const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
   const list = queuesPanel.querySelector(".cluster-list");
   const search = queueSearch.value.trim().toLowerCase();
+  queuePicker.update(queueUsage.map(({ name }) => name));
   const matching = queueUsage.filter(({ name }) =>
-    (selectedQueues.size === 0 || selectedQueues.has(name)) && name.toLowerCase().includes(search)
+    (queuePicker.selected.size === 0 || queuePicker.selected.has(name)) && name.toLowerCase().includes(search)
   );
-  queuePicker.querySelector("summary span").textContent = selectedQueues.size
-    ? t("queueSelectedCount", { count: number.format(selectedQueues.size) })
-    : t("allQueues");
-  clearQueueSelection.disabled = selectedQueues.size === 0;
   renderQueueSlotChart(queueOverview, matching);
   const queues = sortedQueues(matching, queueSortBy.value, queueSortOrder.value, language);
   queuesPanel.querySelector(".queue-filter-empty").hidden = !queueUsage.length || queues.length > 0;
@@ -220,12 +195,11 @@ async function loadCatalog(panel) {
     const entries = await response.json();
     if (panel === queuesPanel) {
       queueUsage = entries;
-      renderQueueOptions();
       renderQueueUsage();
       catalogs.set(panel, queueUsage.length === 0 ? "catalogEmpty" : "");
     } else {
       nodeSnapshot = entries;
-      renderNodeCards(panel, entries);
+      updateNodes();
       catalogs.set(panel, entries.updated_at ? (entries.nodes.length ? "" : "catalogEmpty") : "nodeSnapshotUnavailable");
     }
   } catch {
@@ -260,35 +234,13 @@ queueSearch.addEventListener("input", () => {
   if (queueUsage !== undefined) renderQueueUsage();
 });
 
-queueOptions.addEventListener("change", ({ target }) => {
-  if (target.checked) selectedQueues.add(target.value);
-  else selectedQueues.delete(target.value);
-  renderQueueUsage();
-});
-
-clearQueueSelection.addEventListener("click", () => {
-  selectedQueues.clear();
-  for (const input of queueOptions.querySelectorAll("input:checked")) input.checked = false;
-  queuePicker.querySelector("summary").focus();
-  renderQueueUsage();
-});
-
-queuePicker.addEventListener("keydown", event => {
-  if (event.key !== "Escape" || !queuePicker.open) return;
-  event.preventDefault();
-  queuePicker.open = false;
-  queuePicker.querySelector("summary").focus();
-});
-
-document.addEventListener("click", event => {
-  if (queuePicker.open && !queuePicker.contains(event.target)) queuePicker.open = false;
-});
-
 function updateNodes() {
-  if (nodeSnapshot !== undefined) renderNodeCards(nodesPanel, nodeSnapshot);
+  if (nodeSnapshot !== undefined) renderNodeCards(nodesPanel, nodeSnapshot, nodeQueuePicker);
 }
 
-nodesPanel.querySelector(".node-filters").addEventListener("change", updateNodes);
+nodesPanel.querySelector(".node-filters").addEventListener("change", event => {
+  if (event.target.matches("select")) updateNodes();
+});
 nodesPanel.querySelector("#node-name-search").addEventListener("input", updateNodes);
 
 setInterval(() => {

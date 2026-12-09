@@ -34,17 +34,16 @@ function updateOptions(select, values, collator) {
   select.value = selected;
 }
 
-function filteredNodes(panel, nodes, language, availabilityByName) {
+function filteredNodes(panel, nodes, language, availabilityByName, queuePicker) {
   const collator = new Intl.Collator(language);
-  const queueFilter = panel.querySelector("#node-queue-filter");
   const architectureFilter = panel.querySelector("#node-architecture-filter");
-  updateOptions(queueFilter, nodes.flatMap(node => node.queues.map(queueName)), collator);
+  queuePicker.update(nodes.flatMap(node => node.queues.map(queueName)));
   updateOptions(architectureFilter, nodes.map(node => node.architecture), collator);
 
   const search = panel.querySelector("#node-name-search").value.trim().toLowerCase();
   const field = panel.querySelector("#node-sort-by").value;
   const direction = panel.querySelector("#node-sort-order").value === "desc" ? -1 : 1;
-  const queue = queueFilter.value;
+  const selectedQueues = queuePicker.selected;
   const architecture = architectureFilter.value;
   const valueFor = node => {
     switch (field) {
@@ -71,8 +70,10 @@ function filteredNodes(panel, nodes, language, availabilityByName) {
 
   return nodes.filter(node => (!search || node.name.toLowerCase().includes(search)) &&
     (!architecture || node.architecture === architecture))
-    .map(node => queue ? { ...node, queues: node.queues.filter(item => queueName(item) === queue) } : node)
-    .filter(node => !queue || node.queues.length)
+    .map(node => selectedQueues.size
+      ? { ...node, queues: node.queues.filter(item => selectedQueues.has(queueName(item))) }
+      : node)
+    .filter(node => !selectedQueues.size || node.queues.length)
     .map(node => ({ node, value: valueFor(node) }))
     .sort((a, b) => {
       const byName = collator.compare(a.node.name, b.node.name);
@@ -203,14 +204,14 @@ details.addEventListener("close", () => {
   detailsReturnFocus = undefined;
 });
 
-export function renderNodeCards(panel, snapshot) {
+export function renderNodeCards(panel, snapshot, queuePicker) {
   const language = document.documentElement.lang;
   const number = new Intl.NumberFormat(language);
   const list = panel.querySelector(".cluster-list");
   const fullNodes = new Map(snapshot.nodes.map(node => [node.name, node]));
   const stale = snapshot.stale || !snapshot.updated_at;
   const availabilityByName = new Map(snapshot.nodes.map(node => [node.name, nodeAvailability(node.queues, stale)]));
-  const nodes = filteredNodes(panel, snapshot.nodes, language, availabilityByName);
+  const nodes = filteredNodes(panel, snapshot.nodes, language, availabilityByName, queuePicker);
   if (!panel.hidden) renderNodeUtilization(panel.querySelector(".node-overview"), nodes);
   panel.querySelector(".node-filter-empty").hidden = !snapshot.nodes.length || nodes.length > 0;
   list.replaceChildren(...nodes.map(node => {

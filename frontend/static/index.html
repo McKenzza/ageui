@@ -298,9 +298,13 @@
       <div class="cluster-content">
         <div class="node-filters">
           <label><span data-i18n="nodeName">Node name</span><input id="node-name-search" type="search"></label>
-          <label><span data-i18n="queue">Queue</span>
-            <select id="node-queue-filter"><option value="" data-i18n="allQueues">All queues</option></select>
-          </label>
+          <details id="node-queue-filter" class="queue-picker" hidden>
+            <summary><span data-i18n="allQueues">All queues</span></summary>
+            <div class="queue-picker-menu">
+              <div class="queue-picker-options" role="group" data-i18n-aria="queuesTab" aria-label="Queues"></div>
+              <button type="button" class="queue-picker-clear" data-i18n="historyClearFilters" disabled>Clear</button>
+            </div>
+          </details>
           <label><span data-i18n="nodeArchitecture">Architecture</span>
             <select id="node-architecture-filter"><option value="" data-i18n="nodeAllArchitectures">All architectures</option></select>
           </label>
