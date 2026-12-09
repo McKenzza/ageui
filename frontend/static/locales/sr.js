@@ -190,6 +190,7 @@ export default {
   "utilizationHistorySum": "Збирно",
   "utilizationHistorySeparate": "Одвојено",
   "utilizationHistoryLines": "Линије",
+  "utilizationHistoryPeak": "Врх {value}",
   "utilizationHistoryAverage": "Свака тачка приказује просек за интервал.",
   "utilizationHistoryEmpty": "Нема мерења за овај период.",
   "utilizationHistoryError": "Није могуће учитати историју искоришћености.",

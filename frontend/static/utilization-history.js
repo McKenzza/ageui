@@ -106,7 +106,7 @@ function chartPoints(points, step, separate) {
     const used = separate ? point.used : point[metric.used];
     const total = separate ? point.total : point[metric.total];
     const y = total > 0 ? Math.min(100, 100 * used / total) : null;
-    values.push({ x: point.at, y, used, total });
+    values.push({ x: point.at, y, used, total, peak: point.peak_percent });
   }
   return values;
 }
@@ -231,10 +231,12 @@ function renderChart() {
             },
             label({ raw, dataset }) {
               const counts = t(metric.counts, { used: formatCount(raw.used), total: formatCount(raw.total) });
-              return [
+              const lines = [
                 separate ? `${dataset.label} · ${counts}` : counts,
                 percent.format(raw.y / 100),
               ];
+              if (raw.peak > raw.y) lines.push(t("utilizationHistoryPeak", { value: percent.format(raw.peak / 100) }));
+              return lines;
             },
           },
         },

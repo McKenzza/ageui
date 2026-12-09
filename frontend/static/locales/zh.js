@@ -190,6 +190,7 @@ export default {
   "utilizationHistorySum": "汇总",
   "utilizationHistorySeparate": "分开",
   "utilizationHistoryLines": "曲线",
+  "utilizationHistoryPeak": "峰值 {value}",
   "utilizationHistoryAverage": "每个点显示对应时间段的平均值。",
   "utilizationHistoryEmpty": "此时间范围内没有测量数据。",
   "utilizationHistoryError": "无法加载利用率历史。",

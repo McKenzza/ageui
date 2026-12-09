@@ -190,6 +190,7 @@ export default {
   "utilizationHistorySum": "Суммарно",
   "utilizationHistorySeparate": "Раздельно",
   "utilizationHistoryLines": "Линии",
+  "utilizationHistoryPeak": "Пик {value}",
   "utilizationHistoryAverage": "Каждая точка показывает среднее за интервал.",
   "utilizationHistoryEmpty": "За этот период нет измерений.",
   "utilizationHistoryError": "Не удалось загрузить историю утилизации.",

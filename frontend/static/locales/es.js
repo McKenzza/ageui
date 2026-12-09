@@ -190,6 +190,7 @@ export default {
   "utilizationHistorySum": "Total",
   "utilizationHistorySeparate": "Por separado",
   "utilizationHistoryLines": "Líneas",
+  "utilizationHistoryPeak": "Pico {value}",
   "utilizationHistoryAverage": "Cada punto muestra la media del intervalo.",
   "utilizationHistoryEmpty": "No hay mediciones para este período.",
   "utilizationHistoryError": "No se pudo cargar el historial de uso.",

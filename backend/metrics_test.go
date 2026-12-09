@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"net/http"
@@ -134,6 +135,10 @@ func testMetricsStore(t *testing.T, cfg metricsConfig) {
 			if err != nil {
 				t.Error(err)
 			}
+			_, err = writer.db.ExecContext(ctx, "DELETE FROM ageui_metric_rollups WHERE cluster_id IN ($1, $2)", cfg.clusterID, cfg.clusterID+"-other")
+			if err != nil {
+				t.Error(err)
+			}
 		}
 	})
 	cfg.write = false
@@ -183,9 +188,12 @@ func testMetricsStore(t *testing.T, cfg metricsConfig) {
 		t.Fatalf("unexpected minute slot history %+v: %v", minuteHistory, err)
 	}
 	longHistory, err := reader.queueSlotsHistory(ctx, []string{"compute.q"}, now.Unix(), now.Add(maxUtilizationRange).Unix())
-	if err != nil || longHistory.StepSeconds != 6*60*60 || len(longHistory.Points) != 1 ||
-		longHistory.Points[0] != (queueSlotPoint{At: now.Unix(), UsedSlots: 15, TotalSlots: 24, Samples: 2}) {
+	if err != nil || longHistory.StepSeconds != 6*60*60 || len(longHistory.Points) != 1 {
 		t.Fatalf("unexpected aggregated slot history %+v: %v", longHistory, err)
+	}
+	longPoint := longHistory.Points[0]
+	if longPoint.UsedSlots != 15 || longPoint.TotalSlots != 24 || longPoint.Samples != 2 || longPoint.Peak == nil || *longPoint.Peak != 75 {
+		t.Fatalf("unexpected aggregated slot point %+v", longPoint)
 	}
 	for _, row := range []metricRow[queueMetric]{
 		{name: "gpu.q", data: queueMetric{queueSlots: queueSlots{Used: 2, Total: 8}}},
@@ -204,8 +212,8 @@ func testMetricsStore(t *testing.T, cfg metricsConfig) {
 	split, err := reader.queryUtilization(ctx, queueSlotsView, queueMetricKind, selection, now.Unix(), now.Add(maxUtilizationRange).Unix(), true)
 	if err != nil || len(split.Series) != 2 || split.Series[0].Name != "compute.q" || split.Series[1].Name != "gpu.q" ||
 		len(split.Series[0].Points) != 1 || len(split.Series[1].Points) != 1 ||
-		split.Series[0].Points[0] != (utilizationPoint{At: now.Unix(), Used: 15, Total: 24, Samples: 2}) ||
-		split.Series[1].Points[0] != (utilizationPoint{At: now.Unix(), Used: 2, Total: 8, Samples: 1}) {
+		split.Series[0].Points[0].Used != 15 || split.Series[0].Points[0].Samples != 2 ||
+		split.Series[1].Points[0].Used != 2 || split.Series[1].Points[0].Samples != 1 {
 		t.Fatalf("unexpected separate queue history %+v: %v", split, err)
 	}
 	processorsA, processorsB := 8, 32
@@ -239,6 +247,98 @@ func testMetricsStore(t *testing.T, cfg metricsConfig) {
 			split.Series[0].Points[0] != (utilizationPoint{At: now.Unix(), Used: tc.usedA, Total: tc.capacityA, Samples: 1}) {
 			t.Fatalf("unexpected separate %s utilization %+v: %v", tc.view, split, err)
 		}
+	}
+	testMetricsCompaction(t, ctx, writer, reader)
+}
+
+func testMetricsCompaction(t *testing.T, ctx context.Context, writer, reader *metricsStore) {
+	t.Helper()
+	now := time.Now().UTC()
+	boundary := now.Add(-metricsRawWindow).Truncate(metricsRollupInterval)
+	archive := boundary.Add(-10 * time.Minute)
+	writer.cfg.retention = 90 * 24 * time.Hour
+	write := func(name string, at time.Time, used, total int) {
+		t.Helper()
+		if err := writeMetrics(ctx, writer, queueMetricKind, at, []metricRow[queueMetric]{
+			{name: name, data: queueMetric{queueSlots: queueSlots{Used: used, Total: total}}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("archived.q", archive, 8, 10)
+	write("archived.q", archive.Add(2*time.Minute), 2, 10)
+	write("other-archived.q", archive.Add(time.Minute), 4, 20)
+	write("other-archived.q", archive.Add(2*time.Minute), 6, 20)
+	write("archived.q", boundary, 3, 10)
+	write("archived.q", boundary.Add(time.Minute), 4, 10)
+	one, two := 8, 24
+	cpu1, cpu2 := 50.0, 25.0
+	ramUsed, ramTotal := float64(8<<30), float64(16<<30)
+	disabled, enabled := "d", ""
+	for _, sample := range []struct {
+		at   time.Time
+		data nodeMetric
+	}{
+		{archive, nodeMetric{Processors: &one, CPUPercent: &cpu1, MemoryUsedBytes: &ramUsed, MemoryTotalBytes: &ramTotal,
+			Queues: []nodeQueue{{Name: "archived.q", State: &disabled}}}},
+		{archive.Add(time.Minute), nodeMetric{Processors: &two, CPUPercent: &cpu2,
+			Queues: []nodeQueue{{Name: "archived.q", State: &enabled}}}},
+	} {
+		if err := writeMetrics(ctx, writer, nodeMetricKind, sample.at, []metricRow[nodeMetric]{{name: "archived.node", data: sample.data}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		if err := writer.compactMetrics(ctx, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	history, err := reader.history(ctx, queueMetricKind, "archived.q", archive.Unix(), now.Unix())
+	if err != nil || len(history) != 3 || history[0].ResolutionSeconds != 300 || history[0].Samples != 2 ||
+		history[0].Peaks[queueSlotsView] != 80 || history[1].SampledAt != boundary.Unix() ||
+		history[1].ResolutionSeconds != 0 || history[2].SampledAt != boundary.Add(time.Minute).Unix() {
+		t.Fatalf("unexpected mixed-resolution history %+v: %v", history, err)
+	}
+	var data queueMetric
+	if err := json.Unmarshal(history[0].Data, &data); err != nil || data.Used != 5 || data.Total != 10 {
+		t.Fatalf("unexpected averaged slot data %+v: %v", data, err)
+	}
+	single, err := reader.queueSlotsHistory(ctx, []string{"archived.q"}, archive.Unix(), boundary.Add(3*time.Minute).Unix())
+	if err != nil || single.StepSeconds != 300 || len(single.Points) != 2 || single.Points[0].Samples != 2 ||
+		single.Points[0].Peak == nil || *single.Points[0].Peak != 80 || single.Points[1].At-single.Points[0].At != 600 {
+		t.Fatalf("unexpected single queue chart %+v: %v", single, err)
+	}
+	combined, err := reader.queueSlotsHistory(ctx, []string{"archived.q", "other-archived.q"}, archive.Unix(), boundary.Unix())
+	if err != nil || len(combined.Points) != 1 || combined.Points[0].Samples != 3 ||
+		combined.Points[0].UsedSlots != 20.0/3 || combined.Points[0].TotalSlots != 20 || combined.Points[0].Peak != nil {
+		t.Fatalf("unexpected combined archive %+v: %v", combined, err)
+	}
+	for _, tc := range []struct {
+		view        string
+		samples     int
+		used, total float64
+	}{
+		{nodeCPUView, 2, 5, 16},
+		{nodeRAMView, 1, 8 << 30, 16 << 30},
+	} {
+		series, err := reader.utilizationHistory(ctx, tc.view, nodeMetricKind, []string{"archived.node"}, archive.Unix(), boundary.Unix())
+		if err != nil || len(series.Points) != 1 || series.Points[0].Used != tc.used || series.Points[0].Total != tc.total ||
+			series.Points[0].Samples != tc.samples || series.Points[0].Peak == nil || *series.Points[0].Peak != 50 {
+			t.Fatalf("unexpected archived %s %+v: %v", tc.view, series, err)
+		}
+	}
+	nodeHistory, err := reader.history(ctx, nodeMetricKind, "archived.node", archive.Unix(), boundary.Unix())
+	var node nodeMetric
+	if err != nil || len(nodeHistory) != 1 || json.Unmarshal(nodeHistory[0].Data, &node) != nil ||
+		len(node.Queues) != 1 || node.Queues[0].State == nil || *node.Queues[0].State != "" {
+		t.Fatalf("archived node lost the last reported queue state: %+v (%v)", nodeHistory, err)
+	}
+	if err := writer.expire(ctx, now.Add(writer.cfg.retention)); err != nil {
+		t.Fatal(err)
+	}
+	history, err = reader.history(ctx, queueMetricKind, "archived.q", archive.Unix(), now.Unix())
+	if err != nil || len(history) != 0 {
+		t.Fatalf("expired rollup or minute records remained: %+v (%v)", history, err)
 	}
 }
 

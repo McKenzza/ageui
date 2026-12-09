@@ -190,6 +190,7 @@ export default {
   "utilizationHistorySum": "Total",
   "utilizationHistorySeparate": "Separate",
   "utilizationHistoryLines": "Lines",
+  "utilizationHistoryPeak": "Peak {value}",
   "utilizationHistoryAverage": "Each point shows the interval average.",
   "utilizationHistoryEmpty": "No measurements for this period.",
   "utilizationHistoryError": "Could not load utilization history.",

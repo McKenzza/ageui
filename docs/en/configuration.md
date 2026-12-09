@@ -45,7 +45,7 @@ For one backend replica, use a persistent local volume with a directory writable
 
 #### PostgreSQL
 
-For several replicas, point all backends for the same cluster to a shared PostgreSQL database and set the same cluster ID. Enable writes on one backend. The writer creates the table and index in its configured schema, and reader roles need `SELECT` on the table. The other replicas continue their own live polls.
+For several replicas, point all backends for the same cluster to a shared PostgreSQL database and set the same cluster ID. Enable writes on one backend. The writer creates the tables and indexes. Reader roles need `SELECT` on both `ageui_metric_samples` and `ageui_metric_rollups`. Start the upgraded writer before upgrading the readers so it can create the new table. The other replicas continue their own live polls.
 
 The backend checks for a DSN flag first, then a DSN environment variable, then the individual connection variables. Use either a direct DSN or a DSN file at a given precedence level. For deployments that mount credentials as secrets, pass the path to the DSN file.
 
@@ -87,9 +87,9 @@ export AGEUI_DB_POSTGRES_SSLMODE=verify-full
 
 #### Collection and retention
 
-The writer records successful shared polls of queues and nodes about once per minute. A failed poll leaves a gap. The writer keeps the first sample per cluster, object and UTC minute, and deletes expired samples at startup and once per hour. Metrics use the existing Grid Engine commands and work independently of the qmaster spool format. If the database is unavailable, the live views keep working and the writer tries again on the next poll. The [metrics history API](api.md#metrics-history) is available to signed-in users.
+The writer records the first successful shared poll per queue or node per UTC minute. Minute samples cover the latest 24 hours. Each complete five-minute UTC interval older than that is moved to the rollup table, with averages, the latest observed state, the number of measurements and peak percentages for the three utilization charts. An interval with no successful measurements stays a gap. Existing data compacts in batches after the upgraded writer starts. Expired samples are deleted at startup and once per hour. If the database is unavailable, the live views keep working and the writer tries again on the next poll. [Metrics history API](api.md#metrics-history)
 
-Estimate storage from the number of nodes and queues multiplied by 1,440 samples per day and the retention period in days. Deleted SQLite pages are reused for future writes. The database file may retain its size after cleanup.
+For retention longer than one day, estimate up to 1,440 minute samples per object for the latest day and 288 rollups per object per older day. Multiplying by the number of queues and nodes gives the row count. The byte size depends on the fields included in each sample and rollup. SQLite reuses freed pages, so the file may retain its size after compaction.
 
 ## Frontend
 

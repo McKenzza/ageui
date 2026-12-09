@@ -101,7 +101,9 @@ window.fetch = async (input, options) => {
         const scale = ram ? 1024 ** 3 : 1;
         const series = names.filter(name => values[name] || name.startsWith("extra-")).map(name => {
           const [used, total] = values[name] ?? [3, 10];
-          return { name, points: [{ at: latest, used: used * scale, total: total * scale, samples: 1 }] };
+          return { name, points: [{
+            at: latest, used: used * scale, total: total * scale, samples: 1, peak_percent: 80,
+          }] };
         });
         return Response.json({ step_seconds: step, series });
       }
@@ -473,6 +475,12 @@ window.addEventListener("load", async () => {
       plottedLines()[0].borderColor !== plottedLines()[1].borderColor &&
       queueHistoryRequests.at(-1).get("from") === historyRequest.get("from"),
       "separate queue lines lost their labels, values, colors or time range");
+    const separateChart = window.Chart.getChart(slotHistoryCanvas);
+    const firstLinePoint = separateChart.getDatasetMeta(0).data[0];
+    separateChart.tooltip.setActiveElements([{ datasetIndex: 0, index: 0 }], firstLinePoint);
+    separateChart.update("none");
+    assert(separateChart.tooltip.body?.[0]?.lines.some(line => line.includes("Pico 80")),
+      "the separate chart's tooltip lost the archived peak");
     const { updateUtilizationSelection } = await import("/utilization-history.js");
     updateUtilizationSelection("queue", ["compute.q", ...Array.from({ length: 12 }, (_, index) => `extra-${index}.q`)]);
     const linePage = get("#utilization-history-line-page");

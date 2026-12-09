@@ -43,7 +43,7 @@ Optional `from` (inclusive) and `to` (exclusive) are UTC Unix seconds. By defaul
 
 - Queues report `used_slots`, `total_slots`, and, when available, `available_slots`, `reserved_slots`, `jobs`, `memory` and `cpu`. The latter two include the counts of reporting and total hosts, as in the live API.
 - Nodes report `queues` with instance state and slot counts and, when available, `processors`, `load`, `cpu_percent`, `memory_used_bytes`, `memory_total_bytes` and `m_mem_free_bytes`.
-- Samples are ordered by ascending UTC minute. Unknown values are omitted where possible, and missing minutes have no sample. A range without data returns `samples: []`.
+- Samples are ordered by UTC timestamp. The latest 24 hours have minute samples. Older intervals have five-minute rollups with `resolution_seconds: 300`, `samples` (number of observations) and `peak_percent` by utilization view when available. Numeric fields in `data` are averages and states are last reported values. A range without data returns `samples: []`.
 - Invalid parameters return `400 invalid_metrics_query`. Disabled storage returns `503 metrics_disabled`, and a database failure returns `503 metrics_unavailable`.
 
 ### Queue slot utilization
@@ -59,6 +59,8 @@ The response contains `step_seconds` and up to 360 ordered `points`. Each point 
 Points contain `at`, `used`, `total`, and `samples`. CPU uses logical processors and weights usage by processor count. RAM uses bytes. Each minute sums reporting nodes, and each point averages those sums over its interval. The utilization views also accept `POST /api/metrics/history` with the same fields in an `application/x-www-form-urlencoded` body and a matching `Origin` header. This accommodates selections with many hostnames.
 
 The queue, CPU and RAM charts also support `mode=separate`. It returns `step_seconds` and `series`, an array of objects with `name` and `points`. The point fields are `at`, `used`, `total`, and `samples` for all three charts. Each series averages the data for one selected queue or node. Requests accept up to 12 names in this mode and return at most 2,400 points across all series. The interface lets users page through longer selections.
+
+Charts merge minute samples and rollups, weighting intervals by their successful measurements. Windows that include older data use five-minute boundaries or a larger multiple of five minutes. A partial interval at the edge uses the stored full rollup. For a single object or a separate series, aggregated points include `peak_percent` when available.
 
 ### Job CPU binding
 

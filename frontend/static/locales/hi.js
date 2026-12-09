@@ -190,6 +190,7 @@ export default {
   "utilizationHistorySum": "कुल",
   "utilizationHistorySeparate": "अलग-अलग",
   "utilizationHistoryLines": "लाइनें",
+  "utilizationHistoryPeak": "अधिकतम {value}",
   "utilizationHistoryAverage": "हर बिंदु अंतराल का औसत दिखाता है।",
   "utilizationHistoryEmpty": "इस अवधि के लिए कोई माप नहीं है।",
   "utilizationHistoryError": "उपयोग का इतिहास लोड नहीं हो सका।",

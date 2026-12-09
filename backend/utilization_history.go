@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"time"
 )
@@ -13,10 +14,11 @@ const (
 )
 
 type queueSlotPoint struct {
-	At         int64   `json:"at"`
-	UsedSlots  float64 `json:"used_slots"`
-	TotalSlots float64 `json:"total_slots"`
-	Samples    int     `json:"samples"`
+	At         int64    `json:"at"`
+	UsedSlots  float64  `json:"used_slots"`
+	TotalSlots float64  `json:"total_slots"`
+	Samples    int      `json:"samples"`
+	Peak       *float64 `json:"peak_percent,omitempty"`
 }
 
 type queueSlotHistory struct {
@@ -29,17 +31,18 @@ func (store *metricsStore) queueSlotsHistory(ctx context.Context, names []string
 	history := queueSlotHistory{StepSeconds: series.StepSeconds, Points: make([]queueSlotPoint, 0, len(series.Points))}
 	for _, point := range series.Points {
 		history.Points = append(history.Points, queueSlotPoint{
-			At: point.At, UsedSlots: point.Used, TotalSlots: point.Total, Samples: point.Samples,
+			At: point.At, UsedSlots: point.Used, TotalSlots: point.Total, Samples: point.Samples, Peak: point.Peak,
 		})
 	}
 	return history, err
 }
 
 type utilizationPoint struct {
-	At      int64   `json:"at"`
-	Used    float64 `json:"used"`
-	Total   float64 `json:"total"`
-	Samples int     `json:"samples"`
+	At      int64    `json:"at"`
+	Used    float64  `json:"used"`
+	Total   float64  `json:"total"`
+	Samples int      `json:"samples"`
+	Peak    *float64 `json:"peak_percent,omitempty"`
 }
 
 type utilizationSeries struct {
@@ -67,16 +70,19 @@ func (store *metricsStore) utilizationHistory(ctx context.Context, view, kind st
 }
 
 func (store *metricsStore) queryUtilization(ctx context.Context, view, kind string, names []string, from, to int64, separate bool) (separateUtilizationSeries, error) {
-	const minute = int64(time.Minute / time.Second)
-	start := from / minute * minute
+	unit := int64(time.Minute / time.Second)
+	if from < time.Now().Add(-metricsRawWindow).Unix() {
+		unit = int64(metricsRollupInterval / time.Second)
+	}
+	start := from / unit * unit
 	maxPoints := maxUtilizationPoints
-	nameColumn, groupBy := "''", "1"
+	nameColumn := "''"
 	if separate {
 		maxPoints = max(1, min(maxPoints, maxSeparatePoints/max(1, len(names))))
-		nameColumn, groupBy = "name", "5, 1"
+		nameColumn = "name"
 	}
-	// Pick a whole-minute step that fits the requested range, including partial buckets.
-	step := ((to-start-1)/(minute*int64(maxPoints)) + 1) * minute
+	// Older series align on five-minute boundaries so an archived interval is never split.
+	step := ((to-start-1)/(unit*int64(maxPoints)) + 1) * unit
 	history := separateUtilizationSeries{StepSeconds: step, Series: make([]namedUtilizationSeries, 0)}
 
 	selectionNames, err := json.Marshal(names)
@@ -84,9 +90,13 @@ func (store *metricsStore) queryUtilization(ctx context.Context, view, kind stri
 		return history, err
 	}
 	number := func(key string) string { return "CAST(json_extract(data, '$." + key + "') AS DOUBLE PRECISION)" }
+	chartField := func(key string) string { return "json_extract(charts, '$." + view + "." + key + "')" }
 	selection := "SELECT value FROM json_each($3)"
 	if store.cfg.driver == "postgres" {
 		number = func(key string) string { return "CAST(CAST(data AS json)->>'" + key + "' AS DOUBLE PRECISION)" }
+		chartField = func(key string) string {
+			return "json_extract_path_text(CAST(charts AS json), '" + view + "', '" + key + "')"
+		}
 		selection = "SELECT json_array_elements_text(CAST($3 AS json))"
 	}
 	var used, total string
@@ -104,17 +114,34 @@ func (store *metricsStore) queryUtilization(ctx context.Context, view, kind stri
 	if view != queueSlotsView {
 		capacity = "total > 0"
 	}
-	rows, err := store.db.QueryContext(ctx, `WITH samples AS (
+	rows, err := store.db.QueryContext(ctx, `WITH raw AS (
 		SELECT name, sampled_at, `+used+` AS used, `+total+` AS total
 		FROM ageui_metric_samples
 		WHERE cluster_id = $1 AND kind = $2 AND name IN (`+selection+`)
 			AND sampled_at >= $4 AND sampled_at < $5
+	), samples AS (
+		SELECT name, sampled_at, used, total, 60 AS resolution, 1 AS mask,
+			CASE WHEN total > 0 THEN 100 * used / total END AS peak
+		FROM raw WHERE used IS NOT NULL AND `+capacity+`
+		UNION ALL
+		SELECT name, sampled_at, CAST(`+chartField("u")+` AS DOUBLE PRECISION),
+			CAST(`+chartField("t")+` AS DOUBLE PRECISION), 300, CAST(`+chartField("m")+` AS INTEGER),
+			CAST(`+chartField("p")+` AS DOUBLE PRECISION)
+		FROM ageui_metric_rollups
+		WHERE cluster_id = $1 AND kind = $2 AND name IN (`+selection+`)
+			AND sampled_at >= (CAST($4 AS BIGINT) / 300) * 300 AND sampled_at < $5
+	), intervals AS (
+		SELECT (sampled_at - CAST($6 AS BIGINT)) / CAST($7 AS BIGINT) AS bucket, `+nameColumn+` AS series_name,
+			SUM(used) AS used, SUM(total) AS total, MAX(peak) AS peak,
+			MAX(mask & 1) + MAX((mask & 2) / 2) + MAX((mask & 4) / 4) +
+			MAX((mask & 8) / 8) + MAX((mask & 16) / 16) AS observations
+		FROM samples WHERE mask > 0
+		GROUP BY 1, 2, sampled_at, resolution
 	)
-	SELECT (sampled_at - CAST($6 AS BIGINT)) / CAST($7 AS BIGINT) AS bucket,
-		SUM(used) / COUNT(DISTINCT sampled_at), SUM(total) / COUNT(DISTINCT sampled_at), COUNT(DISTINCT sampled_at),
-		`+nameColumn+`
-	FROM samples WHERE used IS NOT NULL AND `+capacity+`
-	GROUP BY `+groupBy+` ORDER BY `+groupBy, store.cfg.clusterID, kind, string(selectionNames), from, to, start, step)
+	SELECT bucket, SUM(used) / SUM(observations), SUM(total) / SUM(observations), SUM(observations),
+		series_name, MAX(peak)
+	FROM intervals GROUP BY bucket, series_name ORDER BY series_name, bucket`,
+		store.cfg.clusterID, kind, string(selectionNames), from, to, start, step)
 	if err != nil {
 		return history, err
 	}
@@ -123,10 +150,14 @@ func (store *metricsStore) queryUtilization(ctx context.Context, view, kind stri
 		var point utilizationPoint
 		var bucket int64
 		var name string
-		if err := rows.Scan(&bucket, &point.Used, &point.Total, &point.Samples, &name); err != nil {
+		var peak sql.NullFloat64
+		if err := rows.Scan(&bucket, &point.Used, &point.Total, &point.Samples, &name, &peak); err != nil {
 			return history, err
 		}
 		point.At = start + bucket*step
+		if peak.Valid && (separate || len(names) == 1) && step > int64(time.Minute/time.Second) {
+			point.Peak = &peak.Float64
+		}
 		last := len(history.Series) - 1
 		if last < 0 || history.Series[last].Name != name {
 			history.Series = append(history.Series, namedUtilizationSeries{Name: name})
