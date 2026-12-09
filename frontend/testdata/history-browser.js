@@ -313,6 +313,18 @@ window.addEventListener("load", async () => {
       "the ring did not leave space above and below");
     assert(!get(".queue-slot-legend") && !get(".queue-overview-ram"), "queue overview still shows a legend or overall RAM");
     const queueSearch = get("#queue-name-search");
+    if (mobile) {
+      const searchBounds = queueSearch.getBoundingClientRect();
+      const pickerBounds = get(".queue-sort .queue-picker summary").getBoundingClientRect();
+      const sortBounds = get("#queue-sort-by").getBoundingClientRect();
+      const orderBounds = get("#queue-sort-order").getBoundingClientRect();
+      const close = (a, b) => Math.abs(a - b) <= 1;
+      assert(close(searchBounds.left, pickerBounds.left) && close(searchBounds.right, pickerBounds.right) &&
+        close(sortBounds.left, searchBounds.left) && close(orderBounds.right, searchBounds.right) &&
+        close(sortBounds.width, orderBounds.width) && close(sortBounds.top, orderBounds.top) &&
+        [pickerBounds, sortBounds, orderBounds].every(bounds => close(bounds.height, searchBounds.height)),
+        "queue filters are not aligned in a consistent mobile grid");
+    }
     queueSearch.value = " IDLE ";
     queueSearch.dispatchEvent(new Event("input"));
     assert(queues().join() === "compute.q-idle" && overviewSlots.textContent === "0 de 20 slots" &&

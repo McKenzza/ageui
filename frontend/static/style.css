@@ -1028,8 +1028,27 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 }
 .queue-picker-clear:disabled { opacity: .5; cursor: default; }
 @media (max-width: 40rem) {
-  .queue-picker { flex-basis: 100%; }
-  .queue-sort .queue-picker summary { inline-size: fit-content; }
+  .queue-sort {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: .65rem .75rem;
+  }
+  .queue-sort > label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .25rem;
+  }
+  .queue-sort > :is(.queue-search, .queue-picker) { grid-column: 1 / -1; }
+  .queue-sort :is(input[type="search"], select, .queue-picker summary) {
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 2.75rem;
+  }
+  .queue-sort .queue-picker-menu { inline-size: 100%; }
+}
+@media (max-width: 23rem) {
+  .queue-sort { grid-template-columns: minmax(0, 1fr); }
 }
 .queue-filter-empty, .queue-overview-note { color: var(--muted); }
 .queue-overview, .node-overview {
