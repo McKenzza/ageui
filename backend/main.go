@@ -85,10 +85,11 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	queueUsage := r.Method == http.MethodGet && r.URL.Path == "/api/queues/usage"
 	queueHosts := r.Method == http.MethodGet && r.URL.Path == "/api/queues/hosts"
 	nodeStatus := r.Method == http.MethodGet && r.URL.Path == "/api/nodes/status"
+	nodeTopology := r.Method == http.MethodGet && r.URL.Path == "/api/nodes/topology"
 	nodeList := r.Method == http.MethodGet && r.URL.Path == "/api/nodes"
 	metricsHistory := (r.Method == http.MethodGet || r.Method == http.MethodPost) && r.URL.Path == "/api/metrics/history"
 	switch {
-	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || jobHistory || jobHistoryDetails || jobDetailsRoute || metricsHistory:
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || jobHistory || jobHistoryDetails || jobDetailsRoute || metricsHistory:
 		if (manualRefresh || (metricsHistory && r.Method == http.MethodPost)) && r.Header.Get("Origin") != a.origin {
 			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
 			return
@@ -141,6 +142,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if nodeStatus {
 			writeJSON(w, http.StatusOK, a.nodeStatus.current(a.nodes))
+			return
+		}
+		if nodeTopology {
+			a.serveNodeTopology(w, r)
 			return
 		}
 		if nodeList {

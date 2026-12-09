@@ -3,6 +3,7 @@ import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 import { formatDuration } from "./duration.js";
 import { t } from "./i18n.js";
 import { renderJobContext, renderDependencies } from "./job-detail-context.js";
+import { renderJobBinding, resetJobBinding } from "./job-binding.js";
 import { formatJobTimestamp } from "./job-timestamp.js";
 import { jobDetailLabel } from "./job-detail-help.js";
 import { summarizeWaiting } from "./job-waiting.js";
@@ -103,6 +104,7 @@ function renderWaiting(job, fields) {
 
 async function showJobDetails(job, trigger, endpoint) {
   jobDetailsRequest?.abort();
+  resetJobBinding();
   const request = new AbortController();
   jobDetailsRequest = request;
   jobDetailsTrigger = trigger;
@@ -133,6 +135,7 @@ async function showJobDetails(job, trigger, endpoint) {
     if (Array.isArray(details)) {
       renderJobContext(job, details, currentUser.textContent);
       renderWaiting(job, details);
+      if (job.status === "running" || job.status === "suspended") renderJobBinding(details);
     } else {
       renderJobContext(job, details.fields, currentUser.textContent);
       renderExecutions(details.records);
@@ -148,6 +151,7 @@ async function showJobDetails(job, trigger, endpoint) {
 jobDetails.addEventListener("close", () => {
   if (jobDetails.open) return;
   jobDetailsRequest?.abort();
+  resetJobBinding();
   const target = jobDetailsTrigger?.isConnected ? jobDetailsTrigger : jobDetailsRegion;
   target?.focus();
 });

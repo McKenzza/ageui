@@ -25,7 +25,7 @@ var jobDetailNames = []string{
 	"hold_jid", "hold_jid_ad", "job_class", "job class", "ar", "ar_id", "arid", "advance reservation",
 	"checkpoint_name", "checkpoint_name_type", "checkpoint environment", "checkpoint object",
 	"hard resource_list", "soft resource_list",
-	"hard_queue_list", "soft_queue_list", "usage", "binding",
+	"hard_queue_list", "soft_queue_list", "usage", "binding", "exec_binding_list",
 	"project", "department", "account", "stdout_path_list", "stderr_path_list",
 	"scheduling info", "error reason",
 }
@@ -63,7 +63,7 @@ func parseJobDetails(output string) []jobDetailField {
 			name = "scheduling info"
 		}
 		base := name
-		for _, prefix := range []string{"usage", "binding", "start_time", "error reason"} {
+		for _, prefix := range []string{"usage", "binding", "exec_binding_list", "start_time", "error reason"} {
 			if suffix, ok := strings.CutPrefix(name, prefix+" "); ok {
 				if _, err := strconv.Atoi(strings.TrimSpace(suffix)); err == nil {
 					base = prefix

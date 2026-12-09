@@ -57,3 +57,7 @@ The response contains `step_seconds` and up to 360 ordered `points`. Each point 
 `GET /api/metrics/history?kind=node&view=node_cpu&name=node01.example.org` returns the CPU history. Use `view=node_ram` for RAM and repeat `name` for each included node. Each ring opens its own metric using the nodes that match the filters. Like the queue chart, the default window is 24 hours, with up to 90 days available where retained and at most 360 points.
 
 Points contain `at`, `used`, `total`, and `samples`. CPU uses logical processors and weights usage by processor count. RAM uses bytes. Each minute sums reporting nodes, and each point averages those sums over its interval. The utilization views also accept `POST /api/metrics/history` with the same fields in an `application/x-www-form-urlencoded` body and a matching `Origin` header. This accommodates selections with many hostnames.
+
+### Job CPU binding
+
+The active job card reads the granted `binding` or `exec_binding_list` fields from the authenticated job details response. It fetches `GET /api/nodes/topology?name=<hostname>` only when the user expands the topology or selects another host. The endpoint returns `cpu` and optional `numa` strings from the shared `qhost` snapshot. It accepts a full hostname or an unambiguous short name. If the assignment and topology cannot be matched, the card shows the reported coordinates when available.

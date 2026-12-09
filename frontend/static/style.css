@@ -458,6 +458,64 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 }
 .job-context h3 { margin: 0 0 .45rem; font-size: 1rem; }
 .job-context summary { cursor: pointer; font-weight: 600; }
+#job-binding-host-label:not([hidden]) { display: flex; gap: .55rem; flex-wrap: wrap; align-items: center; margin-block: .6rem; }
+#job-binding-host { max-inline-size: 100%; }
+#job-binding-map:not(:empty) { margin-block-start: .65rem; }
+.job-binding-legend { display: flex; align-items: center; gap: .4rem; margin-block: 0 .45rem; color: var(--muted); }
+.job-binding-legend::before {
+  content: "";
+  inline-size: .65rem;
+  block-size: .65rem;
+  background: var(--utilization-history-line);
+  border-radius: .2rem;
+}
+.job-binding-sockets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: .65rem;
+}
+.job-binding-sockets section {
+  min-inline-size: 0;
+  padding: .65rem;
+  background: var(--table-head);
+  border: 1px solid var(--divider);
+  border-radius: .55rem;
+}
+.job-binding-sockets :is(h4, p) { margin: 0; }
+.job-binding-sockets p, .job-binding-selection, #job-binding-status { color: var(--muted); overflow-wrap: anywhere; }
+.job-binding-cores {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(2.15rem, 1fr));
+  gap: .3rem;
+  margin-block-start: .55rem;
+}
+.job-binding-core {
+  min-block-size: 2.45rem;
+  min-inline-size: 0;
+  padding: .2rem;
+  color: var(--text);
+  background: var(--job-tab-inactive);
+  border: 1px solid transparent;
+  border-radius: .4rem;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.job-binding-core[data-assigned="true"] { background: var(--selected); color: var(--utilization-history-line); font-weight: 700; }
+.job-binding-core[aria-pressed="true"] { border-color: var(--utilization-history-line); }
+.job-binding-threads { display: flex; justify-content: center; gap: .2rem; }
+.job-binding-threads span {
+  inline-size: .3rem;
+  block-size: .3rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.job-binding-threads [data-assigned="true"] { background: currentColor; }
+.job-binding-selection { margin-block: .55rem 0; }
+@media (pointer: coarse) {
+  .job-binding-cores { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+  .job-binding-core { min-block-size: 44px; }
+}
 .job-context[open] > dl { margin-block-start: .6rem; }
 #job-executions { margin-block-start: .65rem; }
 #job-executions p { color: var(--muted); }

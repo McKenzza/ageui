@@ -46,9 +46,16 @@ window.fetch = async (input, options) => {
         { name: "submission_time", value: "12/09/2026 09:35:47.038" },
         { name: "start_time", value: "2026-12-09T09:35:47.271" },
         { name: "start_time 2", value: "Wed Dec  9 10:15:32 2026" },
+        { name: "binding", value: "set linear:2" },
+        { name: "binding 1", value: "node1=0,1:1,0" },
+        { name: "exec_binding_list 1", value: "node2.example.org=NSCTtCTT" },
       ]);
     case "/api/queues":
       return Response.json(["compute.q"]);
+    case "/api/nodes/topology":
+      if (searchParams.get("name") === "node1") return Response.json({ cpu: "SCTTCTTSCTTCTT", numa: "[SCTTCTT][SCTTCTT]" });
+      if (searchParams.get("name") === "node2.example.org") return Response.json({ cpu: "SCTTCTT" });
+      return Response.json({ code: "node_topology_unavailable" }, { status: 404 });
     case "/api/nodes/status":
       return Response.json({
         updated_at: "2026-12-08T10:00:00Z", stale: false,
@@ -547,6 +554,21 @@ window.addEventListener("load", async () => {
       detailValues("#job-parallel").join("|") === "threads|2-4|threads|2" &&
       detailValues("#job-submission").join("|") === "alice|eda.large|19|ckpt",
       "active job details did not distinguish requested and granted PE slots or show submission attributes");
+    const topologyDetails = get("#job-binding-topology");
+    assert(!topologyDetails.hidden && !topologyDetails.open, "the running job did not offer to show its CPU binding");
+    topologyDetails.querySelector("summary").click();
+    await waitFor(() => get(".job-binding-sockets")?.children.length === 2, "job CPU topology did not load");
+    const assigned = () => [...topologyDetails.querySelectorAll('.job-binding-core[data-assigned="true"]')];
+    assert(assigned().map(core => core.textContent).join() === "1,0",
+      "the job did not highlight the allocated core on each socket");
+    assigned()[1].click();
+    assert(get(".job-binding-selection").textContent.includes("Socket 1"), "selecting the assigned core did not show its socket");
+    const bindingHost = get("#job-binding-host");
+    bindingHost.value = "node2.example.org";
+    bindingHost.dispatchEvent(new Event("change"));
+    await waitFor(() => get(".job-binding-sockets")?.children.length === 1, "the parallel job could not switch hosts");
+    assert(assigned().length === 1 && assigned()[0].querySelectorAll('.job-binding-threads [data-assigned="true"]').length === 1,
+      "the placement mask did not preserve partial thread binding");
     get("#job-details button").click();
     await waitFor(() => !get("#job-details").open, "active job card could not close");
     get('[aria-controls="nodes-view"]').click();

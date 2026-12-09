@@ -32,6 +32,9 @@ env_list: SECRET=private
 usage 1: cpu=00:00:00, mem=0.00000 GBs,
          maxvmem=8.008M
 usage 2: cpu=00:00:02
+binding 1: node1=0,1:1,0,
+           node2=0,0
+exec_binding_list 1: node1=SCCTt
 script_file: /work/job.sh
 `
 	app := &application{
@@ -76,7 +79,8 @@ script_file: /work/job.sh
 		{"jid_ad_predecessor_list", "19"}, {"job_class", "simulation"}, {"ar_id", "7"},
 		{"checkpoint_name", "saved"}, {"hard resource_list", "h_vmem=4G"},
 		{"usage 1", "cpu=00:00:00, mem=0.00000 GBs,\nmaxvmem=8.008M"},
-		{"usage 2", "cpu=00:00:02"}, {"script_file", "/work/job.sh"},
+		{"usage 2", "cpu=00:00:02"}, {"binding 1", "node1=0,1:1,0,\nnode2=0,0"},
+		{"exec_binding_list 1", "node1=SCCTt"}, {"script_file", "/work/job.sh"},
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK || !reflect.DeepEqual(got, want) {
 		t.Fatalf("unexpected details: %d %s (decode: %v)", rec.Code, rec.Body.String(), err)

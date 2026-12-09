@@ -400,6 +400,15 @@
         <summary data-i18n="jobPlacementTitle">Scheduling requirements</summary>
         <dl class="job-details-fields"></dl>
       </details>
+      <details id="job-binding-topology" class="job-context" hidden>
+        <summary data-i18n="jobBindingShow">Show CPU binding</summary>
+        <label id="job-binding-host-label" hidden>
+          <span data-i18n="nodeName">Node name</span>
+          <select id="job-binding-host"></select>
+        </label>
+        <p id="job-binding-status" role="status" hidden></p>
+        <div id="job-binding-map"></div>
+      </details>
       <details id="job-submission" class="job-context" data-open-by-default open hidden>
         <summary data-i18n="jobSubmissionTitle">Submission</summary>
         <dl class="job-details-fields"></dl>

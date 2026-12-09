@@ -32,6 +32,7 @@ const fields = new Map([
   ["soft_queue_list", ["jobFieldSoftQueues", "SoftQueues"]],
   ["usage", ["jobFieldUsage", "Usage"]],
   ["binding", ["jobFieldBinding", "Binding"]],
+  ["exec_binding_list", ["jobBindingShow", "Binding"]],
   ["scheduling info", ["jobWaitingTitle", "Scheduling"]],
   ["error reason", ["jobFieldError", "Error"]],
   ["priority", ["jobFieldPriority", "Priority"]],
@@ -63,7 +64,7 @@ const fields = new Map([
 ]);
 
 export function jobDetailLabel(name) {
-  const [, base = name, number] = /^(usage|binding|start_time|error reason)\s+(\d+)$/.exec(name) ?? [];
+  const [, base = name, number] = /^(usage|binding|exec_binding_list|start_time|error reason)\s+(\d+)$/.exec(name) ?? [];
   const field = fields.get(base);
   if (!field) return tooltipLabel(name, name, t("jobFieldHelpFallback"));
   const [label, help, code = name] = field;

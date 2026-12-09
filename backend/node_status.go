@@ -23,6 +23,11 @@ var nodeComplexNames = []string{
 	"mem_free", "swap_total", "swap_used", "swap_free", "virtual_total", "virtual_used", "virtual_free",
 }
 
+type nodeTopology struct {
+	CPU  string `json:"cpu"`
+	NUMA string `json:"numa,omitempty"`
+}
+
 type nodeResource struct {
 	Value string `json:"value"`
 	Scope string `json:"scope,omitempty"`
@@ -47,6 +52,7 @@ type nodeStatus struct {
 	MemoryFree   *nodeResource     `json:"m_mem_free,omitempty"`
 	Complexes    map[string]string `json:"complexes,omitempty"`
 	Queues       []nodeQueue       `json:"queues"`
+	topology     nodeTopology
 }
 
 type qhostValue struct {
@@ -122,6 +128,10 @@ func parseNodeStatus(output []byte) ([]nodeStatus, error) {
 		for _, resource := range host.Resources {
 			value := strings.TrimSpace(resource.Value)
 			switch resource.Name {
+			case "m_topology":
+				node.topology.CPU = topologyValue(value)
+			case "m_topology_numa":
+				node.topology.NUMA = topologyValue(value)
 			case "m_mem_free":
 				if value != "" && value != "-" && !strings.EqualFold(value, "-NA-") {
 					node.MemoryFree = &nodeResource{Value: value, Scope: strings.TrimSpace(resource.Scope)}
@@ -162,7 +172,7 @@ func parseNodeStatus(output []byte) ([]nodeStatus, error) {
 }
 
 func (g *gridEngine) nodeStatus(ctx context.Context) ([]nodeStatus, error) {
-	query := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qhost"), "-xml", "-q", "-F", "m_mem_free,cpu,"+strings.Join(nodeComplexNames, ","))
+	query := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qhost"), "-xml", "-q", "-F", "m_mem_free,cpu,m_topology,m_topology_numa,"+strings.Join(nodeComplexNames, ","))
 	query.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
 	output, err := query.Output()
 	if err != nil {

@@ -183,7 +183,7 @@ export function renderJobContext(job, fields, owner) {
   }
   renderSection(placement, takeGroup(
     "hard resource_list", "soft resource_list", "hard_queue_list", "soft_queue_list",
-    "binding", "priority", "scheduling info", "error reason", ...dependencyFields,
+    "binding", "exec_binding_list", "priority", "scheduling info", "error reason", ...dependencyFields,
   ));
   renderSection(files, takeGroup("cwd", "sge_o_workdir", "script_file", "job_args", "stdout_path_list", "stderr_path_list"));
   renderSection(usage, takeGroup("usage", "cpu", "ru_utime", "ru_stime", "mem", "ru_maxrss", "io"));

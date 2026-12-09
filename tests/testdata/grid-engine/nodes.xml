@@ -13,6 +13,8 @@
     <resourcevalue name="mem_free" dominance="hl">515.7G</resourcevalue>
     <resourcevalue name="m_mem_free" dominance="hc">515.747G</resourcevalue>
     <resourcevalue name="cpu" dominance="hl">31.25</resourcevalue>
+    <resourcevalue name="m_topology" dominance="hl">SCTTCTTSCTTCTT</resourcevalue>
+    <resourcevalue name="m_topology_numa" dominance="hl">[SCTTCTT][SCTTCTT]</resourcevalue>
     <queue name="compute.q">
       <queuevalue qname="compute.q" name="slots_used">8</queuevalue>
       <queuevalue qname="compute.q" name="slots_resv">0</queuevalue>

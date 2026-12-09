@@ -97,6 +97,7 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		do(t, http.MethodGet, "/api/jobs/history", "", nil, 401)
 		do(t, http.MethodGet, "/api/nodes", "", nil, 401)
 		do(t, http.MethodGet, "/api/nodes/status", "", nil, 401)
+		do(t, http.MethodGet, "/api/nodes/topology?name=node1", "", nil, 401)
 		do(t, http.MethodGet, "/api/queues/hosts?queue=compute.q", "", nil, 401)
 		do(t, http.MethodGet, "/api/queues/usage", "", nil, 401)
 		do(t, http.MethodGet, "/api/metrics/history?kind=queue&name=compute.q", "", nil, 401)
@@ -174,7 +175,8 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		}
 
 		_, body = do(t, http.MethodGet, "/api/jobs/42", "", nil, 200)
-		if !strings.Contains(string(body), "/fixture/job.sh") || strings.Contains(string(body), "PRIVATE") {
+		if !strings.Contains(string(body), "/fixture/job.sh") || strings.Contains(string(body), "PRIVATE") ||
+			!strings.Contains(string(body), "node1=0,1:1,0") {
 			t.Fatalf("unexpected job details: %s", body)
 		}
 		do(t, http.MethodGet, "/api/jobs/43", "", nil, 404)
@@ -199,6 +201,13 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		}
 
 		do(t, http.MethodGet, "/api/queues/hosts?queue=missing.q", "", nil, 404)
+		_, body = do(t, http.MethodGet, "/api/nodes/topology?name=node1", "", nil, 200)
+		var topology struct{ CPU, NUMA string }
+		decode(t, body, &topology)
+		if topology.CPU != "SCTTCTTSCTTCTT" || topology.NUMA != "[SCTTCTT][SCTTCTT]" {
+			t.Fatalf("unexpected topology: %s", body)
+		}
+		do(t, http.MethodGet, "/api/nodes/topology?name=node1.other.example", "", nil, 404)
 
 		_, body = do(t, http.MethodGet, "/api/nodes", "", nil, 200)
 		var nodes []string

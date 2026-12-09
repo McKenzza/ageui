@@ -3,3 +3,4 @@ owner: alice
 script_file: /fixture/job.sh
 env_list: PRIVATE=hidden
 usage 1: cpu=00:01:00
+binding 1: node1=0,1:1,0
