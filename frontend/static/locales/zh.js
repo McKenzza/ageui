@@ -153,7 +153,7 @@ export default {
   "jobFieldHelpRequestedDependencies": "请求依赖关系时指定的作业 ID 或名称。",
   "jobFieldHelpRequestedArrayDependencies": "请求任务间依赖关系时指定的数组作业 ID 或名称。",
   "jobFieldHelpFallback": "Grid Engine 报告的原始字段。",
-  "jobWaitingTitle": "等待原因",
+  "jobWaitingTitle": "可能的等待原因",
   "jobWaitingDetails": "调度器详情",
   "jobWaitingHold": "作业处于挂起等待状态。",
   "jobWaitingDependency": "作业正在等待依赖任务完成。",

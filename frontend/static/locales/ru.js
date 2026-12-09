@@ -153,7 +153,7 @@ export default {
   "jobFieldHelpRequestedDependencies": "ID или имена задач, указанные в запросе зависимостей.",
   "jobFieldHelpRequestedArrayDependencies": "ID или имена массивов, указанные в запросе зависимостей между элементами.",
   "jobFieldHelpFallback": "Поле из исходного ответа Grid Engine.",
-  "jobWaitingTitle": "Причины ожидания",
+  "jobWaitingTitle": "Возможные причины ожидания",
   "jobWaitingDetails": "Подробности планировщика",
   "jobWaitingHold": "Задача удерживается.",
   "jobWaitingDependency": "Задача ждёт завершения зависимости.",

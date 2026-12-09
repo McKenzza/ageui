@@ -153,7 +153,7 @@ export default {
   "jobFieldHelpRequestedDependencies": "Job IDs or names specified when requesting dependencies.",
   "jobFieldHelpRequestedArrayDependencies": "Array job IDs or names specified when requesting task-to-task dependencies.",
   "jobFieldHelpFallback": "Raw field reported by Grid Engine.",
-  "jobWaitingTitle": "Scheduling status",
+  "jobWaitingTitle": "Possible reasons for waiting",
   "jobWaitingDetails": "Scheduler details",
   "jobWaitingHold": "The job is on hold.",
   "jobWaitingDependency": "The job is waiting for a dependency.",

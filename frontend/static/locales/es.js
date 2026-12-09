@@ -153,7 +153,7 @@ export default {
   "jobFieldHelpRequestedDependencies": "ID o nombres de trabajos indicados al solicitar dependencias.",
   "jobFieldHelpRequestedArrayDependencies": "ID o nombres de arrays indicados al solicitar dependencias entre tareas.",
   "jobFieldHelpFallback": "Campo original informado por Grid Engine.",
-  "jobWaitingTitle": "Motivos de espera",
+  "jobWaitingTitle": "Posibles motivos de espera",
   "jobWaitingDetails": "Detalles del planificador",
   "jobWaitingHold": "El trabajo está retenido.",
   "jobWaitingDependency": "El trabajo está esperando una dependencia.",

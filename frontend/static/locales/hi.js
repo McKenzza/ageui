@@ -153,7 +153,7 @@ export default {
   "jobFieldHelpRequestedDependencies": "निर्भरता माँगते समय दिए गए कार्य ID या नाम।",
   "jobFieldHelpRequestedArrayDependencies": "तत्व-से-तत्व निर्भरता के लिए दिए गए ऐरे कार्य ID या नाम।",
   "jobFieldHelpFallback": "Grid Engine द्वारा बताया गया मूल फ़ील्ड।",
-  "jobWaitingTitle": "प्रतीक्षा के कारण",
+  "jobWaitingTitle": "प्रतीक्षा के संभावित कारण",
   "jobWaitingDetails": "शेड्यूलर का विवरण",
   "jobWaitingHold": "कार्य होल्ड पर है।",
   "jobWaitingDependency": "कार्य किसी निर्भर कार्य के पूरा होने की प्रतीक्षा कर रहा है।",

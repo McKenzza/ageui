@@ -153,7 +153,7 @@ export default {
   "jobFieldHelpRequestedDependencies": "ID ili imena zadataka navedena pri zahtevu za zavisnost.",
   "jobFieldHelpRequestedArrayDependencies": "ID ili imena nizova navedenih za zavisnosti između elemenata.",
   "jobFieldHelpFallback": "Izvorno polje koje je prijavio Grid Engine.",
-  "jobWaitingTitle": "Razlozi čekanja",
+  "jobWaitingTitle": "Mogući razlozi čekanja",
   "jobWaitingDetails": "Detalji planera",
   "jobWaitingHold": "Zadatak je zadržan.",
   "jobWaitingDependency": "Zadatak čeka da se završi zavisni zadatak.",
