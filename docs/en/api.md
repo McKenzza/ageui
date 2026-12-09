@@ -45,3 +45,9 @@ Optional `from` (inclusive) and `to` (exclusive) are UTC Unix seconds. By defaul
 - Nodes report `queues` with instance state and slot counts and, when available, `processors`, `load`, `cpu_percent`, `memory_used_bytes`, `memory_total_bytes` and `m_mem_free_bytes`.
 - Samples are ordered by ascending UTC minute. Unknown values are omitted where possible, and missing minutes have no sample. A range without data returns `samples: []`.
 - Invalid parameters return `400 invalid_metrics_query`. Disabled storage returns `503 metrics_disabled`, and a database failure returns `503 metrics_unavailable`.
+
+### Queue slot utilization
+
+`GET /api/metrics/history?kind=queue&view=queue_slots&name=sandbox&name=compute.q` returns the combined series opened from the queue utilization ring. Repeat `name` for each queue to include. The ring and history chart use the same search and queue selection. The default window is the last 24 hours. An explicit `from` and `to` can cover up to 90 days, subject to the configured retention period.
+
+The response contains `step_seconds` and up to 360 ordered `points`. Each point contains `at` (the start of the interval in Unix seconds), `used_slots`, `total_slots`, and `samples` (the number of minutes with measurements). The API sums the slot counts of the reporting queues for each minute, then averages those sums over the interval. The chart divides the mean used slots by the mean total and displays the result on a 0–100% scale. Intervals without measurements or with zero total capacity appear as gaps.

@@ -174,6 +174,33 @@ func testMetricsStore(t *testing.T, cfg metricsConfig) {
 	if err != nil || len(otherSamples) != 1 {
 		t.Fatalf("retention modified another cluster's data: %v (%v)", otherSamples, err)
 	}
+
+	add(writer, now.Add(2*time.Minute), 18)
+	minuteHistory, err := reader.queueSlotsHistory(ctx, []string{"compute.q"}, now.Unix(), now.Add(3*time.Minute).Unix())
+	if err != nil || minuteHistory.StepSeconds != 60 || len(minuteHistory.Points) != 2 ||
+		minuteHistory.Points[0] != (queueSlotPoint{At: now.Unix(), UsedSlots: 12, TotalSlots: 24, Samples: 1}) ||
+		minuteHistory.Points[1].At-minuteHistory.Points[0].At != 120 {
+		t.Fatalf("unexpected minute slot history %+v: %v", minuteHistory, err)
+	}
+	longHistory, err := reader.queueSlotsHistory(ctx, []string{"compute.q"}, now.Unix(), now.Add(maxQueueSlotsRange).Unix())
+	if err != nil || longHistory.StepSeconds != 6*60*60 || len(longHistory.Points) != 1 ||
+		longHistory.Points[0] != (queueSlotPoint{At: now.Unix(), UsedSlots: 15, TotalSlots: 24, Samples: 2}) {
+		t.Fatalf("unexpected aggregated slot history %+v: %v", longHistory, err)
+	}
+	for _, row := range []metricRow[queueMetric]{
+		{name: "gpu.q", data: queueMetric{queueSlots: queueSlots{Used: 2, Total: 8}}},
+		{name: "excluded.q", data: queueMetric{queueSlots: queueSlots{Used: 100, Total: 100}}},
+	} {
+		if err := writeMetrics(ctx, writer, queueMetricKind, now, []metricRow[queueMetric]{row}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	selection := []string{"compute.q", "gpu.q", "gpu.q", "unreported.q"}
+	combined, err := reader.queueSlotsHistory(ctx, selection, now.Unix(), now.Add(maxQueueSlotsRange).Unix())
+	if err != nil || len(combined.Points) != 1 ||
+		combined.Points[0] != (queueSlotPoint{At: now.Unix(), UsedSlots: 16, TotalSlots: 28, Samples: 2}) {
+		t.Fatalf("unexpected history of selected queues %+v: %v", combined, err)
+	}
 }
 
 func TestMetricsHistoryRoute(t *testing.T) {
@@ -197,5 +224,10 @@ func TestMetricsHistoryRoute(t *testing.T) {
 	app.metricsEnabled = true
 	get(history+"&from=10&to=10", true, 400, "invalid_metrics_query")
 	get(history+"&from=10&to=5000000", true, 400, "invalid_metrics_query")
+	get(history+"&view=queue_slots", true, 400, "invalid_metrics_query")
+	get(history+"&name=second", true, 400, "invalid_metrics_query")
+	get("/api/metrics/history?kind=queue&name=compute.q&name=&view=queue_slots", true, 400, "invalid_metrics_query")
+	get("/api/metrics/history?kind=queue&name=compute.q&name=gpu.q&view=queue_slots", true, 503, "metrics_unavailable")
+	get("/api/metrics/history?kind=queue&name=compute.q&view=queue_slots&from=0&to=7776001", true, 400, "invalid_metrics_query")
 	get(history, true, 503, "metrics_unavailable")
 }

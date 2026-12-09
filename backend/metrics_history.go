@@ -12,6 +12,8 @@ import (
 const (
 	defaultMetricsRange = 24 * time.Hour
 	maxMetricsRange     = 31 * 24 * time.Hour
+	maxQueueSlotsRange  = 90 * 24 * time.Hour
+	queueSlotsView      = "queue_slots"
 )
 
 func (a *application) serveMetricsHistory(w http.ResponseWriter, r *http.Request) {
@@ -24,14 +26,26 @@ func (a *application) serveMetricsHistory(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "invalid_metrics_query", "Некорректные параметры истории метрик.")
 		return
 	}
-	kind, name := query.Get("kind"), query.Get("name")
+	kind, names := query.Get("kind"), query["name"]
+	view := query.Get("view")
+	maxRange := maxMetricsRange
+	if view == queueSlotsView {
+		maxRange = maxQueueSlotsRange
+	}
 	to, validTo := metricTime(query["to"], time.Now().Unix()+1)
 	from, validFrom := metricTime(query["from"], max(0, to-int64(defaultMetricsRange/time.Second)))
-	if (kind != queueMetricKind && kind != nodeMetricKind) || strings.TrimSpace(name) == "" ||
-		len(name) > 255 || len(query["kind"]) != 1 || len(query["name"]) != 1 ||
-		!validTo || !validFrom || from >= to || to-from > int64(maxMetricsRange/time.Second) {
+	if (kind != queueMetricKind && kind != nodeMetricKind) || len(names) == 0 || (view == "" && len(names) != 1) ||
+		len(query["kind"]) != 1 ||
+		len(query["view"]) > 1 || (view != "" && (view != queueSlotsView || kind != queueMetricKind)) ||
+		!validTo || !validFrom || from >= to || to-from > int64(maxRange/time.Second) {
 		writeError(w, http.StatusBadRequest, "invalid_metrics_query", "Некорректные параметры истории метрик.")
 		return
+	}
+	for _, name := range names {
+		if strings.TrimSpace(name) == "" || len(name) > 255 {
+			writeError(w, http.StatusBadRequest, "invalid_metrics_query", "Некорректное имя очереди или вычислительного узла.")
+			return
+		}
 	}
 	if a.metrics == nil {
 		writeError(w, http.StatusServiceUnavailable, "metrics_unavailable", "История метрик временно недоступна.")
@@ -39,12 +53,18 @@ func (a *application) serveMetricsHistory(w http.ResponseWriter, r *http.Request
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), metricsTimeout)
 	defer cancel()
-	samples, err := a.metrics.history(ctx, kind, name, from, to)
-	if err != nil {
-		if r.Context().Err() == nil {
-			logMetricsFailure(r.Context(), a.metrics.cfg.driver, "read", err)
+	if view == queueSlotsView {
+		history, err := a.metrics.queueSlotsHistory(ctx, names, from, to)
+		if err != nil {
+			a.metricsHistoryError(w, r, err)
+			return
 		}
-		writeError(w, http.StatusServiceUnavailable, "metrics_unavailable", "История метрик временно недоступна.")
+		writeJSON(w, http.StatusOK, history)
+		return
+	}
+	samples, err := a.metrics.history(ctx, kind, names[0], from, to)
+	if err != nil {
+		a.metricsHistoryError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
@@ -52,7 +72,14 @@ func (a *application) serveMetricsHistory(w http.ResponseWriter, r *http.Request
 		Kind      string         `json:"kind"`
 		Name      string         `json:"name"`
 		Samples   []metricSample `json:"samples"`
-	}{ClusterID: a.metrics.cfg.clusterID, Kind: kind, Name: name, Samples: samples})
+	}{ClusterID: a.metrics.cfg.clusterID, Kind: kind, Name: names[0], Samples: samples})
+}
+
+func (a *application) metricsHistoryError(w http.ResponseWriter, r *http.Request, err error) {
+	if r.Context().Err() == nil {
+		logMetricsFailure(r.Context(), a.metrics.cfg.driver, "read", err)
+	}
+	writeError(w, http.StatusServiceUnavailable, "metrics_unavailable", "История метрик временно недоступна.")
 }
 
 func metricTime(values []string, fallback int64) (int64, bool) {

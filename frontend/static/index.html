@@ -226,10 +226,11 @@
         <section class="queue-overview" aria-labelledby="queue-overview-heading" hidden>
           <h2 id="queue-overview-heading" data-i18n="queueOverviewSlots">Queue slot usage</h2>
           <div class="utilization-chart">
-            <div class="utilization-ring">
+            <button type="button" class="utilization-ring" id="queue-history-trigger" aria-haspopup="dialog"
+                    aria-controls="queue-slot-history" data-i18n-aria="queueHistoryHeading" aria-label="Slot utilization history">
               <canvas aria-hidden="true"></canvas>
-              <span id="queue-overview-slot-percent" class="utilization-percent">—</span>
-            </div>
+              <span id="queue-overview-slot-percent" class="utilization-percent" aria-hidden="true">—</span>
+            </button>
             <p id="queue-overview-slot-count" class="utilization-count">—</p>
           </div>
           <p id="queue-overview-slot-coverage" class="queue-overview-note" hidden></p>
@@ -453,6 +454,32 @@
         <p class="queue-overview-note" id="queue-details-nodes-status" role="status"></p>
         <ul class="node-queues" id="queue-details-nodes"></ul>
       </section>
+    </div>
+  </dialog>
+  <dialog id="queue-slot-history" class="confirmation" aria-labelledby="queue-slot-history-heading">
+    <form method="dialog" class="job-details-header">
+      <h2 id="queue-slot-history-heading" data-i18n="queueHistoryHeading">Slot utilization history</h2>
+      <button class="settings-action" type="submit" data-i18n="close" autofocus>Close</button>
+    </form>
+    <div class="job-details-content">
+      <div class="queue-history-header">
+        <p id="queue-history-queues" hidden></p>
+        <label>
+          <span data-i18n="queueHistoryPeriod">Period</span>
+          <select id="queue-history-period">
+            <option value="custom" data-i18n="queueHistoryCustom">Custom</option>
+          </select>
+        </label>
+      </div>
+      <form id="queue-history-dates" hidden>
+        <label><span data-i18n="queueHistoryFrom">From</span><input name="from" type="datetime-local" required></label>
+        <label><span data-i18n="queueHistoryTo">To</span><input name="to" type="datetime-local" required></label>
+        <button type="submit" class="settings-action" data-i18n="historyApplyFilters">Apply filters</button>
+      </form>
+      <p id="queue-history-status" class="queue-overview-note" role="status" hidden></p>
+      <div id="queue-history-plot" hidden>
+        <canvas role="img" aria-labelledby="queue-slot-history-heading"></canvas>
+      </div>
     </div>
   </dialog>
   <dialog id="node-details" class="confirmation" aria-labelledby="node-details-heading">

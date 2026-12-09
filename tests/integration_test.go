@@ -124,6 +124,7 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 
 		for _, metric := range []struct{ query, field string }{
 			{"kind=queue&name=compute.q", `"used_slots":12`},
+			{"kind=queue&name=compute.q&name=unreported.q&view=queue_slots", `"total_slots":24`},
 			{"kind=node&name=node1.example.com", `"cpu_percent":31.25`},
 		} {
 			path := "/api/metrics/history?" + metric.query

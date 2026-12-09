@@ -1,5 +1,6 @@
 const historyRequests = [];
 let queueHostConfigUnavailable = false;
+const queueHistoryRequests = [];
 const job = {
   id: 42, name: "Long-job-name-".repeat(12), queue: "compute.q", node: "node1.example.org",
   submission_time: 1700000000, end_time: 1700000200, failed: 0, exit_status: 0,
@@ -77,6 +78,18 @@ window.fetch = async (input) => {
         });
       }
       return new Response(null, { status: 404 });
+    case "/api/metrics/history": {
+      queueHistoryRequests.push(searchParams);
+      const step = 60;
+      const latest = Math.floor(Number(searchParams.get("to")) / step) * step - step;
+      const names = searchParams.getAll("name");
+      const hasCompute = names.includes("compute.q");
+      const total = 20 * names.filter(name => name !== "unavailable.q").length;
+      return Response.json({ step_seconds: step, points: [
+        { at: latest - 2 * step, used_slots: hasCompute ? 10 : 0, total_slots: total, samples: 1 },
+        { at: latest, used_slots: hasCompute ? 18 : 0, total_slots: total, samples: 1 },
+      ] });
+    }
     case "/api/queues/usage":
       return Response.json([
         { name: "unavailable.q", slots: null, jobs: null },
@@ -385,6 +398,74 @@ window.addEventListener("load", async () => {
       reference.remove();
     }
     queueSearch.dispatchEvent(new Event("input"));
+    const historyTrigger = get("#queue-history-trigger");
+    const slotHistoryDialog = get("#queue-slot-history");
+    assert(queueHistoryRequests.length === 0, "queue overview requested history before opening the dialog");
+    historyTrigger.click();
+    assert(slotHistoryDialog.open, "the ring did not open queue slot history");
+    const slotHistoryCanvas = get("#queue-history-plot canvas");
+    await waitFor(() => Boolean(window.Chart.getChart(slotHistoryCanvas)), "queue slot history did not render");
+    const historyChart = window.Chart.getChart(slotHistoryCanvas);
+    const historyRequest = queueHistoryRequests.at(-1);
+    assert(historyRequest.getAll("name").join() === "compute.q,compute.q-idle,unavailable.q" && historyRequest.get("view") === "queue_slots" &&
+      historyRequest.get("to") - historyRequest.get("from") === 86400,
+    "the initial request did not combine visible queues over 24 hours");
+    assert(historyChart.scales.y.min === 0 && historyChart.scales.y.max === 100 &&
+      historyChart.data.datasets[0].data.map(point => point.y).join() === "25,,45",
+    "slot history chart did not show percentages or skipped a gap");
+    slotHistoryCanvas.scrollIntoView({ block: "center" });
+    const slotBounds = slotHistoryCanvas.getBoundingClientRect();
+    const slotPoint = historyChart.getDatasetMeta(0).data[0];
+    const hover = new MouseEvent("mousemove", {
+      clientX: slotBounds.left + slotPoint.x, clientY: slotBounds.top + slotPoint.y,
+    });
+    // Chart.js defers native mouse events to animation frames. Use its hit test
+    // directly so the check can also run under Chrome's virtual clock.
+    slotHistoryCanvas.addEventListener("mousemove", event => {
+      const activeSlots = historyChart.getElementsAtEventForMode(event, "nearest", historyChart.options.interaction, false);
+      historyChart.tooltip.setActiveElements(activeSlots, slotPoint);
+    }, { once: true });
+    slotHistoryCanvas.dispatchEvent(hover);
+    historyChart.update("none");
+    assert(historyChart.tooltip.body?.[0]?.lines[0].includes("10 de 40"),
+      "slot history tooltip did not show occupied and total slots");
+    const historyPeriod = get("#queue-history-period");
+    historyPeriod.value = 90 * 86400;
+    historyPeriod.dispatchEvent(new Event("change"));
+    await waitFor(() => queueHistoryRequests.at(-1).get("to") - queueHistoryRequests.at(-1).get("from") === 90 * 86400 &&
+      Boolean(window.Chart.getChart(slotHistoryCanvas)), "queue slot history did not load a 90-day range");
+    historyPeriod.value = "custom";
+    historyPeriod.dispatchEvent(new Event("change"));
+    const historyDates = get("#queue-history-dates");
+    historyDates.elements.from.value = "2026-12-01T10:00";
+    historyDates.elements.to.value = "2026-12-01T10:15";
+    historyDates.requestSubmit();
+    await waitFor(() => queueHistoryRequests.at(-1).get("to") - queueHistoryRequests.at(-1).get("from") === 900 &&
+      Boolean(window.Chart.getChart(slotHistoryCanvas)), "queue slot history did not load a custom range");
+    const closeSlotHistory = async () => {
+      slotHistoryDialog.querySelector(".job-details-header button").click();
+      await waitFor(() => !slotHistoryDialog.open && document.activeElement === historyTrigger &&
+        !window.Chart.getChart(slotHistoryCanvas), "slot history did not close or restore focus");
+    };
+    await closeSlotHistory();
+    get('.queue-picker input[value="compute.q"]').click();
+    get('.queue-picker input[value="compute.q-idle"]').click();
+    queueSearch.value = "idle";
+    queueSearch.dispatchEvent(new Event("input"));
+    historyTrigger.click();
+    await waitFor(() => window.Chart.getChart(slotHistoryCanvas)?.data.datasets[0].data[0].y === 0,
+      "slot history did not update for the filtered queue");
+    assert(queueHistoryRequests.at(-1).getAll("name").join() === "compute.q-idle" &&
+      queueHistoryRequests.at(-1).get("to") - queueHistoryRequests.at(-1).get("from") === 900,
+      "reopening the chart did not combine queue filters or preserve the custom period");
+    queueSearch.value = "missing-name";
+    queueSearch.dispatchEvent(new Event("input"));
+    assert(get("#queue-history-status").textContent.includes("coincide") && !window.Chart.getChart(slotHistoryCanvas),
+      "slot history kept a stale chart when no queues matched");
+    await closeSlotHistory();
+    get(".queue-picker-clear").click();
+    queueSearch.value = "";
+    queueSearch.dispatchEvent(new Event("input"));
     const queueTrigger = get('.queue-usage-name[data-queue="compute.q"]');
     const queueDialog = get("#queue-details");
     queueTrigger.focus();
@@ -395,6 +476,8 @@ window.addEventListener("load", async () => {
       get("#queue-details-slots-status").textContent.includes("desactualizados"),
       "queue details did not show scheduler slot counts and freshness");
     assert(get("#queue-details-job-count").textContent === "1", "queue details did not count the signed-in user's jobs");
+    assert(!slotHistoryDialog.open && !queueDialog.querySelector("canvas"),
+      "the individual queue card still opens its own history chart");
     const configuredHosts = () => [...document.querySelectorAll("#queue-details-hosts li")].map(node => node.textContent);
     await waitFor(() => configuredHosts().join() === "node1,node2,node12",
       "queue card did not list configured hosts without telemetry");
@@ -404,6 +487,7 @@ window.addEventListener("load", async () => {
       "queue conditions did not preserve the default, override and optional limits");
     const runtimeHelp = [...get("#queue-main-parameters").querySelectorAll(".complex-label")]
       .find(button => button.textContent.includes("duración"));
+    runtimeHelp.scrollIntoView({ block: "center" });
     runtimeHelp.dispatchEvent(new Event("pointerenter"));
     const runtimeTooltip = get("#queue-details > .table-tooltip:not([hidden])");
     const tooltipBounds = runtimeTooltip.getBoundingClientRect();
