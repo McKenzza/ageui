@@ -64,4 +64,4 @@ Charts merge minute samples and rollups, weighting intervals by their successful
 
 ### Job CPU binding
 
-The active job card reads the granted `binding` or `exec_binding_list` fields from the authenticated job details response. It fetches `GET /api/nodes/topology?name=<hostname>` only when the user expands the topology or selects another host. The endpoint returns `cpu` and optional `numa` strings from the shared `qhost` snapshot. It accepts a full hostname or an unambiguous short name. If the assignment and topology cannot be matched, the card shows the reported coordinates when available.
+The active job card opens the topology automatically when the authenticated job details include a granted `binding` or `exec_binding_list`. It fetches `GET /api/nodes/topology?name=<hostname>` for the job's execution host when it can identify it in the assignment list, then fetches other hosts as selected. The endpoint returns `cpu` and optional `numa` strings from the shared `qhost` snapshot. It accepts a full hostname or an unambiguous short name. If the assignment and topology cannot be matched, the card shows the reported coordinates when available.

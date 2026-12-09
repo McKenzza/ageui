@@ -135,7 +135,7 @@ async function showJobDetails(job, trigger, endpoint) {
     if (Array.isArray(details)) {
       renderJobContext(job, details, currentUser.textContent);
       renderWaiting(job, details);
-      if (job.status === "running" || job.status === "suspended") renderJobBinding(details);
+      if (job.status === "running" || job.status === "suspended") renderJobBinding(details, job.node);
     } else {
       renderJobContext(job, details.fields, currentUser.textContent);
       renderExecutions(details.records);

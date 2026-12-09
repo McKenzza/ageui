@@ -163,7 +163,7 @@ async function showHost() {
     }
     const topology = response.ok ? await response.json() : null;
     if (controller.signal.aborted) return;
-    if (response.ok || response.status === 404) topologies.set(host, topology);
+    if (response.ok) topologies.set(host, topology);
     renderTopology(topology, binding);
   } catch {
     if (!controller.signal.aborted) renderTopology(null, binding);
@@ -182,11 +182,22 @@ export function resetJobBinding() {
   setStatus(undefined);
 }
 
-export function renderJobBinding(fields) {
+export function renderJobBinding(fields, node) {
   assignments = parseAssignments(fields);
   section.hidden = !assignments.size;
   hostLabel.hidden = assignments.size < 2;
-  hostSelect.replaceChildren(...[...assignments.keys()].map(host => new Option(host, host)));
+  const hosts = [...assignments.keys()];
+  hostSelect.replaceChildren(...hosts.map(host => new Option(host, host)));
+  const primary = node?.toLowerCase();
+  const matching = primary && !primary.includes(":") && !/^\d+(?:\.\d+){3}$/.test(primary)
+    ? hosts.filter(host => {
+      const name = host.toLowerCase();
+      return primary.includes(".") ? name === primary.split(".", 1)[0] : name.split(".", 1)[0] === primary;
+    })
+    : [];
+  const preferred = hosts.find(host => host.toLowerCase() === primary) ?? (matching.length === 1 ? matching[0] : undefined);
+  if (preferred) hostSelect.value = preferred;
+  section.open = !section.hidden;
 }
 
 section.addEventListener("toggle", () => {
