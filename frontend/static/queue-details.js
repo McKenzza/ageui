@@ -196,10 +196,10 @@ export function updateQueueDetails(queues, snapshot, nodeMessage) {
 
   dismissTooltipWithin(slotsList);
   slotsList.replaceChildren(metrics([
-    ["queueSortUsed", number(queue?.slots?.used_slots)],
+    ["queueDetailsUsedSlots", number(queue?.slots?.used_slots)],
     ["queueAvailableSlots", number(queue?.slots?.available_slots)],
     ["queueReservedSlots", number(queue?.slots?.reserved_slots)],
-    ["queueSortTotal", number(queue?.slots?.total_slots), "slots"],
+    ["queueDetailsTotalSlots", number(queue?.slots?.total_slots), "slots"],
   ]));
   slotsStatus.textContent = queue?.updated_at
     ? timeLabel(queue, localizedTime, "queueSlotsStale", "queueSlotsUpdated")

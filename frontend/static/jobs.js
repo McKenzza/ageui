@@ -3,6 +3,7 @@ import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 import { formatDuration } from "./duration.js";
 import { t } from "./i18n.js";
 import { dependencyFields, renderJobContext, renderDependencies } from "./job-detail-context.js";
+import { jobDetailLabel } from "./job-detail-help.js";
 import { summarizeWaiting } from "./job-waiting.js";
 import { refreshInterval } from "./settings.js";
 
@@ -34,6 +35,7 @@ const executionSection = document.querySelector("#job-executions");
 const executionList = document.querySelector("#job-execution-list");
 
 function renderExecutions(records) {
+  dismissTooltipWithin(executionList);
   executionSection.hidden = records.length === 0;
   const items = document.createDocumentFragment();
   const format = new Intl.NumberFormat(document.documentElement.lang, { style: "unit", unit: "second", maximumFractionDigits: 2 });
@@ -44,15 +46,15 @@ function renderExecutions(records) {
     title.textContent = t("historyNumberedRecord", { task: historyRecordLabel(record), number: record.record_number });
     const details = document.createElement("dl");
     details.className = "job-details-fields";
-    for (const [key, value] of [
-      ["historyStarted", record.start_time > 0 && record.start_time < 253402300800 ? timestamps.format(record.start_time * 1000) : "—"],
-      ["historyFinished", timestamps.format(record.end_time * 1000)],
-      ["historyRuntime", record.runtime_seconds == null ? "—" : format.format(record.runtime_seconds)],
-      ["historyExit", record.exit_status],
-      ["historyFailedCode", record.failed],
+    for (const [field, value] of [
+      ["start_time", record.start_time > 0 && record.start_time < 253402300800 ? timestamps.format(record.start_time * 1000) : "—"],
+      ["end_time", timestamps.format(record.end_time * 1000)],
+      ["runtime_seconds", record.runtime_seconds == null ? "—" : format.format(record.runtime_seconds)],
+      ["exit_status", record.exit_status],
+      ["failed", record.failed],
     ]) {
       const term = document.createElement("dt");
-      term.textContent = t(key);
+      term.append(jobDetailLabel(field));
       const description = document.createElement("dd");
       description.textContent = value;
       details.append(term, description);
@@ -116,12 +118,12 @@ function jobResourceValues(value) {
 function renderJobDetails(job, fields = [], fromHistory = false) {
   const { remaining, showSlots } = renderJobContext(job, fields, fromHistory);
   const values = [
-    { name: t("jobID"), value: job.id },
-    { name: t("jobName"), value: job.name },
-    { name: t("status"), value: t(job.status) },
-    { name: t("queue"), value: job.queue },
-    { name: t("node"), value: job.node },
-    ...(showSlots ? [{ name: t("slots"), value: fields.find(field => field.name === "slots")?.value ?? job.slots }] : []),
+    { name: "job_number", value: job.id },
+    { name: "job_name", value: job.name },
+    { name: "status", value: t(job.status) },
+    { name: "qname", value: job.queue },
+    { name: "hostname", value: job.node },
+    ...(showSlots ? [{ name: "slots", value: fields.find(field => field.name === "slots")?.value ?? job.slots }] : []),
   ];
   for (const [name, value] of Object.entries({
     owner: currentUser.textContent,
@@ -134,7 +136,7 @@ function renderJobDetails(job, fields = [], fromHistory = false) {
   jobDetailsFields.replaceChildren(...values.concat(remaining.filter(field => field.name !== "slots" &&
     (job.status !== "pending" || (field.name !== "scheduling info" && !dependencyFields.has(field.name))))).flatMap(({ name, value }) => {
     const label = document.createElement("dt");
-    label.textContent = name;
+    label.append(jobDetailLabel(name));
     const description = document.createElement("dd");
     if (typeof value === "string" && value && (name === "hard resource_list" || name === "soft resource_list")) {
       description.append(jobResourceValues(value));

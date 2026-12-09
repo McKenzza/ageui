@@ -1,5 +1,5 @@
 import { t } from "./i18n.js";
-import { attachTooltip } from "./tooltip.js";
+import { tooltipLabel } from "./tooltip.js";
 
 const resources = new Map([
   ["arch", ["nodeArchitecture", "complexArchitecture"]],
@@ -46,14 +46,8 @@ export function complexLabel(name, text) {
   if (!resource) return document.createTextNode(text ?? name);
 
   const [label, help = label, effect] = resource;
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "complex-label";
-  button.textContent = text ?? t(label);
   const description = [t(`${help}Help`), effect && t(effect)].filter(Boolean).join(" ");
-  button.setAttribute("aria-description", description);
-  attachTooltip(button, { label: name, content: description, onClick: true });
-  return button;
+  return tooltipLabel(text ?? t(label), name, description);
 }
 
 export function knownComplex(name) {

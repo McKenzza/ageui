@@ -104,7 +104,8 @@ window.fetch = async (input) => {
       return Response.json({ fields: [
         { name: "cwd", value: "/work/alice" }, { name: "project", value: "simulation" }, { name: "department", value: "NONE" },
         { name: "granted_pe", value: "mpi" }, { name: "slots", value: "16" }, { name: "arid", value: "19" },
-      ], records: [] });
+        { name: "start_time", value: "2026-12-08T10:00:00Z" },
+      ], records: [{ record_number: 1, start_time: 1700000100, end_time: 1700000200, failed: 0, exit_status: 0, runtime_seconds: 100 }] });
     default:
       return new Response(null, { status: 404 });
   }
@@ -155,7 +156,7 @@ window.addEventListener("load", async () => {
     memoryHelp.dispatchEvent(new Event("pointerenter"));
     assert(get("#job-details > .table-tooltip:not([hidden])").textContent.includes("Grid Engine can offer"),
       "memory shortage tooltip is not visible inside the job dialog");
-    assert([...document.querySelectorAll("#job-details-fields .complex-label")].map(node => node.textContent).join() === "h_vmem,m_mem_free",
+    assert([...document.querySelectorAll("#job-details-fields dd .complex-label")].map(node => node.textContent).join() === "h_vmem,m_mem_free",
       "job request parameters did not get help");
 
     get(".job-details-header button").click();
@@ -197,6 +198,16 @@ window.addEventListener("load", async () => {
     assert(detailValues("#job-accounting").join("|") === "simulation" &&
       detailValues("#job-parallel").join("|") === "mpi|16" && detailValues("#job-submission").join("|") === "19",
       "completed job details did not show accounting, granted PE or reservation");
+    const startHelp = [...get("#job-details-fields").querySelectorAll("dt button")].find(button => button.textContent === "Start time");
+    assert(startHelp?.closest("dt").nextElementSibling.textContent === "2026-12-08T10:00:00Z",
+      "start_time did not get a friendly label");
+    startHelp.dispatchEvent(new Event("pointerenter"));
+    const startTooltip = get("#job-details > .table-tooltip:not([hidden])");
+    assert(startTooltip?.textContent.includes("start_time") && startTooltip.textContent.includes("started on a compute node"),
+      "start time tooltip did not explain the Grid Engine field");
+    assert([...get("#job-details").querySelectorAll("dt")].every(term => term.querySelector("button[aria-description]")) &&
+      get("#job-execution-list").querySelectorAll("dt button").length === 5,
+      "some job detail or execution record fields are missing accessible help");
     get(".job-details-header button").click();
     await waitFor(() => !get("#job-details").open && document.activeElement === trigger(), "closing details did not restore focus");
 
@@ -356,7 +367,12 @@ window.addEventListener("load", async () => {
     const tooltipBounds = runtimeTooltip.getBoundingClientRect();
     const tooltipTarget = document.elementFromPoint(tooltipBounds.left + 5, tooltipBounds.top + 5);
     assert(runtimeTooltip.textContent.includes("tiempo transcurrido") && runtimeTooltip.contains(tooltipTarget),
-      "queue runtime help did not open visibly above the dialog on hover");
+      "queue runtime help was not visible on hover");
+    const runtimeBounds = runtimeHelp.getBoundingClientRect();
+    assert(mobile
+      ? tooltipBounds.bottom <= runtimeBounds.top || tooltipBounds.top >= runtimeBounds.bottom
+      : tooltipBounds.right <= runtimeBounds.left - 7 && tooltipBounds.left >= 7,
+    "queue tooltip did not use the expected placement for the viewport");
 
     const queueNode = () => get("#queue-details-nodes button");
     await waitFor(() => Boolean(queueNode()), "queue node metrics did not load");
@@ -479,6 +495,16 @@ window.addEventListener("load", async () => {
     nodeSearch.value = " NODE3 ";
     nodeSearch.dispatchEvent(new Event("input"));
     assert(names() === "node3", "node search is not case-insensitive");
+    get("#settings > summary").click();
+    get('[data-open-panel="language"]').click();
+    get('.language-options button[lang="ru"]').click();
+    get("[data-close-settings]").click();
+    get('[aria-controls="queues-view"]').click();
+    get('.queue-usage-name[data-queue="compute.q"]').click();
+    const slotLabels = [...get("#queue-details-slots").querySelectorAll("dt")].map(term => term.textContent);
+    assert(document.documentElement.lang === "ru" && slotLabels[0] === "Число занятых слотов" &&
+      slotLabels.at(-1) === "Общее число слотов" && get('#queue-sort-by option[value="used_slots"]').textContent === "Числу занятых слотов",
+      "standalone Russian slot labels did not preserve the grammar of the sort options");
     document.body.dataset.browserResult = "passed";
   } catch (error) {
     document.body.dataset.browserResult = error.message;

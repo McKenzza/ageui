@@ -1,4 +1,5 @@
-import { t } from "./i18n.js";
+import { jobDetailLabel } from "./job-detail-help.js";
+import { dismissTooltipWithin } from "./tooltip.js";
 
 const accounting = document.querySelector("#job-accounting");
 const parallel = document.querySelector("#job-parallel");
@@ -22,9 +23,10 @@ function fieldValues(fields, names) {
 
 function visibleRows(list, rows) {
   const items = rows.filter(([, value]) => present(value));
-  list.replaceChildren(...items.flatMap(([label, value]) => {
+  dismissTooltipWithin(list);
+  list.replaceChildren(...items.flatMap(([field, value]) => {
     const term = document.createElement("dt");
-    term.textContent = t(label);
+    term.append(jobDetailLabel(field));
     const definition = document.createElement("dd");
     definition.textContent = value;
     return [term, definition];
@@ -45,10 +47,10 @@ export function renderDependencies(fields) {
   const jobs = normalizeIDs(fieldValues(fields, predecessorJobs));
   const arrays = normalizeIDs(fieldValues(fields, predecessorArrays));
   const rows = [
-    ["jobPredecessorJobs", jobs],
-    ["jobPredecessorArrays", arrays],
-    ["jobRequestedDependencies", jobs ? "" : fieldValues(fields, requestedJobs).join(", ")],
-    ["jobRequestedArrayDependencies", arrays ? "" : fieldValues(fields, requestedArrays).join(", ")],
+    ["jid_predecessor_list", jobs],
+    ["jid_ad_predecessor_list", arrays],
+    ["jid_request_list", jobs ? "" : fieldValues(fields, requestedJobs).join(", ")],
+    ["jid_ad_request_list", arrays ? "" : fieldValues(fields, requestedArrays).join(", ")],
   ];
   dependencies.hidden = !visibleRows(dependencies, rows);
   return !dependencies.hidden;
@@ -73,9 +75,9 @@ export function renderJobContext(job, fields, fromHistory) {
   };
 
   renderSection(accounting, [
-    ["jobProject", take("project").join(", ")],
-    ["jobDepartment", take("department").join(", ")],
-    ["jobAccount", take("account").join(", ")],
+    ["project", take("project").join(", ")],
+    ["department", take("department").join(", ")],
+    ["account", take("account").join(", ")],
   ]);
 
   const requested = extractParallelEnvironment(take("parallel environment"), /^(.+?)\s+range:\s*(\S.*)$/s);
@@ -87,17 +89,17 @@ export function renderJobContext(job, fields, fromHistory) {
   const allocatedSlots = fromHistory ? recordedSlots : snapshotSlots;
   const parallelSlots = explicitSlots || granted.slots || ((requested.names || granted.names) ? allocatedSlots : "");
   renderSection(parallel, [
-    ["jobRequestedPE", requested.names],
-    ["jobRequestedSlots", requested.slots],
-    ["jobGrantedPE", granted.names],
-    ["jobGrantedSlots", parallelSlots],
+    ["parallel environment", requested.names],
+    ["requested_pe_slots", requested.slots],
+    ["granted_pe", granted.names],
+    ["granted_slots", parallelSlots],
   ]);
 
   renderSection(submission, [
-    ["jobClass", take("job_class", "job class").join(", ")],
-    ["jobReservation", take("arid", "ar_id", "ar", "advance reservation")
+    ["job_class", take("job_class", "job class").join(", ")],
+    ["arid", take("arid", "ar_id", "ar", "advance reservation")
       .filter(value => /^[1-9]\d*$/.test(value)).join(", ")],
-    ["jobCheckpoint", take("checkpoint_name", "checkpoint_name_type", "checkpoint environment", "checkpoint object").join(", ")],
+    ["checkpoint_name", take("checkpoint_name", "checkpoint_name_type", "checkpoint environment", "checkpoint object").join(", ")],
   ]);
 
   return { remaining: fields.filter(field => !handled.has(field.name)), showSlots: !parallelSlots };

@@ -49,9 +49,18 @@ function renderTooltip(trigger, label, content) {
 
   const edge = 8;
   const rect = trigger.getBoundingClientRect();
+  const spaceOnLeft = rect.left - 2 * edge;
+  const canPlaceOnLeft = tooltip.parentElement.matches("dialog[open]") &&
+    matchMedia("(width > 40rem)").matches && spaceOnLeft >= 144;
+  tooltip.style.maxInlineSize = canPlaceOnLeft ? `min(23rem, ${spaceOnLeft}px)` : "";
+
   const { offsetWidth: width, offsetHeight: height } = tooltip;
-  const left = Math.max(edge, Math.min(rect.left + (rect.width - width) / 2, innerWidth - width - edge));
-  const top = rect.top >= height + edge * 2 ? rect.top - height - edge : rect.bottom + edge;
+  const left = canPlaceOnLeft
+    ? rect.left - width - edge
+    : Math.max(edge, Math.min(rect.left + (rect.width - width) / 2, innerWidth - width - edge));
+  const top = canPlaceOnLeft
+    ? rect.top + (rect.height - height) / 2
+    : rect.top >= height + edge * 2 ? rect.top - height - edge : rect.bottom + edge;
   tooltip.style.left = `${left}px`;
   tooltip.style.top = `${Math.max(edge, Math.min(top, innerHeight - height - edge))}px`;
 }
@@ -73,6 +82,16 @@ export function attachTooltip(trigger, { label, content, tone = "neutral", onlyW
   return () => {
     if (anchor === trigger) renderTooltip(trigger, label, content);
   };
+}
+
+export function tooltipLabel(text, title, description) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "complex-label";
+  button.textContent = text;
+  button.setAttribute("aria-description", description);
+  attachTooltip(button, { label: title, content: description, onClick: true });
+  return button;
 }
 
 document.addEventListener("keydown", event => {
