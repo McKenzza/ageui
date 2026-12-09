@@ -1,4 +1,4 @@
 #!/bin/sh
 set -eu
-[ "$*" = "-xml -q -F m_mem_free,cpu,m_topology,m_topology_numa,m_socket,m_core,m_thread,load_short,load_medium,load_long,np_load_avg,mem_free,swap_total,swap_used,swap_free,virtual_total,virtual_used,virtual_free" ]
+[ "$*" = "-xml -q -F m_mem_free,cpu,m_topology,m_topology_numa,m_socket,m_core,m_thread,load_short,load_medium,load_long,np_load_avg,mem_free,swap_total,swap_used,swap_free,virtual_total,virtual_used,virtual_free,gpu,license_eda" ]
 cat "$SGE_ROOT/nodes.xml"

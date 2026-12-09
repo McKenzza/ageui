@@ -23,6 +23,8 @@ var nodeComplexNames = []string{
 	"mem_free", "swap_total", "swap_used", "swap_free", "virtual_total", "virtual_used", "virtual_free",
 }
 
+var nodeResourceNames = append([]string{"m_mem_free", "cpu", "m_topology", "m_topology_numa"}, nodeComplexNames...)
+
 type nodeTopology struct {
 	CPU  string `json:"cpu"`
 	NUMA string `json:"numa,omitempty"`
@@ -42,17 +44,18 @@ type nodeQueue struct {
 }
 
 type nodeStatus struct {
-	Name         string            `json:"name"`
-	Architecture string            `json:"architecture,omitempty"`
-	Processors   *int              `json:"processors,omitempty"`
-	Load         string            `json:"load,omitempty"`
-	CPUPercent   *float64          `json:"cpu_percent,omitempty"`
-	MemoryUsed   string            `json:"memory_used,omitempty"`
-	MemoryTotal  string            `json:"memory_total,omitempty"`
-	MemoryFree   *nodeResource     `json:"m_mem_free,omitempty"`
-	Complexes    map[string]string `json:"complexes,omitempty"`
-	Queues       []nodeQueue       `json:"queues"`
-	topology     nodeTopology
+	Name           string                  `json:"name"`
+	Architecture   string                  `json:"architecture,omitempty"`
+	Processors     *int                    `json:"processors,omitempty"`
+	Load           string                  `json:"load,omitempty"`
+	CPUPercent     *float64                `json:"cpu_percent,omitempty"`
+	MemoryUsed     string                  `json:"memory_used,omitempty"`
+	MemoryTotal    string                  `json:"memory_total,omitempty"`
+	MemoryFree     *nodeResource           `json:"m_mem_free,omitempty"`
+	Complexes      map[string]string       `json:"complexes,omitempty"`
+	ExtraResources map[string]nodeResource `json:"extra_resources,omitempty"`
+	Queues         []nodeQueue             `json:"queues"`
+	topology       nodeTopology
 }
 
 type qhostValue struct {
@@ -79,7 +82,7 @@ func (node *nodeStatus) addComplex(name, value string) {
 	}
 }
 
-func parseNodeStatus(output []byte) ([]nodeStatus, error) {
+func parseNodeStatus(output []byte, extraComplexes []string) ([]nodeStatus, error) {
 	var report struct {
 		XMLName xml.Name `xml:"qhost"`
 		Hosts   []struct {
@@ -142,6 +145,14 @@ func parseNodeStatus(output []byte) ([]nodeStatus, error) {
 				}
 			default:
 				node.addComplex(resource.Name, value)
+				if slices.Contains(extraComplexes, resource.Name) && value != "" && value != "-" && !strings.EqualFold(value, "-NA-") {
+					if node.ExtraResources == nil {
+						node.ExtraResources = make(map[string]nodeResource)
+					}
+					if _, exists := node.ExtraResources[resource.Name]; !exists {
+						node.ExtraResources[resource.Name] = nodeResource{Value: value, Scope: strings.TrimSpace(resource.Scope)}
+					}
+				}
 			}
 		}
 		for _, entry := range host.Queues {
@@ -171,14 +182,15 @@ func parseNodeStatus(output []byte) ([]nodeStatus, error) {
 	return nodes, nil
 }
 
-func (g *gridEngine) nodeStatus(ctx context.Context) ([]nodeStatus, error) {
-	query := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qhost"), "-xml", "-q", "-F", "m_mem_free,cpu,m_topology,m_topology_numa,"+strings.Join(nodeComplexNames, ","))
+func (g *gridEngine) nodeStatus(ctx context.Context, extraComplexes []string) ([]nodeStatus, error) {
+	resources := append(slices.Clone(nodeResourceNames), extraComplexes...)
+	query := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qhost"), "-xml", "-q", "-F", strings.Join(resources, ","))
 	query.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
 	output, err := query.Output()
 	if err != nil {
 		return nil, fmt.Errorf("run Grid Engine qhost: %w", err)
 	}
-	return parseNodeStatus(output)
+	return parseNodeStatus(output, extraComplexes)
 }
 
 type nodeStatusSnapshot struct {
@@ -194,13 +206,13 @@ type nodeStatusCache struct {
 	totalQueueMemory queueMemory
 }
 
-func (cache *nodeStatusCache) refresh(ctx context.Context, engine *gridEngine, collect func(context.Context, time.Time, []nodeStatus)) {
+func (cache *nodeStatusCache) refresh(ctx context.Context, engine *gridEngine, extraComplexes []string, collect func(context.Context, time.Time, []nodeStatus)) {
 	ticker := time.NewTicker(nodeRefreshInterval)
 	defer ticker.Stop()
 	for {
 		started := time.Now()
 		queryCtx, cancel := context.WithTimeout(ctx, gridEngineTimeout)
-		nodes, err := engine.nodeStatus(queryCtx)
+		nodes, err := engine.nodeStatus(queryCtx, extraComplexes)
 		cancel()
 		if ctx.Err() != nil {
 			return

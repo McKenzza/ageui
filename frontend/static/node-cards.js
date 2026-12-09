@@ -3,7 +3,7 @@ import { t } from "./i18n.js";
 import { memoryBytes } from "./memory-size.js";
 import { renderNodeUtilization } from "./node-utilization.js";
 import { shortNode } from "./jobs.js";
-import { dismissTooltipWithin } from "./tooltip.js";
+import { dismissTooltipWithin, tooltipLabel } from "./tooltip.js";
 import { usageMeter } from "./usage-meter.js";
 
 const queueStates = {
@@ -130,6 +130,54 @@ function appendSlotWarning(row) {
   row.append(warning);
 }
 
+function nodeMetricList(rows) {
+  const metrics = document.createElement("dl");
+  metrics.className = "node-metrics complex-metrics";
+  for (const [label, value, resource, source] of rows) {
+    const term = document.createElement("dt");
+    const definition = document.createElement("dd");
+    const text = label ? t(label) : undefined;
+    term.append(source ? tooltipLabel(resource, resource, source) : resource ? complexLabel(resource, text) : text);
+    definition.textContent = value;
+    metrics.append(term, definition);
+  }
+  return metrics;
+}
+
+function extraResourceRows(resources, language) {
+  const areas = { g: "nodeResourceGlobal", h: "nodeResourceHost", q: "nodeResourceQueue" };
+  const types = { l: "nodeResourceLoad", f: "nodeResourceFixed", c: "nodeResourceConsumable" };
+  const collator = new Intl.Collator(language);
+  return Object.entries(resources ?? {}).sort(([a], [b]) => collator.compare(a, b)).map(([name, { value, scope }]) => {
+    const [area, type] = (scope ?? "").toLowerCase();
+    const source = [areas[area], types[type]].filter(Boolean).map(key => t(key)).join(" · ");
+    return [null, scope ? `${value} · ${scope}` : value, name, source];
+  });
+}
+
+function nodeQueueList(entries, numberOrDash) {
+  const queues = document.createElement("ul");
+  queues.className = "node-queues";
+  for (const queue of entries) {
+    const row = document.createElement("li");
+    const name = document.createElement("strong");
+    name.textContent = queueName(queue);
+    const description = document.createElement("span");
+    const counts = t("nodeQueueSlots", {
+      used: numberOrDash(queue.used_slots),
+      reserved: numberOrDash(queue.reserved_slots),
+      total: numberOrDash(queue.total_slots),
+    });
+    description.textContent = `${queueStatus(queue.state)} · ${counts}`;
+    row.append(name, description);
+    const meter = usageMeter(queue.used_slots, queue.total_slots, `${name.textContent}: ${counts}`, { showZeroCapacity: true });
+    if (meter) row.append(meter);
+    if (slotsInUseWithZeroCapacity(queue)) appendSlotWarning(row);
+    queues.append(row);
+  }
+  return queues;
+}
+
 function renderNodeDetails(node, snapshot) {
   detailsHeading.textContent = shortNode(node.name);
   const language = document.documentElement.lang;
@@ -138,55 +186,57 @@ function renderNodeDetails(node, snapshot) {
   const load = node.load && Number(node.load);
   const complexes = node.complexes ?? {};
   const available = node.m_mem_free;
+  const resources = names => names.filter(name => complexes[name] != null).map(name => [null, complexes[name], name]);
+  const previous = details.open
+    ? new Map([...detailsContent.querySelectorAll("details")].map(group => [group.dataset.nodeDetailGroup, group.open]))
+    : new Map();
+  const focused = document.activeElement.matches("#node-details-content summary")
+    ? document.activeElement.parentElement.dataset.nodeDetailGroup : undefined;
 
-  const metrics = document.createElement("dl");
-  metrics.className = "node-metrics complex-metrics";
-  for (const [label, value, resource] of [
+  const overview = document.createElement("section");
+  const heading = document.createElement("h3");
+  heading.textContent = t("nodeDetailOverview");
+  overview.append(heading, nodeMetricList([
     ["status", t(availabilityLabels[nodeAvailability(node.queues, snapshot.stale || !snapshot.updated_at)])],
-    ["nodeArchitecture", node.architecture ?? "—", "arch"],
-    ["nodeProcessors", numberOrDash(node.processors), "num_proc"],
-    ["nodeLoad", Number.isFinite(load) ? number.format(load) : "—", "load_avg"],
     ["nodeCPU", cpuText(node, language), "cpu"],
     ["nodeRAM", nodeMemoryText(node), "mem_used"],
-    ["nodeSchedulerMemory", available ? [available.value, available.scope].filter(Boolean).join(" · ") : "—", "m_mem_free"],
-    ...["m_socket", "m_core", "m_thread", "load_short", "load_medium", "load_long", "np_load_avg",
-      "mem_free", "swap_total", "swap_used", "swap_free", "virtual_total", "virtual_used", "virtual_free"]
-      .filter(name => complexes[name] != null).map(name => [null, complexes[name], name]),
-  ]) {
-    const term = document.createElement("dt");
-    const definition = document.createElement("dd");
-    const text = label ? t(label) : undefined;
-    term.append(resource ? complexLabel(resource, text) : text);
-    definition.textContent = value;
-    metrics.append(term, definition);
-  }
-  dismissTooltipWithin(detailsContent);
-  detailsContent.replaceChildren(metrics);
+    ["nodeLoad", Number.isFinite(load) ? number.format(load) : "—", "load_avg"],
+  ]));
 
+  const group = (name, label, content, openByDefault = false) => {
+    const container = document.createElement("details");
+    container.className = "node-detail-group";
+    container.dataset.nodeDetailGroup = name;
+    container.open = previous.get(name) ?? openByDefault;
+    const title = document.createElement("summary");
+    title.textContent = t(label);
+    container.append(title, content);
+    return container;
+  };
+  const sections = [overview];
   if (node.queues.length) {
-    const title = document.createElement("h3");
-    title.textContent = t("queuesTab");
-    const queues = document.createElement("ul");
-    queues.className = "node-queues";
-    for (const queue of node.queues) {
-      const row = document.createElement("li");
-      const name = document.createElement("strong");
-      name.textContent = queueName(queue);
-      const description = document.createElement("span");
-      const counts = t("nodeQueueSlots", {
-        used: numberOrDash(queue.used_slots),
-        reserved: numberOrDash(queue.reserved_slots),
-        total: numberOrDash(queue.total_slots),
-      });
-      description.textContent = `${queueStatus(queue.state)} · ${counts}`;
-      row.append(name, description);
-      const meter = usageMeter(queue.used_slots, queue.total_slots, `${name.textContent}: ${counts}`, { showZeroCapacity: true });
-      if (meter) row.append(meter);
-      if (slotsInUseWithZeroCapacity(queue)) appendSlotWarning(row);
-      queues.append(row);
-    }
-    detailsContent.append(title, queues);
+    sections.push(group("queues", "nodeDetailQueues", nodeQueueList(node.queues, numberOrDash), true));
   }
+  sections.push(
+    group("memory", "nodeDetailMemory", nodeMetricList([
+      ...resources(["mem_free"]),
+      ["nodeSchedulerMemory", available ? [available.value, available.scope].filter(Boolean).join(" · ") : "—", "m_mem_free"],
+      ...resources(["swap_total", "swap_used", "swap_free", "virtual_total", "virtual_used", "virtual_free"]),
+    ])),
+    group("cpu", "nodeDetailCPU", nodeMetricList([
+      ["nodeArchitecture", node.architecture ?? "—", "arch"],
+      ["nodeProcessors", numberOrDash(node.processors), "num_proc"],
+      ...resources(["m_socket", "m_core", "m_thread"]),
+    ])),
+  );
+  const loads = resources(["load_short", "load_medium", "load_long", "np_load_avg"]);
+  const extras = extraResourceRows(node.extra_resources, language);
+  if (extras.length) sections.push(group("extra", "nodeDetailExtraResources", nodeMetricList(extras)));
+  if (loads.length) sections.push(group("load", "nodeDetailLoad", nodeMetricList(loads)));
+
+  dismissTooltipWithin(detailsContent);
+  detailsContent.replaceChildren(...sections);
+  if (focused) detailsContent.querySelector(`[data-node-detail-group="${focused}"] summary`)?.focus({ preventScroll: true });
 }
 
 export function showNodeDetails(node, snapshot, returnFocus) {

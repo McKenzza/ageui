@@ -7,7 +7,10 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"ageui/internal/logging"
@@ -22,6 +25,24 @@ type backendConfig struct {
 	sessionTTL                      time.Duration
 	logLevel                        slog.Level
 	metrics                         metricsConfig
+	nodeExtraComplexes              []string
+}
+
+var complexNamePattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
+
+func parseNodeExtraComplexes(value string) ([]string, error) {
+	var names []string
+	for _, field := range strings.Split(value, ",") {
+		name := strings.TrimSpace(field)
+		if name == "" || slices.Contains(names, name) || slices.Contains(nodeResourceNames, name) {
+			continue
+		}
+		if !complexNamePattern.MatchString(name) {
+			return nil, fmt.Errorf("invalid resource name %q in --node-extra-complexes or AGEUI_NODE_EXTRA_COMPLEXES", name)
+		}
+		names = append(names, name)
+	}
+	return names, nil
 }
 
 func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, error) {
@@ -37,6 +58,8 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	flags.Int64Var(&cfg.accountingBytes, "accounting-tail-bytes", defaultHistoryBytes, "Accounting history block size in bytes (4–512 MiB)")
 	flags.DurationVar(&cfg.sessionTTL, "session-ttl", defaultSessionTTL, "Session lifetime measured from sign-in (e.g. 8h or 24h)")
 	logLevel := flags.String("log-level", os.Getenv("AGEUI_LOG_LEVEL"), "Minimum log level: DEBUG, INFO, WARN, ERROR")
+	nodeExtraComplexes := flags.String("node-extra-complexes", os.Getenv("AGEUI_NODE_EXTRA_COMPLEXES"),
+		"Comma-separated Grid Engine resource names to show in node details")
 	cfg.metrics.registerFlags(flags)
 	if err := flags.Parse(args); err != nil {
 		return cfg, err
@@ -49,6 +72,10 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 		return cfg, err
 	}
 	cfg.logLevel = level
+	cfg.nodeExtraComplexes, err = parseNodeExtraComplexes(*nodeExtraComplexes)
+	if err != nil {
+		return cfg, err
+	}
 
 	if cfg.listen == "" {
 		return cfg, fmt.Errorf("--listen must not be empty")

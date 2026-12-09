@@ -24,6 +24,10 @@ Job ownership comes only from the server-side session established after LDAP pas
 
 Each job has a cluster queue name in `queue` and an execution host in `node`, parsed from its `queue@host` instance. When Grid Engine has not assigned or reported a host, `node` is `null`.
 
+## Additional node resources
+
+The node status response includes optional `extra_resources` when `--node-extra-complexes` or `AGEUI_NODE_EXTRA_COMPLEXES` is set. Each entry is keyed by the configured resource name and contains `value` and an optional `scope` code from `qhost`. The expanded node card shows these values under **Additional resources**.
+
 ## Metrics history
 
 `GET /api/metrics/history?kind=queue&name=sandbox` requires a valid session. Set `kind` to `queue` or `node` and use the exact queue name or execution hostname from the live API, including its domain if present. The backend uses its configured cluster ID.

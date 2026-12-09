@@ -950,7 +950,14 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .node-cards[hidden] { display: none; }
 .node-cards > .node-card { position: relative; border: 1px solid var(--border); padding: .8rem 1rem; }
 .node-card h2 { margin: 0 0 .45rem; font-size: 1.15rem; }
-#node-details h3 { margin: .65rem 0 .25rem; font-size: 1rem; }
+#node-details-content h3 { margin: 0 0 .45rem; font-size: 1rem; }
+.node-detail-group {
+  margin-block-start: 1rem;
+  padding-block-start: .65rem;
+  border-block-start: 1px solid var(--divider);
+}
+.node-detail-group summary { cursor: pointer; font-weight: 600; }
+.node-detail-group > :is(dl, ul) { margin-block: .6rem 0; }
 .complex-label {
   display: inline;
   border: 0;

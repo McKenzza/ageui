@@ -303,7 +303,7 @@ func main() {
 	go app.sessions.cleanup(ctx)
 	go app.queueUsage.refresh(ctx, engine, queueCollector)
 	go app.queueHosts.refresh(ctx, cfg.sgeRoot, cfg.sgeCell)
-	go app.nodeStatus.refresh(ctx, engine, nodeCollector)
+	go app.nodeStatus.refresh(ctx, engine, cfg.nodeExtraComplexes, nodeCollector)
 	server := &http.Server{
 		Addr: cfg.listen, Handler: logging.Access(logger, app, true),
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),

@@ -31,6 +31,7 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 	stopBackend, backendLog := start(t, backend, "--listen", backendAddr, "--origin", allowedOrigin,
 		"--ldap-uri", ldapURL, "--ldap-user-dn", "uid={username},ou=people,dc=example,dc=org",
 		"--sge-root", root, "--sge-cell", "default", "--use-tls=false",
+		"--node-extra-complexes=gpu,license_eda",
 		"--db-driver=sqlite", "--db-sqlite-path="+filepath.Join(t.TempDir(), "metrics.sqlite"),
 		"--metrics-write", "--metrics-cluster-id=integration")
 	_, frontendLog := start(t, frontend, "--listen", frontendAddr, "--backend-url", "http://"+backendAddr)
@@ -226,7 +227,8 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		for {
 			_, body = do(t, http.MethodGet, "/api/nodes/status", "", nil, 200)
 			if strings.Contains(string(body), `"m_mem_free":{"value":"515.747G","scope":"hc"}`) && strings.Contains(string(body), `"used_slots":8`) && strings.Contains(string(body), `"cpu_percent":31.25`) &&
-				strings.Contains(string(body), `"complexes":{"m_core":"64","mem_free":"515.7G","swap_free":"52G","swap_used":"12G"}`) {
+				strings.Contains(string(body), `"complexes":{"m_core":"64","mem_free":"515.7G","swap_free":"52G","swap_used":"12G"}`) &&
+				strings.Contains(string(body), `"extra_resources":{"gpu":{"value":"2","scope":"hc"},"license_eda":{"value":"3/10","scope":"gc"}}`) {
 				break
 			}
 			if time.Now().After(nodeDeadline) {

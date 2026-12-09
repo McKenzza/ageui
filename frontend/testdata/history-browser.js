@@ -63,6 +63,7 @@ window.fetch = async (input, options) => {
           name: "node1.example.org", architecture: "lx-amd64", processors: 128, load: "12.4", cpu_percent: 31.25,
           memory_used: "508.3G", memory_total: "1T", m_mem_free: { value: "515.747G", scope: "hc" },
           complexes: { m_core: "64", mem_free: "515.7G", swap_free: "52G", np_load_avg: "0.097" },
+          extra_resources: { gpu: { value: "2", scope: "hc" }, license_eda: { value: "3/10", scope: "gc" } },
           queues: [
             { name: "compute.q@node1.example.org", state: "du", used_slots: 8, reserved_slots: 0, total_slots: 32 },
             { name: "draining.q", state: "d", used_slots: 3, reserved_slots: 0, total_slots: 0 },
@@ -581,6 +582,8 @@ window.addEventListener("load", async () => {
     assert(get("#node-details").open && queueDialog.open, "queue node link did not open the node card");
     assert(get("#node-details-content").textContent.includes("52G") && get("#node-details-content").textContent.includes("515.7G"),
       "node dialog omitted resource metrics");
+    const nodeGroup = name => get(`[data-node-detail-group="${name}"]`);
+    nodeGroup("memory").querySelector("summary").click();
     const swapHelp = [...get("#node-details-content").querySelectorAll(".complex-label")]
       .find(button => button.textContent === "Swap libre");
     swapHelp.focus();
@@ -711,11 +714,33 @@ window.addEventListener("load", async () => {
     assert(get("#node-details").open, "node details did not open");
     const details = get("#node-details-content");
     assert(details.textContent.includes("515.747G") && details.textContent.includes("508.3G"), "details lost scheduler memory or RAM");
+    assert(details.firstElementChild.querySelector("h3").textContent === "Estado y carga" &&
+      [...details.querySelectorAll("details")].map(group => group.dataset.nodeDetailGroup).join() === "queues,memory,cpu,extra,load" &&
+      details.firstElementChild.textContent.includes("508.3G") && nodeGroup("memory").textContent.includes("515.747G") &&
+      nodeGroup("cpu").textContent.includes("lx-amd64") && nodeGroup("load").textContent.includes("0.097"),
+      "node detail groups omitted metrics or put them under the wrong headings");
+    assert(nodeGroup("queues").open && !nodeGroup("memory").open && !nodeGroup("cpu").open && !nodeGroup("load").open && !nodeGroup("extra").open,
+      "node detail defaults did not open only the queues");
+    const extras = nodeGroup("extra");
+    extras.querySelector("summary").click();
+    assert(extras.textContent.includes("gpu2 · hc") && extras.textContent.includes("license_eda3/10 · gc"),
+      "the node did not show configured resources and their source codes");
+    [...extras.querySelectorAll("button")].find(button => button.textContent === "license_eda").focus();
+    assert(get("#node-details > .table-tooltip:not([hidden])").textContent.includes("Global del clúster"),
+      "the license resource did not explain its global scope");
     assert(details.textContent.includes("Deshabilitada") && details.textContent.includes("0 reservados"), "queue state or reservations missing in details");
     const emptyQueueMeter = details.querySelector(".node-queues li:last-child meter");
     assert(emptyQueueMeter?.value === 0 && emptyQueueMeter.hasAttribute("aria-valuetext"), "zero-capacity queue lost its empty scale");
     const occupiedZero = details.querySelector(".node-queues .node-slot-warning").parentElement.querySelector("meter");
     assert(occupiedZero.dataset.usage === "high" && occupiedZero.value === occupiedZero.max, "busy zero-capacity queue lost its indicator");
+    nodeGroup("queues").querySelector("summary").click();
+    const memorySummary = nodeGroup("memory").querySelector("summary");
+    memorySummary.focus();
+    memorySummary.click();
+    get("#node-name-search").dispatchEvent(new Event("input"));
+    assert(!nodeGroup("queues").open && nodeGroup("memory").open &&
+      document.activeElement === nodeGroup("memory").querySelector("summary"),
+      "refreshing the node details reset the disclosure state or focus");
     get("#node-details button").click();
     await waitFor(() => !get("#node-details").open && document.activeElement === get(".node-card-trigger"), "node dialog did not restore focus");
     const names = () => [...document.querySelectorAll(".node-card h2")].map(heading => heading.textContent).join();

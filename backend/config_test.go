@@ -2,8 +2,32 @@ package main
 
 import (
 	"flag"
+	"slices"
 	"testing"
 )
+
+func TestNodeExtraComplexesConfiguration(t *testing.T) {
+	t.Setenv("AGEUI_NODE_EXTRA_COMPLEXES", "gpu, license_eda, gpu, cpu")
+	parse := func(args ...string) (backendConfig, error) {
+		return parseBackendConfig(flag.NewFlagSet("backend", flag.ContinueOnError), args)
+	}
+	for _, tc := range []struct {
+		args []string
+		want []string
+	}{
+		{nil, []string{"gpu", "license_eda"}},
+		{[]string{"--node-extra-complexes=versionOS"}, []string{"versionOS"}},
+		{[]string{"--node-extra-complexes="}, nil},
+	} {
+		cfg, err := parse(tc.args...)
+		if err != nil || !slices.Equal(cfg.nodeExtraComplexes, tc.want) {
+			t.Fatalf("unexpected extra resources %v: %v", cfg.nodeExtraComplexes, err)
+		}
+	}
+	if _, err := parse("--node-extra-complexes=-help"); err == nil {
+		t.Fatal("accepted a qhost option as a resource name")
+	}
+}
 
 func TestLDAPTLSConfiguration(t *testing.T) {
 	for _, tc := range []struct {

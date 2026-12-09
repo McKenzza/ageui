@@ -17,6 +17,10 @@ func TestParseNodeStatus(t *testing.T) {
     <hostvalue name="mem_used">508.3G</hostvalue>
     <resourcevalue name="m_mem_free" dominance="hc">515.747G</resourcevalue>
     <resourcevalue name="cpu" dominance="hl">31.25</resourcevalue>
+    <resourcevalue name="gpu" dominance="hc">0</resourcevalue>
+    <resourcevalue name="license_eda" dominance="gc">3/10</resourcevalue>
+    <resourcevalue name="unconfigured" dominance="hf">enabled</resourcevalue>
+    <resourcevalue name="unknown" dominance="hf">-NA-</resourcevalue>
     <queue name="compute.q">
       <queuevalue qname="compute.q" name="slots_used">8</queuevalue>
       <queuevalue qname="compute.q" name="slots_resv">0</queuevalue>
@@ -24,7 +28,7 @@ func TestParseNodeStatus(t *testing.T) {
       <queuevalue qname="compute.q" name="state_string">au</queuevalue>
     </queue>
   </host>
-</qhost>`))
+</qhost>`), []string{"gpu", "license_eda", "unknown"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,6 +45,10 @@ func TestParseNodeStatus(t *testing.T) {
 	}
 	if node.MemoryFree == nil || *node.MemoryFree != (nodeResource{Value: "515.747G", Scope: "hc"}) {
 		t.Fatalf("unexpected memory resource: %+v", node.MemoryFree)
+	}
+	if len(node.ExtraResources) != 2 || node.ExtraResources["gpu"] != (nodeResource{Value: "0", Scope: "hc"}) ||
+		node.ExtraResources["license_eda"] != (nodeResource{Value: "3/10", Scope: "gc"}) {
+		t.Fatalf("unexpected configured resources: %+v", node.ExtraResources)
 	}
 	if len(node.Queues) != 1 {
 		t.Fatalf("unexpected queues: %+v", node.Queues)

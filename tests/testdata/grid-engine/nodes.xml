@@ -11,6 +11,8 @@
     <resourcevalue name="swap_free" dominance="hl">52G</resourcevalue>
     <resourcevalue name="m_core" dominance="hl">64</resourcevalue>
     <resourcevalue name="mem_free" dominance="hl">515.7G</resourcevalue>
+    <resourcevalue name="gpu" dominance="hc">2</resourcevalue>
+    <resourcevalue name="license_eda" dominance="gc">3/10</resourcevalue>
     <resourcevalue name="m_mem_free" dominance="hc">515.747G</resourcevalue>
     <resourcevalue name="cpu" dominance="hl">31.25</resourcevalue>
     <resourcevalue name="m_topology" dominance="hl">SCTTCTTSCTTCTT</resourcevalue>
