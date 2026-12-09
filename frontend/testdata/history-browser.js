@@ -42,6 +42,9 @@ window.fetch = async (input) => {
         { name: "project", value: "simulation" }, { name: "department", value: "eda" }, { name: "account", value: "cost-12" },
         { name: "parallel environment", value: "threads range: 2-4" }, { name: "granted_pe", value: "threads" },
         { name: "job class", value: "eda.large" }, { name: "ar_id", value: "19" }, { name: "checkpoint_name", value: "ckpt" },
+        { name: "submission_time", value: "12/09/2026 09:35:47.038" },
+        { name: "start_time", value: "2026-12-09T09:35:47.271" },
+        { name: "start_time 2", value: "Wed Dec  9 10:15:32 2026" },
       ]);
     case "/api/queues":
       return Response.json(["compute.q"]);
@@ -156,8 +159,14 @@ window.addEventListener("load", async () => {
     memoryHelp.dispatchEvent(new Event("pointerenter"));
     assert(get("#job-details > .table-tooltip:not([hidden])").textContent.includes("Grid Engine can offer"),
       "memory shortage tooltip is not visible inside the job dialog");
-    assert([...document.querySelectorAll("#job-details-fields dd .complex-label")].map(node => node.textContent).join() === "h_vmem,m_mem_free",
-      "job request parameters did not get help");
+    const requirements = get("#job-placement");
+    assert(!requirements.hidden && requirements.open && get("#job-submission").open && get("#job-result").hidden &&
+      get("#job-details-fields").nextElementSibling === get("#job-waiting"),
+      "pending job did not prioritize scheduling status and open the default sections");
+    assert([...requirements.querySelectorAll("dd .complex-label")].map(node => node.textContent).join() === "h_vmem,m_mem_free",
+      "job requirements did not preserve the resource tooltips");
+    requirements.querySelector("summary").click();
+    assert(!requirements.open, "the default scheduling section could not be collapsed");
 
     get(".job-details-header button").click();
     await waitFor(() => !get("#job-details").open, "memory shortage details did not close");
@@ -194,13 +203,27 @@ window.addEventListener("load", async () => {
     trigger().focus();
     assert(document.activeElement === trigger(), "job details button could not receive focus");
     trigger().click();
-    await waitFor(() => get("#job-details").open && get("#job-details-fields").textContent.includes("/work/alice"), "job details did not load");
+    await waitFor(() => get("#job-details").open && get("#job-files").textContent.includes("/work/alice"), "job details did not load");
     assert(detailValues("#job-accounting").join("|") === "simulation" &&
-      detailValues("#job-parallel").join("|") === "mpi|16" && detailValues("#job-submission").join("|") === "19",
+      detailValues("#job-parallel").join("|") === "mpi|16" && detailValues("#job-submission").join("|") === "alice|19",
       "completed job details did not show accounting, granted PE or reservation");
-    const startHelp = [...get("#job-details-fields").querySelectorAll("dt button")].find(button => button.textContent === "Start time");
-    assert(startHelp?.closest("dt").nextElementSibling.textContent === "2026-12-08T10:00:00Z",
-      "start_time did not get a friendly label");
+    assert(!get("#job-result").hidden && get("#job-waiting").hidden && !get("#job-accounting").open &&
+      !get("#job-parallel").open && !get("#job-files").open &&
+      (get("#job-result").compareDocumentPosition(get("#job-timing")) & Node.DOCUMENT_POSITION_FOLLOWING),
+      "completed job did not prioritize its result and collapse the detail sections");
+    assert(detailValues("#job-result-fields").join("|") === "0|0" && !get("#job-executions").hidden &&
+      !get("#job-executions").open, "latest result omitted zero codes or opened the full execution records");
+    get("#job-executions summary").click();
+    assert(get("#job-executions").open, "execution records could not be expanded");
+    const timing = get("#job-timing");
+    assert(!timing.hidden && timing.tagName === "SECTION" && get("#job-submission").open,
+      "job timing should be permanently visible and submission open by default");
+    const startHelp = [...timing.querySelectorAll("dt button")].find(button => button.textContent === "Start time");
+    const expectedStart = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "medium" })
+      .format(new Date("2026-12-08T10:00:00Z"));
+    assert(startHelp?.closest("dt").nextElementSibling.textContent === expectedStart &&
+      /^Dec 8, 2026, \d{1,2}:\d{2}:\d{2} [AP]M$/.test(expectedStart),
+      "start_time did not get a friendly label and an English timestamp with seconds");
     startHelp.dispatchEvent(new Event("pointerenter"));
     const startTooltip = get("#job-details > .table-tooltip:not([hidden])");
     assert(startTooltip?.textContent.includes("start_time") && startTooltip.textContent.includes("started on a compute node"),
@@ -409,7 +432,7 @@ window.addEventListener("load", async () => {
     await waitFor(() => !get("#job-accounting").hidden, "active job accounting details did not load");
     assert(detailValues("#job-accounting").join("|") === "simulation|eda|cost-12" &&
       detailValues("#job-parallel").join("|") === "threads|2-4|threads|2" &&
-      detailValues("#job-submission").join("|") === "eda.large|19|ckpt",
+      detailValues("#job-submission").join("|") === "alice|eda.large|19|ckpt",
       "active job details did not distinguish requested and granted PE slots or show submission attributes");
     get("#job-details button").click();
     await waitFor(() => !get("#job-details").open, "active job card could not close");
@@ -499,6 +522,15 @@ window.addEventListener("load", async () => {
     get('[data-open-panel="language"]').click();
     get('.language-options button[lang="ru"]').click();
     get("[data-close-settings]").click();
+    get('[aria-controls="my-jobs-view"]').click();
+    get("#jobs .job-details-trigger").click();
+    await waitFor(() => detailValues("#job-timing").length >= 3, "Russian job timestamps did not load");
+    assert(detailValues("#job-timing").slice(0, 3).join("|") ===
+      "09 декабря 2026 09:35:47|09 декабря 2026 09:35:47|09 декабря 2026 10:15:32",
+      "mixed scheduler timestamp formats were not normalized in Russian");
+    assert(get("#job-placement").open && get("#job-submission").open, "new card did not restore default open states");
+    get("#job-details button").click();
+    await waitFor(() => !get("#job-details").open, "Russian job card could not close");
     get('[aria-controls="queues-view"]').click();
     get('.queue-usage-name[data-queue="compute.q"]').click();
     const slotLabels = [...get("#queue-details-slots").querySelectorAll("dt")].map(term => term.textContent);

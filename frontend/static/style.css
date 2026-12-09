@@ -442,7 +442,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   }
 }
 .job-waiting {
-  margin-block-end: 1rem;
+  margin-block: 1rem;
   padding: .7rem .85rem;
   border: 1px solid var(--divider);
   border-inline-start: .2rem solid var(--pending-text);
@@ -455,6 +455,10 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   border-block-start: 1px solid var(--divider);
 }
 .job-context h3 { margin: 0 0 .45rem; font-size: 1rem; }
+.job-context summary { cursor: pointer; font-weight: 600; }
+.job-context[open] > dl { margin-block-start: .6rem; }
+#job-executions { margin-block-start: .65rem; }
+#job-executions p { color: var(--muted); }
 .job-context dl, #job-dependencies { margin-block: .35rem; }
 .job-waiting h3 { margin: 0 0 .35rem; font-size: 1rem; }
 .job-waiting :is(ul, p) { margin-block: .35rem; }

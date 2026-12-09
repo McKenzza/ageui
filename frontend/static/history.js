@@ -46,8 +46,6 @@ function render() {
     const details = jobDetailsButton(row, {
       ...job,
       status: "historyLastRecord",
-      start_time: job.start_time ? format.format(job.start_time * 1000) : "",
-      submission_time: job.submission_time ? format.format(job.submission_time * 1000) : "",
     }, endpoint);
     jobCell(row, "jobID", String(job.id));
     jobCell(row, "jobName", details);

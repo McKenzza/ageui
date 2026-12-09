@@ -342,6 +342,7 @@
     </form>
     <div class="job-details-content">
       <p id="job-details-status" role="status"></p>
+      <dl id="job-details-fields" class="job-details-fields"></dl>
       <section id="job-waiting" class="job-waiting" aria-labelledby="job-waiting-heading" hidden>
         <h3 id="job-waiting-heading" data-i18n="jobWaitingTitle">Scheduling status</h3>
         <ul id="job-waiting-reasons" hidden></ul>
@@ -352,24 +353,47 @@
           <pre id="job-waiting-output"></pre>
         </details>
       </section>
-      <dl id="job-details-fields" class="job-details-fields"></dl>
-      <section id="job-accounting" class="job-context" aria-labelledby="job-accounting-heading" hidden>
-        <h3 id="job-accounting-heading" data-i18n="jobAccountingTitle">Accounting</h3>
+      <section id="job-result" class="job-context" aria-labelledby="job-result-heading" hidden>
+        <h3 id="job-result-heading" data-i18n="jobLatestResult">Latest execution result</h3>
+        <dl class="job-details-fields" id="job-result-fields"></dl>
+        <details id="job-executions" hidden>
+          <summary data-i18n="historyExecutions">Execution records</summary>
+          <p data-i18n="historyRecordNote">Exit and failure codes apply to individual accounting records. The overall job result is unknown.</p>
+          <ol id="job-execution-list"></ol>
+        </details>
+      </section>
+      <section id="job-timing" class="job-context" aria-labelledby="job-timing-heading" hidden>
+        <h3 id="job-timing-heading" data-i18n="jobTimingTitle">Timing</h3>
         <dl class="job-details-fields"></dl>
       </section>
-      <section id="job-parallel" class="job-context" aria-labelledby="job-parallel-heading" hidden>
-        <h3 id="job-parallel-heading" data-i18n="jobParallelTitle">Parallel execution</h3>
+      <details id="job-placement" class="job-context" data-open-by-default open hidden>
+        <summary data-i18n="jobPlacementTitle">Scheduling requirements</summary>
         <dl class="job-details-fields"></dl>
-      </section>
-      <section id="job-submission" class="job-context" aria-labelledby="job-submission-heading" hidden>
-        <h3 id="job-submission-heading" data-i18n="jobSubmissionTitle">Submission</h3>
+      </details>
+      <details id="job-submission" class="job-context" data-open-by-default open hidden>
+        <summary data-i18n="jobSubmissionTitle">Submission</summary>
         <dl class="job-details-fields"></dl>
-      </section>
-      <section id="job-executions" aria-labelledby="job-executions-heading" hidden>
-        <h3 id="job-executions-heading" data-i18n="historyExecutions">Execution records</h3>
-        <p data-i18n="historyRecordNote">Exit and failure codes apply to individual accounting records. The overall job result is unknown.</p>
-        <ol id="job-execution-list"></ol>
-      </section>
+      </details>
+      <details id="job-files" class="job-context" hidden>
+        <summary data-i18n="jobFilesTitle">Files and environment</summary>
+        <dl class="job-details-fields"></dl>
+      </details>
+      <details id="job-accounting" class="job-context" hidden>
+        <summary data-i18n="jobAccountingTitle">Accounting</summary>
+        <dl class="job-details-fields"></dl>
+      </details>
+      <details id="job-parallel" class="job-context" hidden>
+        <summary data-i18n="jobParallelTitle">Parallel execution</summary>
+        <dl class="job-details-fields"></dl>
+      </details>
+      <details id="job-usage" class="job-context" hidden>
+        <summary data-i18n="jobUsageTitle">Resource usage</summary>
+        <dl class="job-details-fields"></dl>
+      </details>
+      <details id="job-additional" class="job-context" hidden>
+        <summary data-i18n="jobAdditionalTitle">Additional details</summary>
+        <dl class="job-details-fields"></dl>
+      </details>
     </div>
   </dialog>
   <dialog id="queue-details" class="confirmation" aria-labelledby="queue-details-heading">

@@ -2,7 +2,8 @@ import { complexLabel, knownComplex } from "./complex-help.js";
 import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 import { formatDuration } from "./duration.js";
 import { t } from "./i18n.js";
-import { dependencyFields, renderJobContext, renderDependencies } from "./job-detail-context.js";
+import { renderJobContext, renderDependencies } from "./job-detail-context.js";
+import { formatJobTimestamp } from "./job-timestamp.js";
 import { jobDetailLabel } from "./job-detail-help.js";
 import { summarizeWaiting } from "./job-waiting.js";
 import { refreshInterval } from "./settings.js";
@@ -21,7 +22,6 @@ const count = document.querySelector("#count");
 const empty = document.querySelector("#empty");
 
 const jobDetails = document.querySelector("#job-details");
-const jobDetailsFields = document.querySelector("#job-details-fields");
 const jobDetailsStatus = document.querySelector("#job-details-status");
 let jobDetailsTrigger;
 let jobDetailsRegion;
@@ -37,9 +37,9 @@ const executionList = document.querySelector("#job-execution-list");
 function renderExecutions(records) {
   dismissTooltipWithin(executionList);
   executionSection.hidden = records.length === 0;
+  if (records.length) executionSection.parentElement.hidden = false;
   const items = document.createDocumentFragment();
   const format = new Intl.NumberFormat(document.documentElement.lang, { style: "unit", unit: "second", maximumFractionDigits: 2 });
-  const timestamps = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: "medium", timeStyle: "short" });
   for (const record of records) {
     const item = document.createElement("li");
     const title = document.createElement("h4");
@@ -47,8 +47,8 @@ function renderExecutions(records) {
     const details = document.createElement("dl");
     details.className = "job-details-fields";
     for (const [field, value] of [
-      ["start_time", record.start_time > 0 && record.start_time < 253402300800 ? timestamps.format(record.start_time * 1000) : "—"],
-      ["end_time", timestamps.format(record.end_time * 1000)],
+      ["start_time", formatJobTimestamp(record.start_time) || "—"],
+      ["end_time", formatJobTimestamp(record.end_time) || "—"],
       ["runtime_seconds", record.runtime_seconds == null ? "—" : format.format(record.runtime_seconds)],
       ["exit_status", record.exit_status],
       ["failed", record.failed],
@@ -101,52 +101,6 @@ function renderWaiting(job, fields) {
   waitingOutput.textContent = output;
 }
 
-function jobResourceValues(value) {
-  const fragment = document.createDocumentFragment();
-  let end = 0;
-  for (const match of value.matchAll(/(?:^|[,\s])([\w.]+)(?==)/g)) {
-    const [, name] = match;
-    if (!knownComplex(name)) continue;
-    const start = match.index + match[0].length - name.length;
-    fragment.append(value.slice(end, start), complexLabel(name, name));
-    end = start + name.length;
-  }
-  fragment.append(value.slice(end));
-  return fragment;
-}
-
-function renderJobDetails(job, fields = [], fromHistory = false) {
-  const { remaining, showSlots } = renderJobContext(job, fields, fromHistory);
-  const values = [
-    { name: "job_number", value: job.id },
-    { name: "job_name", value: job.name },
-    { name: "status", value: t(job.status) },
-    { name: "qname", value: job.queue },
-    { name: "hostname", value: job.node },
-    ...(showSlots ? [{ name: "slots", value: fields.find(field => field.name === "slots")?.value ?? job.slots }] : []),
-  ];
-  for (const [name, value] of Object.entries({
-    owner: currentUser.textContent,
-    start_time: job.start_time,
-    submission_time: job.submission_time,
-  })) {
-    if (value && !fields.some(field => field.name === name)) values.push({ name, value });
-  }
-  dismissTooltipWithin(jobDetailsFields);
-  jobDetailsFields.replaceChildren(...values.concat(remaining.filter(field => field.name !== "slots" &&
-    (job.status !== "pending" || (field.name !== "scheduling info" && !dependencyFields.has(field.name))))).flatMap(({ name, value }) => {
-    const label = document.createElement("dt");
-    label.append(jobDetailLabel(name));
-    const description = document.createElement("dd");
-    if (typeof value === "string" && value && (name === "hard resource_list" || name === "soft resource_list")) {
-      description.append(jobResourceValues(value));
-    } else {
-      description.textContent = value === "" ? "—" : (value ?? "—");
-    }
-    return [label, description];
-  }));
-}
-
 async function showJobDetails(job, trigger, endpoint) {
   jobDetailsRequest?.abort();
   const request = new AbortController();
@@ -154,7 +108,10 @@ async function showJobDetails(job, trigger, endpoint) {
   jobDetailsTrigger = trigger;
   jobDetailsRegion = trigger.closest(".table-wrap");
 
-  renderJobDetails(job);
+  for (const section of jobDetails.querySelectorAll("details")) {
+    section.open = section.hasAttribute("data-open-by-default");
+  }
+  renderJobContext(job, [], currentUser.textContent);
   renderWaiting(job);
   renderExecutions([]);
   jobDetailsStatus.textContent = t("jobDetailsLoading");
@@ -174,10 +131,10 @@ async function showJobDetails(job, trigger, endpoint) {
     const details = await response.json();
     if (request.signal.aborted || !jobDetails.open) return;
     if (Array.isArray(details)) {
-      renderJobDetails(job, details);
+      renderJobContext(job, details, currentUser.textContent);
       renderWaiting(job, details);
     } else {
-      renderJobDetails(job, details.fields, true);
+      renderJobContext(job, details.fields, currentUser.textContent);
       renderExecutions(details.records);
     }
     jobDetailsStatus.textContent = "";
