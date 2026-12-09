@@ -850,7 +850,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .queue-metrics > div { display: flex; flex-wrap: wrap; gap: .25rem .4rem; }
 .queue-metrics dt { color: var(--muted); }
 .queue-metrics dd { margin: 0; font-variant-numeric: tabular-nums; }
-.usage-meter, .queue-slot-ring {
+.usage-meter, .utilization-ring {
   --usage-track: #e3eaf3;
   --usage-low: #16a34a;
   --usage-medium: #eab308;
@@ -867,14 +867,14 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   border-radius: .375rem;
   background: var(--usage-track);
 }
-:root[data-theme="dark"] :is(.usage-meter, .queue-slot-ring) {
+:root[data-theme="dark"] :is(.usage-meter, .utilization-ring) {
   --usage-track: #2b3a51;
   --usage-low: #538573;
   --usage-medium: #a38a51;
   --usage-high: #a6606b;
 }
-:is(.usage-meter, .queue-slot-ring)[data-usage="medium"] { --usage-fill: var(--usage-medium); }
-:is(.usage-meter, .queue-slot-ring)[data-usage="high"] { --usage-fill: var(--usage-high); }
+:is(.usage-meter, .utilization-ring)[data-usage="medium"] { --usage-fill: var(--usage-medium); }
+:is(.usage-meter, .utilization-ring)[data-usage="high"] { --usage-fill: var(--usage-high); }
 .usage-meter::-webkit-meter-bar {
   border: 0;
   border-radius: inherit;
@@ -1028,26 +1028,26 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   .queue-picker summary { inline-size: fit-content; }
 }
 .queue-filter-empty, .queue-overview-note { color: var(--muted); }
-.queue-overview {
+.queue-overview, .node-overview {
   margin-block: 1rem 1.5rem;
   padding-block-start: .55rem;
   border-block-start: 1px solid var(--field-border);
 }
-.queue-overview h2 { margin: 0 0 .5rem; font-size: 1rem; line-height: 1.25; }
-.queue-slot-chart {
+.queue-overview h2, .node-overview h2 { margin: 0 0 .5rem; font-size: 1rem; line-height: 1.25; }
+.utilization-chart {
   inline-size: min(100%, 12rem);
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.queue-slot-ring {
+.utilization-ring {
   position: relative;
   aspect-ratio: 1;
 }
-.queue-slot-ring canvas {
+.utilization-ring canvas {
   position: absolute;
   inset: 0;
 }
-#queue-overview-slot-percent {
+.utilization-percent {
   position: absolute;
   inset: 0;
   display: grid;
@@ -1057,7 +1057,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   font-size: 1.5rem;
   font-weight: 700;
 }
-#queue-overview-slot-count {
+.utilization-count {
   margin: .5rem 0 0;
   color: var(--muted);
   font-weight: 600;
@@ -1065,9 +1065,21 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 }
 .queue-overview-note { margin: .25rem 0 .4rem; font-size: .875rem; }
 
+.node-overview:not([hidden]) {
+  display: grid;
+  justify-content: center;
+  grid-template-columns: repeat(2, minmax(0, 12rem));
+  gap: clamp(.5rem, 3vw, 1.5rem);
+}
+@media (min-width: 72rem) {
+  .node-overview:not([hidden]) {
+    justify-content: start;
+    grid-template-columns: minmax(0, 10rem);
+  }
+}
 @media (width < 72rem) {
   .queue-overview { text-align: center; }
-  .queue-slot-chart { margin-inline: auto; }
+  .utilization-chart { margin-inline: auto; }
 }
 
 .queue-details-jobs {

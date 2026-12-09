@@ -1,3 +1,4 @@
+import { formatMemory } from "./memory-size.js";
 import { t } from "./i18n.js";
 import { renderNodeCards } from "./node-cards.js";
 import { queueDetails, showQueueDetails, updateQueueDetails } from "./queue-details.js";
@@ -46,16 +47,6 @@ function sortedQueues(queues, key, order, language) {
     if (right === undefined) return -1;
     return direction * (left - right) || byName;
   });
-}
-
-function formatMemory(bytes, number) {
-  const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
-  let unit = 0;
-  while (bytes >= 1024 && unit < units.length - 1) {
-    bytes /= 1024;
-    unit++;
-  }
-  return `${number.format(bytes)} ${units[unit]}`;
 }
 
 function queueResourceText(summary, stats, number) {
@@ -252,6 +243,7 @@ for (const tab of tabs) {
       document.getElementById(candidate.getAttribute("aria-controls")).hidden = !selected;
     }
     const panel = document.getElementById(tab.getAttribute("aria-controls"));
+    if (panel === nodesPanel) updateNodes();
     if (panel.dataset.catalog && (!catalogs.has(panel) || ["catalogUnavailable", "nodeSnapshotUnavailable"].includes(catalogs.get(panel)))) {
       void loadCatalog(panel);
     }

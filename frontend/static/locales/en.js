@@ -14,6 +14,7 @@ export default {
   "nodeUnavailable": "Unavailable",
   "nodeArchitecture": "Architecture",
   "nodeProcessorCount": "Logical processor count",
+  "nodeOverviewCPUCount": "{used} of {total} logical CPUs",
   "nodeCPUUtilization": "CPU utilization",
   "nodeRAMTotal": "Total RAM",
   "nodeRAMUtilization": "RAM utilization",

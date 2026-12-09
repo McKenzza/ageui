@@ -225,12 +225,12 @@
         <p class="intro" data-i18n="queuesIntro">Slot usage for each Grid Engine queue.</p>
         <section class="queue-overview" aria-labelledby="queue-overview-heading" hidden>
           <h2 id="queue-overview-heading" data-i18n="queueOverviewSlots">Queue slot usage</h2>
-          <div class="queue-slot-chart">
-            <div class="queue-slot-ring">
+          <div class="utilization-chart">
+            <div class="utilization-ring">
               <canvas aria-hidden="true"></canvas>
-              <span id="queue-overview-slot-percent">—</span>
+              <span id="queue-overview-slot-percent" class="utilization-percent">—</span>
             </div>
-            <p id="queue-overview-slot-count">—</p>
+            <p id="queue-overview-slot-count" class="utilization-count">—</p>
           </div>
           <p id="queue-overview-slot-coverage" class="queue-overview-note" hidden></p>
         </section>
@@ -274,6 +274,26 @@
       <div class="cluster-intro">
         <h1 id="nodes-heading" data-i18n="nodesTab">Nodes</h1>
         <p class="intro" data-i18n="nodesIntro">Execution hosts configured in Grid Engine.</p>
+        <div class="node-overview" hidden>
+          <section class="utilization-chart" data-node-utilization="cpu" aria-labelledby="node-overview-cpu">
+            <h2 id="node-overview-cpu" data-i18n="nodeCPUUtilization">CPU utilization</h2>
+            <div class="utilization-ring">
+              <canvas aria-hidden="true"></canvas>
+              <span class="utilization-percent">—</span>
+            </div>
+            <p class="utilization-count">—</p>
+            <p class="queue-overview-note utilization-coverage" hidden></p>
+          </section>
+          <section class="utilization-chart" data-node-utilization="ram" aria-labelledby="node-overview-ram">
+            <h2 id="node-overview-ram" data-i18n="nodeRAMUtilization">RAM utilization</h2>
+            <div class="utilization-ring">
+              <canvas aria-hidden="true"></canvas>
+              <span class="utilization-percent">—</span>
+            </div>
+            <p class="utilization-count">—</p>
+            <p class="queue-overview-note utilization-coverage" hidden></p>
+          </section>
+        </div>
       </div>
       <div class="cluster-content">
         <div class="node-filters">

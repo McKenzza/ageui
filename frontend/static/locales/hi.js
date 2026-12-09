@@ -14,6 +14,7 @@ export default {
   "nodeUnavailable": "अनुपलब्ध",
   "nodeArchitecture": "आर्किटेक्चर",
   "nodeProcessorCount": "लॉजिकल प्रोसेसर की संख्या",
+  "nodeOverviewCPUCount": "{total} में से {used} लॉजिकल CPU",
   "nodeCPUUtilization": "CPU उपयोग",
   "nodeRAMTotal": "कुल रैम",
   "nodeRAMUtilization": "रैम उपयोग",

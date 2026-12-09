@@ -1,5 +1,7 @@
 import { complexLabel } from "./complex-help.js";
 import { t } from "./i18n.js";
+import { memoryBytes } from "./memory-size.js";
+import { renderNodeUtilization } from "./node-utilization.js";
 import { shortNode } from "./jobs.js";
 import { dismissTooltipWithin } from "./tooltip.js";
 import { usageMeter } from "./usage-meter.js";
@@ -15,15 +17,6 @@ export function queueStatus(state) {
   if (state == null) return "—";
   if (!state) return t("nodeQueueEnabled");
   return [...new Set([...state].map(code => queueStates[code] ? t(queueStates[code]) : code))].join(" · ");
-}
-
-const memoryPowers = ["", "K", "M", "G", "T", "P", "E"];
-
-function memoryBytes(value) {
-  const match = /^(\d+(?:\.\d+)?)\s*([KMGTPE]?)(?:i?B)?$/i.exec(value ?? "");
-  if (!match) return undefined;
-  const bytes = Number(match[1]) * 1024 ** memoryPowers.indexOf(match[2].toUpperCase());
-  return Number.isFinite(bytes) ? bytes : undefined;
 }
 
 export function queueName(queue) {
@@ -218,6 +211,7 @@ export function renderNodeCards(panel, snapshot) {
   const stale = snapshot.stale || !snapshot.updated_at;
   const availabilityByName = new Map(snapshot.nodes.map(node => [node.name, nodeAvailability(node.queues, stale)]));
   const nodes = filteredNodes(panel, snapshot.nodes, language, availabilityByName);
+  if (!panel.hidden) renderNodeUtilization(panel.querySelector(".node-overview"), nodes);
   panel.querySelector(".node-filter-empty").hidden = !snapshot.nodes.length || nodes.length > 0;
   list.replaceChildren(...nodes.map(node => {
     const card = document.createElement("li");

@@ -14,6 +14,7 @@ export default {
   "nodeUnavailable": "不可用",
   "nodeArchitecture": "架构",
   "nodeProcessorCount": "逻辑处理器数量",
+  "nodeOverviewCPUCount": "{used} / {total} 个逻辑 CPU",
   "nodeCPUUtilization": "CPU 使用率",
   "nodeRAMTotal": "内存总量",
   "nodeRAMUtilization": "内存使用率",

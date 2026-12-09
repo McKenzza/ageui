@@ -278,10 +278,10 @@ window.addEventListener("load", async () => {
     assert(overviewSlots.textContent === "10 de 40 slots", "overview did not sum used and total queue slots");
     const slotPercent = get("#queue-overview-slot-percent");
     assert(/^25\s*%$/.test(slotPercent.textContent), "queue chart did not show the localized percentage");
-    const canvas = get(".queue-slot-chart canvas");
+    const canvas = get(".queue-overview .utilization-chart canvas");
     const chart = window.Chart.getChart(canvas);
     if (matchMedia("(width < 72rem)").matches) {
-      const bounds = get(".queue-slot-chart").getBoundingClientRect();
+      const bounds = get(".queue-overview .utilization-chart").getBoundingClientRect();
       assert(Math.abs(bounds.left + bounds.width / 2 - document.documentElement.clientWidth / 2) <= 1,
         "queue chart is not centered on the mobile viewport");
     }
@@ -361,7 +361,7 @@ window.addEventListener("load", async () => {
       renderQueueSlotChart(get(".queue-overview"), [{ slots: { used_slots: used, total_slots: 100 } }]);
       const reference = usageMeter(used, 100, "");
       get(".queue-usage meter").after(reference);
-      assert(get(".queue-slot-ring").dataset.usage === level && paletteMatches(reference),
+      assert(get(".queue-overview .utilization-ring").dataset.usage === level && paletteMatches(reference),
         "queue chart did not use the same utilization thresholds as the meters");
       reference.remove();
     }
@@ -438,6 +438,26 @@ window.addEventListener("load", async () => {
     await waitFor(() => !get("#job-details").open, "active job card could not close");
     get('[aria-controls="nodes-view"]').click();
     await waitFor(() => Boolean(get(".node-card")), "node metrics did not load");
+    const nodeRings = [...document.querySelectorAll(".node-overview .utilization-ring")];
+    const nodeCharts = nodeRings.map(ring => window.Chart.getChart(ring.querySelector("canvas")));
+    const [cpuChart, ramChart] = nodeCharts;
+    const nodePercents = () => nodeRings.map(ring => ring.querySelector(".utilization-percent").textContent);
+    const nodeCoverage = () => [...document.querySelectorAll(".node-overview .utilization-coverage:not([hidden])")];
+    await waitFor(() => nodeCharts.every(candidate => candidate?.getDatasetMeta(0).data[0]?.outerRadius > 0),
+      "node charts did not size after switching tabs");
+    assert(cpuChart !== chart && ramChart !== cpuChart && cpuChart.data.datasets[0].data.join() === "40,152" &&
+      Math.abs(ramChart.data.datasets[0].data[0] / 1024 ** 3 - 988.3) < 0.001 &&
+      nodePercents().every((value, index) => value === new Intl.NumberFormat("es", {
+        style: "percent", maximumFractionDigits: 1,
+      }).format([40 / 192, 988.3 / 1924][index])) &&
+      nodeCoverage().map(note => note.textContent).join("|") === "2/3 nodos|2/3 nodos",
+      "node overview did not aggregate CPU and RAM or report missing data");
+    themeToggle.click();
+    assert(nodeCharts.every((candidate, index) => candidate.data.datasets[0].backgroundColor[1] ===
+      getComputedStyle(nodeRings[index]).getPropertyValue("--usage-track").trim()),
+      "node charts did not follow theme colors");
+    themeToggle.click();
+
     const node = get(".node-card");
     assert(node.querySelector("h2").textContent === "node1" && !node.hasAttribute("title"), "node name or tooltip changed");
     const meters = node.querySelectorAll(".node-card-metric meter");
@@ -510,9 +530,12 @@ window.addEventListener("load", async () => {
     assert(names() === "node1" && selectedQueueMeter?.value === 0 && selectedQueueMeter.hasAttribute("aria-valuetext"),
       "queue filter did not scope cards and slot aggregation");
     selectNodeOption("#node-architecture-filter", "lx-arm64");
-    assert(names() === "" && !get(".node-filter-empty").hidden, "combined filters did not show an empty state");
+    assert(names() === "" && !get(".node-filter-empty").hidden && nodePercents().join() === "—,—",
+      "combined filters did not clear the list and the node charts");
     selectNodeOption("#node-queue-filter", "");
-    assert(names() === "node2", "architecture filter did not match");
+    assert(names() === "node2" && cpuChart.data.datasets[0].data.join() === "0,64" &&
+      ramChart.data.datasets[0].data[0] === 480 * 1024 ** 3 && !nodeCoverage().length,
+      "architecture filter did not update both node charts");
     selectNodeOption("#node-architecture-filter", "");
     const nodeSearch = get("#node-name-search");
     nodeSearch.value = " NODE3 ";

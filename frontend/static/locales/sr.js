@@ -14,6 +14,7 @@ export default {
   "nodeUnavailable": "Nedostupan",
   "nodeArchitecture": "Arhitektura",
   "nodeProcessorCount": "Broj logičkih procesora",
+  "nodeOverviewCPUCount": "{used} od {total} logičkih CPU-a",
   "nodeCPUUtilization": "Iskorišćenost CPU-a",
   "nodeRAMTotal": "Ukupna RAM memorija",
   "nodeRAMUtilization": "Iskorišćenost RAM-a",
