@@ -126,10 +126,25 @@ window.addEventListener("load", async () => {
     }
     throw new Error(message);
   };
+  const mobile = matchMedia("(max-width: 40rem)").matches;
+  const assertMobileFilters = (paired, fullWidth) => {
+    if (!mobile) return;
+    const bounds = selector => get(selector).getBoundingClientRect();
+    const [left, right] = paired.map(bounds);
+    const close = (a, b) => Math.abs(a - b) <= 1;
+    assert(close(left.width, right.width) && close(left.top, right.top) && close(left.height, right.height),
+      `mobile filters ${paired.join(" and ")} are not aligned`);
+    for (const selector of fullWidth) {
+      const field = bounds(selector);
+      assert(close(field.left, left.left) && close(field.right, right.right) && close(field.height, left.height),
+        `mobile filter ${selector} does not span the grid at the common height`);
+    }
+  };
   const page = () => get("#history-page-number").textContent;
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
+    assertMobileFilters(["#status", "#queue-filter"], ["#node-filter"]);
     const pending = () => document.querySelectorAll("#jobs .job-details-trigger");
     pending()[0].click();
     await waitFor(() => !get("#job-waiting").hidden, "pending job explanation did not load");
@@ -173,7 +188,6 @@ window.addEventListener("load", async () => {
     get("#show-job-history").click();
     await waitFor(() => page() === "Page 1/1", "initial history page did not load");
     assert(get("#active-jobs-view").hidden, "active jobs remained visible");
-    const mobile = matchMedia("(max-width: 40rem)").matches;
     assert((getComputedStyle(get(".history-pagination")).position === "fixed") === mobile, "incorrect pagination positioning");
     if (mobile) {
       const row = get("#history-rows tr");
@@ -195,6 +209,10 @@ window.addEventListener("load", async () => {
       await waitFor(() => Boolean(trigger()) && historyRequests.at(-1)?.get("limit") === limit, "page size was not applied");
     }
     get(".history-filter-panel").open = true;
+    assertMobileFilters(['#history-filters [name="queue"]', '#history-filters [name="node"]'],
+      ['#history-filters [name="q"]', '#history-filters [name="result"]']);
+    assertMobileFilters(['#history-filters [name="ended_from"]', '#history-filters [name="ended_before"]'], []);
+    assertMobileFilters(['#history-filters button[type="submit"]', '#history-clear-filters'], []);
     get('#history-filters [name="q"]').value = "sample";
     get("#history-filters").requestSubmit();
     await waitFor(() => Boolean(trigger()) && historyRequests.at(-1)?.get("q") === "sample", "filter was not applied");
@@ -313,18 +331,7 @@ window.addEventListener("load", async () => {
       "the ring did not leave space above and below");
     assert(!get(".queue-slot-legend") && !get(".queue-overview-ram"), "queue overview still shows a legend or overall RAM");
     const queueSearch = get("#queue-name-search");
-    if (mobile) {
-      const searchBounds = queueSearch.getBoundingClientRect();
-      const pickerBounds = get(".queue-sort .queue-picker summary").getBoundingClientRect();
-      const sortBounds = get("#queue-sort-by").getBoundingClientRect();
-      const orderBounds = get("#queue-sort-order").getBoundingClientRect();
-      const close = (a, b) => Math.abs(a - b) <= 1;
-      assert(close(searchBounds.left, pickerBounds.left) && close(searchBounds.right, pickerBounds.right) &&
-        close(sortBounds.left, searchBounds.left) && close(orderBounds.right, searchBounds.right) &&
-        close(sortBounds.width, orderBounds.width) && close(sortBounds.top, orderBounds.top) &&
-        [pickerBounds, sortBounds, orderBounds].every(bounds => close(bounds.height, searchBounds.height)),
-        "queue filters are not aligned in a consistent mobile grid");
-    }
+    assertMobileFilters(["#queue-sort-by", "#queue-sort-order"], ["#queue-name-search", ".queue-sort .queue-picker summary"]);
     queueSearch.value = " IDLE ";
     queueSearch.dispatchEvent(new Event("input"));
     assert(queues().join() === "compute.q-idle" && overviewSlots.textContent === "0 de 20 slots" &&
@@ -450,6 +457,8 @@ window.addEventListener("load", async () => {
     await waitFor(() => !get("#job-details").open, "active job card could not close");
     get('[aria-controls="nodes-view"]').click();
     await waitFor(() => Boolean(get(".node-card")), "node metrics did not load");
+    assertMobileFilters(["#node-sort-by", "#node-sort-order"],
+      ["#node-name-search", "#node-queue-filter summary", "#node-architecture-filter"]);
     const nodeRings = [...document.querySelectorAll(".node-overview .utilization-ring")];
     const nodeCharts = nodeRings.map(ring => window.Chart.getChart(ring.querySelector("canvas")));
     const [cpuChart, ramChart] = nodeCharts;

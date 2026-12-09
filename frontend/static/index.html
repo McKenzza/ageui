@@ -116,7 +116,7 @@
         <div id="active-jobs-view">
           <p id="request-error" class="login-error" role="alert"></p>
           <section id="jobs-screen" class="panel" aria-label="Job list" data-i18n-aria="jobList" hidden>
-            <div class="toolbar">
+            <div class="toolbar mobile-filter-grid">
               <div class="job-filter">
                 <label for="status" data-i18n="status">Status</label>
                 <select id="status">
@@ -134,13 +134,13 @@
                   <option value="" data-i18n="allQueues">All queues</option>
                 </select>
               </div>
-              <div class="job-filter">
+              <div class="job-filter mobile-filter-wide">
                 <label for="node-filter" data-i18n="node">Compute node</label>
                 <select id="node-filter">
                   <option value="" data-i18n="allNodes">All nodes</option>
                 </select>
               </div>
-              <output id="count" aria-live="polite"></output>
+              <output id="count" class="mobile-filter-wide" aria-live="polite"></output>
             </div>
             <div class="table-wrap" tabindex="0" role="region" aria-label="Jobs table" data-i18n-aria="jobsTable">
               <table class="jobs-table" role="table">
@@ -154,20 +154,20 @@
         <section id="job-history" class="panel" aria-labelledby="show-job-history" hidden>
           <details class="history-filter-panel">
             <summary id="history-filters-heading" data-i18n="historyFilters">History filters</summary>
-            <form id="history-filters" class="history-filters" role="search" aria-labelledby="history-filters-heading">
-              <label><span data-i18n="historySearch">Job ID or name</span><input type="search" name="q" maxlength="64"></label>
+            <form id="history-filters" class="history-filters mobile-filter-grid" role="search" aria-labelledby="history-filters-heading">
+              <label class="mobile-filter-wide"><span data-i18n="historySearch">Job ID or name</span><input type="search" name="q" maxlength="64"></label>
               <label><span data-i18n="queue">Queue</span><input type="search" name="queue" maxlength="64"></label>
               <label><span data-i18n="node">Compute node</span><input type="search" name="node" maxlength="64"></label>
               <label><span data-i18n="historyEndedFrom">Ended from</span><input type="date" name="ended_from"></label>
               <label><span data-i18n="historyEndedThrough">Ended through</span><input type="date" name="ended_before"></label>
-              <label><span data-i18n="historyResult">Record result</span>
+              <label class="mobile-filter-wide"><span data-i18n="historyResult">Record result</span>
                 <select name="result">
                   <option value="" data-i18n="historyAnyResult">Any result</option>
                   <option value="error" data-i18n="historyOnlyErrors">Only errors</option>
                   <option value="success" data-i18n="historyNoErrors">Without errors</option>
                 </select>
               </label>
-              <div class="history-filter-actions">
+              <div class="history-filter-actions mobile-filter-grid mobile-filter-wide">
                 <button type="submit" data-i18n="historyApplyFilters">Apply filters</button>
                 <button type="button" class="settings-action" id="history-clear-filters" data-i18n="historyClearFilters">Clear</button>
               </div>
@@ -236,12 +236,12 @@
         </section>
       </div>
       <div class="cluster-content">
-        <div class="queue-sort">
-          <label class="queue-search">
+        <div class="queue-sort mobile-filter-grid">
+          <label class="mobile-filter-wide">
             <span data-i18n="queueSortName">Queue name</span>
             <input id="queue-name-search" type="search">
           </label>
-          <details class="queue-picker" hidden>
+          <details class="queue-picker mobile-filter-wide" hidden>
             <summary><span data-i18n="allQueues">All queues</span></summary>
             <div class="queue-picker-menu">
               <div class="queue-picker-options" role="group" data-i18n-aria="queuesTab" aria-label="Queues"></div>
@@ -299,16 +299,16 @@
         </div>
       </div>
       <div class="cluster-content">
-        <div class="node-filters">
-          <label><span data-i18n="nodeName">Node name</span><input id="node-name-search" type="search"></label>
-          <details id="node-queue-filter" class="queue-picker" hidden>
+        <div class="node-filters mobile-filter-grid">
+          <label class="mobile-filter-wide"><span data-i18n="nodeName">Node name</span><input id="node-name-search" type="search"></label>
+          <details id="node-queue-filter" class="queue-picker mobile-filter-wide" hidden>
             <summary><span data-i18n="allQueues">All queues</span></summary>
             <div class="queue-picker-menu">
               <div class="queue-picker-options" role="group" data-i18n-aria="queuesTab" aria-label="Queues"></div>
               <button type="button" class="queue-picker-clear" data-i18n="historyClearFilters" disabled>Clear</button>
             </div>
           </details>
-          <label><span data-i18n="nodeArchitecture">Architecture</span>
+          <label class="mobile-filter-wide"><span data-i18n="nodeArchitecture">Architecture</span>
             <select id="node-architecture-filter"><option value="" data-i18n="nodeAllArchitectures">All architectures</option></select>
           </label>
           <label><span data-i18n="queueSortBy">Sort by</span>
