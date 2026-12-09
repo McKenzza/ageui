@@ -182,7 +182,7 @@ func testMetricsStore(t *testing.T, cfg metricsConfig) {
 		minuteHistory.Points[1].At-minuteHistory.Points[0].At != 120 {
 		t.Fatalf("unexpected minute slot history %+v: %v", minuteHistory, err)
 	}
-	longHistory, err := reader.queueSlotsHistory(ctx, []string{"compute.q"}, now.Unix(), now.Add(maxQueueSlotsRange).Unix())
+	longHistory, err := reader.queueSlotsHistory(ctx, []string{"compute.q"}, now.Unix(), now.Add(maxUtilizationRange).Unix())
 	if err != nil || longHistory.StepSeconds != 6*60*60 || len(longHistory.Points) != 1 ||
 		longHistory.Points[0] != (queueSlotPoint{At: now.Unix(), UsedSlots: 15, TotalSlots: 24, Samples: 2}) {
 		t.Fatalf("unexpected aggregated slot history %+v: %v", longHistory, err)
@@ -196,10 +196,35 @@ func testMetricsStore(t *testing.T, cfg metricsConfig) {
 		}
 	}
 	selection := []string{"compute.q", "gpu.q", "gpu.q", "unreported.q"}
-	combined, err := reader.queueSlotsHistory(ctx, selection, now.Unix(), now.Add(maxQueueSlotsRange).Unix())
+	combined, err := reader.queueSlotsHistory(ctx, selection, now.Unix(), now.Add(maxUtilizationRange).Unix())
 	if err != nil || len(combined.Points) != 1 ||
 		combined.Points[0] != (queueSlotPoint{At: now.Unix(), UsedSlots: 16, TotalSlots: 28, Samples: 2}) {
 		t.Fatalf("unexpected history of selected queues %+v: %v", combined, err)
+	}
+	processorsA, processorsB := 8, 32
+	cpuA, cpuB := 50.0, 25.0
+	ramUsedA, ramTotalA, ramUsedB, ramTotalB := float64(8<<30), float64(16<<30), float64(16<<30), float64(64<<30)
+	nodes := []metricRow[nodeMetric]{
+		{name: "a.example", data: nodeMetric{Processors: &processorsA, CPUPercent: &cpuA, MemoryUsedBytes: &ramUsedA, MemoryTotalBytes: &ramTotalA}},
+		{name: "b.example", data: nodeMetric{Processors: &processorsB, CPUPercent: &cpuB, MemoryUsedBytes: &ramUsedB, MemoryTotalBytes: &ramTotalB}},
+		{name: "unreported.example", data: nodeMetric{Processors: &processorsB, MemoryTotalBytes: &ramTotalB}},
+	}
+	if err := writeMetrics(ctx, writer, nodeMetricKind, now, nodes); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		view        string
+		used, total float64
+	}{
+		{nodeCPUView, 12, 40},
+		{nodeRAMView, 24 << 30, 80 << 30},
+	} {
+		series, err := reader.utilizationHistory(ctx, tc.view, nodeMetricKind,
+			[]string{"a.example", "b.example", "unreported.example"}, now.Unix(), now.Add(time.Minute).Unix())
+		if err != nil || len(series.Points) != 1 ||
+			series.Points[0] != (utilizationPoint{At: now.Unix(), Used: tc.used, Total: tc.total, Samples: 1}) {
+			t.Fatalf("unexpected %s utilization %+v: %v", tc.view, series, err)
+		}
 	}
 }
 
@@ -225,6 +250,8 @@ func TestMetricsHistoryRoute(t *testing.T) {
 	get(history+"&from=10&to=10", true, 400, "invalid_metrics_query")
 	get(history+"&from=10&to=5000000", true, 400, "invalid_metrics_query")
 	get(history+"&view=queue_slots", true, 400, "invalid_metrics_query")
+	get(history+"&view=node_cpu&name=node02.example.org", true, 503, "metrics_unavailable")
+	get("/api/metrics/history?kind=queue&name=compute.q&view=node_ram", true, 400, "invalid_metrics_query")
 	get(history+"&name=second", true, 400, "invalid_metrics_query")
 	get("/api/metrics/history?kind=queue&name=compute.q&name=&view=queue_slots", true, 400, "invalid_metrics_query")
 	get("/api/metrics/history?kind=queue&name=compute.q&name=gpu.q&view=queue_slots", true, 503, "metrics_unavailable")

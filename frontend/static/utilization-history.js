@@ -1,5 +1,7 @@
 import "./vendor/chart.js/chart.umd.min.js";
 import { t } from "./i18n.js";
+import { shortNode } from "./jobs.js";
+import { formatMemory } from "./memory-size.js";
 
 const minute = 60;
 const hour = 60 * minute;
@@ -11,13 +13,13 @@ const presets = [
   [7, "day", day], [30, "day", day], [90, "day", day],
 ];
 
-const dialog = document.querySelector("#queue-slot-history");
-const trigger = document.querySelector("#queue-history-trigger");
-const queueSummary = document.querySelector("#queue-history-queues");
-const period = document.querySelector("#queue-history-period");
-const dates = document.querySelector("#queue-history-dates");
-const status = document.querySelector("#queue-history-status");
-const plot = document.querySelector("#queue-history-plot");
+const dialog = document.querySelector("#utilization-history");
+const heading = document.querySelector("#utilization-history-heading");
+const summary = document.querySelector("#utilization-history-selection");
+const period = document.querySelector("#utilization-history-period");
+const dates = document.querySelector("#utilization-history-dates");
+const status = document.querySelector("#utilization-history-status");
+const plot = document.querySelector("#utilization-history-plot");
 const canvas = plot.querySelector("canvas");
 const options = presets.map(([value, unit, seconds]) => {
   const option = new Option("", value * seconds);
@@ -25,7 +27,16 @@ const options = presets.map(([value, unit, seconds]) => {
   return { option, value, unit };
 });
 
-let queueNames = [];
+const selections = { queue: [], node: [] };
+const periods = new Map();
+const metrics = {
+  queue_slots: { kind: "queue", heading: "queueHistoryHeading", counts: "queueOverviewSlotCount", used: "used_slots", total: "total_slots" },
+  node_cpu: { kind: "node", heading: "nodeCPUHistoryHeading", counts: "nodeOverviewCPUCount", used: "used", total: "total" },
+  node_ram: { kind: "node", heading: "nodeRAMHistoryHeading", counts: "nodeMemoryUsage", used: "used", total: "total" },
+};
+let opener;
+let view;
+let metric;
 let request;
 let range;
 let history;
@@ -39,12 +50,16 @@ function translatePresets() {
   }
 }
 
-function renderQueueSummary() {
+function renderSelection() {
   const language = document.documentElement.lang;
-  queueSummary.hidden = queueNames.length === 0;
-  queueSummary.textContent = queueNames.length <= 3
-    ? new Intl.ListFormat(language).format(queueNames)
-    : t("queueSelectedCount", { count: new Intl.NumberFormat(language).format(queueNames.length) });
+  const names = selections[metric.kind];
+  const nodes = metric.kind === "node";
+  heading.textContent = t(metric.heading);
+  summary.hidden = !names.length;
+  const count = new Intl.NumberFormat(language).format(names.length);
+  summary.textContent = names.length <= 3
+    ? new Intl.ListFormat(language).format(nodes ? names.map(shortNode) : names)
+    : nodes ? `${t("nodesTab")} (${count})` : t("queueSelectedCount", { count });
 }
 
 function setStatus(key) {
@@ -66,8 +81,10 @@ function chartPoints(points, step) {
     if (previous && point.at - previous.x > step) {
       values.push({ x: previous.x + step, y: null });
     }
-    const y = point.total_slots > 0 ? Math.min(100, 100 * point.used_slots / point.total_slots) : null;
-    values.push({ x: point.at, y, used: point.used_slots, total: point.total_slots });
+    const used = point[metric.used];
+    const total = point[metric.total];
+    const y = total > 0 ? Math.min(100, 100 * used / total) : null;
+    values.push({ x: point.at, y, used, total });
   }
   return values;
 }
@@ -77,14 +94,15 @@ function renderChart() {
   const { points, step_seconds: step } = history;
   const values = chartPoints(points, step);
   if (!values.some(point => point.y !== null)) {
-    setStatus(points.length ? "queueHistoryZeroCapacity" : "queueHistoryEmpty");
+    setStatus(points.length ? "queueHistoryZeroCapacity" : "utilizationHistoryEmpty");
     return;
   }
-  setStatus(step > minute ? "queueHistoryAverage" : undefined);
+  setStatus(step > minute ? "utilizationHistoryAverage" : undefined);
   const language = document.documentElement.lang;
   const styles = getComputedStyle(canvas);
   const color = name => styles.getPropertyValue(name).trim();
   const counts = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
+  const formatCount = view === "node_ram" ? value => formatMemory(value, counts) : value => counts.format(value);
   const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
   const time = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
   const first = values[0].x;
@@ -101,8 +119,8 @@ function renderChart() {
     type: "line",
     data: { datasets: [{
       data: values,
-      borderColor: color("--queue-history-line"),
-      backgroundColor: color("--queue-history-line"),
+      borderColor: color("--utilization-history-line"),
+      backgroundColor: color("--utilization-history-line"),
       borderWidth: 2,
       pointRadius: markerRadius,
       pointHoverRadius: 4,
@@ -149,7 +167,7 @@ function renderChart() {
             },
             label({ raw }) {
               return [
-                t("queueOverviewSlotCount", { used: counts.format(raw.used), total: counts.format(raw.total) }),
+                t(metric.counts, { used: formatCount(raw.used), total: formatCount(raw.total) }),
                 percent.format(raw.y / 100),
               ];
             },
@@ -166,41 +184,42 @@ async function loadHistory(from, to) {
   range = { from, to };
   history = undefined;
   clearChart();
-  if (!queueNames.length) {
-    setStatus("queueHistoryNoQueues");
+  const names = selections[metric.kind];
+  if (!names.length) {
+    setStatus(metric.kind === "node" ? "nodeHistoryNoNodes" : "queueHistoryNoQueues");
     return;
   }
   const controller = new AbortController();
   request = controller;
   setStatus("historyLoading");
   try {
-    const query = new URLSearchParams({ kind: "queue", view: "queue_slots", from, to });
-    for (const name of queueNames) query.append("name", name);
+    const body = new URLSearchParams({ kind: metric.kind, view, from, to });
+    for (const name of names) body.append("name", name);
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]);
-    const response = await fetch(`/api/metrics/history?${query}`, { signal });
+    const response = await fetch("/api/metrics/history", { method: "POST", body, signal });
     if (request !== controller) return;
     if (response.status === 401) {
       location.replace("/login");
       return;
     }
-    const body = await response.json();
+    const result = await response.json();
     if (request !== controller) return;
     if (!response.ok) {
-      if (body.code === "metrics_disabled") {
+      if (result.code === "metrics_disabled") {
         period.closest("label").hidden = true;
         dates.hidden = true;
-        setStatus("queueHistoryDisabled");
+        setStatus("utilizationHistoryDisabled");
         return;
       }
-      throw new Error("Could not load queue metrics history");
+      throw new Error("Could not load utilization history");
     }
-    history = body;
+    history = result;
     renderChart();
   } catch {
     if (request === controller) {
       history = undefined;
       clearChart();
-      setStatus("queueHistoryError");
+      setStatus("utilizationHistoryError");
     }
   }
 }
@@ -215,14 +234,17 @@ function localDate(seconds) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
-period.addEventListener("change", () => {
+function updateDates() {
   dates.hidden = period.value !== "custom";
-  if (dates.hidden) {
-    loadPreset();
-    return;
+  if (!dates.hidden) {
+    dates.elements.from.value = localDate(range.from);
+    dates.elements.to.value = localDate(range.to);
   }
-  dates.elements.from.value = localDate(range.from);
-  dates.elements.to.value = localDate(range.to);
+}
+
+period.addEventListener("change", () => {
+  updateDates();
+  if (dates.hidden) loadPreset();
 });
 
 dates.addEventListener("submit", event => {
@@ -241,44 +263,55 @@ function loadSelectedRange() {
   else loadPreset();
 }
 
-export function updateQueueSlotHistoryQueues(names) {
+export function updateUtilizationSelection(kind, names) {
   const next = [...names].sort();
-  if (next.length === queueNames.length && next.every((name, index) => name === queueNames[index])) return;
-  queueNames = next;
-  if (dialog.open) {
-    renderQueueSummary();
+  const previous = selections[kind];
+  if (next.length === previous.length && next.every((name, index) => name === previous[index])) return;
+  selections[kind] = next;
+  if (dialog.open && metric.kind === kind) {
+    renderSelection();
     loadSelectedRange();
   }
 }
 
-trigger.addEventListener("click", () => {
+function openHistory(event) {
   if (dialog.open) return;
+  opener = event.currentTarget;
+  view = opener.dataset.utilizationHistory;
+  metric = metrics[view];
+  const saved = periods.get(view);
+  period.value = saved?.value ?? day;
+  range = saved?.range;
   period.closest("label").hidden = false;
-  dates.hidden = period.value !== "custom";
-  renderQueueSummary();
+  updateDates();
+  renderSelection();
   dialog.showModal();
   loadSelectedRange();
-});
+}
+
+for (const trigger of document.querySelectorAll("[data-utilization-history]")) {
+  trigger.addEventListener("click", openHistory);
+}
 
 function closeHistory(event) {
   event.preventDefault();
+  periods.set(view, { value: period.value, range });
   dialog.close();
   request?.abort();
   request = undefined;
   history = undefined;
   clearChart();
-  trigger.focus();
+  opener.focus();
 }
 
 dialog.querySelector("form[method='dialog']").addEventListener("submit", closeHistory);
 dialog.addEventListener("cancel", closeHistory);
 
 translatePresets();
-period.value = day;
 document.addEventListener("languagechange", () => {
   translatePresets();
   if (!dialog.open) return;
-  renderQueueSummary();
+  renderSelection();
   if (history) renderChart();
   else setStatus(statusKey);
 });

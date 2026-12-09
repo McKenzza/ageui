@@ -4,7 +4,7 @@ import { renderNodeCards } from "./node-cards.js";
 import { queueDetails, showQueueDetails, updateQueueDetails } from "./queue-details.js";
 import { createQueuePicker } from "./queue-picker.js";
 import { renderQueueSlotChart } from "./queue-slot-chart.js";
-import { updateQueueSlotHistoryQueues } from "./queue-slot-history.js";
+import { updateUtilizationSelection } from "./utilization-history.js";
 import { usageMeter } from "./usage-meter.js";
 
 const tabs = document.querySelectorAll(".cluster-nav button");
@@ -92,7 +92,7 @@ function renderQueueUsage() {
     (queuePicker.selected.size === 0 || queuePicker.selected.has(name)) && name.toLowerCase().includes(search)
   );
   renderQueueSlotChart(queueOverview, matching);
-  updateQueueSlotHistoryQueues(matching.map(({ name }) => name));
+  updateUtilizationSelection("queue", matching.map(({ name }) => name));
   const queues = sortedQueues(matching, queueSortBy.value, queueSortOrder.value, language);
   queuesPanel.querySelector(".queue-filter-empty").hidden = !queueUsage.length || queues.length > 0;
   list.replaceChildren(...queues.map(queue => {

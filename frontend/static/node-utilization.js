@@ -1,6 +1,7 @@
 import { t } from "./i18n.js";
 import { formatMemory, memoryBytes } from "./memory-size.js";
 import { renderUtilizationRing } from "./utilization-chart.js";
+import { updateUtilizationSelection } from "./utilization-history.js";
 
 function summarizeNodes(nodes) {
   const cpu = { used: 0, total: 0, reported: 0 };
@@ -23,6 +24,7 @@ function summarizeNodes(nodes) {
 }
 
 export function renderNodeUtilization(overview, nodes) {
+  updateUtilizationSelection("node", nodes.map(({ name }) => name));
   const number = new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 1 });
   const result = summarizeNodes(nodes);
   overview.hidden = false;

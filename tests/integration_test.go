@@ -148,6 +148,17 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 				time.Sleep(25 * time.Millisecond)
 			}
 		}
+		for _, metric := range []struct{ view, count string }{
+			{"node_cpu", `"total":128`},
+			{"node_ram", `"total":1099511627776`},
+		} {
+			form := url.Values{"kind": {"node"}, "view": {metric.view}, "name": {"node1.example.com", "unreported.example.com"}}
+			do(t, http.MethodPost, "/api/metrics/history", "", form, 403)
+			_, body := do(t, http.MethodPost, "/api/metrics/history", allowedOrigin, form, 200)
+			if !strings.Contains(string(body), metric.count) {
+				t.Fatalf("unexpected %s history: %s", metric.view, body)
+			}
+		}
 
 		header, body := do(t, http.MethodGet, "/api/jobs?user=bob", "", nil, 200)
 		if line := waitForLog(t, backendLog, header.Get("X-Request-ID"), "http_request"); !strings.Contains(line, `"username":"alice"`) {

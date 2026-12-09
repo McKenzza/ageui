@@ -86,10 +86,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	queueHosts := r.Method == http.MethodGet && r.URL.Path == "/api/queues/hosts"
 	nodeStatus := r.Method == http.MethodGet && r.URL.Path == "/api/nodes/status"
 	nodeList := r.Method == http.MethodGet && r.URL.Path == "/api/nodes"
-	metricsHistory := r.Method == http.MethodGet && r.URL.Path == "/api/metrics/history"
+	metricsHistory := (r.Method == http.MethodGet || r.Method == http.MethodPost) && r.URL.Path == "/api/metrics/history"
 	switch {
 	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || jobHistory || jobHistoryDetails || jobDetailsRoute || metricsHistory:
-		if manualRefresh && r.Header.Get("Origin") != a.origin {
+		if (manualRefresh || (metricsHistory && r.Method == http.MethodPost)) && r.Header.Get("Origin") != a.origin {
 			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
 			return
 		}

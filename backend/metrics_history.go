@@ -12,8 +12,10 @@ import (
 const (
 	defaultMetricsRange = 24 * time.Hour
 	maxMetricsRange     = 31 * 24 * time.Hour
-	maxQueueSlotsRange  = 90 * 24 * time.Hour
+	maxUtilizationRange = 90 * 24 * time.Hour
 	queueSlotsView      = "queue_slots"
+	nodeCPUView         = "node_cpu"
+	nodeRAMView         = "node_ram"
 )
 
 func (a *application) serveMetricsHistory(w http.ResponseWriter, r *http.Request) {
@@ -21,7 +23,7 @@ func (a *application) serveMetricsHistory(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusServiceUnavailable, "metrics_disabled", "История метрик отключена.")
 		return
 	}
-	query, err := url.ParseQuery(r.URL.RawQuery)
+	query, err := metricsHistoryQuery(w, r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_metrics_query", "Некорректные параметры истории метрик.")
 		return
@@ -29,14 +31,16 @@ func (a *application) serveMetricsHistory(w http.ResponseWriter, r *http.Request
 	kind, names := query.Get("kind"), query["name"]
 	view := query.Get("view")
 	maxRange := maxMetricsRange
-	if view == queueSlotsView {
-		maxRange = maxQueueSlotsRange
+	if view != "" {
+		maxRange = maxUtilizationRange
 	}
 	to, validTo := metricTime(query["to"], time.Now().Unix()+1)
 	from, validFrom := metricTime(query["from"], max(0, to-int64(defaultMetricsRange/time.Second)))
-	if (kind != queueMetricKind && kind != nodeMetricKind) || len(names) == 0 || (view == "" && len(names) != 1) ||
-		len(query["kind"]) != 1 ||
-		len(query["view"]) > 1 || (view != "" && (view != queueSlotsView || kind != queueMetricKind)) ||
+	validView := (view == "" && r.Method == http.MethodGet && len(names) == 1) ||
+		(view == queueSlotsView && kind == queueMetricKind) ||
+		((view == nodeCPUView || view == nodeRAMView) && kind == nodeMetricKind)
+	if (kind != queueMetricKind && kind != nodeMetricKind) || len(names) == 0 ||
+		len(query["kind"]) != 1 || len(query["view"]) > 1 || !validView ||
 		!validTo || !validFrom || from >= to || to-from > int64(maxRange/time.Second) {
 		writeError(w, http.StatusBadRequest, "invalid_metrics_query", "Некорректные параметры истории метрик.")
 		return
@@ -62,6 +66,15 @@ func (a *application) serveMetricsHistory(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusOK, history)
 		return
 	}
+	if view != "" {
+		history, err := a.metrics.utilizationHistory(ctx, view, kind, names, from, to)
+		if err != nil {
+			a.metricsHistoryError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, history)
+		return
+	}
 	samples, err := a.metrics.history(ctx, kind, names[0], from, to)
 	if err != nil {
 		a.metricsHistoryError(w, r, err)
@@ -73,6 +86,15 @@ func (a *application) serveMetricsHistory(w http.ResponseWriter, r *http.Request
 		Name      string         `json:"name"`
 		Samples   []metricSample `json:"samples"`
 	}{ClusterID: a.metrics.cfg.clusterID, Kind: kind, Name: names[0], Samples: samples})
+}
+
+func metricsHistoryQuery(w http.ResponseWriter, r *http.Request) (url.Values, error) {
+	if r.Method == http.MethodGet {
+		return url.ParseQuery(r.URL.RawQuery)
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	err := r.ParseForm()
+	return r.PostForm, err
 }
 
 func (a *application) metricsHistoryError(w http.ResponseWriter, r *http.Request, err error) {

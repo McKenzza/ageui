@@ -6,7 +6,7 @@ const job = {
   submission_time: 1700000000, end_time: 1700000200, failed: 0, exit_status: 0,
 };
 
-window.fetch = async (input) => {
+window.fetch = async (input, options) => {
   const { pathname, searchParams } = new URL(input, location.origin);
   switch (pathname) {
     case "/api/jobs":
@@ -79,10 +79,20 @@ window.fetch = async (input) => {
       }
       return new Response(null, { status: 404 });
     case "/api/metrics/history": {
-      queueHistoryRequests.push(searchParams);
+      const query = new URLSearchParams(options?.body ?? searchParams);
+      queueHistoryRequests.push(query);
       const step = 60;
-      const latest = Math.floor(Number(searchParams.get("to")) / step) * step - step;
-      const names = searchParams.getAll("name");
+      const latest = Math.floor(Number(query.get("to")) / step) * step - step;
+      const names = query.getAll("name");
+      if (query.get("kind") === "node") {
+        const node1 = names.includes("node1.example.org");
+        const node2 = names.includes("node2.example.org");
+        const ram = query.get("view") === "node_ram";
+        const used = ram ? (Number(node1) * 512 + Number(node2) * 256) * 1024 ** 3 : Number(node1) * 40;
+        const total = ram ? (Number(node1) * 1024 + Number(node2) * 1024) * 1024 ** 3
+          : Number(node1) * 128 + Number(node2) * 64;
+        return Response.json({ step_seconds: step, points: [{ at: latest, used, total, samples: 1 }] });
+      }
       const hasCompute = names.includes("compute.q");
       const total = 20 * names.filter(name => name !== "unavailable.q").length;
       return Response.json({ step_seconds: step, points: [
@@ -399,11 +409,11 @@ window.addEventListener("load", async () => {
     }
     queueSearch.dispatchEvent(new Event("input"));
     const historyTrigger = get("#queue-history-trigger");
-    const slotHistoryDialog = get("#queue-slot-history");
+    const slotHistoryDialog = get("#utilization-history");
     assert(queueHistoryRequests.length === 0, "queue overview requested history before opening the dialog");
     historyTrigger.click();
     assert(slotHistoryDialog.open, "the ring did not open queue slot history");
-    const slotHistoryCanvas = get("#queue-history-plot canvas");
+    const slotHistoryCanvas = get("#utilization-history-plot canvas");
     await waitFor(() => Boolean(window.Chart.getChart(slotHistoryCanvas)), "queue slot history did not render");
     const historyChart = window.Chart.getChart(slotHistoryCanvas);
     const historyRequest = queueHistoryRequests.at(-1);
@@ -429,14 +439,14 @@ window.addEventListener("load", async () => {
     historyChart.update("none");
     assert(historyChart.tooltip.body?.[0]?.lines[0].includes("10 de 40"),
       "slot history tooltip did not show occupied and total slots");
-    const historyPeriod = get("#queue-history-period");
+    const historyPeriod = get("#utilization-history-period");
     historyPeriod.value = 90 * 86400;
     historyPeriod.dispatchEvent(new Event("change"));
     await waitFor(() => queueHistoryRequests.at(-1).get("to") - queueHistoryRequests.at(-1).get("from") === 90 * 86400 &&
       Boolean(window.Chart.getChart(slotHistoryCanvas)), "queue slot history did not load a 90-day range");
     historyPeriod.value = "custom";
     historyPeriod.dispatchEvent(new Event("change"));
-    const historyDates = get("#queue-history-dates");
+    const historyDates = get("#utilization-history-dates");
     historyDates.elements.from.value = "2026-12-01T10:00";
     historyDates.elements.to.value = "2026-12-01T10:15";
     historyDates.requestSubmit();
@@ -460,7 +470,7 @@ window.addEventListener("load", async () => {
       "reopening the chart did not combine queue filters or preserve the custom period");
     queueSearch.value = "missing-name";
     queueSearch.dispatchEvent(new Event("input"));
-    assert(get("#queue-history-status").textContent.includes("coincide") && !window.Chart.getChart(slotHistoryCanvas),
+    assert(get("#utilization-history-status").textContent.includes("coincide") && !window.Chart.getChart(slotHistoryCanvas),
       "slot history kept a stale chart when no queues matched");
     await closeSlotHistory();
     get(".queue-picker-clear").click();
@@ -640,6 +650,23 @@ window.addEventListener("load", async () => {
     assert(names() === "node1" && get(".node-card-metric:last-child").textContent.includes("11 / 32") &&
       cpuChart.data.datasets[0].data.join() === "40,88",
       "a node in two selected queues was duplicated or its slots were not combined");
+    for (const [view, heading, utilization] of [
+      ["node_cpu", "Historial de uso de CPU", 31.25],
+      ["node_ram", "Historial de uso de RAM", 50],
+    ]) {
+      const historyButton = get(`[data-utilization-history="${view}"]`);
+      historyButton.click();
+      await waitFor(() => slotHistoryDialog.open && window.Chart.getChart(slotHistoryCanvas)?.data.datasets[0].data[0].y === utilization,
+        `${view} history did not use filtered nodes`);
+      const request = queueHistoryRequests.at(-1);
+      assert(request.get("kind") === "node" && request.get("view") === view &&
+        request.getAll("name").join() === "node1.example.org" &&
+        request.get("to") - request.get("from") === 86400 &&
+        get("#utilization-history-heading").textContent === heading,
+        `${view} history did not use the correct metric, title or default period`);
+      slotHistoryDialog.querySelector(".job-details-header button").click();
+      assert(!slotHistoryDialog.open && document.activeElement === historyButton, `${view} did not restore focus to its ring`);
+    }
     toggleNodeQueue("batch.q");
     assert(names().split(",").sort().join() === "node1,node2" && cpuChart.data.datasets[0].data.join() === "40,152" &&
       nodeQueueFilter.querySelector("summary").textContent === "Colas seleccionadas: 3",

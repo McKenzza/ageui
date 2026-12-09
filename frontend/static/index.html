@@ -226,8 +226,8 @@
         <section class="queue-overview" aria-labelledby="queue-overview-heading" hidden>
           <h2 id="queue-overview-heading" data-i18n="queueOverviewSlots">Queue slot usage</h2>
           <div class="utilization-chart">
-            <button type="button" class="utilization-ring" id="queue-history-trigger" aria-haspopup="dialog"
-                    aria-controls="queue-slot-history" data-i18n-aria="queueHistoryHeading" aria-label="Slot utilization history">
+            <button type="button" class="utilization-ring" id="queue-history-trigger" data-utilization-history="queue_slots" aria-haspopup="dialog"
+                    aria-controls="utilization-history" data-i18n-aria="queueHistoryHeading" aria-label="Slot utilization history">
               <canvas aria-hidden="true"></canvas>
               <span id="queue-overview-slot-percent" class="utilization-percent" aria-hidden="true">—</span>
             </button>
@@ -281,19 +281,21 @@
         <div class="node-overview" hidden>
           <section class="utilization-chart" data-node-utilization="cpu" aria-labelledby="node-overview-cpu">
             <h2 id="node-overview-cpu" data-i18n="nodeCPUUtilization">CPU utilization</h2>
-            <div class="utilization-ring">
+            <button type="button" class="utilization-ring" id="node-cpu-history-trigger" data-utilization-history="node_cpu"
+                    aria-haspopup="dialog" aria-controls="utilization-history" data-i18n-aria="nodeCPUHistoryHeading" aria-label="CPU utilization history">
               <canvas aria-hidden="true"></canvas>
-              <span class="utilization-percent">—</span>
-            </div>
+              <span class="utilization-percent" aria-hidden="true">—</span>
+            </button>
             <p class="utilization-count">—</p>
             <p class="queue-overview-note utilization-coverage" hidden></p>
           </section>
           <section class="utilization-chart" data-node-utilization="ram" aria-labelledby="node-overview-ram">
             <h2 id="node-overview-ram" data-i18n="nodeRAMUtilization">RAM utilization</h2>
-            <div class="utilization-ring">
+            <button type="button" class="utilization-ring" id="node-ram-history-trigger" data-utilization-history="node_ram"
+                    aria-haspopup="dialog" aria-controls="utilization-history" data-i18n-aria="nodeRAMHistoryHeading" aria-label="RAM utilization history">
               <canvas aria-hidden="true"></canvas>
-              <span class="utilization-percent">—</span>
-            </div>
+              <span class="utilization-percent" aria-hidden="true">—</span>
+            </button>
             <p class="utilization-count">—</p>
             <p class="queue-overview-note utilization-coverage" hidden></p>
           </section>
@@ -456,29 +458,29 @@
       </section>
     </div>
   </dialog>
-  <dialog id="queue-slot-history" class="confirmation" aria-labelledby="queue-slot-history-heading">
+  <dialog id="utilization-history" class="confirmation" aria-labelledby="utilization-history-heading">
     <form method="dialog" class="job-details-header">
-      <h2 id="queue-slot-history-heading" data-i18n="queueHistoryHeading">Slot utilization history</h2>
+      <h2 id="utilization-history-heading"></h2>
       <button class="settings-action" type="submit" data-i18n="close" autofocus>Close</button>
     </form>
     <div class="job-details-content">
-      <div class="queue-history-header">
-        <p id="queue-history-queues" hidden></p>
+      <div class="utilization-history-header">
+        <p id="utilization-history-selection" hidden></p>
         <label>
           <span data-i18n="queueHistoryPeriod">Period</span>
-          <select id="queue-history-period">
+          <select id="utilization-history-period">
             <option value="custom" data-i18n="queueHistoryCustom">Custom</option>
           </select>
         </label>
       </div>
-      <form id="queue-history-dates" hidden>
+      <form id="utilization-history-dates" hidden>
         <label><span data-i18n="queueHistoryFrom">From</span><input name="from" type="datetime-local" required></label>
         <label><span data-i18n="queueHistoryTo">To</span><input name="to" type="datetime-local" required></label>
         <button type="submit" class="settings-action" data-i18n="historyApplyFilters">Apply filters</button>
       </form>
-      <p id="queue-history-status" class="queue-overview-note" role="status" hidden></p>
-      <div id="queue-history-plot" hidden>
-        <canvas role="img" aria-labelledby="queue-slot-history-heading"></canvas>
+      <p id="utilization-history-status" class="queue-overview-note" role="status" hidden></p>
+      <div id="utilization-history-plot" hidden>
+        <canvas role="img" aria-labelledby="utilization-history-heading"></canvas>
       </div>
     </div>
   </dialog>
