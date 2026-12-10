@@ -107,6 +107,33 @@
       <div class="cluster-intro">
         <h1 id="jobs-heading" data-i18n="jobsHeading">My jobs</h1>
         <p class="intro" data-i18n="jobsIntro">Job status and queue information.</p>
+        <div id="job-status-overview" class="status-filters" role="group" data-i18n-aria="status" aria-label="Status" hidden>
+          <button type="button" data-job-status="running" aria-pressed="false">
+            <span class="status-dot" data-state="up" aria-hidden="true"></span>
+            <span data-i18n="running">Running</span>
+            <strong>0</strong>
+          </button>
+          <button type="button" data-job-status="pending" aria-pressed="false">
+            <span class="status-dot" data-state="limited" aria-hidden="true"></span>
+            <span data-i18n="pending">Pending</span>
+            <strong>0</strong>
+          </button>
+          <button type="button" data-job-status="suspended" aria-pressed="false">
+            <span class="status-dot" data-state="suspended" aria-hidden="true"></span>
+            <span data-i18n="suspended">Suspended</span>
+            <strong>0</strong>
+          </button>
+          <button type="button" data-job-status="error" aria-pressed="false">
+            <span class="status-dot" data-state="down" aria-hidden="true"></span>
+            <span data-i18n="error">Error</span>
+            <strong>0</strong>
+          </button>
+          <button type="button" data-job-status="unknown" aria-pressed="false">
+            <span class="status-dot" data-state="unknown" aria-hidden="true"></span>
+            <span data-i18n="unknown">Unknown</span>
+            <strong>0</strong>
+          </button>
+        </div>
       </div>
       <div class="cluster-content">
         <nav class="job-view-tabs" aria-label="Job views" data-i18n-aria="jobViews">
@@ -118,27 +145,34 @@
           <section id="jobs-screen" class="panel" aria-label="Job list" data-i18n-aria="jobList" hidden>
             <div class="toolbar mobile-filter-grid">
               <div class="job-filter">
-                <label for="status" data-i18n="status">Status</label>
-                <select id="status">
-                  <option value="all" data-i18n="all">All jobs</option>
-                  <option value="running" data-i18n="running">Running</option>
-                  <option value="pending" data-i18n="pending">Pending</option>
-                  <option value="suspended" data-i18n="suspended">Suspended</option>
-                  <option value="error" data-i18n="error">Error</option>
-                  <option value="unknown" data-i18n="unknown">Unknown</option>
-                </select>
+                <span id="job-status-label" data-i18n="status">Status</span>
+                <details id="status" class="queue-picker">
+                  <summary><span data-i18n="allJobStatuses">All statuses</span></summary>
+                  <div class="queue-picker-menu">
+                    <div class="queue-picker-options" role="group" aria-labelledby="job-status-label"></div>
+                    <button type="button" class="queue-picker-clear" data-i18n="historyClearFilters" disabled>Clear</button>
+                  </div>
+                </details>
               </div>
               <div class="job-filter">
-                <label for="queue-filter" data-i18n="queue">Queue</label>
-                <select id="queue-filter">
-                  <option value="" data-i18n="allQueues">All queues</option>
-                </select>
+                <span id="job-queue-label" data-i18n="queue">Queue</span>
+                <details id="queue-filter" class="queue-picker">
+                  <summary><span data-i18n="allQueues">All queues</span></summary>
+                  <div class="queue-picker-menu">
+                    <div class="queue-picker-options" role="group" aria-labelledby="job-queue-label"></div>
+                    <button type="button" class="queue-picker-clear" data-i18n="historyClearFilters" disabled>Clear</button>
+                  </div>
+                </details>
               </div>
               <div class="job-filter mobile-filter-wide">
-                <label for="node-filter" data-i18n="node">Compute node</label>
-                <select id="node-filter">
-                  <option value="" data-i18n="allNodes">All nodes</option>
-                </select>
+                <span id="job-node-label" data-i18n="node">Compute node</span>
+                <details id="node-filter" class="queue-picker">
+                  <summary><span data-i18n="allNodes">All nodes</span></summary>
+                  <div class="queue-picker-menu">
+                    <div class="queue-picker-options" role="group" aria-labelledby="job-node-label"></div>
+                    <button type="button" class="queue-picker-clear" data-i18n="historyClearFilters" disabled>Clear</button>
+                  </div>
+                </details>
               </div>
               <output id="count" class="mobile-filter-wide" aria-live="polite"></output>
             </div>
@@ -284,7 +318,7 @@
         <h1 id="nodes-heading" data-i18n="nodesTab">Nodes</h1>
         <p class="intro" data-i18n="nodesIntro">Execution hosts configured in Grid Engine.</p>
         <div class="node-overview" hidden>
-          <div class="node-availability-filters" role="group" data-i18n-aria="status" aria-label="Status">
+          <div class="node-availability-filters status-filters" role="group" data-i18n-aria="status" aria-label="Status">
             <button type="button" data-node-availability="up" aria-pressed="false">
               <span class="node-status-dot" data-state="up" aria-hidden="true"></span>
               <span data-i18n="nodeAvailabilityUp">Available</span>

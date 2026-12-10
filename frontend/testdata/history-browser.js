@@ -15,6 +15,8 @@ window.fetch = async (input, options) => {
         { id: 34, name: "unknown wait", status: "pending", slots: 2 },
         { id: 35, name: "memory wait", status: "pending", slots: 1 },
         { id: 36, name: "running in compute", status: "running", slots: 2, queue: "compute.q", node: "node1.example.org" },
+        { id: 37, name: "suspended in batch", status: "suspended", slots: 1, queue: "batch.q", node: "node2.example.org" },
+        { id: 38, name: "render error", status: "error", slots: 1, queue: "render.q", node: "node3.example.org" },
       ], { headers: { "X-AgeUI-Username": "alice" } });
     case "/api/jobs/33":
       return Response.json([{ name: "scheduling info", value: [
@@ -196,7 +198,42 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
-    assertMobileFilters(["#status", "#queue-filter"], ["#node-filter"]);
+    assertMobileFilters(["#status summary", "#queue-filter summary"], ["#node-filter summary"]);
+    const jobIDs = () => [...get("#jobs").rows].map(row => row.querySelector(".job-cell-jobID .job-cell-value").textContent).join();
+    const statusButton = status => get(`[data-job-status="${status}"]`);
+    const jobStatusCount = status => statusButton(status).querySelector("strong").textContent;
+    const jobFilterOption = (filter, value) => get(`#${filter} input[value="${value}"]`);
+    const openJobFilter = filter => get(`#${filter} summary`).click();
+    const clearJobFilter = filter => get(`#${filter} .queue-picker-clear`).click();
+    assert(!get("#job-status-overview").hidden && jobStatusCount("pending") === "3" &&
+      jobStatusCount("running") === "1" && jobStatusCount("unknown") === "0", "job status counts did not match active jobs");
+    statusButton("running").click();
+    assert(jobIDs() === "36" && jobFilterOption("status", "running").checked && jobStatusCount("pending") === "3",
+      "the status overview did not filter jobs or update the dropdown");
+    openJobFilter("status");
+    jobFilterOption("status", "suspended").click();
+    assert(jobIDs() === "36,37" && statusButton("suspended").getAttribute("aria-pressed") === "true",
+      "multiple statuses were not combined or did not update the status overview");
+    clearJobFilter("status");
+    openJobFilter("queue-filter");
+    jobFilterOption("queue-filter", "compute.q").click();
+    jobFilterOption("queue-filter", "batch.q").click();
+    assert(jobIDs() === "36,37" && jobStatusCount("pending") === "0" && jobStatusCount("suspended") === "1",
+      "multiple queues were not combined or did not update the status counts");
+    openJobFilter("node-filter");
+    jobFilterOption("node-filter", "node2").click();
+    assert(jobIDs() === "37" && jobStatusCount("running") === "0", "node filtering did not intersect with queue selections");
+    jobFilterOption("node-filter", "node1").click();
+    assert(jobIDs() === "36,37" && jobStatusCount("running") === "1", "multiple nodes were not combined");
+    statusButton("suspended").click();
+    assert(jobIDs() === "37" && jobStatusCount("running") === "1", "statuses did not intersect with queue and node selections");
+    statusButton("suspended").click();
+    openJobFilter("node-filter");
+    clearJobFilter("node-filter");
+    openJobFilter("queue-filter");
+    clearJobFilter("queue-filter");
+    assert(jobIDs() === "33,34,35,36,37,38" && jobStatusCount("pending") === "3",
+      "clearing the filters did not restore the rows and status counts");
     const pending = () => document.querySelectorAll("#jobs .job-details-trigger");
     pending()[0].click();
     await waitFor(() => !get("#job-waiting").hidden, "pending job explanation did not load");
@@ -240,6 +277,7 @@ window.addEventListener("load", async () => {
     get("#show-job-history").click();
     await waitFor(() => page() === "Page 1/1", "initial history page did not load");
     assert(get("#active-jobs-view").hidden, "active jobs remained visible");
+    assert(getComputedStyle(get("#job-status-overview")).display === "none", "active status counters appeared in history");
     assert((getComputedStyle(get(".history-pagination")).position === "fixed") === mobile, "incorrect pagination positioning");
     if (mobile) {
       const row = get("#history-rows tr");
@@ -406,12 +444,12 @@ window.addEventListener("load", async () => {
     clearQueueSearch.click();
     assert(queueSearch.value === "" && clearQueueSearch.hidden && document.activeElement === queueSearch &&
       queues().length > 1 && overviewSlots.textContent !== "—", "clearing the queue search did not restore the rows and chart");
-    const picker = get(".queue-picker");
+    const picker = get("#queues-view .queue-picker");
     picker.querySelector("summary").click();
-    get('.queue-picker input[value="compute.q"]').click();
+    picker.querySelector('input[value="compute.q"]').click();
     assert(queues().join() === "compute.q" && overviewSlots.textContent === "10 de 20 slots" &&
       /^50\s*%$/.test(slotPercent.textContent), "single queue selection did not filter the list and chart");
-    get('.queue-picker input[value="compute.q-idle"]').click();
+    picker.querySelector('input[value="compute.q-idle"]').click();
     assert(picker.open && queues().join() === "compute.q,compute.q-idle" && overviewSlots.textContent === "10 de 40 slots" &&
       picker.querySelector("summary").textContent === "Colas seleccionadas: 2",
       "multiple queue selection did not filter the list and chart");
@@ -422,7 +460,7 @@ window.addEventListener("load", async () => {
     queueSearch.value = "unavailable";
     queueSearch.dispatchEvent(new Event("input"));
     assert(queues().length === 0, "queue search ignored the current selection");
-    get(".queue-picker-clear").click();
+    picker.querySelector(".queue-picker-clear").click();
     assert(queues().join() === "unavailable.q" && !picker.querySelector("input:checked"),
       "clearing the selection did not preserve the search");
     queueSearch.value = "";
@@ -535,8 +573,8 @@ window.addEventListener("load", async () => {
         !window.Chart.getChart(slotHistoryCanvas), "slot history did not close or restore focus");
     };
     await closeSlotHistory();
-    get('.queue-picker input[value="compute.q"]').click();
-    get('.queue-picker input[value="compute.q-idle"]').click();
+    picker.querySelector('input[value="compute.q"]').click();
+    picker.querySelector('input[value="compute.q-idle"]').click();
     queueSearch.value = "idle";
     queueSearch.dispatchEvent(new Event("input"));
     historyTrigger.click();
@@ -550,7 +588,7 @@ window.addEventListener("load", async () => {
     assert(get("#utilization-history-status").textContent.includes("coincide") && !window.Chart.getChart(slotHistoryCanvas),
       "slot history kept a stale chart when no queues matched");
     await closeSlotHistory();
-    get(".queue-picker-clear").click();
+    picker.querySelector(".queue-picker-clear").click();
     queueSearch.value = "";
     queueSearch.dispatchEvent(new Event("input"));
     const queueTrigger = get('.queue-usage-name[data-queue="compute.q"]');
@@ -618,10 +656,10 @@ window.addEventListener("load", async () => {
       get("#queue-details-hosts-status").textContent.includes("instantánea"),
       "queue host list did not fall back to the latest node snapshot");
     get("#queue-details-open-jobs").click();
-    await waitFor(() => !queueDialog.open && document.activeElement === get("#queue-filter"),
+    await waitFor(() => !queueDialog.open && document.activeElement === get("#queue-filter summary"),
       "queue job shortcut did not focus the active jobs filter");
     assert(!get("#my-jobs-view").hidden && !get("#active-jobs-view").hidden &&
-      get("#queue-filter").value === "compute.q" && get("#jobs").rows.length === 1 &&
+      jobFilterOption("queue-filter", "compute.q").checked && get("#jobs").rows.length === 1 &&
       get("#jobs").textContent.includes("running in compute"), "queue job shortcut did not filter the user's active jobs");
     get("#jobs .job-details-trigger").click();
     await waitFor(() => !get("#job-accounting").hidden, "active job accounting details did not load");

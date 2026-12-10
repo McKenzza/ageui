@@ -8,16 +8,23 @@ import { formatJobTimestamp } from "./job-timestamp.js";
 import { jobDetailLabel } from "./job-detail-help.js";
 import { summarizeWaiting } from "./job-waiting.js";
 import { refreshInterval } from "./settings.js";
+import { createFilterPicker } from "./filter-picker.js";
 
 let allJobs = [];
 let configuredQueues = [];
 let queueCatalogLoaded = false;
 let jobsLoaded = false;
-let queueFromDetails;
-
-const filter = document.querySelector("#status");
-const queueFilter = document.querySelector("#queue-filter");
-const nodeFilter = document.querySelector("#node-filter");
+const statusOverview = document.querySelector("#job-status-overview");
+const statusButtons = [...statusOverview.querySelectorAll("[data-job-status]")];
+const statuses = statusButtons.map(button => button.dataset.jobStatus);
+const statusFilter = createFilterPicker(document.querySelector("#status"), render, {
+  allLabel: "allJobStatuses", selectedLabel: "jobStatusesSelectedCount", optionLabel: t,
+});
+const queueControl = document.querySelector("#queue-filter");
+const queueFilter = createFilterPicker(queueControl, render, { numeric: true });
+const nodeFilter = createFilterPicker(document.querySelector("#node-filter"), render, {
+  allLabel: "allNodes", selectedLabel: "jobNodesSelectedCount", numeric: true,
+});
 const body = document.querySelector("#jobs");
 const count = document.querySelector("#count");
 const empty = document.querySelector("#empty");
@@ -220,24 +227,27 @@ function jobRow(job) {
   return row;
 }
 
-function updateFilter(select, values) {
-  const selection = select.value;
-  const compare = new Intl.Collator(document.documentElement.lang, { numeric: true }).compare;
-  const options = [...new Set(values.filter(Boolean))].sort(compare).map(value => new Option(value, value));
-  select.replaceChildren(select.options[0], ...options);
-  select.value = options.some(option => option.value === selection) ? selection : "";
-}
-
-function updateFilters() {
-  updateFilter(queueFilter, [queueFromDetails, ...configuredQueues, ...allJobs.map(job => job.queue)]);
-  updateFilter(nodeFilter, allJobs.map(job => shortNode(job.node)));
-}
-
 function render() {
-  const jobs = allJobs.filter(job =>
-    (filter.value === "all" || job.status === filter.value) &&
-    (!queueFilter.value || job.queue === queueFilter.value) &&
-    (!nodeFilter.value || shortNode(job.node) === nodeFilter.value)
+  statusFilter.update(statuses);
+  queueFilter.update([...queueFilter.selected, ...configuredQueues, ...allJobs.map(job => job.queue)]);
+  nodeFilter.update([...nodeFilter.selected, ...allJobs.map(job => shortNode(job.node))]);
+
+  const matching = allJobs.filter(job =>
+    (!queueFilter.selected.size || queueFilter.selected.has(job.queue)) &&
+    (!nodeFilter.selected.size || nodeFilter.selected.has(shortNode(job.node)))
+  );
+  const statusCounts = new Map();
+  for (const { status } of matching) statusCounts.set(status, (statusCounts.get(status) ?? 0) + 1);
+  const number = new Intl.NumberFormat(document.documentElement.lang);
+  for (const button of statusButtons) {
+    const status = button.dataset.jobStatus;
+    button.setAttribute("aria-pressed", String(statusFilter.selected.has(status)));
+    button.querySelector("strong").textContent = number.format(statusCounts.get(status) ?? 0);
+  }
+  statusOverview.hidden = !jobsLoaded;
+
+  const jobs = matching.filter(job =>
+    !statusFilter.selected.size || statusFilter.selected.has(job.status)
   );
   dismissTooltipWithin(body);
   body.replaceChildren(...jobs.map(jobRow));
@@ -251,20 +261,24 @@ export function countOwnQueueJobs(name) {
 }
 
 export function showOwnQueueJobs(name) {
-  queueFromDetails = name;
-  updateFilters();
-  filter.value = "all";
-  nodeFilter.value = "";
-  queueFilter.value = name;
+  statusFilter.selected.clear();
+  nodeFilter.selected.clear();
+  queueFilter.selected.clear();
+  queueFilter.selected.add(name);
   const tab = document.querySelector('.cluster-nav [aria-controls="my-jobs-view"]');
   tab.click();
   document.querySelector("#show-active-jobs").click();
   render();
-  (document.querySelector("#jobs-screen").hidden ? tab : queueFilter).focus();
+  (document.querySelector("#jobs-screen").hidden ? tab : queueControl.querySelector("summary")).focus();
 }
 
-queueFilter.addEventListener("change", () => { queueFromDetails = undefined; });
-for (const control of [filter, queueFilter, nodeFilter]) control.addEventListener("change", render);
+for (const button of statusButtons) {
+  button.addEventListener("click", () => {
+    const status = button.dataset.jobStatus;
+    if (!statusFilter.selected.delete(status)) statusFilter.selected.add(status);
+    render();
+  });
+}
 
 const error = document.querySelector("#request-error");
 let errorKey = "";
@@ -275,7 +289,6 @@ function showError(key) {
 }
 
 document.addEventListener("languagechange", () => {
-  updateFilters();
   render();
   showError(errorKey);
   renderRefreshStatus();
@@ -393,7 +406,6 @@ async function loadQueueCatalog() {
     const response = await fetch("/api/queues", { signal: AbortSignal.timeout(10000) });
     if (!response.ok) return;
     configuredQueues = await response.json();
-    updateFilters();
     render();
   } catch {
     // The filter can still use queues from the user's jobs.
@@ -426,7 +438,6 @@ async function refreshJobs(manual = false) {
     }
     allJobs = await response.json();
     jobsLoaded = true;
-    updateFilters();
     const username = response.headers.get("X-AgeUI-Username");
     if (username) {
       currentUser.textContent = decodeURIComponent(username);

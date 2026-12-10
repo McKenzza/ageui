@@ -1,6 +1,11 @@
 import { t } from "./i18n.js";
 
-export function createQueuePicker(picker, onChange) {
+export function createFilterPicker(picker, onChange, {
+  allLabel = "allQueues",
+  selectedLabel = "queueSelectedCount",
+  optionLabel = value => value,
+  numeric = false,
+} = {}) {
   const summary = picker.querySelector("summary");
   const caption = summary.querySelector("span");
   const options = picker.querySelector(".queue-picker-options");
@@ -15,7 +20,6 @@ export function createQueuePicker(picker, onChange) {
 
   clear.addEventListener("click", () => {
     selected.clear();
-    for (const input of options.querySelectorAll("input:checked")) input.checked = false;
     summary.focus();
     onChange();
   });
@@ -43,20 +47,30 @@ export function createQueuePicker(picker, onChange) {
       if (picker.hidden) picker.open = false;
       clear.disabled = selected.size === 0;
       caption.textContent = selected.size
-        ? t("queueSelectedCount", { count: new Intl.NumberFormat(language).format(selected.size) })
-        : t("allQueues");
+        ? t(selectedLabel, { count: new Intl.NumberFormat(language).format(selected.size) })
+        : t(allLabel);
 
-      const names = [...available].sort(new Intl.Collator(language).compare);
-      const inputs = [...options.querySelectorAll("input")];
-      if (inputs.length === names.length && inputs.every((input, index) => input.value === names[index])) return;
+      const compare = new Intl.Collator(language, { numeric }).compare;
+      const choices = [...available].map(value => ({ value, label: optionLabel(value) }));
+      choices.sort((a, b) => compare(a.label, b.label));
+      const rows = [...options.children];
+      if (rows.length === choices.length && rows.every((row, index) => row.firstElementChild.value === choices[index].value)) {
+        rows.forEach((row, index) => {
+          row.firstElementChild.checked = selected.has(choices[index].value);
+          row.lastElementChild.textContent = choices[index].label;
+        });
+        return;
+      }
 
-      options.replaceChildren(...names.map(name => {
+      options.replaceChildren(...choices.map(choice => {
         const label = document.createElement("label");
         const input = document.createElement("input");
         input.type = "checkbox";
-        input.value = name;
-        input.checked = selected.has(name);
-        label.append(input, name);
+        input.value = choice.value;
+        input.checked = selected.has(choice.value);
+        const title = document.createElement("span");
+        title.textContent = choice.label;
+        label.append(input, title);
         return label;
       }));
     },
