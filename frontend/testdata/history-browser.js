@@ -386,6 +386,10 @@ window.addEventListener("load", async () => {
       "queue RAM summary is not below the slot meter");
     const overviewSlots = get("#queue-overview-slot-count");
     assert(overviewSlots.textContent === "10 de 40 slots", "overview did not sum used and total queue slots");
+    const overviewJobs = get("#queue-overview-job-count");
+    assert(overviewJobs.textContent === "—" && overviewJobs.parentElement.previousElementSibling === overviewSlots &&
+      overviewJobs.previousElementSibling.textContent === "Trabajos activos",
+      "the localized jobs total was misplaced or showed a partial count");
     const slotPercent = get("#queue-overview-slot-percent");
     assert(/^25\s*%$/.test(slotPercent.textContent), "queue chart did not show the localized percentage");
     const canvas = get(".queue-overview .utilization-chart canvas");
@@ -443,13 +447,14 @@ window.addEventListener("load", async () => {
     }
     queueSearch.value = " IDLE ";
     queueSearch.dispatchEvent(new Event("input"));
-    assert(queues().join() === "compute.q-idle" && overviewSlots.textContent === "0 de 20 slots" &&
+    assert(queues().join() === "compute.q-idle" && overviewSlots.textContent === "0 de 20 slots" && overviewJobs.textContent === "0" &&
       /^0\s*%$/.test(slotPercent.textContent) && chart.data.datasets[0].data.join() === "0,20",
       "queue search did not filter the slot chart");
     queueSearch.value = "missing-name";
     queueSearch.dispatchEvent(new Event("input"));
     assert(queues().length === 0 && !get(".queue-filter-empty").hidden &&
-      overviewSlots.textContent === "—" && slotPercent.textContent === "—" && chart.data.datasets[0].data.join() === "0,0",
+      overviewSlots.textContent === "—" && overviewJobs.textContent === "0" &&
+      slotPercent.textContent === "—" && chart.data.datasets[0].data.join() === "0,0",
       "empty queue search left stale rows or chart data");
     assert(!clearQueueSearch.hidden && clearQueueSearch.getAttribute("aria-label") === "Borrar búsqueda",
       "the queue search clear button was hidden or untranslated");
@@ -463,6 +468,7 @@ window.addEventListener("load", async () => {
       /^50\s*%$/.test(slotPercent.textContent), "single queue selection did not filter the list and chart");
     picker.querySelector('input[value="compute.q-idle"]').click();
     assert(picker.open && queues().join() === "compute.q,compute.q-idle" && overviewSlots.textContent === "10 de 40 slots" &&
+      overviewJobs.textContent === "4" &&
       picker.querySelector("summary").textContent === "Colas seleccionadas: 2",
       "multiple queue selection did not filter the list and chart");
     queueSearch.value = "idle";

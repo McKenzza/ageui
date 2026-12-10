@@ -93,6 +93,9 @@ function renderQueueUsage() {
     (queuePicker.selected.size === 0 || queuePicker.selected.has(name)) && name.toLowerCase().includes(search)
   );
   renderQueueSlotChart(queueOverview, matching);
+  queueOverview.querySelector("#queue-overview-job-count").textContent = matching.every(queue => queue.jobs?.count != null)
+    ? number.format(matching.reduce((sum, { jobs }) => sum + jobs.count, 0))
+    : "—";
   updateUtilizationSelection("queue", matching.map(({ name }) => name));
   const queues = sortedQueues(matching, queueSortBy.value, queueSortOrder.value, language);
   queuesPanel.querySelector(".queue-filter-empty").hidden = !queueUsage.length || queues.length > 0;
