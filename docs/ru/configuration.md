@@ -15,7 +15,7 @@
 | `AGEUI_ORIGIN` | `--origin` | Если адрес в браузере отличается от значения по умолчанию | `https://ageui.example.org` | Внешний HTTP- или HTTPS-origin без завершающего слеша. Бэкенд требует точного совпадения с заголовком `Origin` для POST-запросов. Для HTTPS cookie получает атрибут `Secure`. По умолчанию используется `http://127.0.0.1:8000`. |
 | `AGEUI_SESSION_TTL` | `--session-ttl` | Нет | `24h` | Срок сессии с момента входа, например `8h` или `72h`. Минимум `1s`. Флаг имеет приоритет над переменной. |
 | — | `--accounting-tail-bytes` | Нет | `33554432` | Размер блока догрузки истории. По умолчанию 32 МиБ, диапазон от 4 до 512 МиБ. |
-| `SGE_ROOT` | `--sge-root` | Да | `/fs/GE` | Абсолютный путь к установке Grid Engine, доступный бэкенду. Используется для получения заданий из Grid Engine. |
+| `SGE_ROOT` | `--sge-root` | Да | `/path/to/SGE_ROOT` | Абсолютный путь к установке Grid Engine, доступный бэкенду. Используется для получения заданий из Grid Engine. |
 | `SGE_CELL` | `--sge-cell` | Нет | `default` | Имя ячейки Grid Engine. Если переменная не задана, `qstat` использует ячейку `default`. |
 | `AGEUI_NODE_EXTRA_COMPLEXES` | `--node-extra-complexes` | Нет | `gpu,gpu_model,versionOS` | Имена ресурсов Grid Engine через запятую. По умолчанию дополнительные ресурсы не запрашиваются. Пустое значение флага переопределяет переменную. |
 
@@ -107,7 +107,7 @@ LDAP использует TLS по умолчанию. Если сертифик
 ```sh
 export AGEUI_LDAP_URI='ldap://ldap.example.org'
 export AGEUI_LDAP_USER_DN='uid={username},ou=People,dc=example,dc=org'
-export SGE_ROOT='/fs/GE'
+export SGE_ROOT='/path/to/SGE_ROOT'
 # При необходимости задайте необязательные параметры:
 # export AGEUI_LDAP_CA_FILE='/path/to/ldap-ca.pem'
 # export AGEUI_ORIGIN='https://ageui.example.org'
@@ -124,7 +124,7 @@ export SGE_ROOT='/fs/GE'
 ```sh
 ./bin/ageui-backend --ldap-uri=ldap://ldap.example.org \
   --ldap-user-dn='uid={username},ou=People,dc=example,dc=org' \
-  --use-tls --ldap-ca-file=/path/to/ldap-ca.pem --sge-root=/fs/GE
+  --use-tls --ldap-ca-file=/path/to/ldap-ca.pem --sge-root=/path/to/SGE_ROOT
 ```
 
 Переменные `LDAP_URI`, `LDAP_USER_DN` и `LDAP_CA_FILE` переименованы: добавьте к ним префикс `AGEUI_` или используйте соответствующие флаги.

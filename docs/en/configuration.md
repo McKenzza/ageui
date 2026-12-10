@@ -15,7 +15,7 @@ Configure the services with command-line flags or environment variables. Flags t
 | `AGEUI_ORIGIN` | `--origin` | When the browser URL differs from the default | `https://ageui.example.org` | Browser-facing HTTP or HTTPS origin without a trailing slash. The backend requires an exact match for the `Origin` header of POST requests. Session cookies use `Secure` with HTTPS. Defaults to `http://127.0.0.1:8000`. |
 | `AGEUI_SESSION_TTL` | `--session-ttl` | No | `24h` | Session lifetime measured from sign-in, such as `8h` or `72h`. Minimum `1s`. The flag overrides the variable. |
 | — | `--accounting-tail-bytes` | No | `33554432` | History block size for older records. Defaults to 32 MiB, range 4–512 MiB. |
-| `SGE_ROOT` | `--sge-root` | Yes | `/fs/GE` | Absolute path to a Grid Engine installation accessible to the backend. Used to read jobs from Grid Engine. |
+| `SGE_ROOT` | `--sge-root` | Yes | `/path/to/SGE_ROOT` | Absolute path to a Grid Engine installation accessible to the backend. Used to read jobs from Grid Engine. |
 | `SGE_CELL` | `--sge-cell` | No | `default` | Grid Engine cell name. When unset, `qstat` uses the `default` cell. |
 | `AGEUI_NODE_EXTRA_COMPLEXES` | `--node-extra-complexes` | No | `gpu,gpu_model,versionOS` | Comma-separated Grid Engine resource names. No extra resources are requested by default. An empty flag value clears the environment setting. |
 
@@ -107,7 +107,7 @@ LDAP connections use TLS by default. Provide a CA PEM file if the LDAP server ce
 ```sh
 export AGEUI_LDAP_URI='ldap://ldap.example.org'
 export AGEUI_LDAP_USER_DN='uid={username},ou=People,dc=example,dc=org'
-export SGE_ROOT='/fs/GE'
+export SGE_ROOT='/path/to/SGE_ROOT'
 # Set optional variables as needed:
 # export AGEUI_LDAP_CA_FILE='/path/to/ldap-ca.pem'
 # export AGEUI_ORIGIN='https://ageui.example.org'
@@ -124,7 +124,7 @@ Example using flags and StartTLS:
 ```sh
 ./bin/ageui-backend --ldap-uri=ldap://ldap.example.org \
   --ldap-user-dn='uid={username},ou=People,dc=example,dc=org' \
-  --use-tls --ldap-ca-file=/path/to/ldap-ca.pem --sge-root=/fs/GE
+  --use-tls --ldap-ca-file=/path/to/ldap-ca.pem --sge-root=/path/to/SGE_ROOT
 ```
 
 The previous `LDAP_URI`, `LDAP_USER_DN`, and `LDAP_CA_FILE` variables now require the `AGEUI_` prefix. The corresponding flags are also available.
