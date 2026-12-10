@@ -10,6 +10,33 @@ A web interface for Grid Engine users with OpenLDAP sign-in.
 
 The interface supports English, Russian, Serbian, Hindi, Spanish, and Simplified Chinese, with light and dark themes and a mobile layout.
 
+## Screenshots
+
+The screenshots show fictional workloads on a sample Grid Engine cluster with 1,502 hosts (`cn1000`–`cn2000` and `gn1000`–`gn1500`).
+
+The **Jobs** view puts clickable status counts beside the active job table. Each row shows the job's queue, compute node, slot count, and elapsed run time when available.
+
+![Desktop Jobs view with status counts, queue and node filters, and a table of active jobs](docs/screenshots/active-jobs.png)
+
+<details>
+<summary>Queue and node previews</summary>
+
+The **Queues** view shows aggregate slot usage and the total number of active jobs beside per-queue slot, CPU, and memory usage.
+
+![Desktop Queues view with a slot usage chart and five queue cards](docs/screenshots/queues.png)
+
+The **Nodes** view pairs cluster-wide CPU and memory charts with host cards that show availability, resource utilization, and slot usage. The desktop screenshot shows the first 12 cards, sorted by logical processor count.
+
+![Desktop Nodes view with availability counts, CPU and RAM charts, and a grid of compute and GPU hosts](docs/screenshots/nodes.png)
+
+</details>
+
+| View | Desktop light | Desktop dark | Mobile light | Mobile dark |
+| --- | --- | --- | --- | --- |
+| Jobs | [PNG](docs/screenshots/active-jobs.png) | [PNG](docs/screenshots/active-jobs-dark.png) | [PNG](docs/screenshots/active-jobs-mobile.png) | [PNG](docs/screenshots/active-jobs-mobile-dark.png) |
+| Queues | [PNG](docs/screenshots/queues.png) | [PNG](docs/screenshots/queues-dark.png) | [PNG](docs/screenshots/queues-mobile.png) | [PNG](docs/screenshots/queues-mobile-dark.png) |
+| Nodes | [PNG](docs/screenshots/nodes.png) | [PNG](docs/screenshots/nodes-dark.png) | [PNG](docs/screenshots/nodes-mobile.png) | [PNG](docs/screenshots/nodes-mobile-dark.png) |
+
 ## Prerequisites
 
 - Make builds require GNU Make and Go 1.23 or later.
