@@ -2,6 +2,7 @@ import { complexLabel } from "./complex-help.js";
 import { t } from "./i18n.js";
 import { memoryBytes } from "./memory-size.js";
 import { renderNodeUtilization } from "./node-utilization.js";
+import { createNodeTopologyView } from "./node-topology.js";
 import { shortNode } from "./jobs.js";
 import { dismissTooltipWithin, tooltipLabel } from "./tooltip.js";
 import { usageMeter } from "./usage-meter.js";
@@ -89,6 +90,7 @@ const detailsHeading = document.querySelector("#node-details-heading");
 const detailsContent = document.querySelector("#node-details-content");
 let openNode;
 let detailsReturnFocus;
+let nodeTopologyView;
 
 export function nodeAvailability(queues, stale) {
   if (stale || queues.length === 0) return "limited";
@@ -192,6 +194,8 @@ function renderNodeDetails(node, snapshot) {
     : new Map();
   const focused = document.activeElement.matches("#node-details-content summary")
     ? document.activeElement.parentElement.dataset.nodeDetailGroup : undefined;
+  const focusedCore = nodeTopologyView.element.contains(document.activeElement)
+    ? document.activeElement.dataset.topologyCore : undefined;
 
   const overview = document.createElement("section");
   const heading = document.createElement("h3");
@@ -214,34 +218,47 @@ function renderNodeDetails(node, snapshot) {
     return container;
   };
   const sections = [overview];
-  if (node.queues.length) {
-    sections.push(group("queues", "nodeDetailQueues", nodeQueueList(node.queues, numberOrDash), true));
+  const queues = document.createElement("section");
+  queues.className = "node-detail-group";
+  queues.dataset.nodeDetailGroup = "queues";
+  const queuesHeading = document.createElement("h3");
+  queuesHeading.textContent = t("nodeDetailQueues");
+  queues.append(queuesHeading);
+  if (node.queues.length) queues.append(nodeQueueList(node.queues, numberOrDash));
+  else {
+    const empty = document.createElement("p");
+    empty.className = "queue-overview-note";
+    empty.textContent = t("nodeDetailNoQueues");
+    queues.append(empty);
   }
-  sections.push(
-    group("memory", "nodeDetailMemory", nodeMetricList([
-      ...resources(["mem_free"]),
-      ["nodeSchedulerMemory", available ? [available.value, available.scope].filter(Boolean).join(" · ") : "—", "m_mem_free"],
-      ...resources(["swap_total", "swap_used", "swap_free", "virtual_total", "virtual_used", "virtual_free"]),
-    ])),
-    group("cpu", "nodeDetailCPU", nodeMetricList([
-      ["nodeArchitecture", node.architecture ?? "—", "arch"],
-      ["nodeProcessors", numberOrDash(node.processors), "num_proc"],
-      ...resources(["m_socket", "m_core", "m_thread"]),
-    ])),
-  );
-  const loads = resources(["load_short", "load_medium", "load_long", "np_load_avg"]);
+  sections.push(queues);
   const extras = extraResourceRows(node.extra_resources, language);
-  if (extras.length) sections.push(group("extra", "nodeDetailExtraResources", nodeMetricList(extras)));
+  if (extras.length) sections.push(group("extra", "nodeDetailExtraResources", nodeMetricList(extras), true));
+  const processor = group("cpu", "nodeDetailCPU", nodeMetricList([
+    ["nodeArchitecture", node.architecture ?? "—", "arch"],
+    ["nodeProcessors", numberOrDash(node.processors), "num_proc"],
+    ...resources(["m_socket", "m_core", "m_thread"]),
+  ]), true);
+  nodeTopologyView.update(snapshot.updated_at);
+  processor.append(nodeTopologyView.element);
+  sections.push(processor, group("memory", "nodeDetailMemory", nodeMetricList([
+    ...resources(["mem_free"]),
+    ["nodeSchedulerMemory", available ? [available.value, available.scope].filter(Boolean).join(" · ") : "—", "m_mem_free"],
+    ...resources(["swap_total", "swap_used", "swap_free", "virtual_total", "virtual_used", "virtual_free"]),
+  ])));
+  const loads = resources(["load_short", "load_medium", "load_long", "np_load_avg"]);
   if (loads.length) sections.push(group("load", "nodeDetailLoad", nodeMetricList(loads)));
 
   dismissTooltipWithin(detailsContent);
   detailsContent.replaceChildren(...sections);
   if (focused) detailsContent.querySelector(`[data-node-detail-group="${focused}"] summary`)?.focus({ preventScroll: true });
+  if (focusedCore) nodeTopologyView.element.querySelector(`[data-topology-core="${focusedCore}"]`)?.focus({ preventScroll: true });
 }
 
 export function showNodeDetails(node, snapshot, returnFocus) {
   openNode = node.name;
   detailsReturnFocus = returnFocus;
+  nodeTopologyView = createNodeTopologyView(node.name);
   renderNodeDetails(node, snapshot);
   details.showModal();
 }
@@ -252,6 +269,8 @@ details.addEventListener("close", () => {
   (detailsReturnFocus?.() ?? button ?? document.querySelector("#node-name-search")).focus();
   openNode = undefined;
   detailsReturnFocus = undefined;
+  nodeTopologyView.close();
+  nodeTopologyView = undefined;
 });
 
 export function renderNodeCards(panel, snapshot, queuePicker, availabilityFilter) {

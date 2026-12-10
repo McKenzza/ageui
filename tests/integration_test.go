@@ -209,9 +209,13 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 
 		do(t, http.MethodGet, "/api/queues/hosts?queue=missing.q", "", nil, 404)
 		_, body = do(t, http.MethodGet, "/api/nodes/topology?name=node1", "", nil, 200)
-		var topology struct{ CPU, NUMA string }
+		var topology struct {
+			CPU   string
+			InUse string `json:"in_use"`
+			NUMA  string
+		}
 		decode(t, body, &topology)
-		if topology.CPU != "SCTTCTTSCTTCTT" || topology.NUMA != "[SCTTCTT][SCTTCTT]" {
+		if topology.CPU != "SCTTCTTSCTTCTT" || topology.InUse != "ScttCTTSCTTCTT" || topology.NUMA != "[SCTTCTT][SCTTCTT]" {
 			t.Fatalf("unexpected topology: %s", body)
 		}
 		do(t, http.MethodGet, "/api/nodes/topology?name=node1.other.example", "", nil, 404)

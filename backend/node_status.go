@@ -23,11 +23,12 @@ var nodeComplexNames = []string{
 	"mem_free", "swap_total", "swap_used", "swap_free", "virtual_total", "virtual_used", "virtual_free",
 }
 
-var nodeResourceNames = append([]string{"m_mem_free", "cpu", "m_topology", "m_topology_numa", "load_avg"}, nodeComplexNames...)
+var nodeResourceNames = append([]string{"m_mem_free", "cpu", "m_topology", "m_topology_inuse", "m_topology_numa", "load_avg"}, nodeComplexNames...)
 
 type nodeTopology struct {
-	CPU  string `json:"cpu"`
-	NUMA string `json:"numa,omitempty"`
+	CPU   string `json:"cpu"`
+	InUse string `json:"in_use,omitempty"`
+	NUMA  string `json:"numa,omitempty"`
 }
 
 type nodeResource struct {
@@ -140,6 +141,8 @@ func parseNodeStatus(output []byte, extraComplexes []string) ([]nodeStatus, erro
 			switch resource.Name {
 			case "m_topology":
 				node.topology.CPU = topologyValue(value)
+			case "m_topology_inuse":
+				node.topology.InUse = topologyValue(value)
 			case "m_topology_numa":
 				node.topology.NUMA = topologyValue(value)
 			case "m_mem_free":

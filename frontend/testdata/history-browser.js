@@ -54,7 +54,12 @@ window.fetch = async (input, options) => {
       return Response.json(["compute.q"]);
     case "/api/nodes/topology":
       if (searchParams.get("name") === "node1") return Response.json({ cpu: "SCTTCTTSCTTCTT", numa: "[SCTTCTT][SCTTCTT]" });
-      if (searchParams.get("name") === "node2.example.org") return Response.json({ cpu: "SCTTCTT" });
+      if (searchParams.get("name") === "node1.example.org") {
+        const socket = "S" + "CTT".repeat(23);
+        const bound = "S" + Array.from({ length: 23 }, (_, core) => core === 0 || core === 10 ? "ctt" : "CTT").join("");
+        return Response.json({ cpu: socket + socket, in_use: bound + socket, numa: `[${socket}][${socket}]` });
+      }
+      if (searchParams.get("name") === "node2.example.org") return Response.json({ cpu: "SCTTCTT", in_use: "SCTTCTT" });
       return Response.json({ code: "node_topology_unavailable" }, { status: 404 });
     case "/api/nodes/status":
       return Response.json({
@@ -615,18 +620,18 @@ window.addEventListener("load", async () => {
     const bindingHost = get("#job-binding-host");
     assert(!topologyDetails.hidden && topologyDetails.open && bindingHost.value === "node1",
       "the running job did not expand CPU binding for its execution node");
-    await waitFor(() => get(".job-binding-sockets")?.children.length === 2, "job CPU topology did not load automatically");
-    assert([...topologyDetails.querySelectorAll(".job-binding-sockets h4")].map(title => title.textContent).join() ===
+    await waitFor(() => topologyDetails.querySelector(".cpu-topology-sockets")?.children.length === 2, "job CPU topology did not load automatically");
+    assert([...topologyDetails.querySelectorAll(".cpu-topology-sockets h4")].map(title => title.textContent).join() ===
       "NUMA 0 · Socket 0,NUMA 1 · Socket 1", "the topology lost its NUMA groups");
-    const assigned = () => [...topologyDetails.querySelectorAll('.job-binding-core[data-assigned="true"]')];
+    const assigned = () => [...topologyDetails.querySelectorAll('.cpu-topology-core[data-assigned="true"]')];
     assert(assigned().map(core => core.textContent).join() === "1,0",
       "the job did not highlight the allocated core on each socket");
     assigned()[1].click();
-    assert(get(".job-binding-selection").textContent.includes("Socket 1"), "selecting the assigned core did not show its socket");
+    assert(get(".cpu-topology-selection").textContent.includes("Socket 1"), "selecting the assigned core did not show its socket");
     bindingHost.value = "node2.example.org";
     bindingHost.dispatchEvent(new Event("change"));
-    await waitFor(() => get(".job-binding-sockets")?.children.length === 1, "the parallel job could not switch hosts");
-    assert(assigned().length === 1 && assigned()[0].querySelectorAll('.job-binding-threads [data-assigned="true"]').length === 1,
+    await waitFor(() => topologyDetails.querySelector(".cpu-topology-sockets")?.children.length === 1, "the parallel job could not switch hosts");
+    assert(assigned().length === 1 && assigned()[0].querySelectorAll('.cpu-topology-threads [data-assigned="true"]').length === 1,
       "the placement mask did not preserve partial thread binding");
     get("#job-details button").click();
     await waitFor(() => !get("#job-details").open, "active job card could not close");
@@ -715,14 +720,24 @@ window.addEventListener("load", async () => {
     const details = get("#node-details-content");
     assert(details.textContent.includes("515.747G") && details.textContent.includes("508.3G"), "details lost scheduler memory or RAM");
     assert(details.firstElementChild.querySelector("h3").textContent === "Estado y carga" &&
-      [...details.querySelectorAll("details")].map(group => group.dataset.nodeDetailGroup).join() === "queues,memory,cpu,extra,load" &&
+      [...details.children].slice(1).map(group => group.dataset.nodeDetailGroup).join() === "queues,extra,cpu,memory,load" &&
       details.firstElementChild.textContent.includes("508.3G") && nodeGroup("memory").textContent.includes("515.747G") &&
       nodeGroup("cpu").textContent.includes("lx-amd64") && nodeGroup("load").textContent.includes("0.097"),
       "node detail groups omitted metrics or put them under the wrong headings");
-    assert(nodeGroup("queues").open && !nodeGroup("memory").open && !nodeGroup("cpu").open && !nodeGroup("load").open && !nodeGroup("extra").open,
-      "node detail defaults did not open only the queues");
+    assert(nodeGroup("queues").matches("section") && !nodeGroup("memory").open && nodeGroup("cpu").open && !nodeGroup("load").open && nodeGroup("extra").open,
+      "node detail groups did not use the requested default state");
+    await waitFor(() => nodeGroup("cpu").querySelectorAll(".cpu-topology-core").length === 46,
+      "the node topology did not render all cores");
+    const nodeSockets = [...nodeGroup("cpu").querySelectorAll(".cpu-topology-sockets section")];
+    assert(nodeSockets.map(socket => socket.querySelector("h4").textContent).join() === "NUMA 0 · Socket 0,NUMA 1 · Socket 1" &&
+      nodeSockets.map(socket => socket.querySelectorAll('.cpu-topology-core[data-assigned="true"]').length).join() === "2,0" &&
+      nodeGroup("cpu").querySelectorAll('.cpu-topology-threads [data-assigned="true"]').length === 4,
+      "node topology did not distinguish the NUMA groups or bound hardware threads");
+    const selectedCore = nodeGroup("cpu").querySelector('[data-topology-core="1,3"]');
+    selectedCore.click();
+    assert(nodeGroup("cpu").querySelector(".cpu-topology-selection").textContent.includes("Socket 1 · Núcleo 3"),
+      "the node topology did not show information for the clicked core");
     const extras = nodeGroup("extra");
-    extras.querySelector("summary").click();
     assert(extras.textContent.includes("gpu2 · hc") && extras.textContent.includes("license_eda3/10 · gc"),
       "the node did not show configured resources and their source codes");
     [...extras.querySelectorAll("button")].find(button => button.textContent === "license_eda").focus();
@@ -733,16 +748,23 @@ window.addEventListener("load", async () => {
     assert(emptyQueueMeter?.value === 0 && emptyQueueMeter.hasAttribute("aria-valuetext"), "zero-capacity queue lost its empty scale");
     const occupiedZero = details.querySelector(".node-queues .node-slot-warning").parentElement.querySelector("meter");
     assert(occupiedZero.dataset.usage === "high" && occupiedZero.value === occupiedZero.max, "busy zero-capacity queue lost its indicator");
-    nodeGroup("queues").querySelector("summary").click();
+    nodeGroup("extra").querySelector("summary").click();
     const memorySummary = nodeGroup("memory").querySelector("summary");
     memorySummary.focus();
     memorySummary.click();
     get("#node-name-search").dispatchEvent(new Event("input"));
-    assert(!nodeGroup("queues").open && nodeGroup("memory").open &&
+    assert(!nodeGroup("extra").open && nodeGroup("memory").open &&
       document.activeElement === nodeGroup("memory").querySelector("summary"),
       "refreshing the node details reset the disclosure state or focus");
     get("#node-details button").click();
     await waitFor(() => !get("#node-details").open && document.activeElement === get(".node-card-trigger"), "node dialog did not restore focus");
+    get('.node-card-trigger[data-node-name="node2.example.org"]').click();
+    await waitFor(() => nodeGroup("cpu").querySelectorAll(".cpu-topology-core").length === 2,
+      "the node topology disappeared when no cores were bound");
+    assert(!nodeGroup("cpu").querySelector('[data-assigned="true"]') &&
+      nodeGroup("cpu").textContent.includes("0 de 2"), "the topology misreported an idle binding mask");
+    get("#node-details button").click();
+    await waitFor(() => !get("#node-details").open, "the second node dialog did not close");
     const names = () => [...document.querySelectorAll(".node-card h2")].map(heading => heading.textContent).join();
     const groups = [...document.querySelectorAll("#node-sort-by optgroup")];
     assert(groups.map(group => group.label).join("|") === "General|Cantidades y capacidad|Utilización",
