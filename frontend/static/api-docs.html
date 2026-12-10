@@ -25,7 +25,7 @@
 
     <section class="panel api-docs-section" aria-labelledby="authentication">
       <h2 id="authentication">Authentication</h2>
-      <p>Send LDAP credentials as form fields to <code>POST /api/login</code>. Use the session cookie returned by the server for subsequent requests. For every <code>POST</code>, set the <code>Origin</code> header to the configured AgeUI origin (<code>AGEUI_ORIGIN</code>).</p>
+      <p>Send LDAP credentials as form fields to <code>POST /api/login</code>. Use the session cookie returned by the server for subsequent requests. For every <code>POST</code>, set the <code>Origin</code> header to the public AgeUI origin configured with <code>--access-url</code> or <code>AGEUI_ACCESS_URL</code>.</p>
       <p>The jobs endpoints return only jobs owned by the LDAP user in that session.</p>
     </section>
 

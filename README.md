@@ -78,6 +78,8 @@ BIN_DIR=./bin
 
 Open <http://127.0.0.1:8000>. By default, the frontend serves static pages and proxies `/api/` requests to the backend at `127.0.0.1:8001`.
 
+The frontend can also serve the web UI directly over HTTPS on port 443. [Direct HTTPS configuration](docs/en/configuration.md#direct-access-by-https)
+
 Sessions last 24 hours from sign-in by default. Set `AGEUI_SESSION_TTL=8h` or pass `--session-ttl=8h` to the backend to change the lifetime. The expiration time stays fixed while you browse or refresh jobs. Sessions live in process memory, so a backend restart, sign-out, or expiration requires signing in again.
 
 The backend can optionally store minute-by-minute queue and node metrics in SQLite or PostgreSQL. [Metrics storage configuration](docs/en/configuration.md#metrics-storage)

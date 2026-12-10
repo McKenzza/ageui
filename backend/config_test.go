@@ -4,6 +4,8 @@ import (
 	"flag"
 	"slices"
 	"testing"
+
+	"ageui/internal/weborigin"
 )
 
 func TestNodeExtraComplexesConfiguration(t *testing.T) {
@@ -78,6 +80,27 @@ func TestLogLevelConfiguration(t *testing.T) {
 	}
 }
 
+func TestBrowserOriginConfiguration(t *testing.T) {
+	t.Setenv("AGEUI_ACCESS_URL", "https://ageui.example.org")
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "https://ageui.example.org"},
+		{[]string{"--access-url=https://new.example.org"}, "https://new.example.org"},
+	} {
+		cfg, err := parseBackendConfig(flag.NewFlagSet("backend", flag.ContinueOnError), tc.args)
+		if err != nil || cfg.accessURL != tc.want {
+			t.Fatalf("access URL=%q (%v), want %q", cfg.accessURL, err, tc.want)
+		}
+	}
+	t.Setenv("AGEUI_ACCESS_URL", "")
+	cfg, err := parseBackendConfig(flag.NewFlagSet("backend", flag.ContinueOnError), nil)
+	if err != nil || cfg.accessURL != localOrigin {
+		t.Fatalf("default access URL=%q (%v), want %q", cfg.accessURL, err, localOrigin)
+	}
+}
+
 func TestValidateBrowserOrigin(t *testing.T) {
 	for _, tc := range []struct {
 		origin          string
@@ -97,7 +120,7 @@ func TestValidateBrowserOrigin(t *testing.T) {
 		{"http://ageui.example.org:bad", false, true},
 	} {
 		t.Run(tc.origin, func(t *testing.T) {
-			secure, err := validateBrowserOrigin(tc.origin)
+			_, secure, err := weborigin.Parse(tc.origin)
 			if (err != nil) != tc.invalid || secure != tc.secure {
 				t.Fatalf("secure=%v, error=%v", secure, err)
 			}

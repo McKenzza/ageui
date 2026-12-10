@@ -12,7 +12,7 @@
 | `AGEUI_USETLS` | `--use-tls` | Нет | `true` | По умолчанию `true`. При включённом TLS адрес `ldap://` использует StartTLS, а `ldaps://` устанавливает TLS сразу. |
 | `AGEUI_LOG_LEVEL` | `--log-level` | Нет | `INFO` | Минимальный уровень JSON-логов. Допустимы `DEBUG`, `INFO`, `WARN` и `ERROR`. |
 | `AGEUI_BACKEND_LISTEN` | `--listen` | Нет | `127.0.0.1:8001` | Адрес прослушивания API. |
-| `AGEUI_ORIGIN` | `--origin` | Если адрес в браузере отличается от значения по умолчанию | `https://ageui.example.org` | Внешний HTTP- или HTTPS-origin без завершающего слеша. Бэкенд требует точного совпадения с заголовком `Origin` для POST-запросов. Для HTTPS cookie получает атрибут `Secure`. По умолчанию используется `http://127.0.0.1:8000`. |
+| `AGEUI_ACCESS_URL` | `--access-url` | Если внешний URL отличается от значения по умолчанию | `https://ageui.example.org` | Внешний адрес без завершающего слеша. Бэкенд использует его для проверки заголовка `Origin` и добавляет `Secure` к cookie сессии для HTTPS. По умолчанию используется `http://127.0.0.1:8000`. |
 | `AGEUI_SESSION_TTL` | `--session-ttl` | Нет | `24h` | Срок сессии с момента входа, например `8h` или `72h`. Минимум `1s`. Флаг имеет приоритет над переменной. |
 | — | `--accounting-tail-bytes` | Нет | `33554432` | Размер блока догрузки истории. По умолчанию 32 МиБ, диапазон от 4 до 512 МиБ. |
 | `SGE_ROOT` | `--sge-root` | Да | `/path/to/SGE_ROOT` | Абсолютный путь к установке Grid Engine, доступный бэкенду. Используется для получения заданий из Grid Engine. |
@@ -97,8 +97,13 @@ export AGEUI_DB_POSTGRES_SSLMODE=verify-full
 | Переменная | Флаг | Значение по умолчанию | Назначение |
 | --- | --- | --- | --- |
 | `AGEUI_LOG_LEVEL` | `--log-level` | `INFO` | Минимальный уровень JSON-логов. |
-| `AGEUI_FRONTEND_LISTEN` | `--listen` | `127.0.0.1:8000` | Адрес прослушивания веб-интерфейса. |
+| `AGEUI_FRONTEND_LISTEN` | `--listen` | `127.0.0.1:8000` | Адрес прослушивания в режиме HTTP. |
 | `AGEUI_BACKEND_URL` | `--backend-url` | `http://127.0.0.1:8001` | HTTP(S)-адрес API без пути. |
+| `AGEUI_TLS_ENABLE` | `--tls-enable` | `false` | Переключает фронтенд с HTTP на HTTPS. |
+| `AGEUI_TLS_ADDRESS` | `--tls-address` | `:443` | Адрес прослушивания в режиме HTTPS. |
+| `AGEUI_TLS_CERT_FILE` | `--tls-cert-file` | — | PEM-файл сертификата сервера и промежуточных сертификатов. Обязателен для HTTPS. |
+| `AGEUI_TLS_KEY_FILE` | `--tls-key-file` | — | PEM-файл закрытого ключа сертификата. Обязателен для HTTPS. |
+| `AGEUI_ACCESS_URL` | `--access-url` | — | Внешний адрес для проверки конфигурации и записи в журнал запуска. Для входа передайте эту переменную и бэкенду. |
 
 ## Примеры запуска
 
@@ -110,7 +115,7 @@ export AGEUI_LDAP_USER_DN='uid={username},ou=People,dc=example,dc=org'
 export SGE_ROOT='/path/to/SGE_ROOT'
 # При необходимости задайте необязательные параметры:
 # export AGEUI_LDAP_CA_FILE='/path/to/ldap-ca.pem'
-# export AGEUI_ORIGIN='https://ageui.example.org'
+# export AGEUI_ACCESS_URL='https://ageui.example.org'
 # export AGEUI_SESSION_TTL=8h
 # export SGE_CELL='default'
 # . "$SGE_ROOT/$SGE_CELL/common/settings.sh"
@@ -129,9 +134,26 @@ export SGE_ROOT='/path/to/SGE_ROOT'
 
 Переменные `LDAP_URI`, `LDAP_USER_DN` и `LDAP_CA_FILE` переименованы: добавьте к ним префикс `AGEUI_` или используйте соответствующие флаги.
 
+## Прямой доступ по HTTPS
+
+Задайте `AGEUI_ACCESS_URL=https://ageui.example.org` в окружении **обоих** процессов. Запустите бэкенд с настройками LDAP и Grid Engine из примеров выше. Затем запустите фронтенд с сертификатом для этого домена, которому доверяет браузер.
+
+```sh
+export AGEUI_ACCESS_URL='https://ageui.example.org'
+export AGEUI_TLS_ENABLE=true
+export AGEUI_TLS_ADDRESS=':443'
+export AGEUI_TLS_CERT_FILE='/path/to/fullchain.pem'
+export AGEUI_TLS_KEY_FILE='/path/to/privkey.pem'
+./bin/ageui-frontend
+```
+
+В режиме HTTPS фронтенд открывает только HTTPS-порт и продолжает отправлять запросы API на `AGEUI_BACKEND_URL`. TLS для LDAP настраивается отдельно. Процессу фронтенда нужны права на чтение обоих PEM-файлов и на прослушивание порта 443. Для запуска на порту 8443 задайте `AGEUI_TLS_ADDRESS=:8443` и добавьте `:8443` к `AGEUI_ACCESS_URL` для обоих процессов.
+
+Оба процесса принимают флаг `--access-url`, который имеет приоритет над `AGEUI_ACCESS_URL`. При настройке флагами передайте обоим процессам одинаковый URL.
+
 ## Прямой доступ по HTTP
 
-Если в браузере открывается `http://192.0.2.10:8000`, задайте бэкенду `AGEUI_ORIGIN=http://192.0.2.10:8000`. Фронтенд можно запустить с `--listen=0.0.0.0:8000` или привязать к конкретному сетевому интерфейсу сервера. Адрес прослушивания и адрес в браузере настраиваются отдельно.
+Если в браузере открывается `http://192.0.2.10:8000`, задайте бэкенду `AGEUI_ACCESS_URL=http://192.0.2.10:8000`. Фронтенд можно запустить с `--listen=0.0.0.0:8000` или привязать к конкретному сетевому интерфейсу сервера. Адрес прослушивания и адрес в браузере настраиваются отдельно.
 
 Для доступа через недоверенные сети используйте HTTPS. При прямом HTTP пароль при входе и cookie сессии передаются между браузером и фронтендом без шифрования. TLS для LDAP настраивается отдельно.
 

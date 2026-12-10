@@ -17,7 +17,7 @@ For troubleshooting, use the `X-Request-ID` response header to find the correspo
 - `GET /api/nodes` returns the configured execution hostnames from the classic qmaster spool directory `exec_hosts` for a valid session. The list is loaded at backend startup and excludes the special `global` entry. If the spool directory cannot be read, the endpoint returns `503`.
 - `GET /api/nodes/status` returns an authenticated node snapshot with `nodes`, `updated_at` and `stale`. The backend runs `qhost -xml -q -F` with a selected resource list once per minute. The optional `complexes` object contains additional reported topology, load, RAM and swap values. Host cards report architecture, processors, load average, CPU utilization, RAM, scheduler memory and queue instance state and slot counts when supplied. Until the first successful sample, the response uses configured node names and a null timestamp. After a refresh failure, the last successful sample is marked stale.
 
-API errors return JSON with a stable `code` and a Russian `error` message. For POST requests, the `Origin` header must match `AGEUI_ORIGIN`.
+API errors return JSON with a stable `code` and a Russian `error` message. For POST requests, the `Origin` header must match the backend's public origin set by `--access-url` or `AGEUI_ACCESS_URL`.
 
 The active jobs list and refresh responses include `X-AgeUI-Username` (the percent-encoded signed-in username) and `X-AgeUI-Build` (the backend build identifier). Once a snapshot has been fetched, those responses also include `X-AgeUI-Jobs-Updated-At`, the UTC RFC 3339 timestamp of the last successful snapshot. It remains unchanged when a refresh fails.
 

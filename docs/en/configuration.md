@@ -12,7 +12,7 @@ Configure the services with command-line flags or environment variables. Flags t
 | `AGEUI_USETLS` | `--use-tls` | No | `true` | Defaults to `true`. With TLS enabled, `ldap://` uses StartTLS and `ldaps://` establishes TLS immediately. |
 | `AGEUI_LOG_LEVEL` | `--log-level` | No | `INFO` | Minimum level for JSON logs. Accepts `DEBUG`, `INFO`, `WARN`, and `ERROR`. |
 | `AGEUI_BACKEND_LISTEN` | `--listen` | No | `127.0.0.1:8001` | API listen address. |
-| `AGEUI_ORIGIN` | `--origin` | When the browser URL differs from the default | `https://ageui.example.org` | Browser-facing HTTP or HTTPS origin without a trailing slash. The backend requires an exact match for the `Origin` header of POST requests. Session cookies use `Secure` with HTTPS. Defaults to `http://127.0.0.1:8000`. |
+| `AGEUI_ACCESS_URL` | `--access-url` | When the public URL differs from the default | `https://ageui.example.org` | Public origin without a trailing slash. Used to check the `Origin` header and set `Secure` on HTTPS session cookies. Defaults to `http://127.0.0.1:8000`. |
 | `AGEUI_SESSION_TTL` | `--session-ttl` | No | `24h` | Session lifetime measured from sign-in, such as `8h` or `72h`. Minimum `1s`. The flag overrides the variable. |
 | — | `--accounting-tail-bytes` | No | `33554432` | History block size for older records. Defaults to 32 MiB, range 4–512 MiB. |
 | `SGE_ROOT` | `--sge-root` | Yes | `/path/to/SGE_ROOT` | Absolute path to a Grid Engine installation accessible to the backend. Used to read jobs from Grid Engine. |
@@ -97,8 +97,13 @@ For retention longer than one day, estimate up to 1,440 minute samples per objec
 | Variable | Flag | Default | Purpose |
 | --- | --- | --- | --- |
 | `AGEUI_LOG_LEVEL` | `--log-level` | `INFO` | Minimum level for JSON logs. |
-| `AGEUI_FRONTEND_LISTEN` | `--listen` | `127.0.0.1:8000` | Web UI listen address. |
+| `AGEUI_FRONTEND_LISTEN` | `--listen` | `127.0.0.1:8000` | Listen address in HTTP mode. |
 | `AGEUI_BACKEND_URL` | `--backend-url` | `http://127.0.0.1:8001` | HTTP(S) API origin without a path. |
+| `AGEUI_TLS_ENABLE` | `--tls-enable` | `false` | Serve the frontend over HTTPS instead of HTTP. |
+| `AGEUI_TLS_ADDRESS` | `--tls-address` | `:443` | Listen address in HTTPS mode. |
+| `AGEUI_TLS_CERT_FILE` | `--tls-cert-file` | — | PEM file containing the server certificate and any intermediate certificates. Required in HTTPS mode. |
+| `AGEUI_TLS_KEY_FILE` | `--tls-key-file` | — | PEM file containing the private key for the server certificate. Required in HTTPS mode. |
+| `AGEUI_ACCESS_URL` | `--access-url` | — | Optional public origin for frontend validation and startup logs. Pass the same environment variable to the backend for sign-in. |
 
 ## Startup examples
 
@@ -110,7 +115,7 @@ export AGEUI_LDAP_USER_DN='uid={username},ou=People,dc=example,dc=org'
 export SGE_ROOT='/path/to/SGE_ROOT'
 # Set optional variables as needed:
 # export AGEUI_LDAP_CA_FILE='/path/to/ldap-ca.pem'
-# export AGEUI_ORIGIN='https://ageui.example.org'
+# export AGEUI_ACCESS_URL='https://ageui.example.org'
 # export AGEUI_SESSION_TTL=8h
 # export SGE_CELL='default'
 # . "$SGE_ROOT/$SGE_CELL/common/settings.sh"
@@ -129,9 +134,26 @@ Example using flags and StartTLS:
 
 The previous `LDAP_URI`, `LDAP_USER_DN`, and `LDAP_CA_FILE` variables now require the `AGEUI_` prefix. The corresponding flags are also available.
 
+## Direct access by HTTPS
+
+Set `AGEUI_ACCESS_URL=https://ageui.example.org` in the environment of **both** processes. Start the backend with the LDAP and Grid Engine settings above. Then start the frontend with a certificate for that hostname that the browser trusts.
+
+```sh
+export AGEUI_ACCESS_URL='https://ageui.example.org'
+export AGEUI_TLS_ENABLE=true
+export AGEUI_TLS_ADDRESS=':443'
+export AGEUI_TLS_CERT_FILE='/path/to/fullchain.pem'
+export AGEUI_TLS_KEY_FILE='/path/to/privkey.pem'
+./bin/ageui-frontend
+```
+
+In HTTPS mode, the frontend opens only the HTTPS listener and continues to proxy API requests to `AGEUI_BACKEND_URL`. Frontend HTTPS and LDAP TLS are configured independently. The frontend process needs read access to both PEM files and permission to bind port 443. To use an alternate port such as 8443, set `AGEUI_TLS_ADDRESS=:8443` and include `:8443` in `AGEUI_ACCESS_URL` for both processes.
+
+Both processes accept `--access-url`, which takes precedence over `AGEUI_ACCESS_URL`. When using flags, pass the same URL to each process.
+
 ## Direct access by HTTP
 
-For a browser URL such as `http://192.0.2.10:8000`, set `AGEUI_ORIGIN=http://192.0.2.10:8000` on the backend. Run the frontend with `--listen=0.0.0.0:8000` or bind it to a specific local interface. The listening address and the browser origin serve different purposes.
+For a browser URL such as `http://192.0.2.10:8000`, set `AGEUI_ACCESS_URL=http://192.0.2.10:8000` on the backend. Run the frontend with `--listen=0.0.0.0:8000` or bind it to a specific local interface. The listening address and the browser origin serve different purposes.
 
 Use HTTPS for access over untrusted networks. Direct HTTP sends login credentials and session cookies without transport encryption between the browser and the frontend. LDAP TLS is configured separately.
 

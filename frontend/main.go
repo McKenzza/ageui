@@ -1,16 +1,17 @@
 package main
 
 import (
-	"cmp"
+	"crypto/tls"
 	"embed"
+	"errors"
 	"flag"
 	"fmt"
 	"html/template"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httputil"
-	"net/url"
 	"os"
 	"time"
 
@@ -21,24 +22,15 @@ import (
 var assets embed.FS
 
 func main() {
-	listen := flag.String("listen", cmp.Or(os.Getenv("AGEUI_FRONTEND_LISTEN"), "127.0.0.1:8000"), "Frontend listen address")
-	backendURL := flag.String("backend-url", cmp.Or(os.Getenv("AGEUI_BACKEND_URL"), "http://127.0.0.1:8001"), "Backend HTTP(S) origin")
-	logLevel := flag.String("log-level", os.Getenv("AGEUI_LOG_LEVEL"), "Minimum log level: DEBUG, INFO, WARN, ERROR")
-	flag.Parse()
-	level, err := logging.ConfiguredLevel(*logLevel)
+	cfg, err := parseFrontendConfig(flag.NewFlagSet("ageui-frontend", flag.ContinueOnError), os.Args[1:])
+	if errors.Is(err, flag.ErrHelp) {
+		return
+	}
 	if err != nil {
 		logging.New("frontend", slog.LevelInfo).Error("startup_config_invalid", "error", err)
 		os.Exit(1)
 	}
-	logger := logging.New("frontend", level)
-	upstream, err := url.Parse(*backendURL)
-	if flag.NArg() != 0 || *listen == "" || err != nil ||
-		(upstream.Scheme != "http" && upstream.Scheme != "https") || upstream.Hostname() == "" ||
-		upstream.User != nil || (upstream.Path != "" && upstream.Path != "/") ||
-		upstream.ForceQuery || upstream.RawQuery != "" || upstream.Fragment != "" {
-		logger.Error("startup_config_invalid", "requirement", "Use a nonempty --listen and a valid HTTP(S) --backend-url without a path, credentials or query")
-		os.Exit(1)
-	}
+	logger := logging.New("frontend", cfg.logLevel)
 	files, err := fs.Sub(assets, "static")
 	if err != nil {
 		logger.Error("static_files_unavailable", "error", err)
@@ -50,7 +42,7 @@ func main() {
 		os.Exit(1)
 	}
 	proxy := &httputil.ReverseProxy{Rewrite: func(request *httputil.ProxyRequest) {
-		request.SetURL(upstream)
+		request.SetURL(cfg.backendURL)
 		request.Out.Host = request.In.Host
 		request.SetXForwarded()
 		request.Out.Header.Set(logging.RequestIDHeader, request.In.Header.Get(logging.RequestIDHeader))
@@ -73,12 +65,33 @@ func main() {
 	mux.Handle("/api/", proxy)
 	mux.Handle("/", pageHandler(files, errorView))
 	server := &http.Server{
-		Addr: *listen, Handler: logging.Access(logger, mux, false),
+		Addr: cfg.listen, Handler: logging.Access(logger, mux, false),
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		ReadTimeout: 10 * time.Second, WriteTimeout: 25 * time.Second, IdleTimeout: 60 * time.Second,
 	}
-	logger.Info("server_listening", "address", server.Addr, "log_level", level.String())
-	if err := server.ListenAndServe(); err != nil {
+	if cfg.tlsEnabled {
+		certificate, err := tls.LoadX509KeyPair(cfg.tlsCertFile, cfg.tlsKeyFile)
+		if err != nil {
+			logger.Error("tls_config_invalid", "error", err)
+			os.Exit(1)
+		}
+		server.TLSConfig = &tls.Config{
+			MinVersion:   tls.VersionTLS12,
+			Certificates: []tls.Certificate{certificate},
+		}
+	}
+	listener, err := net.Listen("tcp", server.Addr)
+	if err != nil {
+		logger.Error("server_listen_failed", "address", server.Addr, "error", err)
+		os.Exit(1)
+	}
+	logger.Info("server_listening", "address", listener.Addr().String(), "tls", cfg.tlsEnabled, "access_url", cfg.accessURL, "log_level", cfg.logLevel.String())
+	if cfg.tlsEnabled {
+		err = server.ServeTLS(listener, "", "")
+	} else {
+		err = server.Serve(listener)
+	}
+	if err != nil {
 		logger.Error("server_stopped", "error", err)
 		os.Exit(1)
 	}

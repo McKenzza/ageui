@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"ageui/internal/logging"
+	"ageui/internal/weborigin"
 )
 
 const (
@@ -254,8 +255,7 @@ func main() {
 		logger.Error("ldap_config_invalid", "error", err)
 		os.Exit(1)
 	}
-	origin := cfg.origin
-	secure, err := validateBrowserOrigin(origin)
+	origin, secure, err := weborigin.Parse(cfg.accessURL)
 	if err != nil {
 		logger.Error("origin_config_invalid", "error", err)
 		os.Exit(1)

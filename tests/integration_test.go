@@ -3,11 +3,14 @@
 package tests
 
 import (
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
@@ -28,13 +31,14 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 	frontendAddr := serviceAddress(t)
 	backend := build(t, "backend")
 	frontend := build(t, "frontend")
-	stopBackend, backendLog := start(t, backend, "--listen", backendAddr, "--origin", allowedOrigin,
+	stopBackend, backendLog := start(t, backend, "--listen", backendAddr, "--access-url", allowedOrigin,
 		"--ldap-uri", ldapURL, "--ldap-user-dn", "uid={username},ou=people,dc=example,dc=org",
 		"--sge-root", root, "--sge-cell", "default", "--use-tls=false",
 		"--node-extra-complexes=gpu,license_eda",
 		"--db-driver=sqlite", "--db-sqlite-path="+filepath.Join(t.TempDir(), "metrics.sqlite"),
 		"--metrics-write", "--metrics-cluster-id=integration")
-	_, frontendLog := start(t, frontend, "--listen", frontendAddr, "--backend-url", "http://"+backendAddr)
+	_, frontendLog := start(t, frontend, "--listen", frontendAddr, "--backend-url", "http://"+backendAddr,
+		"--tls-enable=false", "--access-url=")
 	base := "http://" + frontendAddr
 	waitForHTTP(t, base+"/login", http.StatusOK)
 	waitForHTTP(t, base+"/api/jobs", http.StatusUnauthorized)
@@ -323,6 +327,77 @@ func decode(t *testing.T, body []byte, target any) {
 	}
 }
 
+func TestAgeUIThroughHTTPSFrontend(t *testing.T) {
+	root := gridEngineFixture(t, time.Now().Unix())
+	ldapURL := startLDAP(t)
+	backendAddr := serviceAddress(t)
+	frontendAddr := serviceAddress(t)
+	origin := "https://" + frontendAddr
+	t.Setenv("AGEUI_ACCESS_URL", origin)
+
+	fixture := httptest.NewTLSServer(http.NotFoundHandler())
+	certificate := fixture.TLS.Certificates[0]
+	client := fixture.Client()
+	fixture.Close()
+	key, err := x509.MarshalPKCS8PrivateKey(certificate.PrivateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	writeFixture(t, dir, "cert.pem", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certificate.Certificate[0]})), 0600)
+	writeFixture(t, dir, "key.pem", string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: key})), 0600)
+
+	start(t, build(t, "backend"), "--listen", backendAddr,
+		"--ldap-uri", ldapURL, "--ldap-user-dn", "uid={username},ou=people,dc=example,dc=org",
+		"--sge-root", root, "--sge-cell", "default", "--use-tls=false", "--db-driver=none")
+	t.Setenv("AGEUI_TLS_ENABLE", "true")
+	t.Setenv("AGEUI_TLS_ADDRESS", frontendAddr)
+	t.Setenv("AGEUI_TLS_CERT_FILE", filepath.Join(dir, "cert.pem"))
+	t.Setenv("AGEUI_TLS_KEY_FILE", filepath.Join(dir, "key.pem"))
+	start(t, build(t, "frontend"), "--backend-url", "http://"+backendAddr)
+	client.Timeout = 2 * time.Second
+	client.Jar, err = cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForHTTPWithClient(t, client, origin+"/login", http.StatusOK)
+	waitForHTTPWithClient(t, client, origin+"/api/jobs", http.StatusUnauthorized)
+
+	form := url.Values{"username": {"alice"}, "password": {"fixture-password"}}
+	login := func(requestOrigin string, want int) []*http.Cookie {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPost, origin+"/api/login", strings.NewReader(form.Encode()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", requestOrigin)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != want {
+			body, _ := io.ReadAll(resp.Body)
+			t.Fatalf("login from %s returned %d, want %d: %s", requestOrigin, resp.StatusCode, want, body)
+		}
+		return resp.Cookies()
+	}
+	login("http://"+frontendAddr, http.StatusForbidden)
+	cookies := login(origin, http.StatusNoContent)
+	if len(cookies) != 1 || cookies[0].Name != "ageui_session" || !cookies[0].Secure || !cookies[0].HttpOnly {
+		t.Fatal("HTTPS sign-in did not set a Secure, HttpOnly session cookie")
+	}
+	resp, err := client.Get(origin + "/api/jobs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("X-AgeUI-Username") != "alice" {
+		t.Fatalf("HTTPS jobs request returned %d for %q", resp.StatusCode, resp.Header.Get("X-AgeUI-Username"))
+	}
+}
+
 func build(t *testing.T, component string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "ageui-"+component)
@@ -391,7 +466,11 @@ func waitForLog(t *testing.T, path, id, message string) string {
 
 func waitForHTTP(t *testing.T, endpoint string, status int) {
 	t.Helper()
-	client := &http.Client{Timeout: 250 * time.Millisecond}
+	waitForHTTPWithClient(t, &http.Client{Timeout: 250 * time.Millisecond}, endpoint, status)
+}
+
+func waitForHTTPWithClient(t *testing.T, client *http.Client, endpoint string, status int) {
+	t.Helper()
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
 		resp, err := client.Get(endpoint)
 		if err == nil {

@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"os"
 	"regexp"
 	"slices"
@@ -18,7 +17,7 @@ import (
 
 type backendConfig struct {
 	ldapURI, ldapUserDN, ldapCAFile string
-	origin, listen                  string
+	accessURL, listen               string
 	sgeRoot, sgeCell                string
 	useTLS                          bool
 	accountingBytes                 int64
@@ -51,7 +50,7 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	flags.StringVar(&cfg.ldapUserDN, "ldap-user-dn", os.Getenv("AGEUI_LDAP_USER_DN"), "LDAP DN template containing {username}")
 	flags.StringVar(&cfg.ldapCAFile, "ldap-ca-file", os.Getenv("AGEUI_LDAP_CA_FILE"), "PEM file for LDAP TLS verification")
 	flags.BoolVar(&cfg.useTLS, "use-tls", true, "Enable StartTLS for ldap:// or implicit TLS for ldaps://")
-	flags.StringVar(&cfg.origin, "origin", cmp.Or(os.Getenv("AGEUI_ORIGIN"), localOrigin), "Browser-facing origin")
+	flags.StringVar(&cfg.accessURL, "access-url", cmp.Or(os.Getenv("AGEUI_ACCESS_URL"), localOrigin), "Public HTTP(S) origin of the web UI")
 	flags.StringVar(&cfg.listen, "listen", cmp.Or(os.Getenv("AGEUI_BACKEND_LISTEN"), "127.0.0.1:8001"), "Backend listen address")
 	flags.StringVar(&cfg.sgeRoot, "sge-root", os.Getenv("SGE_ROOT"), "Absolute path to the Grid Engine installation")
 	flags.StringVar(&cfg.sgeCell, "sge-cell", cmp.Or(os.Getenv("SGE_CELL"), "default"), "Grid Engine cell")
@@ -115,13 +114,4 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 		return cfg, err
 	}
 	return cfg, nil
-}
-
-func validateBrowserOrigin(origin string) (secure bool, err error) {
-	endpoint, err := url.Parse(origin)
-	if err != nil || (endpoint.Scheme != "http" && endpoint.Scheme != "https") ||
-		endpoint.Hostname() == "" || endpoint.User != nil || origin != endpoint.Scheme+"://"+endpoint.Host {
-		return false, fmt.Errorf("browser origin must be an HTTP(S) URL with only a host and optional port, without a trailing slash")
-	}
-	return endpoint.Scheme == "https", nil
 }
