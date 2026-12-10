@@ -145,16 +145,6 @@
           <section id="jobs-screen" class="panel" aria-label="Job list" data-i18n-aria="jobList" hidden>
             <div class="toolbar mobile-filter-grid">
               <div class="job-filter">
-                <span id="job-status-label" data-i18n="status">Status</span>
-                <details id="status" class="queue-picker">
-                  <summary><span data-i18n="allJobStatuses">All statuses</span></summary>
-                  <div class="queue-picker-menu">
-                    <div class="queue-picker-options" role="group" aria-labelledby="job-status-label"></div>
-                    <button type="button" class="queue-picker-clear" data-i18n="historyClearFilters" disabled>Clear</button>
-                  </div>
-                </details>
-              </div>
-              <div class="job-filter">
                 <span id="job-queue-label" data-i18n="queue">Queue</span>
                 <details id="queue-filter" class="queue-picker">
                   <summary><span data-i18n="allQueues">All queues</span></summary>
@@ -164,7 +154,7 @@
                   </div>
                 </details>
               </div>
-              <div class="job-filter mobile-filter-wide">
+              <div class="job-filter">
                 <span id="job-node-label" data-i18n="node">Compute node</span>
                 <details id="node-filter" class="queue-picker">
                   <summary><span data-i18n="allNodes">All nodes</span></summary>

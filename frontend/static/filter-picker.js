@@ -3,7 +3,6 @@ import { t } from "./i18n.js";
 export function createFilterPicker(picker, onChange, {
   allLabel = "allQueues",
   selectedLabel = "queueSelectedCount",
-  optionLabel = value => value,
   numeric = false,
 } = {}) {
   const summary = picker.querySelector("summary");
@@ -51,26 +50,20 @@ export function createFilterPicker(picker, onChange, {
         : t(allLabel);
 
       const compare = new Intl.Collator(language, { numeric }).compare;
-      const choices = [...available].map(value => ({ value, label: optionLabel(value) }));
-      choices.sort((a, b) => compare(a.label, b.label));
-      const rows = [...options.children];
-      if (rows.length === choices.length && rows.every((row, index) => row.firstElementChild.value === choices[index].value)) {
-        rows.forEach((row, index) => {
-          row.firstElementChild.checked = selected.has(choices[index].value);
-          row.lastElementChild.textContent = choices[index].label;
-        });
+      const names = [...available].sort(compare);
+      const inputs = [...options.querySelectorAll("input")];
+      if (inputs.length === names.length && inputs.every((input, index) => input.value === names[index])) {
+        for (const input of inputs) input.checked = selected.has(input.value);
         return;
       }
 
-      options.replaceChildren(...choices.map(choice => {
+      options.replaceChildren(...names.map(name => {
         const label = document.createElement("label");
         const input = document.createElement("input");
         input.type = "checkbox";
-        input.value = choice.value;
-        input.checked = selected.has(choice.value);
-        const title = document.createElement("span");
-        title.textContent = choice.label;
-        label.append(input, title);
+        input.value = name;
+        input.checked = selected.has(name);
+        label.append(input, name);
         return label;
       }));
     },

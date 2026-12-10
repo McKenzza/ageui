@@ -433,8 +433,6 @@ export default {
   "jobList": "जॉब की सूची",
   "status": "स्थिति",
   "all": "सभी जॉब",
-  "allJobStatuses": "सभी स्थितियाँ",
-  "jobStatusesSelectedCount": "चुनी गई स्थितियाँ: {count}",
   "jobNodesSelectedCount": "चुने गए नोड: {count}",
   "running": "चल रहा है",
   "pending": "प्रतीक्षा में",

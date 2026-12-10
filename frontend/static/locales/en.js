@@ -433,8 +433,6 @@ export default {
   "jobList": "Job list",
   "status": "Status",
   "all": "All jobs",
-  "allJobStatuses": "All statuses",
-  "jobStatusesSelectedCount": "Statuses selected: {count}",
   "jobNodesSelectedCount": "Nodes selected: {count}",
   "running": "Running",
   "pending": "Pending",

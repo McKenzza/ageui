@@ -433,8 +433,6 @@ export default {
   "jobList": "Списак послова",
   "status": "Статус",
   "all": "Сви послови",
-  "allJobStatuses": "Сви статуси",
-  "jobStatusesSelectedCount": "Изабрано статуса: {count}",
   "jobNodesSelectedCount": "Изабрано чворова: {count}",
   "running": "У току",
   "pending": "На чекању",

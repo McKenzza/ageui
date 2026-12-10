@@ -433,8 +433,6 @@ export default {
   "jobList": "Список задач",
   "status": "Статус",
   "all": "Все задачи",
-  "allJobStatuses": "Все статусы",
-  "jobStatusesSelectedCount": "Выбрано статусов: {count}",
   "jobNodesSelectedCount": "Выбрано узлов: {count}",
   "running": "Выполняется",
   "pending": "Ожидает",

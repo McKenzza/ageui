@@ -198,7 +198,8 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
-    assertMobileFilters(["#status summary", "#queue-filter summary"], ["#node-filter summary"]);
+    assertMobileFilters(["#queue-filter summary", "#node-filter summary"], []);
+    assert(!get("#jobs-screen .toolbar #status"), "a duplicate status filter appeared above the jobs table");
     const jobIDs = () => [...get("#jobs").rows].map(row => row.querySelector(".job-cell-jobID .job-cell-value").textContent).join();
     const statusButton = status => get(`[data-job-status="${status}"]`);
     const jobStatusCount = status => statusButton(status).querySelector("strong").textContent;
@@ -208,13 +209,14 @@ window.addEventListener("load", async () => {
     assert(!get("#job-status-overview").hidden && jobStatusCount("pending") === "3" &&
       jobStatusCount("running") === "1" && jobStatusCount("unknown") === "0", "job status counts did not match active jobs");
     statusButton("running").click();
-    assert(jobIDs() === "36" && jobFilterOption("status", "running").checked && jobStatusCount("pending") === "3",
-      "the status overview did not filter jobs or update the dropdown");
-    openJobFilter("status");
-    jobFilterOption("status", "suspended").click();
+    assert(jobIDs() === "36" && statusButton("running").getAttribute("aria-pressed") === "true" && jobStatusCount("pending") === "3",
+      "the status overview did not filter jobs");
+    statusButton("suspended").click();
     assert(jobIDs() === "36,37" && statusButton("suspended").getAttribute("aria-pressed") === "true",
-      "multiple statuses were not combined or did not update the status overview");
-    clearJobFilter("status");
+      "multiple statuses were not combined");
+    statusButton("running").click();
+    assert(jobIDs() === "37", "deselecting a status did not preserve the other selection");
+    statusButton("suspended").click();
     openJobFilter("queue-filter");
     jobFilterOption("queue-filter", "compute.q").click();
     jobFilterOption("queue-filter", "batch.q").click();

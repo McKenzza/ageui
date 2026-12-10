@@ -16,10 +16,7 @@ let queueCatalogLoaded = false;
 let jobsLoaded = false;
 const statusOverview = document.querySelector("#job-status-overview");
 const statusButtons = [...statusOverview.querySelectorAll("[data-job-status]")];
-const statuses = statusButtons.map(button => button.dataset.jobStatus);
-const statusFilter = createFilterPicker(document.querySelector("#status"), render, {
-  allLabel: "allJobStatuses", selectedLabel: "jobStatusesSelectedCount", optionLabel: t,
-});
+const selectedStatuses = new Set();
 const queueControl = document.querySelector("#queue-filter");
 const queueFilter = createFilterPicker(queueControl, render, { numeric: true });
 const nodeFilter = createFilterPicker(document.querySelector("#node-filter"), render, {
@@ -228,7 +225,6 @@ function jobRow(job) {
 }
 
 function render() {
-  statusFilter.update(statuses);
   queueFilter.update([...queueFilter.selected, ...configuredQueues, ...allJobs.map(job => job.queue)]);
   nodeFilter.update([...nodeFilter.selected, ...allJobs.map(job => shortNode(job.node))]);
 
@@ -241,13 +237,13 @@ function render() {
   const number = new Intl.NumberFormat(document.documentElement.lang);
   for (const button of statusButtons) {
     const status = button.dataset.jobStatus;
-    button.setAttribute("aria-pressed", String(statusFilter.selected.has(status)));
+    button.setAttribute("aria-pressed", String(selectedStatuses.has(status)));
     button.querySelector("strong").textContent = number.format(statusCounts.get(status) ?? 0);
   }
   statusOverview.hidden = !jobsLoaded;
 
   const jobs = matching.filter(job =>
-    !statusFilter.selected.size || statusFilter.selected.has(job.status)
+    !selectedStatuses.size || selectedStatuses.has(job.status)
   );
   dismissTooltipWithin(body);
   body.replaceChildren(...jobs.map(jobRow));
@@ -261,7 +257,7 @@ export function countOwnQueueJobs(name) {
 }
 
 export function showOwnQueueJobs(name) {
-  statusFilter.selected.clear();
+  selectedStatuses.clear();
   nodeFilter.selected.clear();
   queueFilter.selected.clear();
   queueFilter.selected.add(name);
@@ -275,7 +271,7 @@ export function showOwnQueueJobs(name) {
 for (const button of statusButtons) {
   button.addEventListener("click", () => {
     const status = button.dataset.jobStatus;
-    if (!statusFilter.selected.delete(status)) statusFilter.selected.add(status);
+    if (!selectedStatuses.delete(status)) selectedStatuses.add(status);
     render();
   });
 }

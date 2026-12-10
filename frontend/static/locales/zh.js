@@ -433,8 +433,6 @@ export default {
   "jobList": "作业列表",
   "status": "状态",
   "all": "所有作业",
-  "allJobStatuses": "所有状态",
-  "jobStatusesSelectedCount": "已选择 {count} 种状态",
   "jobNodesSelectedCount": "已选择 {count} 个节点",
   "running": "运行中",
   "pending": "等待中",

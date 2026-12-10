@@ -433,8 +433,6 @@ export default {
   "jobList": "Lista de trabajos",
   "status": "Estado",
   "all": "Todos los trabajos",
-  "allJobStatuses": "Todos los estados",
-  "jobStatusesSelectedCount": "Estados seleccionados: {count}",
   "jobNodesSelectedCount": "Nodos seleccionados: {count}",
   "running": "En ejecución",
   "pending": "En espera",
