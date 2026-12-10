@@ -430,7 +430,17 @@ window.addEventListener("load", async () => {
     assert(!get(".queue-slot-legend") && !get(".queue-overview-ram"), "queue overview still shows a legend or overall RAM");
     const queueSearch = get("#queue-name-search");
     const clearQueueSearch = get("#queues-view .filter-search-clear");
-    assertMobileFilters(["#queue-sort-by", "#queue-sort-order"], ["#queue-name-search", ".queue-sort .queue-picker summary"]);
+    assertMobileFilters(["#queue-sort-by", "#queue-sort-order"], ["#queue-name-search", "#queues-view .queue-picker summary"]);
+    for (const [label, field] of [
+      ['label[for="queue-name-search"]', "#queue-name-search"],
+      ['#queues-view label:has(#queue-sort-by) > span', "#queue-sort-by"],
+      ['#queues-view label:has(#queue-sort-order) > span', "#queue-sort-order"],
+    ]) {
+      const labelBounds = get(label).getBoundingClientRect();
+      const fieldBounds = get(field).getBoundingClientRect();
+      assert(labelBounds.bottom <= fieldBounds.top && Math.abs(labelBounds.left - fieldBounds.left) <= 1,
+        `the label for ${field} was not above the field`);
+    }
     queueSearch.value = " IDLE ";
     queueSearch.dispatchEvent(new Event("input"));
     assert(queues().join() === "compute.q-idle" && overviewSlots.textContent === "0 de 20 slots" &&

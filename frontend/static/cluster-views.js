@@ -249,7 +249,7 @@ for (const button of nodesPanel.querySelectorAll("[data-node-availability]")) {
   });
 }
 
-nodesPanel.querySelector(".node-filters").addEventListener("change", event => {
+nodesPanel.querySelector(".cluster-filters").addEventListener("change", event => {
   if (event.target.matches("select")) updateNodes();
 });
 nodesPanel.querySelector("#node-name-search").addEventListener("input", updateNodes);

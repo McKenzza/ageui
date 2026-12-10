@@ -767,7 +767,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 }
 .history-filters label { display: grid; gap: .25rem; min-inline-size: 0; }
 .history-filters input, .history-filters select { inline-size: 100%; min-inline-size: 0; }
-.history-filters input, .node-filters input {
+.history-filters input, .cluster-filters input[type="search"] {
   padding: .4rem .65rem;
   border: 1px solid var(--field-border);
   border-radius: .45rem;
@@ -862,14 +862,6 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   }
   .cluster-nav button { gap: .25rem; padding-inline: .25rem; }
 }
-
-.queue-sort {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem 1rem;
-  margin-block-end: 1rem;
-}
-.queue-sort > :is(label, .cluster-search-filter) { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 
 .queue-cards:not([hidden]) { display: grid; gap: .65rem; }
 .queue-usage {
@@ -995,14 +987,15 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   font-size: .875rem;
 }
 
-.node-filters {
+.cluster-filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  align-items: end;
   gap: .55rem .75rem;
   margin-block-end: 1rem;
 }
-.node-filters > :is(label, .cluster-search-filter) { display: grid; align-content: end; gap: .25rem; min-inline-size: 0; }
-.node-filters > label :is(input, select) { inline-size: 100%; min-inline-size: 0; }
+.cluster-filters > :is(label, .cluster-search-filter) { display: grid; gap: .25rem; min-inline-size: 0; }
+.cluster-filters select { inline-size: 100%; min-inline-size: 0; }
 .node-filter-empty { color: var(--muted); }
 .node-card-trigger {
   display: flex;
@@ -1051,7 +1044,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   font-size: .8125rem;
 }
 
-.queue-sort input[type="search"], .queue-picker summary {
+.queue-picker summary {
   max-inline-size: 100%;
   min-inline-size: 0;
   padding: .4rem .65rem;
@@ -1094,8 +1087,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   box-shadow: 0 .4rem 1rem #0002;
 }
 .queue-picker-options { max-block-size: 14rem; overflow: auto; }
-.node-filters > .queue-picker { align-self: end; }
-.node-filters .queue-picker-menu { inset-inline: auto 0; }
+.cluster-filters .queue-picker-menu { inset-inline: auto 0; }
 .queue-picker-options label {
   display: flex;
   align-items: center;
