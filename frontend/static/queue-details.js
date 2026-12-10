@@ -247,7 +247,6 @@ export function updateQueueDetails(queues, snapshot, nodeMessage) {
     hostMetrics.append(metrics([
       ["nodeCPU", cpuText(node, language), "cpu"],
       ["nodeRAM", nodeMemoryText(node), "mem_used"],
-      ["nodeSchedulerMemory", node.m_mem_free?.value ?? "—", "m_mem_free"],
     ]));
     row.append(trigger, state, caption);
     const meter = usageMeter(instance.used_slots, instance.total_slots, `${trigger.textContent} · ${caption.textContent}`, {

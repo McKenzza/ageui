@@ -589,8 +589,11 @@ window.addEventListener("load", async () => {
 
     const queueNode = () => get("#queue-details-nodes button");
     await waitFor(() => Boolean(queueNode()), "queue node metrics did not load");
-    assert(get("#queue-details-nodes").children.length === 1 && queueNode().textContent === "node1" &&
-      get("#queue-details-nodes").textContent.includes("515.747G") &&
+    const queueNodes = get("#queue-details-nodes");
+    const queueNodeMetrics = queueNodes.querySelector(".queue-instance-metrics");
+    assert(queueNodes.children.length === 1 && queueNode().textContent === "node1" &&
+      queueNodeMetrics.querySelectorAll("dt").length === 2 &&
+      queueNodeMetrics.textContent.includes("508.3G") && !queueNodeMetrics.textContent.includes("m_mem_free") &&
       get(".queue-instance-state").textContent.includes("Deshabilitada"), "queue nodes were not scoped or rendered");
     queueNode().focus();
     queueNode().click();
