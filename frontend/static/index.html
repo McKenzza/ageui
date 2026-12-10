@@ -13,93 +13,95 @@
 <body class="jobs-page">
   <header class="topbar">
     <a class="brand" href="/"><span class="mark" aria-hidden="true">GE</span> Grid Engine</a>
-    <nav class="cluster-nav" aria-label="Cluster views" data-i18n-aria="clusterViews">
-      <button type="button" aria-controls="my-jobs-view" aria-pressed="true">
-        <span class="semantic-icon icon-tasks" aria-hidden="true"></span>
-        <span data-i18n="jobsTab">Jobs</span>
-      </button>
-      <button type="button" aria-controls="queues-view" aria-pressed="false">
-        <span class="semantic-icon icon-list" aria-hidden="true"></span>
-        <span data-i18n="queuesTab">Queues</span>
-      </button>
-      <button type="button" aria-controls="nodes-view" aria-pressed="false">
-        <span class="semantic-icon icon-server" aria-hidden="true"></span>
-        <span data-i18n="nodesTab">Nodes</span>
-      </button>
-    </nav>
-    <div class="account">
-      <details id="settings" class="settings" hidden>
-        <summary class="settings-trigger" aria-describedby="settings-heading">
-          <span id="current-user" class="current-user"></span>
-          <span class="semantic-icon icon-user" aria-hidden="true"></span>
-        </summary>
-        <section class="settings-panel settings-menu" aria-labelledby="settings-heading">
-          <div class="settings-panel-header">
-            <h2 id="settings-heading" data-i18n="settings">Settings</h2>
-            <button class="settings-action" type="button" data-close-settings data-i18n="closeSettings">Close</button>
-          </div>
-          <button class="settings-option" type="button" data-open-panel="language" aria-controls="language-panel" aria-expanded="false">
-            <span class="settings-option-label">
-              <span class="semantic-icon icon-globe" aria-hidden="true"></span>
-              <span data-i18n="language">Language</span>
-            </span>
-            <img class="locale-flag" src="/flags/gb.png" alt="">
-          </button>
-          <button class="settings-option" type="button" data-open-panel="interval" aria-controls="interval-panel" aria-expanded="false">
-            <span class="settings-option-label">
-              <span class="semantic-icon icon-sync" aria-hidden="true"></span>
-              <span data-i18n="refreshInterval">Auto-refresh</span>
-            </span>
-            <span id="current-interval">~1 minute</span>
-          </button>
-          <div class="settings-row">
-            <span class="settings-option-label" aria-hidden="true">
-              <span class="semantic-icon icon-adjust" aria-hidden="true"></span>
-              <span data-i18n="theme">Theme</span>
-            </span>
-            <button class="theme-toggle" type="button" role="switch" aria-checked="false"
-                    aria-label="Dark theme" data-i18n-aria="darkTheme" hidden>
-              <span class="theme-thumb" aria-hidden="true">
-                <span class="semantic-icon theme-sun"></span>
-                <span class="semantic-icon theme-moon"></span>
+    <div class="cluster-toolbar">
+      <nav class="cluster-nav" aria-label="Cluster views" data-i18n-aria="clusterViews">
+        <button type="button" aria-controls="my-jobs-view" aria-pressed="true">
+          <span class="semantic-icon icon-tasks" aria-hidden="true"></span>
+          <span data-i18n="jobsTab">Jobs</span>
+        </button>
+        <button type="button" aria-controls="queues-view" aria-pressed="false">
+          <span class="semantic-icon icon-list" aria-hidden="true"></span>
+          <span data-i18n="queuesTab">Queues</span>
+        </button>
+        <button type="button" aria-controls="nodes-view" aria-pressed="false">
+          <span class="semantic-icon icon-server" aria-hidden="true"></span>
+          <span data-i18n="nodesTab">Nodes</span>
+        </button>
+      </nav>
+      <div class="account">
+        <details id="settings" class="settings" hidden>
+          <summary class="settings-trigger" aria-describedby="settings-heading">
+            <span id="current-user" class="current-user"></span>
+            <span class="semantic-icon icon-user" aria-hidden="true"></span>
+          </summary>
+          <section class="settings-panel settings-menu" aria-labelledby="settings-heading">
+            <div class="settings-panel-header">
+              <h2 id="settings-heading" data-i18n="settings">Settings</h2>
+              <button class="settings-action" type="button" data-close-settings data-i18n="closeSettings">Close</button>
+            </div>
+            <button class="settings-option" type="button" data-open-panel="language" aria-controls="language-panel" aria-expanded="false">
+              <span class="settings-option-label">
+                <span class="semantic-icon icon-globe" aria-hidden="true"></span>
+                <span data-i18n="language">Language</span>
               </span>
+              <img class="locale-flag" src="/flags/gb.png" alt="">
             </button>
-          </div>
-          <a class="settings-option settings-link" href="/docs/api">
-            <span class="settings-option-label">
-              <span class="semantic-icon icon-code" aria-hidden="true"></span>
-              <span data-i18n="apiDocs">API reference</span>
-            </span>
-          </a>
-          <button id="open-logout" class="settings-option settings-logout" type="button" aria-haspopup="dialog">
-            <span data-i18n="signOut">Sign out</span>
-            <span class="semantic-icon icon-sign-out" aria-hidden="true"></span>
-          </button>
-        </section>
-        <section id="language-panel" class="settings-panel settings-submenu language-picker" aria-labelledby="language-heading" hidden>
-          <div class="settings-panel-header">
-            <h2 id="language-heading" data-i18n="language">Language</h2>
-            <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
-          </div>
-          <div class="language-menu">
-            <label class="language-search">
-              <span data-i18n="languageSearch">Search languages</span>
-              <input type="search" autocomplete="off" spellcheck="false">
-            </label>
-            <ul class="language-options"></ul>
-            <p class="language-empty" role="status" hidden data-i18n="languageNoMatches">No matching languages.</p>
-          </div>
-        </section>
-        <section id="interval-panel" class="settings-panel settings-submenu" aria-labelledby="interval-heading" hidden>
-          <div class="settings-panel-header">
-            <h2 id="interval-heading" data-i18n="refreshInterval">Auto-refresh</h2>
-            <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
-          </div>
-          <button class="settings-option" type="button" data-interval="60" data-i18n="minute1">~1 minute</button>
-          <button class="settings-option" type="button" data-interval="120" data-i18n="minute2">~2 minutes</button>
-          <button class="settings-option" type="button" data-interval="300" data-i18n="minute5">~5 minutes</button>
-        </section>
-      </details>
+            <button class="settings-option" type="button" data-open-panel="interval" aria-controls="interval-panel" aria-expanded="false">
+              <span class="settings-option-label">
+                <span class="semantic-icon icon-sync" aria-hidden="true"></span>
+                <span data-i18n="refreshInterval">Auto-refresh</span>
+              </span>
+              <span id="current-interval">~1 minute</span>
+            </button>
+            <div class="settings-row">
+              <span class="settings-option-label" aria-hidden="true">
+                <span class="semantic-icon icon-adjust" aria-hidden="true"></span>
+                <span data-i18n="theme">Theme</span>
+              </span>
+              <button class="theme-toggle" type="button" role="switch" aria-checked="false"
+                      aria-label="Dark theme" data-i18n-aria="darkTheme" hidden>
+                <span class="theme-thumb" aria-hidden="true">
+                  <span class="semantic-icon theme-sun"></span>
+                  <span class="semantic-icon theme-moon"></span>
+                </span>
+              </button>
+            </div>
+            <a class="settings-option settings-link" href="/docs/api">
+              <span class="settings-option-label">
+                <span class="semantic-icon icon-code" aria-hidden="true"></span>
+                <span data-i18n="apiDocs">API reference</span>
+              </span>
+            </a>
+            <button id="open-logout" class="settings-option settings-logout" type="button" aria-haspopup="dialog">
+              <span data-i18n="signOut">Sign out</span>
+              <span class="semantic-icon icon-sign-out" aria-hidden="true"></span>
+            </button>
+          </section>
+          <section id="language-panel" class="settings-panel settings-submenu language-picker" aria-labelledby="language-heading" hidden>
+            <div class="settings-panel-header">
+              <h2 id="language-heading" data-i18n="language">Language</h2>
+              <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
+            </div>
+            <div class="language-menu">
+              <label class="language-search">
+                <span data-i18n="languageSearch">Search languages</span>
+                <input type="search" autocomplete="off" spellcheck="false">
+              </label>
+              <ul class="language-options"></ul>
+              <p class="language-empty" role="status" hidden data-i18n="languageNoMatches">No matching languages.</p>
+            </div>
+          </section>
+          <section id="interval-panel" class="settings-panel settings-submenu" aria-labelledby="interval-heading" hidden>
+            <div class="settings-panel-header">
+              <h2 id="interval-heading" data-i18n="refreshInterval">Auto-refresh</h2>
+              <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
+            </div>
+            <button class="settings-option" type="button" data-interval="60" data-i18n="minute1">~1 minute</button>
+            <button class="settings-option" type="button" data-interval="120" data-i18n="minute2">~2 minutes</button>
+            <button class="settings-option" type="button" data-interval="300" data-i18n="minute5">~5 minutes</button>
+          </section>
+        </details>
+      </div>
     </div>
   </header>
   <main>

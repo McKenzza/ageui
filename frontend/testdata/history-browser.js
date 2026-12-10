@@ -198,6 +198,27 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
+    const toolbar = get(".cluster-toolbar");
+    const settingsTrigger = get("#settings > summary");
+    assert((getComputedStyle(toolbar).position === "fixed") === mobile, "cluster navigation used the wrong positioning");
+    if (mobile) {
+      const bounds = toolbar.getBoundingClientRect();
+      assert(Math.abs(bounds.bottom - innerHeight) <= 1 && get(".topbar").getBoundingClientRect().bottom < bounds.top,
+        "mobile navigation did not move from the header to the bottom edge");
+      for (const control of [...toolbar.querySelectorAll(".cluster-nav button"), settingsTrigger]) {
+        const icon = control.querySelector(".semantic-icon");
+        const label = control.querySelector("span:not(.semantic-icon)");
+        const button = control.getBoundingClientRect();
+        const hit = document.elementFromPoint(button.x + button.width / 2, button.y + button.height / 2);
+        assert(icon.getBoundingClientRect().bottom <= label.getBoundingClientRect().top &&
+          parseFloat(getComputedStyle(label).fontSize) < parseFloat(getComputedStyle(icon).fontSize) &&
+          button.height >= 44 && hit && control.contains(hit), "a mobile navigation control was misaligned or obstructed");
+      }
+      window.scrollTo(0, 320);
+      assert(scrollY > 0 && toolbar.getBoundingClientRect().top === bounds.top,
+        "mobile navigation moved when the page scrolled");
+      window.scrollTo(0, 0);
+    }
     assertMobileFilters(["#queue-filter summary", "#node-filter summary"], []);
     assert(!get("#jobs-screen .toolbar #status"), "a duplicate status filter appeared above the jobs table");
     const jobIDs = () => [...get("#jobs").rows].map(row => row.querySelector(".job-cell-jobID .job-cell-value").textContent).join();
@@ -284,6 +305,9 @@ window.addEventListener("load", async () => {
     if (mobile) {
       const row = get("#history-rows tr");
       assert(row.scrollWidth <= row.clientWidth, "mobile history card overflows");
+      const pager = get(".history-pagination").getBoundingClientRect();
+      assert(pager.height > 0 && Math.abs(pager.bottom - toolbar.getBoundingClientRect().top) <= 1,
+        "history pagination was not above the mobile navigation");
     }
 
     assert(get("#history-next").hasAttribute("data-older"), "older action is missing");
@@ -344,7 +368,16 @@ window.addEventListener("load", async () => {
     get(".job-details-header button").click();
     await waitFor(() => !get("#job-details").open && document.activeElement === trigger(), "closing details did not restore focus");
 
-    get("#settings > summary").click();
+    settingsTrigger.click();
+    if (mobile) {
+      const settingsMenu = get(".settings-menu");
+      await waitFor(() => settingsMenu.getAttribute("aria-modal") === "true", "mobile settings did not open modally");
+      const bounds = settingsMenu.getBoundingClientRect();
+      const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.bottom - 12);
+      assert(bounds.top === 0 && Math.abs(bounds.bottom - innerHeight) <= 1 && hit && settingsMenu.contains(hit),
+        "mobile settings did not cover the navigation");
+      assert(getComputedStyle(get(".history-pagination")).display === "none", "history pagination was visible over settings");
+    }
     get('[data-open-panel="language"]').click();
     const search = get(".language-search input");
     assert(document.activeElement === search, "language search did not receive focus");
@@ -362,6 +395,7 @@ window.addEventListener("load", async () => {
     assert(get('[data-open-panel="language"] img.locale-flag')?.getAttribute("src") === "/flags/es.png", "current locale flag was not updated");
     get("[data-close-settings]").click();
     get('[aria-controls="queues-view"]').click();
+    if (mobile) assert(scrollY === 0, "switching tabs left the mobile page scrolled down");
     const queues = () => [...document.querySelectorAll(".queue-usage-name")].map(node => node.textContent);
     await waitFor(() => queues().length === 3, "queue metrics did not load");
     const queueMemory = get(".queue-memory-summary");

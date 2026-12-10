@@ -8,6 +8,7 @@ import { updateUtilizationSelection } from "./utilization-history.js";
 import { usageMeter } from "./usage-meter.js";
 
 const tabs = document.querySelectorAll(".cluster-nav button");
+const mobile = matchMedia("(max-width: 40rem)");
 const catalogs = new Map();
 
 const queuesPanel = document.querySelector("#queues-view");
@@ -217,6 +218,7 @@ async function loadCatalog(panel) {
 
 for (const tab of tabs) {
   tab.addEventListener("click", () => {
+    const changed = tab.getAttribute("aria-pressed") !== "true";
     for (const candidate of tabs) {
       const selected = candidate === tab;
       candidate.setAttribute("aria-pressed", String(selected));
@@ -227,6 +229,7 @@ for (const tab of tabs) {
     if (panel.dataset.catalog && (!catalogs.has(panel) || ["catalogUnavailable", "nodeSnapshotUnavailable"].includes(catalogs.get(panel)))) {
       void loadCatalog(panel);
     }
+    if (changed && mobile.matches) window.scrollTo(0, 0);
   });
 }
 
