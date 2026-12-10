@@ -8,6 +8,7 @@ import { updateUtilizationSelection } from "./utilization-history.js";
 import { usageMeter } from "./usage-meter.js";
 
 const tabs = document.querySelectorAll(".cluster-nav button");
+const mobileTitle = document.querySelector(".mobile-view-title");
 const mobile = matchMedia("(max-width: 40rem)");
 const catalogs = new Map();
 
@@ -216,6 +217,14 @@ async function loadCatalog(panel) {
   refreshQueueDetails();
 }
 
+function updateMobileTitleSize() {
+  mobileTitle.toggleAttribute("data-compact", mobile.matches && window.scrollY > 24);
+}
+
+window.addEventListener("scroll", updateMobileTitleSize, { passive: true });
+mobile.addEventListener("change", updateMobileTitleSize);
+updateMobileTitleSize();
+
 for (const tab of tabs) {
   tab.addEventListener("click", () => {
     const changed = tab.getAttribute("aria-pressed") !== "true";
@@ -229,7 +238,15 @@ for (const tab of tabs) {
     if (panel.dataset.catalog && (!catalogs.has(panel) || ["catalogUnavailable", "nodeSnapshotUnavailable"].includes(catalogs.get(panel)))) {
       void loadCatalog(panel);
     }
-    if (changed && mobile.matches) window.scrollTo(0, 0);
+    if (changed) {
+      const title = tab.querySelector("[data-i18n]").dataset.i18n;
+      mobileTitle.dataset.i18n = title;
+      mobileTitle.textContent = t(title);
+      if (mobile.matches) {
+        window.scrollTo(0, 0);
+        updateMobileTitleSize();
+      }
+    }
   });
 }
 

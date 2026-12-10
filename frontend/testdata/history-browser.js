@@ -197,12 +197,23 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
+    const topbar = get(".topbar");
+    const mobileTitle = get(".mobile-view-title");
     const toolbar = get(".cluster-toolbar");
     const settingsTrigger = get("#settings > summary");
     assert((getComputedStyle(toolbar).position === "fixed") === mobile, "cluster navigation used the wrong positioning");
+    assert((getComputedStyle(mobileTitle).display !== "none") === mobile &&
+      (getComputedStyle(get(".brand-name")).display === "none") === mobile,
+      "the header did not switch between the app name and the mobile tab title");
     if (mobile) {
       const bounds = toolbar.getBoundingClientRect();
-      assert(Math.abs(bounds.bottom - innerHeight) <= 1 && get(".topbar").getBoundingClientRect().bottom < bounds.top,
+      const topbarBounds = topbar.getBoundingClientRect();
+      const expandedFont = parseFloat(getComputedStyle(mobileTitle).fontSize);
+      assert(getComputedStyle(topbar).position === "sticky" && mobileTitle.textContent === "Jobs" &&
+        get("#jobs-heading").getBoundingClientRect().height <= 1 &&
+        get('meta[name="viewport"]').content.includes("viewport-fit=cover"),
+        "the mobile header did not replace the in-page heading or opt into the safe area");
+      assert(Math.abs(bounds.bottom - innerHeight) <= 1 && topbarBounds.bottom < bounds.top,
         "mobile navigation did not move from the header to the bottom edge");
       for (const control of [...toolbar.querySelectorAll(".cluster-nav button"), settingsTrigger]) {
         const icon = control.querySelector(".semantic-icon");
@@ -216,7 +227,14 @@ window.addEventListener("load", async () => {
       window.scrollTo(0, 320);
       assert(scrollY > 0 && toolbar.getBoundingClientRect().top === bounds.top,
         "mobile navigation moved when the page scrolled");
+      await waitFor(() => parseFloat(getComputedStyle(mobileTitle).fontSize) < expandedFont,
+        "the mobile title did not get smaller on scroll");
+      const scrolledBounds = topbar.getBoundingClientRect();
+      assert(scrolledBounds.top === topbarBounds.top && scrolledBounds.height === topbarBounds.height,
+        "the top bar moved or resized while its title shrank");
       window.scrollTo(0, 0);
+      await waitFor(() => parseFloat(getComputedStyle(mobileTitle).fontSize) === expandedFont,
+        "the mobile title did not return to its full size");
     }
     assertMobileFilters(["#queue-filter summary", "#node-filter summary"], []);
     assert(!get("#jobs-screen .toolbar #status"), "a duplicate status filter appeared above the jobs table");
@@ -417,10 +435,12 @@ window.addEventListener("load", async () => {
     assert(options.length === 1 && options[0].lang === "es", "language search did not find Spanish");
     options[0].click();
     assert(document.documentElement.lang === "es" && page() === "Página 1/3", "language switch did not update history");
+    assert(mobileTitle.textContent === "Trabajos", "the current tab title was not translated");
     assert(get('[data-open-panel="language"] img.locale-flag')?.getAttribute("src") === "/flags/es.png", "current locale flag was not updated");
     get("[data-close-settings]").click();
     assertHistoryPageLayout();
     get('[aria-controls="queues-view"]').click();
+    assert(mobileTitle.textContent === "Colas", "the mobile title did not follow the queues tab");
     if (mobile) assert(scrollY === 0, "switching tabs left the mobile page scrolled down");
     const queues = () => [...document.querySelectorAll(".queue-usage-name")].map(node => node.textContent);
     await waitFor(() => queues().length === 3, "queue metrics did not load");
@@ -765,6 +785,7 @@ window.addEventListener("load", async () => {
     get("#job-details button").click();
     await waitFor(() => !get("#job-details").open, "active job card could not close");
     get('[aria-controls="nodes-view"]').click();
+    assert(mobileTitle.textContent === "Nodos", "the mobile title did not follow the nodes tab");
     await waitFor(() => Boolean(get(".node-card")), "node metrics did not load");
     assertMobileFilters(["#node-sort-by", "#node-sort-order"],
       ["#node-name-search", "#node-queue-filter summary", "#node-architecture-filter"]);

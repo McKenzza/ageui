@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title data-i18n="jobsTitle">Jobs · Grid Engine</title>
   <script src="/theme.js"></script>
   <link rel="stylesheet" href="style.css">
@@ -12,7 +12,11 @@
 </head>
 <body class="jobs-page">
   <header class="topbar">
-    <a class="brand" href="/"><span class="mark" aria-hidden="true">GE</span> Grid Engine</a>
+    <a class="brand" href="/" aria-label="Grid Engine">
+      <span class="mark" aria-hidden="true">GE</span>
+      <span class="brand-name">Grid Engine</span>
+    </a>
+    <span class="mobile-view-title" data-i18n="jobsTab" aria-hidden="true">Jobs</span>
     <div class="cluster-toolbar">
       <nav class="cluster-nav" aria-label="Cluster views" data-i18n-aria="clusterViews">
         <button type="button" aria-controls="my-jobs-view" aria-pressed="true">
