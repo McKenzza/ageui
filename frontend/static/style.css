@@ -1124,9 +1124,11 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   padding-block-start: .55rem;
   border-block-start: 1px solid var(--field-border);
 }
+.queue-overview { text-align: center; }
 .queue-overview h2, .node-overview h2 { margin: 0 0 .5rem; font-size: 1rem; line-height: 1.25; }
 .utilization-chart {
   inline-size: min(100%, 12rem);
+  margin-inline: auto;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -1214,11 +1216,6 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   }
   .node-overview .utilization-chart { inline-size: min(100%, 10rem); }
 }
-@media (width < 72rem) {
-  .queue-overview { text-align: center; }
-  .utilization-chart { margin-inline: auto; }
-}
-
 .queue-details-jobs {
   display: flex;
   flex-wrap: wrap;

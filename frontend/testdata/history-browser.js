@@ -350,10 +350,16 @@ window.addEventListener("load", async () => {
     assert(/^25\s*%$/.test(slotPercent.textContent), "queue chart did not show the localized percentage");
     const canvas = get(".queue-overview .utilization-chart canvas");
     const chart = window.Chart.getChart(canvas);
+    const centerX = element => {
+      const { left, width } = element.getBoundingClientRect();
+      return left + width / 2;
+    };
     if (matchMedia("(width < 72rem)").matches) {
-      const bounds = get(".queue-overview .utilization-chart").getBoundingClientRect();
-      assert(Math.abs(bounds.left + bounds.width / 2 - document.documentElement.clientWidth / 2) <= 1,
+      assert(Math.abs(centerX(canvas) - document.documentElement.clientWidth / 2) <= 1,
         "queue chart is not centered on the mobile viewport");
+    } else {
+      assert(Math.abs(centerX(canvas) - centerX(get("#queues-view .cluster-intro"))) <= 1,
+        "queue chart is not centered in the left column");
     }
     assert(chart.data.datasets[0].data.join() === "10,30", "queue chart did not show aggregate slot usage");
     const [occupied, remaining] = chart.getDatasetMeta(0).data;
@@ -646,6 +652,11 @@ window.addEventListener("load", async () => {
     const nodeCoverage = () => [...document.querySelectorAll(".node-overview .utilization-coverage:not([hidden])")];
     await waitFor(() => nodeCharts.every(candidate => candidate?.getDatasetMeta(0).data[0]?.outerRadius > 0),
       "node charts did not size after switching tabs");
+    if (matchMedia("(min-width: 72rem)").matches) {
+      const columnCenter = centerX(get("#nodes-view .cluster-intro"));
+      assert(nodeRings.every(ring => Math.abs(centerX(ring) - columnCenter) <= 1),
+        "node charts are not centered in the left column");
+    }
     assert(cpuChart !== chart && ramChart !== cpuChart && cpuChart.data.datasets[0].data.join() === "40,152" &&
       Math.abs(ramChart.data.datasets[0].data[0] / 1024 ** 3 - 988.3) < 0.001 &&
       nodePercents().every((value, index) => value === new Intl.NumberFormat("es", {
