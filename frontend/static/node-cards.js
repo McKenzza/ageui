@@ -273,7 +273,7 @@ details.addEventListener("close", () => {
   nodeTopologyView = undefined;
 });
 
-export function renderNodeCards(panel, snapshot, queuePicker, availabilityFilter) {
+export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailability) {
   const language = document.documentElement.lang;
   const number = new Intl.NumberFormat(language);
   const list = panel.querySelector(".cluster-list");
@@ -281,7 +281,9 @@ export function renderNodeCards(panel, snapshot, queuePicker, availabilityFilter
   const stale = snapshot.stale || !snapshot.updated_at;
   const availabilityByName = new Map(snapshot.nodes.map(node => [node.name, nodeAvailability(node.queues, stale)]));
   const matching = filteredNodes(panel, snapshot.nodes, language, availabilityByName, queuePicker);
-  const nodes = availabilityFilter ? matching.filter(node => availabilityByName.get(node.name) === availabilityFilter) : matching;
+  const nodes = selectedAvailability.size
+    ? matching.filter(node => selectedAvailability.has(availabilityByName.get(node.name)))
+    : matching;
   if (!panel.hidden) {
     const overview = panel.querySelector(".node-overview");
     const counts = { up: 0, limited: 0, down: 0 };
@@ -289,7 +291,7 @@ export function renderNodeCards(panel, snapshot, queuePicker, availabilityFilter
     // Count the candidates before applying the status filter so users can switch statuses.
     for (const button of overview.querySelectorAll("[data-node-availability]")) {
       const state = button.dataset.nodeAvailability;
-      button.setAttribute("aria-pressed", String(state === availabilityFilter));
+      button.setAttribute("aria-pressed", String(selectedAvailability.has(state)));
       button.querySelector("strong").textContent = number.format(counts[state]);
     }
     renderNodeUtilization(overview, nodes);

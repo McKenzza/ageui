@@ -730,8 +730,18 @@ window.addEventListener("load", async () => {
       assert(visibleNodes() === name && availabilityCounts() === "1,1,1" &&
         availabilityButtons.filter(button => button.getAttribute("aria-pressed") === "true").length === 1,
         "status summary did not filter the node list or preserved the wrong counts");
+      if (index !== 2) availabilityButtons[index].click();
     }
     assert(cpuChart.data.datasets[0].data.join() === "40,88", "availability filtering did not update the CPU ring");
+    availabilityButtons[0].click();
+    assert(visibleNodes() === "node1,node2" && availabilityCounts() === "1,1,1" &&
+      availabilityButtons.map(button => button.getAttribute("aria-pressed")).join() === "true,false,true" &&
+      cpuChart.data.datasets[0].data.join() === "40,152" &&
+      Math.abs(ramChart.data.datasets[0].data[0] / 1024 ** 3 - 988.3) < 0.001,
+      "multiple statuses were not combined in the node list and utilization charts");
+    availabilityButtons[0].click();
+    assert(visibleNodes() === "node1" && availabilityButtons[2].getAttribute("aria-pressed") === "true",
+      "deselecting one status also removed the other selection");
     const availabilitySearch = get("#node-name-search");
     const clearNodeSearch = get("#nodes-view .filter-search-clear");
     availabilitySearch.value = "node2";
