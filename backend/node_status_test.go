@@ -77,3 +77,37 @@ func TestNodeStatusKeepsLastSuccessfulSnapshot(t *testing.T) {
 		t.Fatalf("last successful metrics not retained: %+v", stale)
 	}
 }
+
+func TestNodeLoadSources(t *testing.T) {
+	nodes, err := parseNodeStatus([]byte(`<qhost>
+  <host name="from-host">
+    <hostvalue name="load_avg">0</hostvalue>
+    <resourcevalue name="load_avg" dominance="hl">1.2</resourcevalue>
+  </host>
+  <host name="from-resource">
+    <hostvalue name="load_avg">-</hostvalue>
+    <resourcevalue name="load_avg" dominance="hl">2.3</resourcevalue>
+    <resourcevalue name="load_medium" dominance="hl">4.5</resourcevalue>
+  </host>
+  <host name="from-medium">
+    <resourcevalue name="load_avg" dominance="hl">-NA-</resourcevalue>
+    <resourcevalue name="load_medium" dominance="hl">4.5</resourcevalue>
+  </host>
+  <host name="missing">
+    <hostvalue name="load_avg">NaN</hostvalue>
+    <resourcevalue name="load_medium" dominance="hl">-</resourcevalue>
+  </host>
+</qhost>`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"from-host": "0", "from-resource": "2.3", "from-medium": "4.5", "missing": ""}
+	if len(nodes) != len(want) {
+		t.Fatalf("got %d nodes, want %d", len(nodes), len(want))
+	}
+	for _, node := range nodes {
+		if node.Load != want[node.Name] {
+			t.Errorf("%s load = %q, want %q", node.Name, node.Load, want[node.Name])
+		}
+	}
+}

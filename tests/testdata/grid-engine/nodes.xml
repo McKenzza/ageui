@@ -4,7 +4,8 @@
   <host name="node1.example.com">
     <hostvalue name="arch_string">lx-amd64</hostvalue>
     <hostvalue name="num_proc">128</hostvalue>
-    <hostvalue name="load_avg">12.4</hostvalue>
+    <hostvalue name="load_avg">-</hostvalue>
+    <resourcevalue name="load_avg" dominance="hl">12.4</resourcevalue>
     <hostvalue name="mem_total">1024G</hostvalue>
     <hostvalue name="mem_used">508.3G</hostvalue>
     <hostvalue name="swap_used">12G</hostvalue>

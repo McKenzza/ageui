@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"math"
-	"strconv"
 	"time"
 )
 
@@ -55,7 +53,7 @@ func (a *application) collectNodeMetrics(ctx context.Context, at time.Time, node
 		if node.MemoryFree != nil {
 			data.MemoryFreeBytes = metricMemory(node.MemoryFree.Value)
 		}
-		if load, err := strconv.ParseFloat(node.Load, 64); err == nil && load >= 0 && !math.IsInf(load, 1) {
+		if load, ok := parseNodeLoad(node.Load); ok {
 			data.Load = &load
 		}
 		rows = append(rows, metricRow[nodeMetric]{name: node.Name, data: data})

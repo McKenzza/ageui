@@ -23,7 +23,7 @@ var nodeComplexNames = []string{
 	"mem_free", "swap_total", "swap_used", "swap_free", "virtual_total", "virtual_used", "virtual_free",
 }
 
-var nodeResourceNames = append([]string{"m_mem_free", "cpu", "m_topology", "m_topology_numa"}, nodeComplexNames...)
+var nodeResourceNames = append([]string{"m_mem_free", "cpu", "m_topology", "m_topology_numa", "load_avg"}, nodeComplexNames...)
 
 type nodeTopology struct {
 	CPU  string `json:"cpu"`
@@ -68,6 +68,11 @@ func nonnegativeInt(value string) *int {
 		return &n
 	}
 	return nil
+}
+
+func parseNodeLoad(value string) (float64, bool) {
+	load, err := strconv.ParseFloat(value, 64)
+	return load, err == nil && load >= 0 && !math.IsInf(load, 1)
 }
 
 func (node *nodeStatus) addComplex(name, value string) {
@@ -119,7 +124,9 @@ func parseNodeStatus(output []byte, extraComplexes []string) ([]nodeStatus, erro
 			case "num_proc":
 				node.Processors = nonnegativeInt(value)
 			case "load_avg":
-				node.Load = value
+				if _, ok := parseNodeLoad(value); ok {
+					node.Load = value
+				}
 			case "mem_used":
 				node.MemoryUsed = value
 			case "mem_total":
@@ -143,6 +150,10 @@ func parseNodeStatus(output []byte, extraComplexes []string) ([]nodeStatus, erro
 				if n, err := strconv.ParseFloat(value, 64); err == nil && !math.IsNaN(n) && n >= 0 && n <= 100 {
 					node.CPUPercent = &n
 				}
+			case "load_avg":
+				if _, ok := parseNodeLoad(value); node.Load == "" && ok {
+					node.Load = value
+				}
 			default:
 				node.addComplex(resource.Name, value)
 				if slices.Contains(extraComplexes, resource.Name) && value != "" && value != "-" && !strings.EqualFold(value, "-NA-") {
@@ -153,6 +164,11 @@ func parseNodeStatus(output []byte, extraComplexes []string) ([]nodeStatus, erro
 						node.ExtraResources[resource.Name] = nodeResource{Value: value, Scope: strings.TrimSpace(resource.Scope)}
 					}
 				}
+			}
+		}
+		if medium := node.Complexes["load_medium"]; node.Load == "" {
+			if _, ok := parseNodeLoad(medium); ok {
+				node.Load = medium
 			}
 		}
 		for _, entry := range host.Queues {

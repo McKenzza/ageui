@@ -228,6 +228,7 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 			_, body = do(t, http.MethodGet, "/api/nodes/status", "", nil, 200)
 			if strings.Contains(string(body), `"m_mem_free":{"value":"515.747G","scope":"hc"}`) && strings.Contains(string(body), `"used_slots":8`) && strings.Contains(string(body), `"cpu_percent":31.25`) &&
 				strings.Contains(string(body), `"complexes":{"m_core":"64","mem_free":"515.7G","swap_free":"52G","swap_used":"12G"}`) &&
+				strings.Contains(string(body), `"load":"12.4"`) &&
 				strings.Contains(string(body), `"extra_resources":{"gpu":{"value":"2","scope":"hc"},"license_eda":{"value":"3/10","scope":"gc"}}`) {
 				break
 			}
