@@ -188,6 +188,7 @@ export default {
   "jobWaitingUnclassified": "बताए गए कारणों के लिए शेड्यूलर का विवरण देखें।",
   "jobWaitingNoInfo": "शेड्यूलर ने प्रतीक्षा का कारण नहीं बताया।",
   "languageSearch": "भाषा खोजें",
+  "clearSearch": "खोज साफ़ करें",
   "languageNoMatches": "कोई मेल खाती भाषा नहीं मिली।",
   "queueSortBy": "इसके अनुसार क्रमबद्ध करें",
   "queueSortName": "कतार का नाम",

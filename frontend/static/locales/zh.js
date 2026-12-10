@@ -188,6 +188,7 @@ export default {
   "jobWaitingUnclassified": "请在调度器详情中查看所报告的原因。",
   "jobWaitingNoInfo": "调度器未提供等待原因。",
   "languageSearch": "搜索语言",
+  "clearSearch": "清除搜索",
   "languageNoMatches": "未找到匹配的语言。",
   "queueSortBy": "排序依据",
   "queueSortName": "队列名称",

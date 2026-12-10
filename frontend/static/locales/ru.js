@@ -188,6 +188,7 @@ export default {
   "jobWaitingUnclassified": "Причины указаны в подробностях планировщика.",
   "jobWaitingNoInfo": "Планировщик не сообщил причину ожидания.",
   "languageSearch": "Поиск языка",
+  "clearSearch": "Очистить поиск",
   "languageNoMatches": "Языки не найдены.",
   "queueSortBy": "Сортировать по",
   "queueSortName": "Имя очереди",

@@ -188,6 +188,7 @@ export default {
   "jobWaitingUnclassified": "Consulta los motivos en los detalles del planificador.",
   "jobWaitingNoInfo": "El planificador no indicó el motivo de la espera.",
   "languageSearch": "Buscar idiomas",
+  "clearSearch": "Borrar búsqueda",
   "languageNoMatches": "No se encontraron idiomas.",
   "queueSortBy": "Ordenar por",
   "queueSortName": "Nombre de la cola",

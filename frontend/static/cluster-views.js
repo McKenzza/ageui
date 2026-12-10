@@ -254,6 +254,19 @@ nodesPanel.querySelector(".node-filters").addEventListener("change", event => {
 });
 nodesPanel.querySelector("#node-name-search").addEventListener("input", updateNodes);
 
+for (const field of document.querySelectorAll(".filter-search")) {
+  const input = field.querySelector("input");
+  const clear = field.querySelector(".filter-search-clear");
+  const syncClearButton = () => { clear.hidden = input.value === ""; };
+  input.addEventListener("input", syncClearButton);
+  clear.addEventListener("click", () => {
+    input.value = "";
+    input.focus();
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  syncClearButton();
+}
+
 setInterval(() => {
   for (const panel of [queuesPanel, nodesPanel]) {
     const visible = !panel.hidden || (panel === nodesPanel && queueDetails.open);

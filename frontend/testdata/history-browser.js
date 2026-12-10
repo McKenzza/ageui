@@ -389,6 +389,7 @@ window.addEventListener("load", async () => {
       "the ring did not leave space above and below");
     assert(!get(".queue-slot-legend") && !get(".queue-overview-ram"), "queue overview still shows a legend or overall RAM");
     const queueSearch = get("#queue-name-search");
+    const clearQueueSearch = get("#queues-view .filter-search-clear");
     assertMobileFilters(["#queue-sort-by", "#queue-sort-order"], ["#queue-name-search", ".queue-sort .queue-picker summary"]);
     queueSearch.value = " IDLE ";
     queueSearch.dispatchEvent(new Event("input"));
@@ -400,8 +401,11 @@ window.addEventListener("load", async () => {
     assert(queues().length === 0 && !get(".queue-filter-empty").hidden &&
       overviewSlots.textContent === "—" && slotPercent.textContent === "—" && chart.data.datasets[0].data.join() === "0,0",
       "empty queue search left stale rows or chart data");
-    queueSearch.value = "";
-    queueSearch.dispatchEvent(new Event("input"));
+    assert(!clearQueueSearch.hidden && clearQueueSearch.getAttribute("aria-label") === "Borrar búsqueda",
+      "the queue search clear button was hidden or untranslated");
+    clearQueueSearch.click();
+    assert(queueSearch.value === "" && clearQueueSearch.hidden && document.activeElement === queueSearch &&
+      queues().length > 1 && overviewSlots.textContent !== "—", "clearing the queue search did not restore the rows and chart");
     const picker = get(".queue-picker");
     picker.querySelector("summary").click();
     get('.queue-picker input[value="compute.q"]').click();
@@ -688,10 +692,18 @@ window.addEventListener("load", async () => {
     }
     assert(cpuChart.data.datasets[0].data.join() === "40,88", "availability filtering did not update the CPU ring");
     const availabilitySearch = get("#node-name-search");
+    const clearNodeSearch = get("#nodes-view .filter-search-clear");
     availabilitySearch.value = "node2";
     availabilitySearch.dispatchEvent(new Event("input"));
     assert(visibleNodes() === "" && availabilityCounts() === "1,0,0" && !get(".node-filter-empty").hidden,
       "availability filtering ignored the name query");
+    assert(!clearNodeSearch.hidden, "the node search clear button was hidden");
+    clearNodeSearch.click();
+    assert(availabilitySearch.value === "" && clearNodeSearch.hidden && document.activeElement === availabilitySearch &&
+      visibleNodes() === "node1" && availabilityButtons[2].getAttribute("aria-pressed") === "true" &&
+      cpuChart.data.datasets[0].data.join() === "40,88", "clearing the node search did not preserve the status filter and restore the chart");
+    availabilitySearch.value = "node2";
+    availabilitySearch.dispatchEvent(new Event("input"));
     availabilityButtons[2].click();
     assert(visibleNodes() === "node2" && availabilityButtons.every(button => button.getAttribute("aria-pressed") === "false"),
       "clicking the active availability filter did not clear it");

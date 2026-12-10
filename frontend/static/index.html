@@ -238,10 +238,15 @@
       </div>
       <div class="cluster-content">
         <div class="queue-sort mobile-filter-grid">
-          <label class="mobile-filter-wide">
-            <span data-i18n="queueSortName">Queue name</span>
-            <input id="queue-name-search" type="search">
-          </label>
+          <div class="cluster-search-filter mobile-filter-wide">
+            <label for="queue-name-search" data-i18n="queueSortName">Queue name</label>
+            <div class="filter-search">
+              <input id="queue-name-search" type="search">
+              <button type="button" class="filter-search-clear" data-i18n-aria="clearSearch" aria-label="Clear search" hidden>
+                <span class="semantic-icon icon-close" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
           <details class="queue-picker mobile-filter-wide" hidden>
             <summary><span data-i18n="allQueues">All queues</span></summary>
             <div class="queue-picker-menu">
@@ -320,7 +325,15 @@
       </div>
       <div class="cluster-content">
         <div class="node-filters mobile-filter-grid">
-          <label class="mobile-filter-wide"><span data-i18n="nodeName">Node name</span><input id="node-name-search" type="search"></label>
+          <div class="cluster-search-filter mobile-filter-wide">
+            <label for="node-name-search" data-i18n="nodeName">Node name</label>
+            <div class="filter-search">
+              <input id="node-name-search" type="search">
+              <button type="button" class="filter-search-clear" data-i18n-aria="clearSearch" aria-label="Clear search" hidden>
+                <span class="semantic-icon icon-close" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
           <details id="node-queue-filter" class="queue-picker mobile-filter-wide" hidden>
             <summary><span data-i18n="allQueues">All queues</span></summary>
             <div class="queue-picker-menu">

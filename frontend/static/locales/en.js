@@ -188,6 +188,7 @@ export default {
   "jobWaitingUnclassified": "See the scheduler details for the reported reasons.",
   "jobWaitingNoInfo": "The scheduler did not provide a reason.",
   "languageSearch": "Search languages",
+  "clearSearch": "Clear search",
   "languageNoMatches": "No matching languages.",
   "queueSortBy": "Sort by",
   "queueSortName": "Queue name",

@@ -302,6 +302,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .icon-sign-out::before { content: "\f2f5"; }
 .icon-chevron-left::before { content: "\f053"; }
 .icon-chevron-right::before { content: "\f054"; }
+.icon-close::before { content: "\f00d"; }
 .icon-tasks::before { content: "\f0ae"; }
 .icon-list::before { content: "\f03a"; }
 .icon-server::before { content: "\f233"; }
@@ -866,7 +867,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   gap: .5rem 1rem;
   margin-block-end: 1rem;
 }
-.queue-sort > label { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.queue-sort > :is(label, .cluster-search-filter) { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 
 .queue-cards:not([hidden]) { display: grid; gap: .65rem; }
 .queue-usage {
@@ -998,7 +999,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   gap: .55rem .75rem;
   margin-block-end: 1rem;
 }
-.node-filters > label { display: grid; align-content: end; gap: .25rem; min-inline-size: 0; }
+.node-filters > :is(label, .cluster-search-filter) { display: grid; align-content: end; gap: .25rem; min-inline-size: 0; }
 .node-filters > label :is(input, select) { inline-size: 100%; min-inline-size: 0; }
 .node-filter-empty { color: var(--muted); }
 .node-card-trigger {
@@ -1056,6 +1057,24 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   color: var(--text);
   font: inherit;
 }
+.filter-search { position: relative; min-inline-size: 0; max-inline-size: 100%; }
+.filter-search input[type="search"] { inline-size: 100%; padding-inline-end: 2.5rem; }
+.filter-search input::-webkit-search-cancel-button { display: none; }
+.filter-search-clear {
+  position: absolute;
+  inset-inline-end: .2rem;
+  inset-block: .2rem;
+  inline-size: 2rem;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: .3rem;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.filter-search-clear:not([hidden]) { display: grid; }
+.filter-search-clear:hover { background: var(--selected); color: var(--text); }
 .queue-picker { position: relative; max-inline-size: 100%; }
 .queue-picker summary { cursor: pointer; }
 .queue-picker-menu {
@@ -1099,7 +1118,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
     align-items: end;
     gap: .65rem .75rem;
   }
-  .mobile-filter-grid > :is(label, .job-filter) {
+  .mobile-filter-grid > :is(label, .job-filter, .cluster-search-filter) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: .25rem;

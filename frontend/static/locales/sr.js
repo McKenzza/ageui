@@ -188,6 +188,7 @@ export default {
   "jobWaitingUnclassified": "Razlozi su navedeni u detaljima planera.",
   "jobWaitingNoInfo": "Planer nije naveo razlog čekanja.",
   "languageSearch": "Pretraga jezika",
+  "clearSearch": "Obriši pretragu",
   "languageNoMatches": "Nema pronađenih jezika.",
   "queueSortBy": "Sortiraj po",
   "queueSortName": "Ime reda",
