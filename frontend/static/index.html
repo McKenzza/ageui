@@ -224,12 +224,13 @@
                 <span class="semantic-icon icon-chevron-left" aria-hidden="true"></span>
                 <span data-i18n="historyPrevious">Previous</span>
               </button>
-              <output id="history-page-number" class="history-page-number" hidden></output>
+              <form id="history-page-number" class="history-page-number" hidden>
+                <span id="history-page-prefix" aria-hidden="true"></span>
+                <input id="history-page-input" type="number" min="1" step="1" inputmode="numeric" aria-label="Page 1/1" required>
+                <span id="history-page-suffix" aria-hidden="true"></span>
+              </form>
               <button id="history-next" type="button" disabled>
-                <span class="history-next-label">
-                  <span data-i18n="historyNext">Next</span>
-                  <span data-i18n="historyLoadOlder">Load more</span>
-                </span>
+                <span data-i18n="historyNext">Next</span>
                 <span class="semantic-icon icon-chevron-right" aria-hidden="true"></span>
               </button>
             </div>

@@ -147,14 +147,13 @@ window.fetch = async (input, options) => {
       historyRequests.push(searchParams);
       const older = searchParams.get("older") === "1";
       const expanded = older || searchParams.get("cursor") === "expanded";
-      const next = searchParams.get("cursor") === "next";
+      const selectedPage = Number(searchParams.get("page") ?? "1");
       return Response.json({
-        jobs: [{ ...job, id: next ? 41 : 42 }],
+        jobs: [{ ...job, id: 43 - selectedPage }],
         page_cursor: "current",
         snapshot_cursor: expanded ? "expanded" : "initial",
-        total_pages: expanded || next ? 2 : 1,
-        truncated: !expanded && !next,
-        ...((expanded && !next) ? { next_cursor: "next" } : {}),
+        total_pages: expanded ? 3 : 1,
+        truncated: !expanded,
       });
     }
     case "/api/jobs/history/42":
@@ -194,7 +193,7 @@ window.addEventListener("load", async () => {
         `mobile filter ${selector} does not span the grid at the common height`);
     }
   };
-  const page = () => get("#history-page-number").textContent;
+  const page = () => get("#history-page-input").getAttribute("aria-label");
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
@@ -298,7 +297,7 @@ window.addEventListener("load", async () => {
     get(".job-details-header button").click();
     await waitFor(() => !get("#job-details").open, "memory shortage details did not close");
     get("#show-job-history").click();
-    await waitFor(() => page() === "Page 1/1", "initial history page did not load");
+    await waitFor(() => !get("#history-page-number").hidden && page() === "Page 1/1", "initial history page did not load");
     assert(get("#active-jobs-view").hidden, "active jobs remained visible");
     assert(getComputedStyle(get("#job-status-overview")).display === "none", "active status counters appeared in history");
     assert((getComputedStyle(get(".history-pagination")).position === "fixed") === mobile, "incorrect pagination positioning");
@@ -310,13 +309,39 @@ window.addEventListener("load", async () => {
         "history pagination was not above the mobile navigation");
     }
 
-    assert(get("#history-next").hasAttribute("data-older"), "older action is missing");
+    const historyNext = get("#history-next");
+    const historyPrevious = get("#history-previous");
+    const pageInput = get("#history-page-input");
+    const assertHistoryPageLayout = () => {
+      const bounds = pageInput.getBoundingClientRect();
+      const center = bounds.top + bounds.height / 2;
+      for (const element of [get("#history-page-prefix"), get("#history-page-suffix"), historyPrevious, historyNext]) {
+        const rect = element.getBoundingClientRect();
+        assert(rect.height > 0 && Math.abs(rect.top + rect.height / 2 - center) <= 1,
+          "the page number and navigation buttons did not fit on the same line");
+      }
+    };
+    assertHistoryPageLayout();
+    const nextWidth = historyNext.getBoundingClientRect().width;
+    assert(!historyNext.disabled && pageInput.disabled && historyNext.textContent.trim() === "Next" &&
+      Math.abs(nextWidth - historyPrevious.getBoundingClientRect().width) <= 1,
+      "history navigation did not use equal buttons and the standard next label");
     get("#history-next").click();
-    await waitFor(() => page() === "Page 1/2" && !get("#history-next").disabled, "loading older items did not expand the page count");
-    get("#history-next").click();
-    await waitFor(() => page() === "Page 2/2", "next page did not load");
-    get("#history-previous").click();
-    await waitFor(() => page() === "Page 1/2", "previous page or expanded page count was lost");
+    await waitFor(() => page() === "Page 2/3" && !historyNext.disabled, "Next did not advance after loading older items");
+    assert(historyNext.textContent.trim() === "Next" && Math.abs(historyNext.getBoundingClientRect().width - nextWidth) <= 1,
+      "the next button changed label or size after loading more history");
+    historyPrevious.click();
+    await waitFor(() => page() === "Page 1/3", "previous page or expanded page count was lost");
+    const beforeJump = historyRequests.length;
+    pageInput.value = "3";
+    get("#history-page-number").requestSubmit();
+    await waitFor(() => page() === "Page 3/3" && !pageInput.readOnly, "selecting a later page did not load it");
+    assert(historyRequests.length === beforeJump + 1 && historyRequests.at(-1).get("page") === "3" &&
+      historyRequests.at(-1).get("cursor") === "expanded" && historyNext.disabled,
+      "the page selector replayed intermediate requests or lost the expanded snapshot");
+    pageInput.value = "1";
+    pageInput.dispatchEvent(new Event("change"));
+    await waitFor(() => page() === "Page 1/3" && !pageInput.readOnly, "changing the page number did not return to the first page");
 
     const size = get("#history-limit");
     for (const limit of ["10", "50", "20"]) {
@@ -391,9 +416,10 @@ window.addEventListener("load", async () => {
     const options = document.querySelectorAll(".language-options li:not([hidden]) button");
     assert(options.length === 1 && options[0].lang === "es", "language search did not find Spanish");
     options[0].click();
-    assert(document.documentElement.lang === "es" && page() === "Página 1/2", "language switch did not update history");
+    assert(document.documentElement.lang === "es" && page() === "Página 1/3", "language switch did not update history");
     assert(get('[data-open-panel="language"] img.locale-flag')?.getAttribute("src") === "/flags/es.png", "current locale flag was not updated");
     get("[data-close-settings]").click();
+    assertHistoryPageLayout();
     get('[aria-controls="queues-view"]').click();
     if (mobile) assert(scrollY === 0, "switching tabs left the mobile page scrolled down");
     const queues = () => [...document.querySelectorAll(".queue-usage-name")].map(node => node.textContent);

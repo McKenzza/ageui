@@ -108,7 +108,7 @@ func TestHistoryExecutionRecordsKeepArrayFailuresAndRetriesInSnapshot(t *testing
 	}
 	app := &application{accountingFile: path, accountingBytes: defaultHistoryBytes}
 	app.sessions.start("token", "alice", time.Now().Add(defaultSessionTTL))
-	page, err := app.accounting.page(context.Background(), path, "alice", "", 20, defaultHistoryBytes, historyFilters{}, false, 0)
+	page, err := app.accounting.page(context.Background(), path, "alice", "", 20, defaultHistoryBytes, historyFilters{}, false, 0, 0)
 	if err != nil || len(page.Jobs) != 1 || page.Jobs[0].TaskNumber == nil || *page.Jobs[0].TaskNumber != 1 {
 		t.Fatalf("unexpected history page: %+v, %v", page, err)
 	}

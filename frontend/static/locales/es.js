@@ -353,7 +353,6 @@ export default {
   "schedulerCgroupMemory": "El trabajo superó el límite de memoria de su cgroup y fue terminado por el mecanismo OOM.",
   "schedulerExecution": "Grid Engine registró un fallo después del inicio o un problema en una tarea paralela.",
   "schedulerUnknown": "La aplicación no tiene una descripción para este código. Consulta la referencia de diagnóstico de tu versión de Grid Engine.",
-  "historyLoadOlder": "Cargar más",
   "historyFilters": "Filtros del historial",
   "historySearch": "ID o nombre del trabajo",
   "historyEndedFrom": "Finalizados desde",

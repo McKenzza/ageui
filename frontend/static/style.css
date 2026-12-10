@@ -668,18 +668,43 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   gap: .5rem;
   padding: .65rem;
 }
-.history-pagination { display: contents; }
+.history-pagination {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas: "previous page next";
+  gap: .5rem;
+}
 .history-pagination button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: .35rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
-.history-next-label { display: grid; min-inline-size: 0; }
-.history-next-label > span { grid-area: 1 / 1; align-self: center; }
-#history-next:not([data-older]) [data-i18n="historyLoadOlder"],
-#history-next[data-older] [data-i18n="historyNext"] { visibility: hidden; }
-.history-page-number { margin-inline-start: 0; font-variant-numeric: tabular-nums; }
+#history-previous { grid-area: previous; }
+#history-next { grid-area: next; }
+.history-page-number {
+  grid-area: page;
+  align-self: center;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: .875rem;
+}
+.history-page-number:not([hidden]) { display: flex; align-items: center; }
+.history-page-number > span { white-space: pre; }
+.history-page-number input {
+  appearance: textfield;
+  inline-size: calc(var(--page-digits, 1) * 1ch + .75rem);
+  padding: .2rem .25rem;
+  border: 1px solid var(--field-border);
+  border-radius: .35rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+}
+.history-page-number input::-webkit-inner-spin-button { appearance: none; }
 .history-page-size { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 @media (max-width: 40rem) {
   #refresh-jobs, .jobs-footer .build-number,
@@ -692,19 +717,11 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
     z-index: 1;
     inset-inline: 0;
     inset-block-end: var(--mobile-nav-height);
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    grid-template-areas: "previous page next";
-    align-items: center;
-    gap: .5rem;
     padding: .5rem max(.65rem, env(safe-area-inset-right)) .5rem max(.65rem, env(safe-area-inset-left));
     background: var(--surface);
     border-block-start: 1px solid var(--divider);
   }
-  .history-pagination button { min-block-size: 2.75rem; overflow-wrap: anywhere; }
-  #history-previous { grid-area: previous; }
-  #history-page-number { grid-area: page; text-align: center; }
-  #history-next { grid-area: next; }
+  .history-pagination button, .history-page-number input { min-block-size: 2.75rem; }
 }
 .job-view-tabs {
   display: flex;

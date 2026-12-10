@@ -353,7 +353,6 @@ export default {
   "schedulerCgroupMemory": "जॉब ने cgroup मेमोरी सीमा पार की और cgroup OOM ने उसे समाप्त कर दिया।",
   "schedulerExecution": "Grid Engine ने लॉन्च के बाद विफलता या किसी समानांतर कार्य में समस्या दर्ज की।",
   "schedulerUnknown": "इस शेड्यूलर कोड का विवरण उपलब्ध नहीं है। अपने Grid Engine संस्करण की निदान जानकारी देखें।",
-  "historyLoadOlder": "और लोड करें",
   "historyFilters": "इतिहास फ़िल्टर",
   "historySearch": "जॉब आईडी या नाम",
   "historyEndedFrom": "समाप्ति की पहली तारीख",

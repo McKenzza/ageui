@@ -15,12 +15,14 @@ const status = document.querySelector("#history-status");
 const windowNote = document.querySelector("#history-window");
 const previous = document.querySelector("#history-previous");
 const pageNumber = document.querySelector("#history-page-number");
+const pageInput = document.querySelector("#history-page-input");
+const pagePrefix = document.querySelector("#history-page-prefix");
+const pageSuffix = document.querySelector("#history-page-suffix");
 const next = document.querySelector("#history-next");
 
 let appliedFilters = new URLSearchParams();
 let page;
 let loadedSnapshot = "";
-let cursors = [];
 let currentPage = 0;
 let totalPages = 1;
 let statusKey = "";
@@ -61,16 +63,22 @@ function render() {
   status.textContent = statusKey ? t(statusKey) : "";
   windowNote.hidden = !page?.truncated;
   pageNumber.hidden = !page;
-  const numberFormat = new Intl.NumberFormat(document.documentElement.lang);
-  pageNumber.textContent = page ? t("historyPageNumber", {
-    number: numberFormat.format(currentPage + 1),
-    total: numberFormat.format(totalPages),
-  }) : "";
+  if (page) {
+    const numberFormat = new Intl.NumberFormat(document.documentElement.lang);
+    const total = numberFormat.format(totalPages);
+    const [prefix, suffix] = t("historyPageNumber", { number: "\u0000", total }).split("\u0000");
+    pagePrefix.textContent = prefix;
+    pageSuffix.textContent = suffix;
+    pageInput.value = String(currentPage + 1);
+    pageInput.max = String(totalPages);
+    pageInput.disabled = totalPages === 1;
+    pageInput.readOnly = Boolean(request);
+    pageInput.style.setProperty("--page-digits", String(totalPages).length);
+    pageInput.setAttribute("aria-label", t("historyPageNumber", { number: numberFormat.format(currentPage + 1), total }));
+  }
   previous.disabled = Boolean(request) || currentPage === 0;
-  const hasNextPage = cursors[currentPage + 1] || page?.next_cursor;
-  const older = page?.truncated && !hasNextPage;
-  next.toggleAttribute("data-older", Boolean(older));
-  next.disabled = Boolean(request) || !(hasNextPage || older) || Boolean(statusKey && statusKey !== "historyEmpty");
+  const hasNextPage = page && currentPage + 1 < totalPages;
+  next.disabled = Boolean(request) || !(hasNextPage || page?.truncated) || Boolean(statusKey && statusKey !== "historyEmpty");
   updateFooter();
 }
 
@@ -84,6 +92,7 @@ async function load(targetPage, cursor, older = false) {
   const params = new URLSearchParams(appliedFilters);
   params.set("limit", limit.value);
   if (older) params.set("older", "1");
+  else if (targetPage > 0) params.set("page", String(targetPage + 1));
   const blockBytes = page?.block_bytes || 32 * 2 ** 20;
   const blocks = older ? Math.max(1, Math.min(4, Math.floor(128 * 2 ** 20 / blockBytes))) : 1;
   try {
@@ -104,13 +113,12 @@ async function load(targetPage, cursor, older = false) {
       if (request !== controller) return;
       page = result;
       currentPage = targetPage;
-      cursors[targetPage] = result.page_cursor;
-      if (!cursor || older || result.snapshot_cursor === loadedSnapshot) totalPages = result.total_pages;
-      if (!cursor || older) loadedSnapshot = result.snapshot_cursor;
+      totalPages = result.total_pages;
+      loadedSnapshot = result.snapshot_cursor;
       if (!cursor) updatedAt = Date.now();
       if (!older || !result.truncated || block + 1 === blocks) {
         statusKey = page.jobs.length ? "" : "historyEmpty";
-        break;
+        return true;
       }
       cursor = result.page_cursor;
       render();
@@ -126,7 +134,6 @@ async function load(targetPage, cursor, older = false) {
 }
 
 function resetHistory(cursor) {
-  cursors = [];
   currentPage = 0;
   page = undefined;
   return load(0, cursor);
@@ -182,13 +189,29 @@ activeButton.addEventListener("click", () => showHistory(false));
 historyButton.addEventListener("click", () => showHistory(true));
 limit.addEventListener("change", () => resetHistory(loadedSnapshot));
 previous.addEventListener("click", () => {
-  const targetPage = currentPage - 1;
-  void load(targetPage, cursors[targetPage]);
+  void load(currentPage - 1, loadedSnapshot);
 });
-next.addEventListener("click", () => {
+next.addEventListener("click", async () => {
   const targetPage = currentPage + 1;
-  const cursor = cursors[targetPage] || page.next_cursor;
-  if (cursor) void load(targetPage, cursor);
-  else if (page.truncated) void load(currentPage, page.page_cursor, true);
+  if (targetPage >= totalPages) {
+    if (!page.truncated || !await load(currentPage, page.page_cursor, true)) return;
+  }
+  if (targetPage < totalPages) void load(targetPage, loadedSnapshot);
+});
+
+function choosePage() {
+  if (!page || request) return;
+  const targetPage = pageInput.valueAsNumber - 1;
+  if (!Number.isInteger(targetPage) || targetPage < 0 || targetPage >= totalPages) {
+    pageInput.value = String(currentPage + 1);
+    return;
+  }
+  if (targetPage !== currentPage) void load(targetPage, loadedSnapshot);
+}
+
+pageInput.addEventListener("change", choosePage);
+pageNumber.addEventListener("submit", event => {
+  event.preventDefault();
+  choosePage();
 });
 document.addEventListener("languagechange", render);

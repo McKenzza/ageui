@@ -353,7 +353,6 @@ export default {
   "schedulerCgroupMemory": "Задача превысила лимит памяти cgroup и была завершена механизмом OOM.",
   "schedulerExecution": "Grid Engine зафиксировал сбой после запуска или проблему с параллельной задачей.",
   "schedulerUnknown": "Для этого кода нет расшифровки в приложении. См. справочник диагностики вашей версии Grid Engine.",
-  "historyLoadOlder": "Загрузить ещё",
   "historyFilters": "Фильтры истории",
   "historySearch": "ID или название задачи",
   "historyEndedFrom": "Дата завершения с",

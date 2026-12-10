@@ -353,7 +353,6 @@ export default {
   "schedulerCgroupMemory": "作业超出 cgroup 内存限制，被 cgroup 的 OOM 机制终止。",
   "schedulerExecution": "Grid Engine 记录到启动后的故障或并行任务异常。",
   "schedulerUnknown": "应用中没有此调度器错误码的说明。请查阅当前 Grid Engine 版本的诊断参考。",
-  "historyLoadOlder": "加载更多",
   "historyFilters": "历史筛选",
   "historySearch": "作业 ID 或名称",
   "historyEndedFrom": "完成日期起",

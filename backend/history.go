@@ -26,7 +26,10 @@ const (
 	maxAccountingRecord    = 1 << 20
 )
 
-var errHistoryCursor = errors.New("history cursor outside the current window")
+var (
+	errHistoryCursor = errors.New("history cursor outside the current window")
+	errHistoryPage   = errors.New("history page outside the current window")
+)
 
 type historyJob struct {
 	ID             int64    `json:"id"`
@@ -209,7 +212,7 @@ func historyMonthStart(now time.Time) int64 {
 	return now.AddDate(0, -1, min(0, lastDay-now.Day())).Unix()
 }
 
-func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string, limit int, byteLimit int64, filters historyFilters, older bool, cutoff int64) (historyPage, error) {
+func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string, limit int, byteLimit int64, filters historyFilters, older bool, cutoff int64, pageNumber int) (historyPage, error) {
 	page := historyPage{Jobs: make([]historyJob, 0, limit), BlockBytes: byteLimit}
 	err := idx.read(ctx, path, byteLimit, func(file io.ReaderAt) error {
 		records := idx.recordsForOwner(owner)
@@ -242,7 +245,10 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 			snapshot.first = firstHistoryOffset(records, snapshot.window, snapshot.end)
 			snapshot.expanded = true
 		}
-		page.PageCursor = snapshot.cursor(snapshot.before, snapshot.beforeOlder)
+		if pageNumber > 0 {
+			snapshot.before, snapshot.beforeOlder = snapshot.end, false
+		}
+		start, startOlder := snapshot.before, snapshot.beforeOlder
 		page.Truncated = snapshot.window > 0
 		page.SnapshotCursor = snapshot.cursor(snapshot.end, false)
 		upper := sort.Search(len(records), func(i int) bool { return records[i].offset >= snapshot.end })
@@ -274,7 +280,8 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 					(filters.until != 0 && record.ended >= filters.until) {
 					continue
 				}
-				before := snapshot.alreadyShown(record.offset, isOlder)
+				skipForPage := pageNumber > 0 && matching/limit+1 < pageNumber
+				before := skipForPage || snapshot.alreadyShown(record.offset, isOlder)
 				var line string
 				var job historyJob
 				needsRow := !before && len(page.Jobs) < limit
@@ -288,6 +295,9 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 					}
 				}
 				matching++
+				if skipForPage {
+					start, startOlder = record.offset, isOlder
+				}
 				if before {
 					continue
 				}
@@ -308,6 +318,10 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 			}
 		}
 		page.TotalPages = max(1, (matching+limit-1)/limit)
+		if pageNumber > page.TotalPages {
+			return errHistoryPage
+		}
+		page.PageCursor = snapshot.cursor(start, startOlder)
 		return nil
 	})
 	return page, err
@@ -353,11 +367,22 @@ func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, to
 		writeError(w, http.StatusBadRequest, "invalid_history_filters", "Проверьте значения фильтров истории.")
 		return
 	}
-	page, err := a.accounting.page(r.Context(), a.accountingFile, owner, cursor, limit, a.accountingBytes, filters, cursor != "" && query.Get("older") == "1",
-		historyMonthStart(time.Now()))
+	older := query.Get("older") == "1"
+	pageNumber := 0
+	if query.Has("page") {
+		pageNumber, err = strconv.Atoi(query.Get("page"))
+		if err != nil || pageNumber < 1 || older {
+			writeError(w, http.StatusBadRequest, "invalid_history_page", "Укажите допустимый номер страницы истории.")
+			return
+		}
+	}
+	page, err := a.accounting.page(r.Context(), a.accountingFile, owner, cursor, limit, a.accountingBytes, filters, cursor != "" && older,
+		historyMonthStart(time.Now()), pageNumber)
 	switch {
 	case errors.Is(err, errHistoryCursor):
 		writeError(w, http.StatusConflict, "history_changed", "История изменилась. Откройте первую страницу.")
+	case errors.Is(err, errHistoryPage):
+		writeError(w, http.StatusBadRequest, "invalid_history_page", "Укажите допустимый номер страницы истории.")
 	case err != nil:
 		logHistoryFailure(r.Context(), "list", err)
 		writeError(w, http.StatusServiceUnavailable, "history_unavailable", "История заданий временно недоступна.")

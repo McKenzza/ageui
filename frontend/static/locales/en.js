@@ -353,7 +353,6 @@ export default {
   "schedulerCgroupMemory": "The job exceeded its cgroup memory limit and was killed by the cgroup OOM killer.",
   "schedulerExecution": "Grid Engine recorded a failure after launch or a problem with a parallel task.",
   "schedulerUnknown": "This scheduler code has no description in the app. Check the Grid Engine version's diagnostic reference.",
-  "historyLoadOlder": "Load more",
   "historyFilters": "History filters",
   "historySearch": "Job ID or name",
   "historyEndedFrom": "Ended from",

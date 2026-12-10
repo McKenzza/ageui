@@ -63,6 +63,8 @@ func TestHistoryReadsBoundedWindowAndPagesByOwner(t *testing.T) {
 	}
 	request("limit=10", false, http.StatusUnauthorized)
 	request("limit=500", true, http.StatusBadRequest)
+	request("page=0", true, http.StatusBadRequest)
+	request("page=2&older=1", true, http.StatusBadRequest)
 	request("ended_from=100&ended_before=100", true, http.StatusBadRequest)
 	request("result=unknown", true, http.StatusBadRequest)
 	request("cursor=123.1", true, http.StatusConflict)
@@ -79,6 +81,12 @@ func TestHistoryReadsBoundedWindowAndPagesByOwner(t *testing.T) {
 	if third.TotalPages != 3 || len(third.Jobs) != 3 || third.Jobs[2].ID != 1 || third.NextCursor != "" {
 		t.Fatalf("unexpected final page: %+v", third)
 	}
+	jump := "limit=10&cursor=" + first.SnapshotCursor + "&page="
+	direct := request(jump+"3", true, http.StatusOK)
+	if !reflect.DeepEqual(direct, third) {
+		t.Fatalf("page 3 by number differs from page 3 by cursor: %+v, want %+v", direct, third)
+	}
+	request(jump+"4", true, http.StatusBadRequest)
 	app.accountingBytes = int64(records.Len())
 	aligned := request("limit=50", true, http.StatusOK)
 	if len(aligned.Jobs) != 23 || aligned.Jobs[22].ID != 1 {
@@ -95,7 +103,7 @@ func TestHistoryNormalizesMillisecondsAcrossReadBlocks(t *testing.T) {
 		t.Fatal(err)
 	}
 	var index accountingIndex
-	first, err := index.page(context.Background(), file, "alice", "", 1, defaultHistoryBytes, historyFilters{}, false, 0)
+	first, err := index.page(context.Background(), file, "alice", "", 1, defaultHistoryBytes, historyFilters{}, false, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +112,7 @@ func TestHistoryNormalizesMillisecondsAcrossReadBlocks(t *testing.T) {
 		first.Jobs[0].RuntimeSeconds == nil || *first.Jobs[0].RuntimeSeconds != 333 {
 		t.Fatalf("unexpected normalized first page: %+v", first)
 	}
-	second, err := index.page(context.Background(), file, "alice", first.NextCursor, 1, defaultHistoryBytes, historyFilters{}, false, 0)
+	second, err := index.page(context.Background(), file, "alice", first.NextCursor, 1, defaultHistoryBytes, historyFilters{}, false, 0, 0)
 	if err != nil || len(second.Jobs) != 1 || second.Jobs[0].ID != 41 || second.Jobs[0].Ended != 1796500345 ||
 		second.Jobs[0].RuntimeSeconds == nil || *second.Jobs[0].RuntimeSeconds != 1 {
 		t.Fatalf("unexpected next page: %+v (%v)", second, err)
@@ -143,7 +151,7 @@ func TestHistorySnapshotSurvivesAppendedRecordsAndRejectsRotation(t *testing.T) 
 	}
 	var index accountingIndex
 	read := func(cursor string) (historyPage, error) {
-		return index.page(context.Background(), path, "alice", cursor, 2, int64(len(initial)-5), historyFilters{}, false, 0)
+		return index.page(context.Background(), path, "alice", cursor, 2, int64(len(initial)-5), historyFilters{}, false, 0, 0)
 	}
 	first, err := read("")
 	if err != nil || len(first.Jobs) != 2 || first.Jobs[0].ID != 3 || first.Jobs[1].ID != 2 || first.NextCursor == "" || first.SnapshotCursor == "" {
@@ -166,6 +174,10 @@ func TestHistorySnapshotSurvivesAppendedRecordsAndRejectsRotation(t *testing.T) 
 	second, err := read(first.NextCursor)
 	if err != nil || len(second.Jobs) != 1 || second.Jobs[0].ID != 1 || second.NextCursor != "" {
 		t.Fatalf("second page after append: %+v, %v", second, err)
+	}
+	direct, err := index.page(context.Background(), path, "alice", first.SnapshotCursor, 2, int64(len(initial)-5), historyFilters{}, false, 0, 2)
+	if err != nil || !reflect.DeepEqual(direct, second) {
+		t.Fatalf("page 2 by number after append: %+v, want %+v (%v)", direct, second, err)
 	}
 	back, err := read(first.SnapshotCursor)
 	if err != nil || !reflect.DeepEqual(back, first) {
@@ -218,7 +230,7 @@ func TestHistoryFiltersBeforePaginationAndAfterDeduplication(t *testing.T) {
 	var index accountingIndex
 	read := func(cursor string, filters historyFilters) historyPage {
 		t.Helper()
-		page, err := index.page(context.Background(), path, "alice", cursor, 1, defaultHistoryBytes, filters, false, 0)
+		page, err := index.page(context.Background(), path, "alice", cursor, 1, defaultHistoryBytes, filters, false, 0, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -248,7 +260,7 @@ func TestHistoryLoadsOlderBlocksWithoutRepeatingJobs(t *testing.T) {
 	var index accountingIndex
 	read := func(cursor string, older bool, want ...int64) historyPage {
 		t.Helper()
-		page, err := index.page(context.Background(), path, "alice", cursor, 3, int64(2*len(record(4))+8), historyFilters{}, older, 0)
+		page, err := index.page(context.Background(), path, "alice", cursor, 3, int64(2*len(record(4))+8), historyFilters{}, older, 0, 0)
 		var ids []int64
 		for _, job := range page.Jobs {
 			ids = append(ids, job.ID)
@@ -274,7 +286,7 @@ func TestHistoryLoadsOlderBlocksWithoutRepeatingJobs(t *testing.T) {
 	read(expanded.NextCursor, false, 1)
 	read(expanded.PageCursor, false, 4, 2, 3)
 	filtered, err := index.page(context.Background(), path, "alice", expanded.SnapshotCursor, 3,
-		int64(2*len(record(4))+8), historyFilters{query: "1"}, false, 0)
+		int64(2*len(record(4))+8), historyFilters{query: "1"}, false, 0, 0)
 	if err != nil || len(filtered.Jobs) != 1 || filtered.Jobs[0].ID != 1 || filtered.Truncated {
 		t.Fatalf("applying a filter lost the expanded history: %+v, %v", filtered, err)
 	}
@@ -296,7 +308,7 @@ func TestHistoryMonthAddsOlderRecordsAfterRecentPages(t *testing.T) {
 	var idx accountingIndex
 	read := func(cursor string, limit int, filters historyFilters, older bool) historyPage {
 		t.Helper()
-		page, err := idx.page(context.Background(), path, "alice", cursor, limit, int64(len(past)), filters, older, 100)
+		page, err := idx.page(context.Background(), path, "alice", cursor, limit, int64(len(past)), filters, older, 100, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -326,4 +338,11 @@ func TestHistoryMonthAddsOlderRecordsAfterRecentPages(t *testing.T) {
 	check(final, 5, 2)
 	check(read(final.NextCursor, 1, historyFilters{}, false), 5, 1)
 	check(read(final.SnapshotCursor, 1, historyFilters{until: 100}, false), 3, 4)
+	direct, err := idx.page(context.Background(), path, "alice", final.SnapshotCursor, 1, int64(len(past)), historyFilters{until: 100}, false, 100, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(direct, 3, 2)
+	check(read(direct.PageCursor, 1, historyFilters{until: 100}, false), 3, 2)
+	check(read(direct.NextCursor, 1, historyFilters{until: 100}, false), 3, 1)
 }
