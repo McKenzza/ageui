@@ -124,6 +124,11 @@
             <span data-i18n="pending">Pending</span>
             <strong>0</strong>
           </button>
+          <button type="button" data-job-status="held" aria-pressed="false">
+            <span class="status-dot" data-state="held" aria-hidden="true"></span>
+            <span data-i18n="held">On hold</span>
+            <strong>0</strong>
+          </button>
           <button type="button" data-job-status="suspended" aria-pressed="false">
             <span class="status-dot" data-state="suspended" aria-hidden="true"></span>
             <span data-i18n="suspended">Suspended</span>
@@ -148,6 +153,7 @@
         </nav>
         <div id="active-jobs-view">
           <p id="request-error" class="login-error" role="alert"></p>
+          <p id="job-action-status" class="job-action-status" role="status"></p>
           <section id="jobs-screen" class="panel" aria-label="Job list" data-i18n-aria="jobList" hidden>
             <div class="toolbar mobile-filter-grid">
               <div class="job-filter">
@@ -174,7 +180,7 @@
             </div>
             <div class="table-wrap" tabindex="0" role="region" aria-label="Jobs table" data-i18n-aria="jobsTable">
               <table class="jobs-table" role="table">
-                <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" data-i18n="jobID">ID</th><th scope="col" role="columnheader" data-i18n="jobName">Job name</th><th scope="col" role="columnheader" data-i18n="status">Status</th><th scope="col" role="columnheader" data-i18n="queue">Queue</th><th scope="col" role="columnheader" data-i18n="node">Compute node</th><th scope="col" role="columnheader" data-i18n="slots">Slots</th><th scope="col" role="columnheader" data-i18n="historyRuntime">Run time</th></tr></thead>
+                <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" data-i18n="jobID">ID</th><th scope="col" role="columnheader" data-i18n="jobName">Job name</th><th scope="col" role="columnheader" data-i18n="status">Status</th><th scope="col" role="columnheader" data-i18n="queue">Queue</th><th scope="col" role="columnheader" data-i18n="node">Compute node</th><th scope="col" role="columnheader" data-i18n="slots">Slots</th><th scope="col" role="columnheader" data-i18n="historyRuntime">Run time</th><th class="job-actions-column" scope="col" role="columnheader" data-i18n="jobActions">Actions</th></tr></thead>
                 <tbody id="jobs" role="rowgroup"></tbody>
               </table>
             </div>
@@ -575,6 +581,17 @@
       <button class="settings-action" type="submit" data-i18n="close" autofocus>Close</button>
     </form>
     <div class="job-details-content" id="node-details-content"></div>
+  </dialog>
+  <dialog id="job-cancel-confirmation" class="confirmation" aria-labelledby="job-cancel-heading" aria-describedby="job-cancel-description">
+    <form method="dialog">
+      <h2 id="job-cancel-heading" data-i18n="jobCancel">Cancel job</h2>
+      <p id="job-cancel-description"></p>
+      <p id="job-cancel-error" class="login-error" role="alert"></p>
+      <div class="confirmation-actions">
+        <button class="settings-action" type="button" data-i18n="close" autofocus>Close</button>
+        <button class="job-cancel-confirm" type="submit" data-i18n="jobCancel">Cancel job</button>
+      </div>
+    </form>
   </dialog>
   <dialog id="logout-confirmation" class="confirmation" aria-labelledby="logout-heading">
     <form id="logout" method="post" action="/api/logout">

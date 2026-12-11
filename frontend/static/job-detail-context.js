@@ -151,7 +151,7 @@ export function renderJobContext(job, fields, owner) {
   visibleRows(summary, [
     ["job_number", job.id],
     ["job_name", job.name],
-    ["status", t(job.status)],
+    ["status", job.on_hold && job.status !== "held" ? `${t(job.status)} · ${t("held")}` : t(job.status)],
     ["qname", job.queue],
     ["hostname", job.node],
     ["slots", parallelSlots || slots || job.slots],
@@ -177,7 +177,7 @@ export function renderJobContext(job, fields, owner) {
     timestampRow("end_time", job.end_time),
     runTime == null ? ["ru_wallclock", reportedWallTime] : ["runtime_seconds", formatDuration(runTime)],
   ]);
-  if (job.status === "pending") {
+  if (job.status === "pending" || job.status === "held") {
     handled.add("scheduling info");
     for (const field of dependencyFields) handled.add(field);
   }

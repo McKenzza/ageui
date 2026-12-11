@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 case "$*" in
-  '-xml -u *') cat "$SGE_ROOT/snapshot.xml" ;;
+  '-xml -u *'|'-xml -u alice') cat "$SGE_ROOT/snapshot.xml" ;;
   '-g c') printf '%s\n' 'CLUSTER QUEUE CQLOAD USED RES AVAIL TOTAL aoACDS cdsuE' 'compute.q 0.41 12 2 10 24 0 0' ;;
   '-j 42') cat "$SGE_ROOT/details.txt" ;;
   *) exit 1 ;;

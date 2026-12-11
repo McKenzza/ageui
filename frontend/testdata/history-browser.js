@@ -1,4 +1,7 @@
 const historyRequests = [];
+const jobActionRequests = [];
+let firstJobHeld = false;
+let lastJobCancelled = false;
 let queueHostConfigUnavailable = false;
 const queueHistoryRequests = [];
 const job = {
@@ -10,14 +13,23 @@ window.fetch = async (input, options) => {
   const { pathname, searchParams } = new URL(input, location.origin);
   switch (pathname) {
     case "/api/jobs":
+    case "/api/jobs/refresh":
       return Response.json([
-        { id: 33, name: "waiting job", status: "pending", slots: 4 },
-        { id: 34, name: "unknown wait", status: "pending", slots: 2 },
-        { id: 35, name: "memory wait", status: "pending", slots: 1 },
-        { id: 36, name: "running in compute", status: "running", slots: 2, queue: "compute.q", node: "node1.example.org" },
+        { id: 33, name: "waiting job", status: firstJobHeld ? "held" : "pending", slots: 4, user_hold: firstJobHeld },
+        { id: 34, name: "unknown wait", status: "pending", slots: 2, user_hold: false },
+        { id: 35, name: "memory wait", status: "pending", slots: 1, user_hold: false },
+        { id: 36, name: "running in compute", status: "running", on_hold: true, slots: 2, queue: "compute.q", node: "node1.example.org" },
         { id: 37, name: "suspended in batch", status: "suspended", slots: 1, queue: "batch.q", node: "node2.example.org" },
-        { id: 38, name: "render error", status: "error", slots: 1, queue: "render.q", node: "node3.example.org" },
+        ...(lastJobCancelled ? [] : [{ id: 38, name: "render error", status: "error", slots: 1, queue: "render.q", node: "node3.example.org" }]),
       ], { headers: { "X-AgeUI-Username": "alice" } });
+    case "/api/jobs/33/actions":
+    case "/api/jobs/38/actions": {
+      const request = JSON.parse(options.body);
+      jobActionRequests.push({ pathname, method: options.method, ...request });
+      if (pathname === "/api/jobs/33/actions") firstJobHeld = request.action === "hold";
+      else if (request.action === "cancel") lastJobCancelled = true;
+      return new Response(null, { status: 204 });
+    }
     case "/api/jobs/33":
       return Response.json([{ name: "scheduling info", value: [
         'queue instance "compute.q@node1" dropped because it is full',
@@ -274,6 +286,37 @@ window.addEventListener("load", async () => {
     clearJobFilter("queue-filter");
     assert(jobIDs() === "33,34,35,36,37,38" && jobStatusCount("pending") === "3",
       "clearing the filters did not restore the rows and status counts");
+    const jobAction = (id, action) => get(`#jobs button[data-job-id="${id}"][data-action="${action}"]`);
+    const runningHeldBadges = jobAction(36, "cancel").closest("tr").querySelectorAll(".job-status-badges .badge");
+    assert([...runningHeldBadges].map(badge => badge.textContent).join("/") === "Running/On hold" && jobStatusCount("held") === "0",
+      "a running job with a hold lost its running status or was counted as waiting");
+    const holdJob = jobAction(33, "hold");
+    assert(holdJob.querySelector(".semantic-icon.icon-pause") && !jobAction(36, "hold"), "hold was shown for the wrong jobs");
+    holdJob.click();
+    await waitFor(() => jobAction(33, "resume") && !jobAction(33, "resume").disabled, "the hold button did not update after refreshing");
+    assert(!get("#job-details").open && jobActionRequests[0].action === "hold" && jobActionRequests[0].method === "POST",
+      "the hold button opened details or sent the wrong request");
+    assert(jobStatusCount("held") === "1" && jobStatusCount("pending") === "2" &&
+      jobAction(33, "resume").closest("tr").querySelector(".badge.held").textContent === "On hold",
+      "placing a job on hold did not update its badge or counts");
+    statusButton("held").click();
+    assert(jobIDs() === "33", "the on-hold filter included a running job");
+    statusButton("held").click();
+    jobAction(33, "resume").click();
+    await waitFor(() => jobAction(33, "hold") && !jobAction(33, "hold").disabled, "release did not restore the hold action");
+    assert(jobActionRequests[1].action === "resume" && jobStatusCount("held") === "0" && jobStatusCount("pending") === "3",
+      "releasing the hold did not restore the pending counts");
+    const cancelDialog = get("#job-cancel-confirmation");
+    jobAction(38, "cancel").click();
+    assert(cancelDialog.open && get("#job-cancel-description").textContent.includes("render error") && jobActionRequests.length === 2,
+      "cancel did not ask for confirmation before contacting Grid Engine");
+    cancelDialog.querySelector('button[type="button"]').click();
+    assert(!cancelDialog.open && jobIDs().endsWith(",38"), "dismissing confirmation removed the job");
+    jobAction(38, "cancel").click();
+    cancelDialog.querySelector("form").requestSubmit();
+    await waitFor(() => !cancelDialog.open && !jobAction(38, "cancel"), "confirmed cancellation did not refresh the job list");
+    assert(jobActionRequests[2].action === "cancel" && jobActionRequests[2].name === "render error",
+      "the confirmation did not cancel the selected job");
     const pending = () => document.querySelectorAll("#jobs .job-details-trigger");
     pending()[0].click();
     await waitFor(() => !get("#job-waiting").hidden, "pending job explanation did not load");

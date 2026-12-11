@@ -347,7 +347,10 @@ func TestAgeUIThroughHTTPSFrontend(t *testing.T) {
 	writeFixture(t, dir, "cert.pem", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certificate.Certificate[0]})), 0600)
 	writeFixture(t, dir, "key.pem", string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: key})), 0600)
 
-	start(t, build(t, "backend"), "--listen", backendAddr,
+	writeFixture(t, root, "bin/lx-amd64/qdel", `#!/bin/sh
+test "$#" = 1 && test "$1" = 42
+`, 0o700)
+	_, backendLog := start(t, build(t, "backend"), "--listen", backendAddr,
 		"--ldap-uri", ldapURL, "--ldap-user-dn", "uid={username},ou=people,dc=example,dc=org",
 		"--sge-root", root, "--sge-cell", "default", "--use-tls=false", "--db-driver=none")
 	t.Setenv("AGEUI_TLS_ENABLE", "true")
@@ -395,6 +398,27 @@ func TestAgeUIThroughHTTPSFrontend(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK || resp.Header.Get("X-AgeUI-Username") != "alice" {
 		t.Fatalf("HTTPS jobs request returned %d for %q", resp.StatusCode, resp.Header.Get("X-AgeUI-Username"))
+	}
+	request, err := http.NewRequest(http.MethodPost, origin+"/api/jobs/42/actions",
+		strings.NewReader(`{"action":"cancel","name":"initial"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Origin", origin)
+	action, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer action.Body.Close()
+	if action.StatusCode != http.StatusNoContent {
+		body, _ := io.ReadAll(action.Body)
+		t.Fatalf("HTTPS job cancellation returned %d: %s", action.StatusCode, body)
+	}
+	entry := waitForLog(t, backendLog, action.Header.Get("X-Request-ID"), "grid_engine_job_action")
+	if !strings.Contains(entry, `"username":"alice"`) || !strings.Contains(entry, `"action":"cancel"`) ||
+		!strings.Contains(entry, `"result":"success"`) {
+		t.Fatalf("unexpected job action audit: %s", entry)
 	}
 }
 

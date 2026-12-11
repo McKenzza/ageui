@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"ageui/internal/logging"
@@ -33,6 +34,9 @@ type application struct {
 	sessionTTL      time.Duration
 	jobs            *jobCache
 	jobDetails      func(context.Context, int) ([]jobDetailField, error)
+	liveJobs        func(context.Context, string) (map[string][]job, error)
+	changeJob       func(context.Context, string, int) error
+	jobActions      sync.Map
 	queues          []string
 	queueUsage      queueUsageCache
 	queueHosts      queueHostCache
@@ -81,6 +85,8 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	jobHistoryID, jobHistoryDetails := strings.CutPrefix(r.URL.Path, "/api/jobs/history/")
 	jobHistoryDetails = r.Method == http.MethodGet && jobHistoryDetails && jobHistoryID != "" && !strings.Contains(jobHistoryID, "/")
 	jobDetailsID, jobDetailsRoute := strings.CutPrefix(r.URL.Path, "/api/jobs/")
+	jobActionID, jobActionRoute := strings.CutSuffix(jobDetailsID, "/actions")
+	jobActionRoute = r.Method == http.MethodPost && jobDetailsRoute && jobActionRoute && jobActionID != "" && !strings.Contains(jobActionID, "/")
 	jobDetailsRoute = r.Method == http.MethodGet && !jobHistory && jobDetailsRoute && jobDetailsID != "" && !strings.Contains(jobDetailsID, "/")
 	queueList := r.Method == http.MethodGet && r.URL.Path == "/api/queues"
 	queueUsage := r.Method == http.MethodGet && r.URL.Path == "/api/queues/usage"
@@ -90,8 +96,8 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	nodeList := r.Method == http.MethodGet && r.URL.Path == "/api/nodes"
 	metricsHistory := (r.Method == http.MethodGet || r.Method == http.MethodPost) && r.URL.Path == "/api/metrics/history"
 	switch {
-	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || jobHistory || jobHistoryDetails || jobDetailsRoute || metricsHistory:
-		if (manualRefresh || (metricsHistory && r.Method == http.MethodPost)) && r.Header.Get("Origin") != a.origin {
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || jobHistory || jobHistoryDetails || jobDetailsRoute || jobActionRoute || metricsHistory:
+		if r.Method == http.MethodPost && r.Header.Get("Origin") != a.origin {
 			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
 			return
 		}
@@ -113,6 +119,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if jobDetailsRoute {
 			a.serveJobDetails(w, r, token, owner, jobDetailsID)
+			return
+		}
+		if jobActionRoute {
+			a.serveJobAction(w, r, token, owner, jobActionID)
 			return
 		}
 		if queueList {
@@ -287,7 +297,8 @@ func main() {
 	updatedAt := time.Now()
 	cache := &jobCache{byOwner: initialJobs, byQueue: summarizeQueueJobs(initialJobs), query: engine.jobs, lastRefresh: updatedAt, updatedAt: updatedAt}
 	go cache.refreshInBackground(ctx)
-	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails, queues: queues, nodes: nodes,
+	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails,
+		liveJobs: engine.jobsFor, changeJob: engine.changeJob, queues: queues, nodes: nodes,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL}
 	app.metricsEnabled = cfg.metrics.driver != "none"
 	app.metrics, err = openMetrics(cfg.metrics)

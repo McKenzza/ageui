@@ -23,6 +23,13 @@ type job struct {
 	StartTime      string  `json:"start_time,omitempty"`
 	StartedAt      int64   `json:"started_at,omitempty"`
 	SubmissionTime string  `json:"submission_time,omitempty"`
+	OnHold         bool    `json:"on_hold,omitempty"`
+	UserHold       *bool   `json:"user_hold,omitempty"`
+	Deleting       bool    `json:"deleting,omitempty"`
+}
+
+func (j job) waiting() bool {
+	return j.Status == "pending" || j.Status == "held"
 }
 
 type jobCache struct {
@@ -34,6 +41,13 @@ type jobCache struct {
 	refreshDone chan struct{}
 	lastRefresh time.Time
 	updatedAt   time.Time
+	changedAt   time.Time
+}
+
+func (c *jobCache) markChanged() {
+	c.mu.Lock()
+	c.changedAt = time.Now()
+	c.mu.Unlock()
 }
 
 func (c *jobCache) forOwner(owner string) ([]job, bool, time.Time) {
@@ -108,6 +122,13 @@ func (c *jobCache) refresh(done chan struct{}) {
 		queues = summarizeQueueJobs(jobs)
 	}
 	c.mu.Lock()
+	if started.Before(c.changedAt) {
+		// A mutation completed while this query was in flight. Keep callers
+		// waiting for a snapshot taken after that mutation.
+		time.AfterFunc(time.Until(started.Add(minGridEngineRefreshInterval)), func() { c.refresh(done) })
+		c.mu.Unlock()
+		return
+	}
 	c.stale = err != nil
 	if err == nil {
 		c.byOwner = jobs

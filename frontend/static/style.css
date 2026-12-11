@@ -15,6 +15,9 @@
   --running-text: #165640;
   --pending-bg: #fdf0cd;
   --pending-text: #724a06;
+  --held-bg: #f0e7ff;
+  --held-text: #57348c;
+  --held-dot: #8054bd;
   --error-bg: #fce5e9;
   --error-text: #8d2537;
   --selected: #e8efff;
@@ -44,6 +47,9 @@
   --running-text: #a4e7ca;
   --pending-bg: #493618;
   --pending-text: #f7d795;
+  --held-bg: #392852;
+  --held-text: #e5d2ff;
+  --held-dot: #b397ef;
   --error-bg: #492634;
   --error-text: #ffb8c5;
   --selected: #2c4161;
@@ -103,6 +109,8 @@ td:nth-child(2) { font-weight: 600; }
 .badge { display: inline-block; border-radius: 1rem; padding: .18rem .65rem; font-size: .875rem; }
 .running { background: var(--running-bg); color: var(--running-text); }
 .pending { background: var(--pending-bg); color: var(--pending-text); }
+.held { background: var(--held-bg); color: var(--held-text); }
+.job-status-badges { display: flex; flex-wrap: wrap; gap: .25rem; }
 .error { background: var(--error-bg); color: var(--error-text); }
 .suspended, .unknown { background: var(--selected); color: var(--text); }
 .empty { padding: 0 1rem; }
@@ -314,6 +322,9 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .icon-tasks::before { content: "\f0ae"; }
 .icon-list::before { content: "\f03a"; }
 .icon-server::before { content: "\f233"; }
+.icon-pause::before { content: "\f04c"; }
+.icon-play::before { content: "\f04b"; }
+.icon-stop-circle::before { content: "\f28d"; }
 .theme-sun::before { content: "\f185"; }
 .theme-moon::before { content: "\f186"; }
 #refresh-jobs {
@@ -403,6 +414,17 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .job-filter > span { font-weight: 600; }
 .job-filter:has(.queue-picker[hidden]) { display: none; }
 #jobs-screen:has(.job-filter .queue-picker[open]) { overflow: visible; }
+.job-actions-column { inline-size: 7rem; text-align: end; }
+.job-actions { display: flex; justify-content: flex-end; gap: .35rem; }
+.job-action-button { background: var(--surface); color: var(--text); border-color: var(--field-border); }
+.job-action-button:hover { background: var(--selected); }
+.job-action-button:disabled { opacity: .45; cursor: default; }
+.job-action-button[data-action="cancel"] { color: var(--error-text); }
+.job-cancel-confirm { background: var(--error-text); color: var(--surface); }
+.job-action-status { margin-block: .5rem; color: var(--text); }
+.job-action-status:empty { display: none; }
+.job-action-status[data-error] { color: var(--error-text); }
+#job-cancel-description { overflow-wrap: anywhere; }
 .job-details-row { cursor: pointer; }
 .job-details-trigger {
   padding: 0;
@@ -608,6 +630,9 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   .jobs-table.history-table tbody tr {
     grid-template-areas: "id finished" "name name" "queue node" "record runtime" "exit failure";
   }
+  #jobs .job-cell-jobActions { grid-column: 1 / -1; }
+  .job-cell-jobActions > .job-cell-label { display: none; }
+  .job-action-button { inline-size: 2.75rem; block-size: 2.75rem; }
   .job-cell-historyLastRecord { grid-area: record; }
   .job-cell-historyRuntime { grid-area: runtime; }
   .job-cell-historyFinished { grid-area: finished; }
@@ -1127,6 +1152,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 :is(.node-status-dot, .status-dot)[data-state="up"] { background: #16a34a; }
 :is(.node-status-dot, .status-dot)[data-state="down"] { background: #dc2626; }
 .status-dot[data-state="suspended"] { background: var(--utilization-history-line); }
+.status-dot[data-state="held"] { background: var(--held-dot); }
 .status-dot[data-state="unknown"] { background: var(--muted); }
 .node-card-metric {
   display: grid;

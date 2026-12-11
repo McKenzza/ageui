@@ -48,7 +48,12 @@ type qstatJob struct {
 }
 
 func (g *gridEngine) jobs(ctx context.Context) (map[string][]job, error) {
-	query := exec.CommandContext(ctx, g.qstat, "-xml", "-u", "*")
+	return g.jobsFor(ctx, "*")
+}
+
+func (g *gridEngine) queryJobs(ctx context.Context, user string, options ...string) (map[string][]job, error) {
+	args := append([]string{"-xml", "-u", user}, options...)
+	query := exec.CommandContext(ctx, g.qstat, args...)
 	query.Env = g.env
 	output, err := query.Output()
 	if err != nil {
@@ -56,6 +61,42 @@ func (g *gridEngine) jobs(ctx context.Context) (map[string][]job, error) {
 	}
 
 	return parseGridEngineJobs(output)
+}
+
+func (g *gridEngine) jobsFor(ctx context.Context, user string) (map[string][]job, error) {
+	jobs, err := g.queryJobs(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	for _, list := range jobs {
+		for _, job := range list {
+			if job.Status == "held" {
+				g.markUserHolds(ctx, user, jobs)
+				return jobs, nil
+			}
+		}
+	}
+	return jobs, nil
+}
+
+func (g *gridEngine) markUserHolds(ctx context.Context, user string, jobs map[string][]job) {
+	// A plain qstat state only indicates that some kind of hold is present.
+	held, err := g.queryJobs(ctx, user, "-s", "hu")
+	if err != nil {
+		return
+	}
+	for owner, list := range jobs {
+		byID := make(map[int]struct{}, len(held[owner]))
+		for _, job := range held[owner] {
+			byID[job.ID] = struct{}{}
+		}
+		for i := range list {
+			if list[i].waiting() {
+				_, userHold := byID[list[i].ID]
+				list[i].UserHold = &userHold
+			}
+		}
+	}
 }
 
 func parseGridEngineJobs(output []byte) (map[string][]job, error) {
@@ -88,11 +129,17 @@ func parseGridEngineJobs(output []byte) (map[string][]job, error) {
 				return nil, fmt.Errorf("Grid Engine job XML is missing its owner or job number")
 			}
 			queue, node := splitQueueInstance(entry.Queue)
-			byOwner[entry.Owner] = append(byOwner[entry.Owner], job{
+			current := job{
 				ID: entry.ID, Name: entry.Name, Status: jobStatus(entry.State, entry.Category),
 				Queue: queue, Node: node, Slots: entry.Slots,
 				StartTime: entry.StartTime, StartedAt: gridEngineStartTime(entry.StartTime), SubmissionTime: entry.SubmissionTime,
-			})
+				OnHold: strings.ContainsAny(entry.State, "hH"), Deleting: strings.ContainsRune(entry.State, 'd'),
+			}
+			if current.Status == "pending" {
+				userHold := false
+				current.UserHold = &userHold
+			}
+			byOwner[entry.Owner] = append(byOwner[entry.Owner], current)
 		}
 	}
 	return byOwner, nil
@@ -115,7 +162,9 @@ func jobStatus(state, category string) string {
 		return "suspended"
 	case strings.ContainsAny(state, "rt"):
 		return "running"
-	case strings.ContainsAny(state, "wqh"):
+	case strings.ContainsAny(state, "hH"):
+		return "held"
+	case strings.ContainsAny(state, "wq"):
 		return "pending"
 	case category == "running" || category == "pending":
 		return category

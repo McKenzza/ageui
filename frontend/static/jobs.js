@@ -9,6 +9,7 @@ import { jobDetailLabel } from "./job-detail-help.js";
 import { summarizeWaiting } from "./job-waiting.js";
 import { refreshInterval } from "./settings.js";
 import { createFilterPicker } from "./filter-picker.js";
+import { createJobActions } from "./job-actions.js";
 
 let allJobs = [];
 let configuredQueues = [];
@@ -25,6 +26,7 @@ const nodeFilter = createFilterPicker(document.querySelector("#node-filter"), re
 const body = document.querySelector("#jobs");
 const count = document.querySelector("#count");
 const empty = document.querySelector("#empty");
+const jobActions = createJobActions(refreshAfterJobAction);
 
 const jobDetails = document.querySelector("#job-details");
 const jobDetailsStatus = document.querySelector("#job-details-status");
@@ -77,7 +79,7 @@ const waitingDetails = document.querySelector("#job-waiting-details");
 const waitingOutput = document.querySelector("#job-waiting-output");
 
 function renderWaiting(job, fields) {
-  waiting.hidden = job.status !== "pending" || !fields;
+  waiting.hidden = !fields || !["pending", "held"].includes(job.status);
   if (waiting.hidden) {
     waitingDetails.open = false;
     return;
@@ -207,13 +209,20 @@ function jobRow(job) {
   const row = document.createElement("tr");
   row.setAttribute("role", "row");
 
-  const badge = document.createElement("span");
-  badge.classList.add("badge", job.status);
-  badge.textContent = t(job.status);
+  const statuses = [job.status];
+  if (job.on_hold && job.status !== "held") statuses.push("held");
+  const badges = document.createElement("span");
+  badges.className = "job-status-badges";
+  for (const status of statuses) {
+    const badge = document.createElement("span");
+    badge.classList.add("badge", status);
+    badge.textContent = t(status);
+    badges.append(badge);
+  }
 
   jobCell(row, "jobID", String(job.id));
   jobCell(row, "jobName", jobDetailsButton(row, job, `/api/jobs/${encodeURIComponent(job.id)}`));
-  jobCell(row, "status", badge);
+  jobCell(row, "status", badges);
   jobCell(row, "queue", job.queue ?? "—");
   jobCell(row, "node", shortNode(job.node) || "—");
   jobCell(row, "slots", String(job.slots));
@@ -221,6 +230,7 @@ function jobRow(job) {
   if (job.started_at) duration.dataset.startedAt = job.started_at;
   updateJobDuration(duration, Date.now() / 1000);
   jobCell(row, "historyRuntime", duration);
+  jobCell(row, "jobActions", jobActions(job));
   return row;
 }
 
@@ -303,6 +313,7 @@ let historyRefresh;
 let statusTimer;
 let timer;
 let refreshing = false;
+let jobsRefreshInFlight;
 let manualCooldown = false;
 let signedOut = false;
 
@@ -408,8 +419,18 @@ async function loadQueueCatalog() {
   }
 }
 
-async function refreshJobs(manual = false) {
-  if (document.hidden || refreshing || signedOut) return;
+function refreshJobs(manual = false) {
+  if ((!manual && document.hidden) || refreshing || signedOut) return;
+  jobsRefreshInFlight = loadJobs(manual);
+  return jobsRefreshInFlight;
+}
+
+async function refreshAfterJobAction() {
+  await jobsRefreshInFlight;
+  await (refreshJobs(true) ?? jobsRefreshInFlight);
+}
+
+async function loadJobs(manual) {
   clearTimeout(timer);
   refreshing = true;
   updateRefreshButton();

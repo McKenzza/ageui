@@ -1,0 +1,134 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+
+	"ageui/internal/logging"
+)
+
+// The read-only qstat filter must use a literal account name.
+var jobActionOwner = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
+
+type jobActionRequest struct {
+	Action         string `json:"action"`
+	Name           string `json:"name"`
+	SubmissionTime string `json:"submission_time"`
+	StartTime      string `json:"start_time"`
+}
+
+func (request jobActionRequest) matches(job job, id int) bool {
+	return job.ID == id && job.Name == request.Name &&
+		(request.SubmissionTime == "" || job.SubmissionTime == request.SubmissionTime) &&
+		(request.StartTime == "" || job.StartTime == request.StartTime)
+}
+
+func (request jobActionRequest) allowed(job job) bool {
+	if job.Deleting {
+		return false
+	}
+	if request.Action == "cancel" {
+		return true
+	}
+	return job.waiting() && job.UserHold != nil && *job.UserHold == (request.Action == "resume")
+}
+
+func (g *gridEngine) changeJob(ctx context.Context, action string, id int) error {
+	if id <= 0 {
+		return fmt.Errorf("invalid job target")
+	}
+	var name string
+	var args []string
+	switch action {
+	case "hold":
+		name, args = "qhold", []string{"-h", "u"}
+	case "resume":
+		name, args = "qrls", []string{"-h", "u"}
+	case "cancel":
+		name = "qdel"
+	default:
+		return fmt.Errorf("invalid job action")
+	}
+	// A user selector can broaden a mutation to other jobs owned by that
+	// account. The caller has verified ownership and supplies one ID only.
+	args = append(args, strconv.Itoa(id))
+	command := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), name), args...)
+	command.Env = g.env
+	return command.Run()
+}
+
+func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, token, owner, rawID string) {
+	id, err := strconv.Atoi(rawID)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusNotFound, "job_not_found", "Задача не найдена.")
+		return
+	}
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != "application/json" {
+		writeError(w, http.StatusBadRequest, "invalid_job_action", "Некорректное действие над задачей.")
+		return
+	}
+	var request jobActionRequest
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil || decoder.Decode(new(any)) != io.EOF ||
+		(request.Action != "hold" && request.Action != "resume" && request.Action != "cancel") {
+		writeError(w, http.StatusBadRequest, "invalid_job_action", "Некорректное действие над задачей.")
+		return
+	}
+	logger := logging.RequestLogger(r.Context()).With("job_id", id, "action", request.Action)
+	if !jobActionOwner.MatchString(owner) {
+		logger.WarnContext(r.Context(), "grid_engine_job_action", "result", "invalid_owner")
+		writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
+		return
+	}
+	jobs, _, _ := a.jobs.forOwner(owner)
+	if !slices.ContainsFunc(jobs, func(job job) bool { return job.ID == id }) {
+		writeError(w, http.StatusNotFound, "job_not_found", "Задача не найдена.")
+		return
+	}
+	if _, busy := a.jobActions.LoadOrStore(id, struct{}{}); busy {
+		writeError(w, http.StatusConflict, "job_action_conflict", "Другое действие над задачей ещё выполняется.")
+		return
+	}
+	defer a.jobActions.Delete(id)
+	ctx, cancel := context.WithTimeout(r.Context(), gridEngineTimeout)
+	defer cancel()
+	live, err := a.liveJobs(ctx, owner)
+	if err != nil {
+		logger.WarnContext(r.Context(), "grid_engine_job_action", "result", "lookup_failed", "timeout", ctx.Err() == context.DeadlineExceeded)
+		writeError(w, http.StatusBadGateway, "job_action_unavailable", "Не удалось проверить состояние задачи.")
+		return
+	}
+	if !slices.ContainsFunc(live[owner], func(job job) bool { return job.ID == id }) {
+		logger.WarnContext(r.Context(), "grid_engine_job_action", "result", "not_found")
+		writeError(w, http.StatusNotFound, "job_not_found", "Задача не найдена.")
+		return
+	}
+	if !slices.ContainsFunc(live[owner], func(job job) bool { return request.matches(job, id) && request.allowed(job) }) {
+		logger.InfoContext(r.Context(), "grid_engine_job_action", "result", "job_changed")
+		writeError(w, http.StatusConflict, "job_action_conflict", "Состояние задачи изменилось. Обновите список.")
+		return
+	}
+	if _, signedIn := a.sessions.owner(token); !signedIn {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
+		return
+	}
+	if err := a.changeJob(ctx, request.Action, id); err != nil {
+		logger.WarnContext(r.Context(), "grid_engine_job_action", "result", "command_failed", "timeout", ctx.Err() == context.DeadlineExceeded)
+		writeError(w, http.StatusBadGateway, "job_action_failed", "Grid Engine не подтвердил действие над задачей.")
+		return
+	}
+	a.jobs.markChanged()
+	logger.InfoContext(r.Context(), "grid_engine_job_action", "result", "success")
+	w.WriteHeader(http.StatusNoContent)
+}
