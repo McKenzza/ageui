@@ -27,10 +27,10 @@ The backend can store queue and node metrics in SQLite or PostgreSQL. Storage is
 
 | Variable | Flag | Required | Example | Purpose |
 | --- | --- | --- | --- | --- |
-| `AGEUI_DB_DRIVER` | `--db-driver` | No | `sqlite` | Metrics database. Accepts `none` (default), `sqlite`, or `postgres`. |
+| `AGEUI_DB_DRIVER` | `--db-driver` | No | `sqlite` | Database for metrics and job sharing. Accepts `none` (default), `sqlite`, or `postgres`. |
 | `AGEUI_METRICS_WRITE` | `--metrics-write` | No | `true` | Enables schema creation, collection and retention cleanup on this replica. Defaults to `false`. |
 | `AGEUI_METRICS_RETENTION` | `--metrics-retention` | No | `720h` | Retention period on the writer. Defaults to 30 days. Minimum `1m`. |
-| `AGEUI_METRICS_CLUSTER_ID` | `--metrics-cluster-id` | No | `production-ge` | Stable identifier used to partition data. Defaults to the Grid Engine cell. Use a distinct identifier for each cluster sharing a database. |
+| `AGEUI_METRICS_CLUSTER_ID` | `--metrics-cluster-id` | No | `production-ge` | Stable identifier that partitions metrics and job links. Defaults to the Grid Engine cell. Use a distinct identifier for each cluster sharing a database. |
 
 #### SQLite
 
@@ -91,6 +91,12 @@ export AGEUI_DB_POSTGRES_SSLMODE=verify-full
 The writer records the first successful shared poll per queue or node per UTC minute. Minute samples cover the latest 24 hours. Each complete five-minute UTC interval older than that is moved to the rollup table, with averages, the latest observed state, the number of measurements and peak percentages for the three utilization charts. An interval with no successful measurements stays a gap. Existing data compacts in batches after the upgraded writer starts. Expired samples are deleted at startup and once per hour. If the database is unavailable, the live views keep working and the writer tries again on the next poll. [Metrics history API](api.md#metrics-history)
 
 For retention longer than one day, estimate up to 1,440 minute samples per object for the latest day and 288 rollups per object per older day. Multiplying by the number of queues and nodes gives the row count. The byte size depends on the fields included in each sample and rollup. SQLite reuses freed pages, so the file may retain its size after compaction.
+
+#### Job sharing
+
+Selecting SQLite or PostgreSQL also enables the **Share job** section in active and completed job cards. Sharing works independently of `AGEUI_METRICS_WRITE`. The backend stores links in `ageui_job_shares` and scopes them by `AGEUI_METRICS_CLUSTER_ID`. A link expires 24 hours after creation. The backend deletes expired rows at startup and once per minute while it is running.
+
+For PostgreSQL, the first backend to initialize sharing needs permission to create the table and index. Other backend roles serving links need `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on `ageui_job_shares`. The permissions on the metrics tables can remain read-only on the metrics reader replicas. [Job sharing API](api.md#job-sharing)
 
 ## Frontend
 

@@ -311,6 +311,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 }
 .icon-clock::before { content: "\f017"; }
 .icon-sync::before { content: "\f2f1"; }
+.icon-share::before { content: "\f1e0"; }
 .icon-user::before { content: "\f007"; }
 .icon-globe::before { content: "\f0ac"; }
 .icon-adjust::before { content: "\f042"; }
@@ -437,13 +438,13 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   overflow-wrap: anywhere;
   cursor: pointer;
 }
-:is(#job-details, #node-details, #queue-details, #utilization-history) {
-  inline-size: min(64rem, calc(100% - 2rem));
+:is(#job-details, #node-details, #queue-details, #utilization-history, #job-share) {
+  inline-size: min(var(--details-width, 64rem), calc(100% - 2rem));
   max-block-size: calc(100dvh - 2rem);
   padding: 0;
   overflow: hidden;
 }
-:is(#job-details, #node-details, #queue-details, #utilization-history)[open] { display: flex; flex-direction: column; }
+:is(#job-details, #node-details, #queue-details, #utilization-history, #job-share)[open] { display: flex; flex-direction: column; }
 .job-details-header {
   display: flex;
   flex: none;
@@ -462,7 +463,11 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   padding: 1rem;
 }
 @media (max-width: 40rem) {
-  :is(#job-details, #node-details, #queue-details, #utilization-history) {
+  html:has(> body.jobs-page #job-share[open]) {
+    overflow: hidden;
+    scrollbar-gutter: auto;
+  }
+  :is(#job-details, #node-details, #queue-details, #utilization-history, #job-share) {
     position: fixed;
     inset: 0;
     inline-size: 100%;
@@ -1440,3 +1445,27 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 #queue-details-nodes .queue-instance-state[data-rank="0"] { color: var(--error-text); }
 #queue-details-nodes .queue-instance-state[data-rank="1"] { color: var(--pending-text); }
 .queue-instance-slots, .queue-instance-metrics { grid-column: 1 / -1; font-size: .875rem; }
+
+#job-share { --details-width: 38rem; }
+.job-details-header-actions { display: flex; align-items: center; gap: .5rem; }
+#job-share-trigger { inline-size: 2.75rem; }
+#job-share p { margin-block: .5rem; color: var(--muted); }
+#job-share-message:empty { margin: 0; }
+.job-share-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.job-share-actions button { min-block-size: 2.75rem; }
+#job-share-link {
+  inline-size: 100%;
+  margin-block-end: .5rem;
+  padding: .5rem .65rem;
+  border: 1px solid var(--field-border);
+  border-radius: .45rem;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+.shared-job { max-width: 44rem; }
+.shared-job h2 { margin-block: 0 1rem; overflow-wrap: anywhere; }
+#shared-job-status:empty { margin-block-end: 1rem; }
+.job-share-record-note { color: var(--muted); font-size: .875rem; }
+
+.shared-job .job-details-trigger { overflow-wrap: anywhere; }

@@ -72,15 +72,15 @@ script_file: /work/job.sh
 	rec := request("/api/jobs/42", "session")
 	var got []jobDetailField
 	want := []jobDetailField{
-		{"submission_time", "Thu Mar 11 19:58:35 2011"},
-		{"owner", "alice"}, {"uid", "1000"}, {"group", "engineering"}, {"gid", "100"},
-		{"cwd", "/work"}, {"submit_cmd", "qsub -pe threads 4 job.sh"},
-		{"parallel environment", "threads range: 4"}, {"jid_predecessor_list", "17,18"},
-		{"jid_ad_predecessor_list", "19"}, {"job_class", "simulation"}, {"ar_id", "7"},
-		{"checkpoint_name", "saved"}, {"hard resource_list", "h_vmem=4G"},
-		{"usage 1", "cpu=00:00:00, mem=0.00000 GBs,\nmaxvmem=8.008M"},
-		{"usage 2", "cpu=00:00:02"}, {"binding 1", "node1=0,1:1,0,\nnode2=0,0"},
-		{"exec_binding_list 1", "node1=SCCTt"}, {"script_file", "/work/job.sh"},
+		{Name: "submission_time", Value: "Thu Mar 11 19:58:35 2011"},
+		{Name: "owner", Value: "alice"}, {Name: "uid", Value: "1000"}, {Name: "group", Value: "engineering"}, {Name: "gid", Value: "100"},
+		{Name: "cwd", Value: "/work"}, {Name: "submit_cmd", Value: "qsub -pe threads 4 job.sh"},
+		{Name: "parallel environment", Value: "threads range: 4"}, {Name: "jid_predecessor_list", Value: "17,18"},
+		{Name: "jid_ad_predecessor_list", Value: "19"}, {Name: "job_class", Value: "simulation"}, {Name: "ar_id", Value: "7"},
+		{Name: "checkpoint_name", Value: "saved"}, {Name: "hard resource_list", Value: "h_vmem=4G"},
+		{Name: "usage 1", Value: "cpu=00:00:00, mem=0.00000 GBs,\nmaxvmem=8.008M"},
+		{Name: "usage 2", Value: "cpu=00:00:02"}, {Name: "binding 1", Value: "node1=0,1:1,0,\nnode2=0,0"},
+		{Name: "exec_binding_list 1", Value: "node1=SCCTt"}, {Name: "script_file", Value: "/work/job.sh"},
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK || !reflect.DeepEqual(got, want) {
 		t.Fatalf("unexpected details: %d %s (decode: %v)", rec.Code, rec.Body.String(), err)

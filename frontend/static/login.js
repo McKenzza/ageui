@@ -1,4 +1,5 @@
 import { t } from "./i18n.js";
+import { shareToken } from "./job-share-link.js";
 
 const form = document.querySelector(".login-form");
 const message = document.querySelector(".login-error");
@@ -34,7 +35,8 @@ form.addEventListener("submit", async event => {
       body: new URLSearchParams(new FormData(form)),
     });
     if (response.ok) {
-      location.replace("/");
+      const token = shareToken();
+      location.replace(token ? `/s#${token}` : "/");
       return;
     }
     const result = await response.json();

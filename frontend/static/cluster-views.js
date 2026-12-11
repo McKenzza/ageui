@@ -1,6 +1,6 @@
 import { formatMemory } from "./memory-size.js";
 import { t } from "./i18n.js";
-import { renderNodeCards } from "./node-cards.js";
+import { renderNodeCards, showNodeDetails } from "./node-cards.js";
 import { queueDetails, showQueueDetails, updateQueueDetails } from "./queue-details.js";
 import { createFilterPicker } from "./filter-picker.js";
 import { renderQueueSlotChart } from "./queue-slot-chart.js";
@@ -23,6 +23,11 @@ const queueOverview = queuesPanel.querySelector(".queue-overview");
 let queueUsage;
 let nodeSnapshot;
 const selectedNodeAvailability = new Set();
+const params = new URLSearchParams(location.search);
+const queueNameToOpen = params.get("queue");
+const nodeNameToOpen = params.get("node");
+let pendingDetails = queueNameToOpen ? { panel: queuesPanel, name: queueNameToOpen } :
+  nodeNameToOpen ? { panel: nodesPanel, name: nodeNameToOpen } : undefined;
 
 function slotUsage(slots) {
   return slots?.total_slots > 0 ? slots.used_slots / slots.total_slots : undefined;
@@ -111,12 +116,7 @@ function renderQueueUsage() {
     title.dataset.queue = name;
     title.textContent = name;
     title.setAttribute("aria-haspopup", "dialog");
-    title.addEventListener("click", () => {
-      showQueueDetails(queue, queueNodeSnapshot(), catalogs.get(nodesPanel));
-      if (!nodeSnapshot?.updated_at && catalogs.get(nodesPanel) !== "catalogLoading") {
-        void loadCatalog(nodesPanel);
-      }
-    });
+    title.addEventListener("click", () => openQueueDetails(queue));
     const summary = document.createElement("span");
     summary.className = "queue-usage-summary";
     row.append(title, summary);
@@ -165,6 +165,39 @@ function renderQueueUsage() {
   list.hidden = queues.length === 0;
 }
 
+function openQueueDetails(queue) {
+  showQueueDetails(queue, queueNodeSnapshot(), catalogs.get(nodesPanel));
+  if (!nodeSnapshot?.updated_at && catalogs.get(nodesPanel) !== "catalogLoading") {
+    void loadCatalog(nodesPanel);
+  }
+}
+
+function openLinkedDetails(panel) {
+  if (pendingDetails?.panel !== panel || panel.hidden) return;
+  const name = pendingDetails.name;
+  pendingDetails = undefined;
+  if (panel === queuesPanel) {
+    const queue = queueUsage.find(queue => queue.name === name);
+    if (queue) {
+      openQueueDetails(queue);
+      return;
+    }
+  } else {
+    const requested = name.toLowerCase();
+    const nodes = nodeSnapshot.nodes;
+    let node = nodes.find(node => node.name.toLowerCase() === requested);
+    if (!node && !requested.includes(".")) {
+      const matches = nodes.filter(({ name }) => name.toLowerCase().split(".")[0] === requested);
+      if (matches.length === 1) node = matches[0];
+    }
+    if (node) {
+      showNodeDetails(node, nodeSnapshot);
+      return;
+    }
+  }
+  catalogs.set(panel, "clusterDetailMissing");
+}
+
 function queueNodeSnapshot() {
   if (nodeSnapshot && catalogs.get(nodesPanel) === "catalogUnavailable") return { ...nodeSnapshot, stale: true };
   return nodeSnapshot;
@@ -210,6 +243,7 @@ async function loadCatalog(panel) {
       updateNodes();
       catalogs.set(panel, entries.updated_at ? (entries.nodes.length ? "" : "catalogEmpty") : "nodeSnapshotUnavailable");
     }
+    openLinkedDetails(panel);
   } catch {
     catalogs.set(panel, "catalogUnavailable");
   }
@@ -305,3 +339,7 @@ document.addEventListener("languagechange", () => {
   refreshQueueDetails();
   for (const panel of catalogs.keys()) renderCatalogStatus(panel);
 });
+
+if (pendingDetails) {
+  document.querySelector(`.cluster-nav button[aria-controls="${pendingDetails.panel.id}"]`).click();
+}

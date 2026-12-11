@@ -439,7 +439,13 @@
   <dialog id="job-details" class="confirmation" aria-labelledby="job-details-heading">
     <form method="dialog" class="job-details-header">
       <h2 id="job-details-heading" data-i18n="jobDetails">Job details</h2>
-      <button class="settings-action" type="submit" data-i18n="close" autofocus>Close</button>
+      <div class="job-details-header-actions">
+        <button id="job-share-trigger" class="settings-action" type="button" aria-haspopup="dialog"
+                aria-controls="job-share" aria-label="Share job" data-i18n-aria="jobShare" hidden>
+          <span class="semantic-icon icon-share" aria-hidden="true"></span>
+        </button>
+        <button class="settings-action" type="submit" data-i18n="close" autofocus>Close</button>
+      </div>
     </form>
     <div class="job-details-content">
       <p id="job-details-status" role="status"></p>
@@ -504,6 +510,24 @@
         <summary data-i18n="jobAdditionalTitle">Additional details</summary>
         <dl class="job-details-fields"></dl>
       </details>
+    </div>
+  </dialog>
+  <dialog id="job-share" class="confirmation" aria-labelledby="job-share-heading">
+    <form method="dialog" class="job-details-header">
+      <h2 id="job-share-heading" data-i18n="jobShare">Share job</h2>
+      <button class="settings-action" type="submit" data-i18n="close" autofocus>Close</button>
+    </form>
+    <div class="job-details-content">
+      <p data-i18n="jobShareInfo">Anyone signed in with the link can view this job, including its submission command, for 24 hours.</p>
+      <p id="job-share-expiry" role="status" hidden></p>
+      <p id="job-share-replace-note" data-i18n="jobShareReplaceNote" hidden>Replace the link to get an address you can copy here.</p>
+      <input id="job-share-link" type="url" readonly hidden data-i18n-aria="jobShareLink" aria-label="Job link">
+      <div class="job-share-actions">
+        <button type="button" class="settings-action" id="job-share-create" data-i18n="jobShareCreate">Create link</button>
+        <button type="button" class="settings-action" id="job-share-copy" data-i18n="jobShareCopy" hidden>Copy link</button>
+        <button type="button" class="settings-action" id="job-share-revoke" data-i18n="jobShareRevoke" hidden>Revoke link</button>
+      </div>
+      <p id="job-share-message" role="status"></p>
     </div>
   </dialog>
   <dialog id="queue-details" class="confirmation" aria-labelledby="queue-details-heading">

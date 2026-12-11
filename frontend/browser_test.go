@@ -4,7 +4,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"html/template"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -16,10 +18,6 @@ import (
 )
 
 func TestHistoryInBrowser(t *testing.T) {
-	chrome := os.Getenv("AGEUI_TEST_CHROME")
-	if chrome == "" {
-		t.Fatal("set AGEUI_TEST_CHROME to the path of a Chromium or Chrome binary")
-	}
 	files, err := fs.Sub(assets, "static")
 	if err != nil {
 		t.Fatal(err)
@@ -41,29 +39,123 @@ func TestHistoryInBrowser(t *testing.T) {
 	server := httptest.NewServer(mux)
 	defer server.Close()
 
-	for _, width := range []int{500, 1366} {
-		t.Run(fmt.Sprint(width), func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-			defer cancel()
-			args := []string{
-				"--headless", "--no-first-run", "--disable-background-networking", "--disable-dev-shm-usage",
-				"--user-data-dir=" + t.TempDir(), fmt.Sprintf("--window-size=%d,900", width),
-				"--virtual-time-budget=5000", "--dump-dom",
-			}
-			if os.Getenv("AGEUI_TEST_CHROME_NO_SANDBOX") == "1" {
-				args = append(args, "--no-sandbox")
-			}
-			output, err := exec.CommandContext(ctx, chrome, append(args, server.URL)...).CombinedOutput()
-			for _, line := range strings.Split(string(output), "\n") {
+	for _, tc := range []struct {
+		name, path string
+		width      int
+	}{
+		{"500", "/", 500}, {"1366", "/", 1366},
+		{"queue link", "/?queue=compute.q", 1366}, {"node link", "/?node=node1.example.org", 500},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			output := dumpBrowserPage(t, server.URL+tc.path, tc.width)
+			for _, line := range strings.Split(output, "\n") {
 				if !strings.Contains(line, "<body") || !strings.Contains(line, "data-browser-result=") {
 					continue
 				}
-				if err == nil && strings.Contains(line, `data-browser-result="passed"`) {
+				if strings.Contains(line, `data-browser-result="passed"`) {
 					return
 				}
-				t.Fatalf("browser checks failed (%v): %s", err, strings.TrimSpace(line))
+				t.Fatalf("browser checks failed: %s", strings.TrimSpace(line))
 			}
-			t.Fatalf("browser did not report a result (%v)", err)
+			t.Fatal("browser did not report a result")
 		})
 	}
+}
+
+func TestSharedJobInBrowser(t *testing.T) {
+	files, err := fs.Sub(assets, "static")
+	if err != nil {
+		t.Fatal(err)
+	}
+	login, err := fs.ReadFile(files, "login.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := template.Must(template.ParseFS(assets, "templates/error.html"))
+	mux := http.NewServeMux()
+	mux.Handle("/", pageHandler(files, view))
+	mux.HandleFunc("GET /login", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, strings.Replace(string(login), "</head>", `<script src="/share-login-fixture.js" defer></script></head>`, 1))
+	})
+	mux.HandleFunc("GET /share-login-fixture.js", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript")
+		fmt.Fprint(w, `window.addEventListener("load", () => {
+			document.querySelector("#username").value = "viewer";
+			document.querySelector("#password").value = "test";
+			document.querySelector(".login-form").requestSubmit();
+		});`)
+	})
+	mux.HandleFunc("POST /api/login", func(w http.ResponseWriter, r *http.Request) {
+		if r.FormValue("username") != "viewer" || r.FormValue("password") != "test" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: "test_session", Value: "viewer", Path: "/"})
+		w.WriteHeader(http.StatusNoContent)
+	})
+	token := strings.Repeat("A", 22)
+	waitingToken := strings.Repeat("B", 22)
+	mux.HandleFunc("POST /api/job-shares/resolve", func(w http.ResponseWriter, r *http.Request) {
+		if cookie, err := r.Cookie("test_session"); err != nil || cookie.Value != "viewer" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		var payload struct{ Token string }
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || (payload.Token != token && payload.Token != waitingToken) {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if payload.Token == waitingToken {
+			fmt.Fprintf(w, `{"job":{"id":43,"name":"Waiting for a node","status":"pending","waiting_reasons":[{"key":"jobWaitingHostMemory","values":{"host":"node-c04","resource":"m_mem_free","requested":"1500G","available":"515.747G"}}]},"expires_at":%d}`,
+				time.Now().Add(time.Hour).Unix())
+			return
+		}
+		fmt.Fprintf(w, `{"job":{"id":42,"name":"Viewer's simulation","status":"completed","owner":"alice","submit_cmd":"qsub simulation.sh","slots":3,"queue":"compute.q","node":"node42.example.org","failed":0,"exit_status":0},"expires_at":%d,"using_saved_data":true}`,
+			time.Now().Add(time.Hour).Unix())
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	body := dumpBrowserPage(t, server.URL+"/s#"+token, 500)
+	if !strings.Contains(body, `id="shared-job-name">Viewer's simulation</h2>`) ||
+		!strings.Contains(body, "Showing the job data saved when the link was created.") ||
+		!strings.Contains(body, ">alice</dd>") || !strings.Contains(body, ">qsub simulation.sh</dd>") ||
+		!strings.Contains(body, `href="/?node=node42.example.org"`) || !strings.Contains(body, ">node42</a>") ||
+		!strings.Contains(body, `href="/?queue=compute.q"`) ||
+		!strings.Contains(body, `id="shared-job-waiting" class="job-waiting" aria-labelledby="shared-job-waiting-heading" hidden`) {
+		t.Fatal("shared job did not open after signing in or rendered incorrect fields")
+	}
+
+	waiting := dumpBrowserPage(t, server.URL+"/s#"+waitingToken, 500)
+	if !strings.Contains(waiting, "Possible reasons for waiting") ||
+		!strings.Contains(waiting, "Not enough memory on node-c04") ||
+		!strings.Contains(waiting, "requested 1500G, available 515.747G") ||
+		strings.Contains(waiting, `id="shared-job-waiting" class="job-waiting" aria-labelledby="shared-job-waiting-heading" hidden`) {
+		t.Fatal("shared pending job did not show the waiting summary")
+	}
+}
+
+func dumpBrowserPage(t *testing.T, url string, width int) string {
+	t.Helper()
+	chrome := os.Getenv("AGEUI_TEST_CHROME")
+	if chrome == "" {
+		t.Fatal("set AGEUI_TEST_CHROME to the path of a Chromium or Chrome binary")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	args := []string{
+		"--headless", "--no-first-run", "--disable-background-networking", "--disable-dev-shm-usage",
+		"--user-data-dir=" + t.TempDir(), fmt.Sprintf("--window-size=%d,900", width),
+		"--force-prefers-reduced-motion", "--virtual-time-budget=5000", "--dump-dom",
+	}
+	if os.Getenv("AGEUI_TEST_CHROME_NO_SANDBOX") == "1" {
+		args = append(args, "--no-sandbox")
+	}
+	output, err := exec.CommandContext(ctx, chrome, append(args, url)...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("browser failed: %v", err)
+	}
+	return string(output)
 }

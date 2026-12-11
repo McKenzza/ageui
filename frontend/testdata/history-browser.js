@@ -1,6 +1,7 @@
 const historyRequests = [];
 const jobActionRequests = [];
 let firstJobHeld = false;
+let shareExpires = 0;
 let lastJobCancelled = false;
 let queueHostConfigUnavailable = false;
 const queueHistoryRequests = [];
@@ -37,7 +38,7 @@ window.fetch = async (input, options) => {
         'queue instance "compute.q@node2" dropped because it is full',
         'unrecognized scheduler message',
         'Job is in hold state',
-      ].join("\n") },
+      ].join("\n"), waiting_reasons: [{ key: "jobWaitingHold" }, { key: "jobWaitingSlots", count: 2 }] },
       { name: "jid_predecessor_list", value: "30, 31, 30" },
       { name: "jid_ad_predecessor_list", value: "32" },
       { name: "jid_request_list", value: "submit-*" }]);
@@ -50,7 +51,10 @@ window.fetch = async (input, options) => {
         'All queues dropped because of overload or full',
         '(-l hostname=node-c04,m_mem_free=1500G,versionOS=8|7) cannot run at host "node-c04" because',
         'it offers only hc:m_mem_free=515.747G',
-      ].join("\n") }, { name: "hard resource_list", value: "h_vmem=64G,m_mem_free=1500G" },
+      ].join("\n"), waiting_reasons: [{
+        key: "jobWaitingHostMemory",
+        values: { host: "node-c04", resource: "m_mem_free", requested: "1500G", available: "515.747G" },
+      }] }, { name: "hard resource_list", value: "h_vmem=64G,m_mem_free=1500G" },
       { name: "parallel environment", value: "mpi range: 8-32" }]);
     case "/api/jobs/36":
       return Response.json([
@@ -168,12 +172,27 @@ window.fetch = async (input, options) => {
         truncated: !expanded,
       });
     }
+    case "/api/job-shares":
+      if (options.method === "GET") {
+        return shareExpires ? Response.json({ expires_at: shareExpires, link_id: "fixture-link" }) : new Response(null, { status: 204 });
+      }
+      if (options.method === "DELETE") {
+        shareExpires = 0;
+        return new Response(null, { status: 204 });
+      }
+      const share = JSON.parse(options.body);
+      if (share.submission_time !== String(job.submission_time) || share.include_submit_cmd !== true) {
+        return new Response(null, { status: 400 });
+      }
+      shareExpires = Math.floor(Date.now() / 1000) + 86400;
+      return Response.json({ token: "A".repeat(22), expires_at: shareExpires, link_id: "fixture-link" }, { status: 201 });
     case "/api/jobs/history/42":
       return Response.json({ fields: [
         { name: "cwd", value: "/work/alice" }, { name: "project", value: "simulation" }, { name: "department", value: "NONE" },
         { name: "granted_pe", value: "mpi" }, { name: "slots", value: "16" }, { name: "arid", value: "19" },
         { name: "start_time", value: "2026-12-08T10:00:00Z" },
-      ], records: [{ record_number: 1, start_time: 1700000100, end_time: 1700000200, failed: 0, exit_status: 0, runtime_seconds: 100 }] });
+      ], records: [{ record_number: 1, start_time: 1700000100, end_time: 1700000200, failed: 0, exit_status: 0, runtime_seconds: 100 }] },
+      { headers: { "X-AgeUI-Job-Sharing": "true" } });
     default:
       return new Response(null, { status: 404 });
   }
@@ -209,6 +228,15 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
+    const linked = new URLSearchParams(location.search);
+    if (linked.has("queue") || linked.has("node")) {
+      const kind = linked.has("queue") ? "queue" : "node";
+      await waitFor(() => get(`#${kind}-details`).open, `linked ${kind} card did not open`);
+      const expected = kind === "queue" ? "compute.q" : "node1";
+      assert(get(`#${kind}-details-heading`).textContent === expected, `wrong linked ${kind} card opened`);
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     const topbar = get(".topbar");
     const mobileTitle = get(".mobile-view-title");
     const toolbar = get(".cluster-toolbar");
@@ -237,6 +265,7 @@ window.addEventListener("load", async () => {
           button.height >= 44 && hit && control.contains(hit), "a mobile navigation control was misaligned or obstructed");
       }
       window.scrollTo(0, 320);
+      window.dispatchEvent(new Event("scroll"));
       assert(scrollY > 0 && toolbar.getBoundingClientRect().top === bounds.top,
         "mobile navigation moved when the page scrolled");
       await waitFor(() => parseFloat(getComputedStyle(mobileTitle).fontSize) < expandedFont,
@@ -245,6 +274,7 @@ window.addEventListener("load", async () => {
       assert(scrolledBounds.top === topbarBounds.top && scrolledBounds.height === topbarBounds.height,
         "the top bar moved or resized while its title shrank");
       window.scrollTo(0, 0);
+      window.dispatchEvent(new Event("scroll"));
       await waitFor(() => parseFloat(getComputedStyle(mobileTitle).fontSize) === expandedFont,
         "the mobile title did not return to its full size");
     }
@@ -328,12 +358,12 @@ window.addEventListener("load", async () => {
     assert(!get("#job-waiting-details").open, "scheduler details should be collapsed");
     get("#job-waiting-details summary").click();
     assert(get("#job-waiting-details").open && get("#job-waiting-output").textContent.includes("unrecognized scheduler message"), "raw scheduler messages are unavailable");
-    get(".job-details-header button").click();
+    get("#job-details .job-details-header button[type=submit]").click();
     await waitFor(() => !get("#job-details").open, "waiting job details did not close");
     pending()[1].click();
     await waitFor(() => !get("#job-waiting").hidden, "missing scheduler information state did not load");
     assert(!get("#job-waiting-note").hidden && get("#job-waiting-details").hidden, "missing scheduler information was not handled");
-    get(".job-details-header button").click();
+    get("#job-details .job-details-header button[type=submit]").click();
     await waitFor(() => !get("#job-details").open, "second waiting job details did not close");
     pending()[2].click();
     await waitFor(() => !get("#job-waiting").hidden, "memory shortage explanation did not load");
@@ -355,7 +385,7 @@ window.addEventListener("load", async () => {
     requirements.querySelector("summary").click();
     assert(!requirements.open, "the default scheduling section could not be collapsed");
 
-    get(".job-details-header button").click();
+    get("#job-details .job-details-header button[type=submit]").click();
     await waitFor(() => !get("#job-details").open, "memory shortage details did not close");
     get("#show-job-history").click();
     await waitFor(() => !get("#history-page-number").hidden && page() === "Page 1/1", "initial history page did not load");
@@ -433,6 +463,38 @@ window.addEventListener("load", async () => {
       "completed job did not prioritize its result and collapse the detail sections");
     assert(detailValues("#job-result-fields").join("|") === "0|0" && !get("#job-executions").hidden &&
       !get("#job-executions").open, "latest result omitted zero codes or opened the full execution records");
+    const shareTrigger = get("#job-share-trigger");
+    assert(!shareTrigger.hidden && shareTrigger.nextElementSibling.type === "submit" &&
+      shareTrigger.querySelector(".icon-share"), "job card is missing the share icon beside Close");
+    get("#job-share-trigger").click();
+    await waitFor(() => get("#job-share").open && !get("#job-share-create").disabled, "share section did not open");
+    get("#job-share-create").click();
+    await waitFor(() => !get("#job-share-link").hidden, "share link was not displayed");
+    assert(get("#job-share-link").value === location.origin + "/s#" + "A".repeat(22) &&
+      get("#job-share-create").textContent === "Replace link" && !get("#job-share-expiry").hidden,
+      "share controls show the wrong link or expiration state");
+    const shareBounds = get("#job-share").getBoundingClientRect();
+    if (mobile) {
+      assert(shareBounds.top === 0 && shareBounds.left === 0 &&
+        shareBounds.width === innerWidth && shareBounds.height === innerHeight,
+        `share dialog bounds ${shareBounds.left},${shareBounds.top} ${shareBounds.width}x${shareBounds.height} did not fill ${innerWidth}x${innerHeight}`);
+    } else {
+      const buttons = ["#job-share-create", "#job-share-copy", "#job-share-revoke"];
+      const buttonTops = buttons.map(selector => get(selector).getBoundingClientRect().top);
+      assert(shareBounds.width > 400 && buttonTops.every(top => top === buttonTops[0]),
+        "share actions did not fit in one desktop row");
+    }
+    get("#job-share .job-details-header button").click();
+    await waitFor(() => !get("#job-share").open && document.activeElement === shareTrigger, "share dialog did not restore focus");
+    get("#job-details .job-details-header button[type=submit]").click();
+    await waitFor(() => !get("#job-details").open, "job details did not close");
+    trigger().click();
+    await waitFor(() => !shareTrigger.hidden && get("#job-details").open, "reopened job card did not load");
+    shareTrigger.click();
+    await waitFor(() => !get("#job-share-copy").hidden && !get("#job-share-copy").disabled, "the current link could not be copied after reopening");
+    get("#job-share-revoke").click();
+    await waitFor(() => get("#job-share-link").hidden && get("#job-share-expiry").hidden, "revoked link stayed visible");
+    get("#job-share .job-details-header button").click();
     get("#job-executions summary").click();
     assert(get("#job-executions").open, "execution records could not be expanded");
     const timing = get("#job-timing");
@@ -451,7 +513,7 @@ window.addEventListener("load", async () => {
     assert([...get("#job-details").querySelectorAll("dt")].every(term => term.querySelector("button[aria-description]")) &&
       get("#job-execution-list").querySelectorAll("dt button").length === 5,
       "some job detail or execution record fields are missing accessible help");
-    get(".job-details-header button").click();
+    get("#job-details .job-details-header button[type=submit]").click();
     await waitFor(() => !get("#job-details").open && document.activeElement === trigger(), "closing details did not restore focus");
 
     settingsTrigger.click();
@@ -825,7 +887,7 @@ window.addEventListener("load", async () => {
     await waitFor(() => topologyDetails.querySelector(".cpu-topology-sockets")?.children.length === 1, "the parallel job could not switch hosts");
     assert(assigned().length === 1 && assigned()[0].querySelectorAll('.cpu-topology-threads [data-assigned="true"]').length === 1,
       "the placement mask did not preserve partial thread binding");
-    get("#job-details button").click();
+    get("#job-details .job-details-header button[type=submit]").click();
     await waitFor(() => !get("#job-details").open, "active job card could not close");
     get('[aria-controls="nodes-view"]').click();
     assert(mobileTitle.textContent === "Nodos", "the mobile title did not follow the nodes tab");
@@ -1085,7 +1147,7 @@ window.addEventListener("load", async () => {
       "09 декабря 2026 09:35:47|09 декабря 2026 09:35:47|09 декабря 2026 10:15:32",
       "mixed scheduler timestamp formats were not normalized in Russian");
     assert(get("#job-placement").open && get("#job-submission").open, "new card did not restore default open states");
-    get("#job-details button").click();
+    get("#job-details .job-details-header button[type=submit]").click();
     await waitFor(() => !get("#job-details").open, "Russian job card could not close");
     get('[aria-controls="queues-view"]').click();
     get('.queue-usage-name[data-queue="compute.q"]').click();

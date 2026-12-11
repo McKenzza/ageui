@@ -13,8 +13,9 @@ import (
 )
 
 type jobDetailField struct {
-	Name  string `json:"name"`
-	Value string `json:"value"`
+	Name           string             `json:"name"`
+	Value          string             `json:"value"`
+	WaitingReasons []jobWaitingReason `json:"waiting_reasons,omitempty"`
 }
 
 var jobDetailNames = []string{
@@ -100,6 +101,30 @@ func (a *application) serveJobDetails(w http.ResponseWriter, r *http.Request, to
 	}
 
 	// The snapshot can outlive a job. Verify the live record before exposing any fields.
+	if !verifiedJobDetails(fields, owner, id) {
+		writeError(w, http.StatusNotFound, "job_not_found", "Задание не найдено.")
+		return
+	}
+	if _, signedIn := a.sessions.owner(token); !signedIn {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
+		return
+	}
+	fields = slices.DeleteFunc(fields, func(field jobDetailField) bool {
+		return field.Name == "job_number" || field.Value == ""
+	})
+	for i := range fields {
+		if fields[i].Name == "scheduling info" {
+			fields[i].WaitingReasons = summarizeJobWaiting(schedulingInfo(fields), false)
+			break
+		}
+	}
+	if a.shares != nil {
+		w.Header().Set("X-AgeUI-Job-Sharing", "true")
+	}
+	writeJSON(w, http.StatusOK, fields)
+}
+
+func verifiedJobDetails(fields []jobDetailField, owner string, id int) bool {
 	var owners, ids int
 	var liveOwner, liveID string
 	for _, field := range fields {
@@ -112,16 +137,5 @@ func (a *application) serveJobDetails(w http.ResponseWriter, r *http.Request, to
 			liveID = field.Value
 		}
 	}
-	if owners != 1 || ids != 1 || liveOwner != owner || liveID != strconv.Itoa(id) {
-		writeError(w, http.StatusNotFound, "job_not_found", "Задание не найдено.")
-		return
-	}
-	if _, signedIn := a.sessions.owner(token); !signedIn {
-		writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
-		return
-	}
-	fields = slices.DeleteFunc(fields, func(field jobDetailField) bool {
-		return field.Name == "job_number" || field.Value == ""
-	})
-	writeJSON(w, http.StatusOK, fields)
+	return owners == 1 && ids == 1 && liveOwner == owner && liveID == strconv.Itoa(id)
 }

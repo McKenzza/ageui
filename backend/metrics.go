@@ -30,6 +30,14 @@ type metricsStore struct {
 }
 
 func openMetrics(cfg metricsConfig) (*metricsStore, error) {
+	db, err := openDatabase(cfg, cfg.write)
+	if db == nil || err != nil {
+		return nil, err
+	}
+	return &metricsStore{db: db, cfg: cfg}, nil
+}
+
+func openDatabase(cfg metricsConfig, write bool) (*sql.DB, error) {
 	var db *sql.DB
 	switch cfg.driver {
 	case "none":
@@ -40,7 +48,7 @@ func openMetrics(cfg metricsConfig) (*metricsStore, error) {
 			return nil, err
 		}
 		mode := "ro"
-		if cfg.write {
+		if write {
 			mode = "rwc"
 		}
 		query := url.Values{"mode": {mode}, "_pragma": {"busy_timeout(3000)"}}
@@ -58,9 +66,9 @@ func openMetrics(cfg metricsConfig) (*metricsStore, error) {
 		db = sql.OpenDB(connector)
 		db.SetMaxOpenConns(4)
 	default:
-		return nil, fmt.Errorf("unknown metrics database driver")
+		return nil, fmt.Errorf("unknown database driver")
 	}
-	return &metricsStore{db: db, cfg: cfg}, nil
+	return db, nil
 }
 
 func (store *metricsStore) canWrite() bool {

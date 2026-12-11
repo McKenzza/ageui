@@ -75,6 +75,9 @@ func pageHandler(files fs.FS, view *template.Template) http.HandlerFunc {
 			name = "index.html"
 		case "/login":
 			page = "login.html"
+		case "/s":
+			w.Header().Set("Cache-Control", "no-store")
+			page = "shared-job.html"
 		case "/docs/api":
 			page = "api-docs.html"
 		case "/changelog":

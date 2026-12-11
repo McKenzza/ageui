@@ -23,6 +23,7 @@ func TestErrorPages(t *testing.T) {
 	}{
 		{http.MethodGet, "/", 200, "jobs-screen"},
 		{http.MethodGet, "/login", 200, "loginHeading"},
+		{http.MethodGet, "/s", 200, "shared-job-card"},
 		{http.MethodGet, "/docs/api", 200, "POST /api/login"},
 		{http.MethodHead, "/docs/api", 200, ""},
 		{http.MethodGet, "/changelog", 200, "dc2cc47"},

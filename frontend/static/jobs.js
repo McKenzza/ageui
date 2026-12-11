@@ -1,4 +1,3 @@
-import { complexLabel, knownComplex } from "./complex-help.js";
 import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 import { formatDuration } from "./duration.js";
 import { t } from "./i18n.js";
@@ -6,10 +5,11 @@ import { renderJobContext, renderDependencies } from "./job-detail-context.js";
 import { renderJobBinding, resetJobBinding } from "./job-binding.js";
 import { formatJobTimestamp } from "./job-timestamp.js";
 import { jobDetailLabel } from "./job-detail-help.js";
-import { summarizeWaiting } from "./job-waiting.js";
+import { renderWaitingReasons } from "./job-waiting.js";
 import { refreshInterval } from "./settings.js";
 import { createFilterPicker } from "./filter-picker.js";
 import { createJobActions } from "./job-actions.js";
+import { clearShareLinks, setShareTarget } from "./job-share-controls.js";
 
 let allJobs = [];
 let configuredQueues = [];
@@ -85,22 +85,8 @@ function renderWaiting(job, fields) {
     return;
   }
   const output = fields.filter(field => field.name === "scheduling info").map(field => field.value).join("\n").trim();
-  const reasons = summarizeWaiting(output);
-  const number = new Intl.NumberFormat(document.documentElement.lang);
-  dismissTooltipWithin(waitingReasons);
-  waitingReasons.replaceChildren(...reasons.map(({ key, count, environment, values }) => {
-    const item = document.createElement("li");
-    if (knownComplex(values?.resource)) {
-      const marker = "\u0000";
-      const [before, after] = t(key, { ...values, resource: marker }).split(marker);
-      item.append(before, complexLabel(values.resource, values.resource), after ?? "");
-    } else {
-      item.textContent = t(key, values ?? { environment });
-    }
-    if (count) item.textContent += ` · ${t("jobWaitingQueueCount", { count: number.format(count) })}`;
-    return item;
-  }));
-  waitingReasons.hidden = reasons.length === 0;
+  const reasons = fields.find(field => field.waiting_reasons)?.waiting_reasons ?? [];
+  renderWaitingReasons(waitingReasons, reasons);
   const hasDependencies = renderDependencies(fields);
   waitingNote.hidden = reasons.length !== 0 || hasDependencies;
   waitingNote.textContent = t(output ? "jobWaitingUnclassified" : "jobWaitingNoInfo");
@@ -110,6 +96,7 @@ function renderWaiting(job, fields) {
 
 async function showJobDetails(job, trigger, endpoint) {
   jobDetailsRequest?.abort();
+  setShareTarget();
   resetJobBinding();
   const request = new AbortController();
   jobDetailsRequest = request;
@@ -146,6 +133,11 @@ async function showJobDetails(job, trigger, endpoint) {
       renderJobContext(job, details.fields, currentUser.textContent);
       renderExecutions(details.records);
     }
+    if (response.headers.get("X-AgeUI-Job-Sharing") === "true") {
+      const fields = Array.isArray(details) ? details : details.fields;
+      const submitted = fields.find(field => field.name === "submission_time")?.value ?? job.submission_time;
+      if (submitted) setShareTarget({ id: job.id, submission_time: String(submitted) });
+    }
     jobDetailsStatus.textContent = "";
   } catch {
     if (!request.signal.aborted && jobDetails.open) {
@@ -157,6 +149,7 @@ async function showJobDetails(job, trigger, endpoint) {
 jobDetails.addEventListener("close", () => {
   if (jobDetails.open) return;
   jobDetailsRequest?.abort();
+  setShareTarget();
   resetJobBinding();
   const target = jobDetailsTrigger?.isConnected ? jobDetailsTrigger : jobDetailsRegion;
   target?.focus();
@@ -441,7 +434,8 @@ async function loadJobs(manual) {
       signal: AbortSignal.timeout(manual ? 18000 : 15000),
     });
     if (response.status === 401) {
-      signedOut = true;
+      clearShareLinks();
+    signedOut = true;
       location.replace("/login");
       return;
     }

@@ -47,6 +47,7 @@ type application struct {
 	accountingBytes int64
 	metricsEnabled  bool
 	metrics         *metricsStore
+	shares          *jobShareStore
 }
 
 func (a *application) cookie(value string, maxAge int) *http.Cookie {
@@ -95,14 +96,21 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	nodeTopology := r.Method == http.MethodGet && r.URL.Path == "/api/nodes/topology"
 	nodeList := r.Method == http.MethodGet && r.URL.Path == "/api/nodes"
 	metricsHistory := (r.Method == http.MethodGet || r.Method == http.MethodPost) && r.URL.Path == "/api/metrics/history"
+	shareManagement := r.URL.Path == "/api/job-shares" &&
+		(r.Method == http.MethodGet || r.Method == http.MethodPost || r.Method == http.MethodDelete)
+	shareResolve := r.URL.Path == "/api/job-shares/resolve" && r.Method == http.MethodPost
 	switch {
-	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || jobHistory || jobHistoryDetails || jobDetailsRoute || jobActionRoute || metricsHistory:
-		if r.Method == http.MethodPost && r.Header.Get("Origin") != a.origin {
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || jobHistory || jobHistoryDetails || jobDetailsRoute || jobActionRoute || metricsHistory || shareManagement || shareResolve:
+		if r.Method != http.MethodGet && r.Header.Get("Origin") != a.origin {
 			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
 			return
 		}
 		if !signedIn {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
+			return
+		}
+		if shareManagement || shareResolve {
+			a.serveJobShare(w, r, token, owner, shareResolve)
 			return
 		}
 		if metricsHistory {
@@ -304,6 +312,13 @@ func main() {
 	app.metrics, err = openMetrics(cfg.metrics)
 	if err != nil {
 		logMetricsFailure(ctx, cfg.metrics.driver, "open", err)
+	}
+	app.shares, err = openJobShares(cfg.metrics)
+	if err != nil {
+		logJobShareFailure(ctx, "open", err)
+	}
+	if app.shares != nil {
+		go app.shares.maintain(ctx)
 	}
 	var queueCollector func(context.Context, time.Time, map[string]queueSlots)
 	var nodeCollector func(context.Context, time.Time, []nodeStatus)

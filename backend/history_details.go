@@ -91,7 +91,7 @@ func historyDetailFields(record, owner string, job historyJob) []jobDetailField 
 		}
 	}
 	// Older accounting formats end before some of these columns.
-	extended := strings.SplitN(record, ":", 53)
+	extended := extendedAccountingFields(record)
 	if len(extended) > 39 {
 		fields = appendAccountingCategory(fields, extended[39])
 	}
@@ -108,18 +108,30 @@ func historyDetailFields(record, owner string, job historyJob) []jobDetailField 
 	}{
 		{49, "submit_host"}, {50, "cwd"}, {51, "submit_cmd"},
 	} {
-		if column.index >= len(extended) {
-			break
-		}
-		value := strings.TrimSpace(extended[column.index])
-		if column.name == "cwd" || column.name == "submit_cmd" {
-			value = strings.ReplaceAll(value, "\xff", ":")
-		}
-		if value != "" && value != "NONE" {
+		value := extendedAccountingValue(extended, column.index)
+		if value != "" {
 			fields = append(fields, jobDetailField{Name: column.name, Value: value})
 		}
 	}
 	return fields
+}
+
+func extendedAccountingFields(record string) []string {
+	return strings.SplitN(record, ":", 53)
+}
+
+func extendedAccountingValue(fields []string, index int) string {
+	if index >= len(fields) {
+		return ""
+	}
+	value := strings.TrimSpace(fields[index])
+	if value == "NONE" {
+		return ""
+	}
+	if index == 50 || index == 51 {
+		value = strings.ReplaceAll(value, "\xff", ":")
+	}
+	return value
 }
 
 func appendAccountingCategory(fields []jobDetailField, category string) []jobDetailField {
@@ -222,6 +234,9 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 		if _, signedIn := a.sessions.owner(token); !signedIn {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
 			return
+		}
+		if a.shares != nil {
+			w.Header().Set("X-AgeUI-Job-Sharing", "true")
 		}
 		if includeRecords {
 			writeJSON(w, http.StatusOK, details)

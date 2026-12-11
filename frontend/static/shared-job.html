@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="jobShareTitle">Shared job</title>
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/shared-job.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">GE</span> Grid Engine</a>
+    <div class="account">
+      <details class="language-picker" hidden>
+        <summary class="language-trigger" aria-label="Language: English">
+          <img class="locale-flag" src="/flags/gb.png" alt="">
+        </summary>
+        <div class="language-menu">
+          <label class="language-search">
+            <span data-i18n="languageSearch">Search languages</span>
+            <input type="search" autocomplete="off" spellcheck="false">
+          </label>
+          <ul class="language-options"></ul>
+          <p class="language-empty" role="status" hidden data-i18n="languageNoMatches">No matching languages.</p>
+        </div>
+      </details>
+    </div>
+  </header>
+  <main class="shared-job">
+    <h1 data-i18n="jobShareTitle">Shared job</h1>
+    <p class="intro" id="shared-job-status" role="status"></p>
+    <section class="panel job-details-content" id="shared-job-card" aria-labelledby="shared-job-name" hidden>
+      <h2 id="shared-job-name"></h2>
+      <dl id="shared-job-fields" class="job-details-fields"></dl>
+      <section id="shared-job-waiting" class="job-waiting" aria-labelledby="shared-job-waiting-heading" hidden>
+        <h3 id="shared-job-waiting-heading" data-i18n="jobWaitingTitle">Possible reasons for waiting</h3>
+        <ul id="shared-job-waiting-reasons" hidden></ul>
+        <p id="shared-job-waiting-note" data-i18n="jobWaitingNoInfo" hidden>The scheduler did not provide a reason.</p>
+      </section>
+      <p class="job-share-record-note" data-i18n="historyRecordNote" hidden></p>
+      <button class="settings-action" type="button" id="shared-job-refresh" data-i18n="refreshNow">Refresh now</button>
+    </section>
+  </main>
+</body>
+</html>
