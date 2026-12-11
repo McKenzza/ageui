@@ -249,6 +249,12 @@ window.addEventListener("load", async () => {
       const bounds = toolbar.getBoundingClientRect();
       const topbarBounds = topbar.getBoundingClientRect();
       const expandedFont = parseFloat(getComputedStyle(mobileTitle).fontSize);
+      const mark = get(".topbar .mark").getBoundingClientRect();
+      const titleBounds = mobileTitle.getBoundingClientRect();
+      const rightPadding = parseFloat(getComputedStyle(topbar).paddingRight);
+      assert(mark.width > 0 && mark.right < titleBounds.left &&
+        Math.abs(topbarBounds.right - rightPadding - titleBounds.right) <= 1,
+        "the mobile header did not align the GE mark left and tab title right");
       assert(getComputedStyle(topbar).position === "sticky" && mobileTitle.textContent === "Jobs" &&
         get("#jobs-heading").getBoundingClientRect().height <= 1 &&
         get('meta[name="viewport"]').content.includes("viewport-fit=cover"),

@@ -927,6 +927,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   .jobs-page .brand-name { display: none; }
   .mobile-view-title {
     display: block;
+    margin-inline-start: auto;
     min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
