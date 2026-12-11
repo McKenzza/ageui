@@ -309,7 +309,7 @@ window.addEventListener("load", async () => {
       assert(outlineMotion.animationName === "none", "the filter outline animated with reduced motion enabled");
     } else {
       assert(outlineMotion.animationName === "filter-outline-pulse" && outlineMotion.animationDuration === "8s" &&
-        outlineMotion.animationIterationCount === "2", "the filter outline did not use two spaced pulses");
+        outlineMotion.animationIterationCount === "infinite", "the filter outline did not pulse repeatedly");
     }
     statusButton("suspended").click();
     assert(jobIDs() === "36,37" && statusButton("suspended").getAttribute("aria-pressed") === "true",
