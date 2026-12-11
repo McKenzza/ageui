@@ -314,14 +314,17 @@ nodesPanel.querySelector("#node-name-search").addEventListener("input", updateNo
 for (const field of document.querySelectorAll(".filter-search")) {
   const input = field.querySelector("input");
   const clear = field.querySelector(".filter-search-clear");
-  const syncClearButton = () => { clear.hidden = input.value === ""; };
-  input.addEventListener("input", syncClearButton);
+  const syncSearch = () => {
+    clear.hidden = input.value === "";
+    input.toggleAttribute("data-filter-active", input.value.trim() !== "");
+  };
+  input.addEventListener("input", syncSearch);
   clear.addEventListener("click", () => {
     input.value = "";
     input.focus();
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  syncClearButton();
+  syncSearch();
 }
 
 setInterval(() => {

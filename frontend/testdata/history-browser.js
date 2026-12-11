@@ -289,6 +289,11 @@ window.addEventListener("load", async () => {
     const jobIDs = () => [...get("#jobs").rows].map(row => row.querySelector(".job-cell-jobID .job-cell-value").textContent).join();
     const statusButton = status => get(`[data-job-status="${status}"]`);
     const jobStatusCount = status => statusButton(status).querySelector("strong").textContent;
+    const hasFilterOutline = control => getComputedStyle(control).boxShadow !== "none";
+    const jobQueueSummary = get("#queue-filter summary");
+    const jobNodeSummary = get("#node-filter summary");
+    assert(!hasFilterOutline(jobQueueSummary) && !hasFilterOutline(jobNodeSummary),
+      "active jobs outlined unapplied filters");
     const jobFilterOption = (filter, value) => get(`#${filter} input[value="${value}"]`);
     const openJobFilter = filter => get(`#${filter} summary`).click();
     const clearJobFilter = filter => get(`#${filter} .queue-picker-clear`).click();
@@ -297,6 +302,15 @@ window.addEventListener("load", async () => {
     statusButton("running").click();
     assert(jobIDs() === "36" && statusButton("running").getAttribute("aria-pressed") === "true" && jobStatusCount("pending") === "3",
       "the status overview did not filter jobs");
+    assert(hasFilterOutline(statusButton("running")) && !hasFilterOutline(statusButton("pending")),
+      "the active jobs status filter did not outline only the selected status");
+    const outlineMotion = getComputedStyle(statusButton("running"));
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      assert(outlineMotion.animationName === "none", "the filter outline animated with reduced motion enabled");
+    } else {
+      assert(outlineMotion.animationName === "filter-outline-pulse" && outlineMotion.animationDuration === "8s" &&
+        outlineMotion.animationIterationCount === "2", "the filter outline did not use two spaced pulses");
+    }
     statusButton("suspended").click();
     assert(jobIDs() === "36,37" && statusButton("suspended").getAttribute("aria-pressed") === "true",
       "multiple statuses were not combined");
@@ -315,6 +329,8 @@ window.addEventListener("load", async () => {
     assert(jobIDs() === "36,37" && jobStatusCount("running") === "1", "multiple nodes were not combined");
     statusButton("suspended").click();
     assert(jobIDs() === "37" && jobStatusCount("running") === "1", "statuses did not intersect with queue and node selections");
+    assert([statusButton("suspended"), jobQueueSummary, jobNodeSummary].every(hasFilterOutline),
+      "the active jobs view did not outline all applied filters");
     statusButton("suspended").click();
     openJobFilter("node-filter");
     clearJobFilter("node-filter");
@@ -322,6 +338,8 @@ window.addEventListener("load", async () => {
     clearJobFilter("queue-filter");
     assert(jobIDs() === "33,34,35,36,37,38" && jobStatusCount("pending") === "3",
       "clearing the filters did not restore the rows and status counts");
+    assert([statusButton("suspended"), jobQueueSummary, jobNodeSummary].every(control => !hasFilterOutline(control)),
+      "active jobs kept a filter outlined after clearing");
     const jobAction = (id, action) => get(`#jobs button[data-job-id="${id}"][data-action="${action}"]`);
     const runningHeldBadges = jobAction(36, "cancel").closest("tr").querySelectorAll(".job-status-badges .badge");
     assert([...runningHeldBadges].map(badge => badge.textContent).join("/") === "Running/On hold" && jobStatusCount("held") === "0",
@@ -451,10 +469,17 @@ window.addEventListener("load", async () => {
       ['#history-filters [name="q"]', '#history-filters [name="result"]']);
     assertMobileFilters(['#history-filters [name="ended_from"]', '#history-filters [name="ended_before"]'], []);
     assertMobileFilters(['#history-filters button[type="submit"]', '#history-clear-filters'], []);
-    get('#history-filters [name="q"]').value = "sample";
+    const historySearch = get('#history-filters [name="q"]');
+    historySearch.value = "sample";
+    assert(!hasFilterOutline(historySearch), "editing history filters showed an outline before applying");
     get("#history-filters").requestSubmit();
     await waitFor(() => Boolean(trigger()) && historyRequests.at(-1)?.get("q") === "sample", "filter was not applied");
     assert(historyRequests.at(-1).get("cursor") === "expanded", "filter lost the expanded history snapshot");
+    const historyFilterSummary = get("#history-filters-heading");
+    assert(hasFilterOutline(historySearch) && !hasFilterOutline(get('#history-filters [name="node"]')),
+      "history did not outline only the applied field");
+    get(".history-filter-panel").open = false;
+    assert(hasFilterOutline(historyFilterSummary), "history did not outline the collapsed filter panel");
 
     trigger().focus();
     assert(document.activeElement === trigger(), "job details button could not receive focus");
@@ -549,6 +574,12 @@ window.addEventListener("load", async () => {
     assert(mobileTitle.textContent === "Trabajos", "the current tab title was not translated");
     assert(get('[data-open-panel="language"] img.locale-flag')?.getAttribute("src") === "/flags/es.png", "current locale flag was not updated");
     get("[data-close-settings]").click();
+    get(".history-filter-panel").open = true;
+    get("#history-clear-filters").click();
+    await waitFor(() => Boolean(trigger()) && !historyRequests.at(-1)?.has("q"), "history filters did not clear");
+    get(".history-filter-panel").open = false;
+    assert(!hasFilterOutline(historySearch) && !hasFilterOutline(historyFilterSummary),
+      "history kept a filter outlined after clearing");
     assertHistoryPageLayout();
     get('[aria-controls="queues-view"]').click();
     assert(mobileTitle.textContent === "Colas", "the mobile title did not follow the queues tab");
@@ -625,6 +656,7 @@ window.addEventListener("load", async () => {
     assert(!get(".queue-slot-legend") && !get(".queue-overview-ram"), "queue overview still shows a legend or overall RAM");
     const queueSearch = get("#queue-name-search");
     const clearQueueSearch = get("#queues-view .filter-search-clear");
+    const queueFilterSummary = get("#queues-view .queue-picker summary");
     assertMobileFilters(["#queue-sort-by", "#queue-sort-order"], ["#queue-name-search", "#queues-view .queue-picker summary"]);
     for (const [label, field] of [
       ['label[for="queue-name-search"]', "#queue-name-search"],
@@ -641,6 +673,8 @@ window.addEventListener("load", async () => {
     assert(queues().join() === "compute.q-idle" && overviewSlots.textContent === "0 de 20 slots" && overviewJobs.textContent === "0" &&
       /^0\s*%$/.test(slotPercent.textContent) && chart.data.datasets[0].data.join() === "0,20",
       "queue search did not filter the slot chart");
+    assert(hasFilterOutline(queueSearch) && !hasFilterOutline(queueFilterSummary),
+      "queue search did not outline only the applied search filter");
     queueSearch.value = "missing-name";
     queueSearch.dispatchEvent(new Event("input"));
     assert(queues().length === 0 && !get(".queue-filter-empty").hidden &&
@@ -666,6 +700,8 @@ window.addEventListener("load", async () => {
     queueSearch.dispatchEvent(new Event("input"));
     assert(queues().join() === "compute.q-idle" && overviewSlots.textContent === "0 de 20 slots",
       "queue selection and search did not intersect");
+    assert(hasFilterOutline(queueSearch) && hasFilterOutline(queueFilterSummary),
+      "queues did not outline both applied filters");
     queueSearch.value = "unavailable";
     queueSearch.dispatchEvent(new Event("input"));
     assert(queues().length === 0, "queue search ignored the current selection");
@@ -679,6 +715,8 @@ window.addEventListener("load", async () => {
     sort.value = "job_count";
     sort.dispatchEvent(new Event("change"));
     assert(queues().join() === "compute.q-idle,compute.q,unavailable.q", "ascending job sort mishandled zero or missing counts");
+    assert([sort, queueSearch, queueFilterSummary].every(control => !hasFilterOutline(control)),
+      "queue sorting was outlined or a cleared filter stayed outlined");
     const order = get("#queue-sort-order");
     order.value = "desc";
     order.dispatchEvent(new Event("change"));
@@ -920,6 +958,8 @@ window.addEventListener("load", async () => {
       nodeCoverage().map(note => note.textContent).join("|") === "2/3 nodos|2/3 nodos",
       "node overview did not aggregate CPU and RAM or report missing data");
     const availabilityButtons = [...document.querySelectorAll(".node-availability-filters button")];
+    const nodeQueueSummary = get("#node-queue-filter summary");
+    const architectureFilter = get("#node-architecture-filter");
     const availabilityCounts = () => availabilityButtons.map(button => button.querySelector("strong").textContent).join();
     const visibleNodes = () => [...document.querySelectorAll(".node-card-name")].map(node => node.textContent).join();
     assert(availabilityCounts() === "1,1,1", "availability counts did not match the node statuses");
@@ -958,6 +998,8 @@ window.addEventListener("load", async () => {
     availabilitySearch.dispatchEvent(new Event("input"));
     assert(visibleNodes() === "" && availabilityCounts() === "1,0,0" && !get(".node-filter-empty").hidden,
       "availability filtering ignored the name query");
+    assert(hasFilterOutline(availabilityButtons[2]) && hasFilterOutline(availabilitySearch),
+      "nodes did not outline the selected status and name search");
     assert(!clearNodeSearch.hidden, "the node search clear button was hidden");
     clearNodeSearch.click();
     assert(availabilitySearch.value === "" && clearNodeSearch.hidden && document.activeElement === availabilitySearch &&
@@ -1133,11 +1175,15 @@ window.addEventListener("load", async () => {
     selectNodeOption("#node-architecture-filter", "lx-arm64");
     assert(names() === "" && !get(".node-filter-empty").hidden && nodePercents().join() === "—,—",
       "combined filters did not clear the list and the node charts");
+    assert(hasFilterOutline(nodeQueueSummary) && hasFilterOutline(architectureFilter),
+      "nodes did not outline queue and architecture filtering");
     nodeQueueFilter.querySelector(".queue-picker-clear").click();
     assert(names() === "node2" && cpuChart.data.datasets[0].data.join() === "0,64" &&
       ramChart.data.datasets[0].data[0] === 480 * 1024 ** 3 && !nodeCoverage().length,
       "resetting the queue filter did not preserve the architecture filter or update both charts");
     selectNodeOption("#node-architecture-filter", "");
+    assert(!hasFilterOutline(nodeQueueSummary) && !hasFilterOutline(architectureFilter),
+      "nodes kept a cleared filter outlined");
     const nodeSearch = get("#node-name-search");
     nodeSearch.value = " NODE3 ";
     nodeSearch.dispatchEvent(new Event("input"));

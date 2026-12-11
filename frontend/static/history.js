@@ -153,6 +153,14 @@ function showHistory(show) {
   else updateFooter();
 }
 
+function applyHistoryFilters(filters) {
+  appliedFilters = filters;
+  for (const control of filtersForm.elements) {
+    if (control.name) control.toggleAttribute("data-filter-active", filters.has(control.name));
+  }
+  void resetHistory(loadedSnapshot);
+}
+
 filtersForm.addEventListener("submit", event => {
   event.preventDefault();
   const values = new FormData(filtersForm);
@@ -175,14 +183,12 @@ filtersForm.addEventListener("submit", event => {
       filters.set(name, value);
     }
   }
-  appliedFilters = filters;
-  void resetHistory(loadedSnapshot);
+  applyHistoryFilters(filters);
 });
 
 document.querySelector("#history-clear-filters").addEventListener("click", () => {
   filtersForm.reset();
-  appliedFilters = new URLSearchParams();
-  void resetHistory(loadedSnapshot);
+  applyHistoryFilters(new URLSearchParams());
 });
 
 activeButton.addEventListener("click", () => showHistory(false));
