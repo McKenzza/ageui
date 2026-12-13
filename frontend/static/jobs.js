@@ -7,6 +7,7 @@ import { formatJobTimestamp } from "./job-timestamp.js";
 import { jobDetailLabel } from "./job-detail-help.js";
 import { renderWaitingReasons } from "./job-waiting.js";
 import { refreshInterval } from "./settings.js";
+import { clearFilterState, readSelection, saveSelection } from "./filter-state.js";
 import { createFilterPicker } from "./filter-picker.js";
 import { createJobActions } from "./job-actions.js";
 import { clearShareLinks, setShareTarget } from "./job-share-controls.js";
@@ -17,11 +18,12 @@ let queueCatalogLoaded = false;
 let jobsLoaded = false;
 const statusOverview = document.querySelector("#job-status-overview");
 const statusButtons = [...statusOverview.querySelectorAll("[data-job-status]")];
-const selectedStatuses = new Set();
+const selectedStatuses = readSelection("job-status");
 const queueControl = document.querySelector("#queue-filter");
-const queueFilter = createFilterPicker(queueControl, render, { numeric: true });
+const queueFilter = createFilterPicker(queueControl, render, { numeric: true, storageName: "job-queue" });
 const nodeFilter = createFilterPicker(document.querySelector("#node-filter"), render, {
   allLabel: "allNodes", selectedLabel: "jobNodesSelectedCount", numeric: true,
+  storageName: "job-node",
 });
 const body = document.querySelector("#jobs");
 const count = document.querySelector("#count");
@@ -228,8 +230,8 @@ function jobRow(job) {
 }
 
 function render() {
-  queueFilter.update([...queueFilter.selected, ...configuredQueues, ...allJobs.map(job => job.queue)]);
-  nodeFilter.update([...nodeFilter.selected, ...allJobs.map(job => shortNode(job.node))]);
+  queueFilter.update([...configuredQueues, ...allJobs.map(job => job.queue)]);
+  nodeFilter.update(allJobs.map(job => shortNode(job.node)));
 
   const matching = allJobs.filter(job =>
     (!queueFilter.selected.size || queueFilter.selected.has(job.queue)) &&
@@ -264,6 +266,9 @@ export function showOwnQueueJobs(name) {
   nodeFilter.selected.clear();
   queueFilter.selected.clear();
   queueFilter.selected.add(name);
+  saveSelection("job-status", selectedStatuses);
+  saveSelection("job-node", nodeFilter.selected);
+  saveSelection("job-queue", queueFilter.selected);
   const tab = document.querySelector('.cluster-nav [aria-controls="my-jobs-view"]');
   tab.click();
   document.querySelector("#show-active-jobs").click();
@@ -275,6 +280,7 @@ for (const button of statusButtons) {
   button.addEventListener("click", () => {
     const status = button.dataset.jobStatus;
     if (!selectedStatuses.delete(status)) selectedStatuses.add(status);
+    saveSelection("job-status", selectedStatuses);
     render();
   });
 }
@@ -518,6 +524,7 @@ logoutForm.addEventListener("submit", async event => {
   try {
     const response = await fetch(logoutForm.action, { method: "POST", signal: AbortSignal.timeout(15000) });
     if (!response.ok) throw new Error("Cannot log out");
+    clearFilterState();
     signedOut = true;
     clearTimeout(timer);
     updateRefreshClock();

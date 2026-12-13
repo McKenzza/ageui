@@ -2,6 +2,7 @@ import { formatMemory } from "./memory-size.js";
 import { t } from "./i18n.js";
 import { renderNodeCards, showNodeDetails } from "./node-cards.js";
 import { queueDetails, showQueueDetails, updateQueueDetails } from "./queue-details.js";
+import { readFilter, readSelection, saveFilter, saveSelection } from "./filter-state.js";
 import { createFilterPicker } from "./filter-picker.js";
 import { renderQueueSlotChart } from "./queue-slot-chart.js";
 import { updateUtilizationSelection } from "./utilization-history.js";
@@ -17,12 +18,19 @@ const nodesPanel = document.querySelector("#nodes-view");
 const queueSortBy = document.querySelector("#queue-sort-by");
 const queueSortOrder = document.querySelector("#queue-sort-order");
 const queueSearch = document.querySelector("#queue-name-search");
-const queuePicker = createFilterPicker(queuesPanel.querySelector(".queue-picker"), renderQueueUsage);
-const nodeQueuePicker = createFilterPicker(nodesPanel.querySelector(".queue-picker"), updateNodes);
+const queuePicker = createFilterPicker(queuesPanel.querySelector(".queue-picker"), renderQueueUsage, {
+  storageName: "queue-list",
+});
+const nodeQueuePicker = createFilterPicker(nodesPanel.querySelector(".queue-picker"), updateNodes, {
+  storageName: "node-queue",
+});
 const queueOverview = queuesPanel.querySelector(".queue-overview");
 let queueUsage;
 let nodeSnapshot;
-const selectedNodeAvailability = new Set();
+const selectedNodeAvailability = readSelection("node-availability");
+const nodeArchitecture = nodesPanel.querySelector("#node-architecture-filter");
+const savedArchitecture = readFilter(nodeArchitecture.id);
+if (savedArchitecture) nodeArchitecture.add(new Option(savedArchitecture, savedArchitecture, false, true));
 const params = new URLSearchParams(location.search);
 const queueNameToOpen = params.get("queue");
 const nodeNameToOpen = params.get("node");
@@ -268,6 +276,7 @@ for (const tab of tabs) {
       document.getElementById(candidate.getAttribute("aria-controls")).hidden = !selected;
     }
     const panel = document.getElementById(tab.getAttribute("aria-controls"));
+    if (!pendingDetails) saveFilter("cluster-view", panel.id);
     if (panel === nodesPanel) updateNodes();
     if (panel.dataset.catalog && (!catalogs.has(panel) || ["catalogUnavailable", "nodeSnapshotUnavailable"].includes(catalogs.get(panel)))) {
       void loadCatalog(panel);
@@ -302,11 +311,13 @@ for (const button of nodesPanel.querySelectorAll("[data-node-availability]")) {
   button.addEventListener("click", () => {
     const state = button.dataset.nodeAvailability;
     if (!selectedNodeAvailability.delete(state)) selectedNodeAvailability.add(state);
+    saveSelection("node-availability", selectedNodeAvailability);
     updateNodes();
   });
 }
 
 nodesPanel.querySelector(".cluster-filters").addEventListener("change", event => {
+  if (event.target === nodeArchitecture) saveFilter(nodeArchitecture.id, nodeArchitecture.value);
   if (event.target.matches("select")) updateNodes();
 });
 nodesPanel.querySelector("#node-name-search").addEventListener("input", updateNodes);
@@ -318,7 +329,11 @@ for (const field of document.querySelectorAll(".filter-search")) {
     clear.hidden = input.value === "";
     input.toggleAttribute("data-filter-active", input.value.trim() !== "");
   };
-  input.addEventListener("input", syncSearch);
+  input.value = readFilter(input.id);
+  input.addEventListener("input", () => {
+    saveFilter(input.id, input.value);
+    syncSearch();
+  });
   clear.addEventListener("click", () => {
     input.value = "";
     input.focus();
@@ -343,6 +358,5 @@ document.addEventListener("languagechange", () => {
   for (const panel of catalogs.keys()) renderCatalogStatus(panel);
 });
 
-if (pendingDetails) {
-  document.querySelector(`.cluster-nav button[aria-controls="${pendingDetails.panel.id}"]`).click();
-}
+const initialPanel = pendingDetails?.panel.id || readFilter("cluster-view");
+[...tabs].find(tab => tab.getAttribute("aria-controls") === initialPanel)?.click();

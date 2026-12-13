@@ -237,6 +237,55 @@ window.addEventListener("load", async () => {
       document.body.dataset.browserResult = "passed";
       return;
     }
+    if (linked.get("test") === "filter-reload") {
+      const stage = sessionStorage.getItem("test-filter-reload");
+      const status = get('[data-job-status="running"]');
+      const queueOption = get('#queue-filter input[value="compute.q"]');
+      const historyForm = get("#history-filters");
+      const search = historyForm.elements.q;
+      const through = historyForm.elements.ended_before;
+      const nodesTab = get('[aria-controls="nodes-view"]');
+      const nodeSearch = get("#node-name-search");
+      const architecture = get("#node-architecture-filter");
+      if (!stage) {
+        status.click();
+        queueOption.click();
+        get("#show-job-history").click();
+        search.value = "sample";
+        through.value = "2026-12-13";
+        historyForm.requestSubmit();
+        nodesTab.click();
+        await waitFor(() => [...architecture.options].some(option => option.value === "lx-arm64"),
+          "node architectures did not load");
+        architecture.value = "lx-arm64";
+        architecture.dispatchEvent(new Event("change", { bubbles: true }));
+        nodeSearch.value = "node2";
+        nodeSearch.dispatchEvent(new Event("input"));
+        sessionStorage.setItem("test-filter-reload", "restore");
+        location.reload();
+        return;
+      }
+      if (stage === "restore") {
+        assert(!get("#nodes-view").hidden && nodeSearch.value === "node2" && architecture.value === "lx-arm64",
+          "node view and filters did not survive reload");
+        assert(status.getAttribute("aria-pressed") === "true" && queueOption.checked,
+          "active job filters did not survive reload");
+        assert(!get("#job-history").hidden && search.value === "sample" && through.value === "2026-12-13",
+          "history view and filters did not survive reload");
+        assert(historyRequests.some(params => params.get("q") === "sample" &&
+          params.get("ended_before") === String(new Date(2026, 11, 14).getTime() / 1000)),
+        "restored history filters were missing from the request");
+        get("#history-clear-filters").click();
+        sessionStorage.setItem("test-filter-reload", "cleared");
+        location.reload();
+        return;
+      }
+      assert(search.value === "" && through.value === "" &&
+        historyRequests.length > 0 && historyRequests.every(params => !params.has("q") && !params.has("ended_before")),
+      "cleared history filters returned after reload");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     const topbar = get(".topbar");
     const mobileTitle = get(".mobile-view-title");
     const toolbar = get(".cluster-toolbar");

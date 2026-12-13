@@ -1,3 +1,4 @@
+import { clearFilterState } from "./filter-state.js";
 import { t } from "./i18n.js";
 import { shareToken } from "./job-share-link.js";
 
@@ -35,6 +36,7 @@ form.addEventListener("submit", async event => {
       body: new URLSearchParams(new FormData(form)),
     });
     if (response.ok) {
+      clearFilterState();
       const token = shareToken();
       location.replace(token ? `/s#${token}` : "/");
       return;

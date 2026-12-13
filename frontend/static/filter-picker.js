@@ -1,26 +1,33 @@
+import { readSelection, saveSelection } from "./filter-state.js";
 import { t } from "./i18n.js";
 
 export function createFilterPicker(picker, onChange, {
   allLabel = "allQueues",
   selectedLabel = "queueSelectedCount",
   numeric = false,
+  storageName,
 } = {}) {
   const summary = picker.querySelector("summary");
   const caption = summary.querySelector("span");
   const options = picker.querySelector(".queue-picker-options");
   const clear = picker.querySelector(".queue-picker-clear");
-  const selected = new Set();
+  const selected = readSelection(storageName);
+
+  function selectionChanged() {
+    saveSelection(storageName, selected);
+    onChange();
+  }
 
   options.addEventListener("change", ({ target }) => {
     if (target.checked) selected.add(target.value);
     else selected.delete(target.value);
-    onChange();
+    selectionChanged();
   });
 
   clear.addEventListener("click", () => {
     selected.clear();
     summary.focus();
-    onChange();
+    selectionChanged();
   });
 
   picker.addEventListener("keydown", event => {
@@ -38,10 +45,7 @@ export function createFilterPicker(picker, onChange, {
     selected,
     update(values) {
       const language = document.documentElement.lang;
-      const available = new Set(values.filter(Boolean));
-      for (const name of selected) {
-        if (!available.has(name)) selected.delete(name);
-      }
+      const available = new Set([...selected, ...values.filter(Boolean)]);
       picker.hidden = available.size === 0;
       if (picker.hidden) picker.open = false;
       clear.disabled = selected.size === 0;

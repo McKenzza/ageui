@@ -43,7 +43,7 @@ func TestHistoryInBrowser(t *testing.T) {
 		name, path string
 		width      int
 	}{
-		{"500", "/", 500}, {"1366", "/", 1366},
+		{"500", "/", 500}, {"1366", "/", 1366}, {"filter reload", "/?test=filter-reload", 1366},
 		{"queue link", "/?queue=compute.q", 1366}, {"node link", "/?node=node1.example.org", 500},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

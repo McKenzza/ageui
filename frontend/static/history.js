@@ -1,3 +1,4 @@
+import { readFilter, saveFilter } from "./filter-state.js";
 import { dismissTooltipWithin } from "./tooltip.js";
 import { exitCodeBadge, schedulerCodeBadge } from "./history-codes.js";
 import { formatDuration } from "./duration.js";
@@ -153,11 +154,32 @@ function showHistory(show) {
   else updateFooter();
 }
 
-function applyHistoryFilters(filters) {
-  appliedFilters = filters;
-  for (const control of filtersForm.elements) {
-    if (control.name) control.toggleAttribute("data-filter-active", filters.has(control.name));
+function historyFilterParams(values) {
+  const filters = new URLSearchParams();
+  for (const [name, rawValue] of values) {
+    const value = rawValue.trim();
+    if (!value) continue;
+    if (name === "ended_from" || name === "ended_before") {
+      const date = new Date(`${value}T00:00:00`);
+      if (name === "ended_before") date.setDate(date.getDate() + 1);
+      filters.set(name, String(date.getTime() / 1000));
+    } else {
+      filters.set(name, value);
+    }
   }
+  return filters;
+}
+
+function updateHistoryFilters(values) {
+  appliedFilters = historyFilterParams(values);
+  for (const control of filtersForm.elements) {
+    if (control.name) control.toggleAttribute("data-filter-active", appliedFilters.has(control.name));
+  }
+}
+
+function applyHistoryFilters(values) {
+  updateHistoryFilters(values);
+  saveFilter("history-filters", new URLSearchParams([...values].filter(([, value]) => value.trim())).toString());
   void resetHistory(loadedSnapshot);
 }
 
@@ -171,28 +193,22 @@ filtersForm.addEventListener("submit", event => {
     render();
     return;
   }
-  const filters = new URLSearchParams();
-  for (const [name, rawValue] of values) {
-    const value = rawValue.trim();
-    if (!value) continue;
-    if (name === "ended_from" || name === "ended_before") {
-      const date = new Date(`${value}T00:00:00`);
-      if (name === "ended_before") date.setDate(date.getDate() + 1);
-      filters.set(name, String(date.getTime() / 1000));
-    } else {
-      filters.set(name, value);
-    }
-  }
-  applyHistoryFilters(filters);
+  applyHistoryFilters(values);
 });
 
 document.querySelector("#history-clear-filters").addEventListener("click", () => {
   filtersForm.reset();
-  applyHistoryFilters(new URLSearchParams());
+  applyHistoryFilters(new FormData(filtersForm));
 });
 
-activeButton.addEventListener("click", () => showHistory(false));
-historyButton.addEventListener("click", () => showHistory(true));
+activeButton.addEventListener("click", () => {
+  saveFilter("jobs-view", "");
+  showHistory(false);
+});
+historyButton.addEventListener("click", () => {
+  saveFilter("jobs-view", "history");
+  showHistory(true);
+});
 limit.addEventListener("change", () => resetHistory(loadedSnapshot));
 previous.addEventListener("click", () => {
   void load(currentPage - 1, loadedSnapshot);
@@ -221,3 +237,11 @@ pageNumber.addEventListener("submit", event => {
   choosePage();
 });
 document.addEventListener("languagechange", render);
+
+const savedFilters = new URLSearchParams(readFilter("history-filters"));
+for (const control of filtersForm.elements) {
+  if (control.name) control.value = savedFilters.get(control.name) ?? "";
+}
+updateHistoryFilters(new FormData(filtersForm));
+if (appliedFilters.size) filtersForm.closest("details").open = true;
+if (readFilter("jobs-view") === "history") showHistory(true);
