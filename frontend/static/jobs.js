@@ -8,7 +8,7 @@ import { jobDetailLabel } from "./job-detail-help.js";
 import { renderWaitingReasons } from "./job-waiting.js";
 import { refreshInterval } from "./settings.js";
 import { clearFilterState, readSelection, saveSelection } from "./filter-state.js";
-import { createFilterPicker } from "./filter-picker.js";
+import { bindFilterReset, createFilterPicker } from "./filter-picker.js";
 import { createJobActions } from "./job-actions.js";
 import { clearShareLinks, setShareTarget } from "./job-share-controls.js";
 
@@ -24,6 +24,11 @@ const queueFilter = createFilterPicker(queueControl, render, { numeric: true, st
 const nodeFilter = createFilterPicker(document.querySelector("#node-filter"), render, {
   allLabel: "allNodes", selectedLabel: "jobNodesSelectedCount", numeric: true,
   storageName: "job-node",
+});
+const updateJobReset = bindFilterReset(document.querySelector("#reset-job-filters"), () => {
+  clearJobFilters();
+  queueFilter.reset();
+  render();
 });
 const body = document.querySelector("#jobs");
 const count = document.querySelector("#count");
@@ -246,6 +251,7 @@ function render() {
     button.querySelector("strong").textContent = number.format(statusCounts.get(status) ?? 0);
   }
   statusOverview.hidden = !jobsLoaded;
+  updateJobReset(selectedStatuses.size > 0 || queueFilter.selected.size > 0 || nodeFilter.selected.size > 0);
 
   const jobs = matching.filter(job =>
     !selectedStatuses.size || selectedStatuses.has(job.status)
@@ -261,13 +267,16 @@ export function countOwnQueueJobs(name) {
   return new Set(allJobs.filter(job => job.queue === name).map(job => job.id)).size;
 }
 
-export function showOwnQueueJobs(name) {
+function clearJobFilters() {
   selectedStatuses.clear();
-  nodeFilter.selected.clear();
+  saveSelection("job-status", selectedStatuses);
+  nodeFilter.reset();
+}
+
+export function showOwnQueueJobs(name) {
+  clearJobFilters();
   queueFilter.selected.clear();
   queueFilter.selected.add(name);
-  saveSelection("job-status", selectedStatuses);
-  saveSelection("job-node", nodeFilter.selected);
   saveSelection("job-queue", queueFilter.selected);
   const tab = document.querySelector('.cluster-nav [aria-controls="my-jobs-view"]');
   tab.click();

@@ -319,6 +319,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .icon-sign-out::before { content: "\f2f5"; }
 .icon-chevron-left::before { content: "\f053"; }
 .icon-chevron-right::before { content: "\f054"; }
+.icon-eraser::before { content: "\f12d"; }
 .icon-close::before { content: "\f00d"; }
 .icon-tasks::before { content: "\f0ae"; }
 .icon-list::before { content: "\f03a"; }
@@ -412,6 +413,22 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .confirmation-actions button:disabled { opacity: .65; cursor: default; }
 #current-interval { flex: 0 0 auto; color: var(--muted); font-size: .875rem; white-space: nowrap; }
 .job-filter { display: flex; align-items: center; gap: .45rem; min-inline-size: 0; }
+.job-filter-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-inline-start: auto;
+}
+.job-filter-actions output { margin-inline-start: 0; }
+.filter-reset {
+  flex: none;
+  border-color: var(--field-border);
+  background: var(--surface);
+  color: var(--text);
+}
+.filter-reset[aria-disabled="true"] { color: var(--muted); cursor: default; }
+.filter-reset:hover[aria-disabled="false"] { background: var(--selected); }
 .job-filter > span { font-weight: 600; }
 .job-filter:has(.queue-picker[hidden]) { display: none; }
 #jobs-screen:has(.job-filter .queue-picker[open]) { overflow: visible; }
@@ -1122,11 +1139,12 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 
 .cluster-filters {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
   align-items: end;
   gap: .55rem .75rem;
   margin-block-end: 1rem;
 }
+#nodes-view .cluster-filters { grid-template-columns: repeat(5, minmax(0, 1fr)) auto; }
 .cluster-filters > :is(label, .cluster-search-filter) { display: grid; gap: .25rem; min-inline-size: 0; }
 .cluster-filters select { inline-size: 100%; min-inline-size: 0; }
 .node-filter-empty { color: var(--muted); }
@@ -1242,7 +1260,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 }
 .queue-picker-clear:disabled { opacity: .5; cursor: default; }
 @media (max-width: 40rem) {
-  .mobile-filter-grid {
+  .mobile-filter-grid, #nodes-view .cluster-filters {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: end;
@@ -1262,10 +1280,12 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
     min-block-size: 2.75rem;
   }
   .mobile-filter-grid .queue-picker-menu { inline-size: 100%; }
-  .mobile-filter-grid > output { margin-inline-start: 0; }
+  .job-filter-actions { margin-inline-start: 0; }
+  .filter-reset { inline-size: 2.75rem; block-size: 2.75rem; }
+  .cluster-filters .filter-reset { justify-self: end; }
 }
 @media (max-width: 23rem) {
-  .mobile-filter-grid { grid-template-columns: minmax(0, 1fr); }
+  .mobile-filter-grid, #nodes-view .cluster-filters { grid-template-columns: minmax(0, 1fr); }
 }
 .queue-filter-empty, .queue-overview-note { color: var(--muted); }
 .queue-overview, .node-overview {

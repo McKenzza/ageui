@@ -1,5 +1,14 @@
 import { readSelection, saveSelection } from "./filter-state.js";
 import { t } from "./i18n.js";
+import { attachTooltip } from "./tooltip.js";
+
+export function bindFilterReset(button, reset) {
+  attachTooltip(button, { label: () => t("resetFilters") });
+  button.addEventListener("click", () => {
+    if (button.getAttribute("aria-disabled") === "false") reset();
+  });
+  return active => button.setAttribute("aria-disabled", String(!active));
+}
 
 export function createFilterPicker(picker, onChange, {
   allLabel = "allQueues",
@@ -43,6 +52,10 @@ export function createFilterPicker(picker, onChange, {
 
   return {
     selected,
+    reset() {
+      selected.clear();
+      saveSelection(storageName, selected);
+    },
     update(values) {
       const language = document.documentElement.lang;
       const available = new Set([...selected, ...values.filter(Boolean)]);

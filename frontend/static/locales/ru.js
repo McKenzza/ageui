@@ -362,6 +362,7 @@ export default {
   "historyOnlyErrors": "Только ошибки",
   "historyNoErrors": "Без ошибок",
   "historyApplyFilters": "Применить фильтры",
+  "resetFilters": "Сбросить фильтры",
   "historyClearFilters": "Сбросить",
   "historyInvalidDates": "Конечная дата должна быть не раньше начальной.",
   "historyInvalidFilters": "Проверьте значения фильтров истории.",

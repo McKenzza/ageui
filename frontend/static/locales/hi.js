@@ -362,6 +362,7 @@ export default {
   "historyOnlyErrors": "केवल त्रुटियाँ",
   "historyNoErrors": "बिना त्रुटि",
   "historyApplyFilters": "फ़िल्टर लागू करें",
+  "resetFilters": "फ़िल्टर रीसेट करें",
   "historyClearFilters": "साफ़ करें",
   "historyInvalidDates": "अंतिम तारीख शुरुआती तारीख से पहले नहीं हो सकती।",
   "historyInvalidFilters": "इतिहास फ़िल्टर के मान जाँचें।",

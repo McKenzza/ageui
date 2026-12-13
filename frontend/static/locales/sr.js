@@ -362,6 +362,7 @@ export default {
   "historyOnlyErrors": "Samo greške",
   "historyNoErrors": "Bez grešaka",
   "historyApplyFilters": "Primeni filtere",
+  "resetFilters": "Poništi filtere",
   "historyClearFilters": "Obriši",
   "historyInvalidDates": "Krajnji datum ne može biti pre početnog.",
   "historyInvalidFilters": "Proverite vrednosti filtera istorije.",

@@ -362,6 +362,7 @@ export default {
   "historyOnlyErrors": "仅错误",
   "historyNoErrors": "无错误",
   "historyApplyFilters": "应用筛选",
+  "resetFilters": "重置筛选条件",
   "historyClearFilters": "清除",
   "historyInvalidDates": "结束日期不能早于开始日期。",
   "historyInvalidFilters": "请检查历史筛选条件。",

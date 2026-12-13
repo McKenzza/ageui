@@ -3,7 +3,7 @@ import { t } from "./i18n.js";
 import { renderNodeCards, showNodeDetails } from "./node-cards.js";
 import { queueDetails, showQueueDetails, updateQueueDetails } from "./queue-details.js";
 import { readFilter, readSelection, saveFilter, saveSelection } from "./filter-state.js";
-import { createFilterPicker } from "./filter-picker.js";
+import { bindFilterReset, createFilterPicker } from "./filter-picker.js";
 import { renderQueueSlotChart } from "./queue-slot-chart.js";
 import { updateUtilizationSelection } from "./utilization-history.js";
 import { usageMeter } from "./usage-meter.js";
@@ -18,6 +18,7 @@ const nodesPanel = document.querySelector("#nodes-view");
 const queueSortBy = document.querySelector("#queue-sort-by");
 const queueSortOrder = document.querySelector("#queue-sort-order");
 const queueSearch = document.querySelector("#queue-name-search");
+const nodeSearch = document.querySelector("#node-name-search");
 const queuePicker = createFilterPicker(queuesPanel.querySelector(".queue-picker"), renderQueueUsage, {
   storageName: "queue-list",
 });
@@ -31,6 +32,18 @@ const selectedNodeAvailability = readSelection("node-availability");
 const nodeArchitecture = nodesPanel.querySelector("#node-architecture-filter");
 const savedArchitecture = readFilter(nodeArchitecture.id);
 if (savedArchitecture) nodeArchitecture.add(new Option(savedArchitecture, savedArchitecture, false, true));
+const updateQueueReset = bindFilterReset(document.querySelector("#reset-queue-filters"), () => {
+  queuePicker.reset();
+  clearSearch(queueSearch);
+});
+const updateNodeReset = bindFilterReset(document.querySelector("#reset-node-filters"), () => {
+  nodeQueuePicker.reset();
+  selectedNodeAvailability.clear();
+  saveSelection("node-availability", selectedNodeAvailability);
+  nodeArchitecture.value = "";
+  saveFilter(nodeArchitecture.id, "");
+  clearSearch(nodeSearch);
+});
 const params = new URLSearchParams(location.search);
 const queueNameToOpen = params.get("queue");
 const nodeNameToOpen = params.get("node");
@@ -103,6 +116,7 @@ function renderQueueUsage() {
   const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
   const list = queuesPanel.querySelector(".cluster-list");
   const search = queueSearch.value.trim().toLowerCase();
+  updateQueueReset(queueSearch.value !== "" || queuePicker.selected.size > 0);
   queuePicker.update(queueUsage.map(({ name }) => name));
   const matching = queueUsage.filter(({ name }) =>
     (queuePicker.selected.size === 0 || queuePicker.selected.has(name)) && name.toLowerCase().includes(search)
@@ -304,6 +318,8 @@ queueSearch.addEventListener("input", () => {
 });
 
 function updateNodes() {
+  updateNodeReset(nodeSearch.value !== "" || nodeArchitecture.value !== "" ||
+    nodeQueuePicker.selected.size > 0 || selectedNodeAvailability.size > 0);
   if (nodeSnapshot !== undefined) renderNodeCards(nodesPanel, nodeSnapshot, nodeQueuePicker, selectedNodeAvailability);
 }
 
@@ -320,7 +336,12 @@ nodesPanel.querySelector(".cluster-filters").addEventListener("change", event =>
   if (event.target === nodeArchitecture) saveFilter(nodeArchitecture.id, nodeArchitecture.value);
   if (event.target.matches("select")) updateNodes();
 });
-nodesPanel.querySelector("#node-name-search").addEventListener("input", updateNodes);
+nodeSearch.addEventListener("input", updateNodes);
+
+function clearSearch(input) {
+  input.value = "";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
 
 for (const field of document.querySelectorAll(".filter-search")) {
   const input = field.querySelector("input");
@@ -335,9 +356,8 @@ for (const field of document.querySelectorAll(".filter-search")) {
     syncSearch();
   });
   clear.addEventListener("click", () => {
-    input.value = "";
     input.focus();
-    input.dispatchEvent(new Event("input", { bubbles: true }));
+    clearSearch(input);
   });
   syncSearch();
 }

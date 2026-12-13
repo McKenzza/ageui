@@ -57,7 +57,7 @@ function renderTooltip(trigger, label, content) {
   const { offsetWidth: width, offsetHeight: height } = tooltip;
   const left = canPlaceOnLeft
     ? rect.left - width - edge
-    : Math.max(edge, Math.min(rect.left + (rect.width - width) / 2, innerWidth - width - edge));
+    : Math.max(edge, Math.min(rect.left + (rect.width - width) / 2, document.documentElement.clientWidth - width - edge));
   const top = canPlaceOnLeft
     ? rect.top + (rect.height - height) / 2
     : rect.top >= height + edge * 2 ? rect.top - height - edge : rect.bottom + edge;

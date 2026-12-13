@@ -362,6 +362,7 @@ export default {
   "historyOnlyErrors": "Only errors",
   "historyNoErrors": "Without errors",
   "historyApplyFilters": "Apply filters",
+  "resetFilters": "Reset filters",
   "historyClearFilters": "Clear",
   "historyInvalidDates": "The end date must be on or after the start date.",
   "historyInvalidFilters": "Check the history filter values.",

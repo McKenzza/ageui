@@ -245,6 +245,11 @@ window.addEventListener("load", async () => {
       const search = historyForm.elements.q;
       const through = historyForm.elements.ended_before;
       const nodesTab = get('[aria-controls="nodes-view"]');
+      const queuesTab = get('[aria-controls="queues-view"]');
+      const queueSearch = get("#queue-name-search");
+      const queueReset = get("#reset-queue-filters");
+      const jobReset = get("#reset-job-filters");
+      const nodeReset = get("#reset-node-filters");
       const nodeSearch = get("#node-name-search");
       const architecture = get("#node-architecture-filter");
       if (!stage) {
@@ -254,6 +259,11 @@ window.addEventListener("load", async () => {
         search.value = "sample";
         through.value = "2026-12-13";
         historyForm.requestSubmit();
+        queuesTab.click();
+        await waitFor(() => get('#queues-view input[value="compute.q"]'), "queue options did not load");
+        get('#queues-view input[value="compute.q"]').click();
+        queueSearch.value = "compute";
+        queueSearch.dispatchEvent(new Event("input"));
         nodesTab.click();
         await waitFor(() => [...architecture.options].some(option => option.value === "lx-arm64"),
           "node architectures did not load");
@@ -261,6 +271,8 @@ window.addEventListener("load", async () => {
         architecture.dispatchEvent(new Event("change", { bubbles: true }));
         nodeSearch.value = "node2";
         nodeSearch.dispatchEvent(new Event("input"));
+        get('[data-node-availability="up"]').click();
+        get('#node-queue-filter input[value="batch.q"]').click();
         sessionStorage.setItem("test-filter-reload", "restore");
         location.reload();
         return;
@@ -275,6 +287,27 @@ window.addEventListener("load", async () => {
         assert(historyRequests.some(params => params.get("q") === "sample" &&
           params.get("ended_before") === String(new Date(2026, 11, 14).getTime() / 1000)),
         "restored history filters were missing from the request");
+        await waitFor(() => get('#node-queue-filter input[value="batch.q"]') &&
+          nodeReset.getAttribute("aria-disabled") === "false", "node reset did not activate");
+        nodeReset.click();
+        assert(!nodeSearch.value && !architecture.value &&
+          get('[data-node-availability="up"]').getAttribute("aria-pressed") === "false" &&
+          !get('#node-queue-filter input[value="batch.q"]').checked &&
+          nodeReset.getAttribute("aria-disabled") === "true", "node reset did not clear all node filters");
+        queuesTab.click();
+        await waitFor(() => get('#queues-view input[value="compute.q"]') &&
+          queueReset.getAttribute("aria-disabled") === "false", "queue reset did not activate");
+        queueReset.click();
+        assert(!queueSearch.value && !get('#queues-view input[value="compute.q"]').checked &&
+          queueReset.getAttribute("aria-disabled") === "true", "queue reset did not clear all queue filters");
+        get('[aria-controls="my-jobs-view"]').click();
+        get("#show-active-jobs").click();
+        jobReset.focus();
+        assert(get(".table-tooltip")?.textContent === "Reset filters", "reset tooltip did not open on focus");
+        jobReset.click();
+        assert(status.getAttribute("aria-pressed") === "false" && !queueOption.checked &&
+          jobReset.getAttribute("aria-disabled") === "true", "job reset did not clear all job filters");
+        get("#show-job-history").click();
         get("#history-clear-filters").click();
         sessionStorage.setItem("test-filter-reload", "cleared");
         location.reload();
@@ -283,6 +316,9 @@ window.addEventListener("load", async () => {
       assert(search.value === "" && through.value === "" &&
         historyRequests.length > 0 && historyRequests.every(params => !params.has("q") && !params.has("ended_before")),
       "cleared history filters returned after reload");
+      assert(status.getAttribute("aria-pressed") === "false" && !queueOption.checked &&
+        !nodeSearch.value && !architecture.value && !queueSearch.value,
+        "reset filters returned after reload");
       document.body.dataset.browserResult = "passed";
       return;
     }

@@ -176,7 +176,13 @@
                   </div>
                 </details>
               </div>
-              <output id="count" class="mobile-filter-wide" aria-live="polite"></output>
+              <div class="job-filter-actions mobile-filter-wide">
+                <output id="count" aria-live="polite"></output>
+                <button type="button" id="reset-job-filters" class="icon-button filter-reset"
+                        data-i18n-aria="resetFilters" aria-label="Reset filters" aria-disabled="true">
+                  <span class="semantic-icon icon-eraser" aria-hidden="true"></span>
+                </button>
+              </div>
             </div>
             <div class="table-wrap" tabindex="0" role="region" aria-label="Jobs table" data-i18n-aria="jobsTable">
               <table class="jobs-table" role="table">
@@ -314,6 +320,10 @@
               <option value="desc" data-i18n="queueSortDescending">Descending</option>
             </select>
           </label>
+          <button type="button" id="reset-queue-filters" class="icon-button filter-reset mobile-filter-wide"
+                  data-i18n-aria="resetFilters" aria-label="Reset filters" aria-disabled="true">
+            <span class="semantic-icon icon-eraser" aria-hidden="true"></span>
+          </button>
         </div>
         <p class="catalog-status" role="status"></p>
         <p class="queue-filter-empty" role="status" hidden data-i18n="queueNoMatches">No queues match the search.</p>
@@ -411,6 +421,10 @@
               <option value="desc" data-i18n="queueSortDescending">Descending</option>
             </select>
           </label>
+          <button type="button" id="reset-node-filters" class="icon-button filter-reset mobile-filter-wide"
+                  data-i18n-aria="resetFilters" aria-label="Reset filters" aria-disabled="true">
+            <span class="semantic-icon icon-eraser" aria-hidden="true"></span>
+          </button>
         </div>
         <p class="catalog-status" role="status"></p>
         <p class="node-filter-empty" role="status" hidden data-i18n="nodeNoMatches">No nodes match the filters.</p>
