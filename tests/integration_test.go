@@ -263,7 +263,12 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 
 		_, body = do(t, http.MethodGet, "/api/queues/usage?summary=1", "", nil, 200)
 		var queueOverview struct {
-			Queues []json.RawMessage `json:"queues"`
+			Queues           []json.RawMessage `json:"queues"`
+			CatalogAvailable bool              `json:"catalog_available"`
+			SlotSnapshot     struct {
+				UpdatedAt time.Time `json:"updated_at"`
+				Stale     bool      `json:"stale"`
+			} `json:"slot_snapshot"`
 			Memory struct {
 				TotalBytes    uint64 `json:"total_bytes"`
 				ReportedHosts int    `json:"reported_hosts"`
@@ -271,7 +276,8 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		}
 		decode(t, body, &queueOverview)
 		if len(queueOverview.Queues) != 1 || queueOverview.Memory.TotalBytes != 1<<40 ||
-			queueOverview.Memory.ReportedHosts != 1 {
+			queueOverview.Memory.ReportedHosts != 1 || !queueOverview.CatalogAvailable ||
+			queueOverview.SlotSnapshot.Stale || queueOverview.SlotSnapshot.UpdatedAt.IsZero() {
 			t.Fatalf("unexpected queue overview: %s", body)
 		}
 

@@ -27,6 +27,7 @@ const nodeQueuePicker = createFilterPicker(nodesPanel.querySelector(".queue-pick
 });
 const queueOverview = queuesPanel.querySelector(".queue-overview");
 let queueUsage;
+let queueSummary;
 let nodeSnapshot;
 const selectedNodeAvailability = readSelection("node-availability");
 const nodeArchitecture = nodesPanel.querySelector("#node-architecture-filter");
@@ -232,13 +233,26 @@ function refreshQueueDetails() {
 function renderCatalogStatus(panel) {
   const status = panel.querySelector(".catalog-status");
   const message = catalogs.get(panel);
-  if (message) {
+  const formatTime = timestamp => new Intl.DateTimeFormat(document.documentElement.lang, {
+    dateStyle: "medium", timeStyle: "short",
+  }).format(new Date(timestamp));
+  if (panel === queuesPanel && queueSummary?.slot_snapshot) {
+    const snapshot = queueSummary.slot_snapshot;
+    const stale = snapshot.stale || message === "catalogUnavailable";
+    const slots = snapshot.updated_at
+      ? t(stale ? "queueSlotsStale" : "queueSlotsUpdated", { time: formatTime(snapshot.updated_at) })
+      : t("queueUsageUnavailable");
+    status.textContent = [
+      slots,
+      queueSummary.catalog_available === false && t("queueCatalogUnavailable"),
+      message && t(message),
+    ].filter(Boolean).join(" · ");
+  } else if (message) {
     status.textContent = t(message);
   } else if (panel === nodesPanel && nodeSnapshot?.updated_at) {
-    const time = new Intl.DateTimeFormat(document.documentElement.lang, {
-      dateStyle: "medium", timeStyle: "short",
-    }).format(new Date(nodeSnapshot.updated_at));
-    status.textContent = t(nodeSnapshot.stale ? "nodeSnapshotStale" : "nodeSnapshotUpdated", { time });
+    status.textContent = t(nodeSnapshot.stale ? "nodeSnapshotStale" : "nodeSnapshotUpdated", {
+      time: formatTime(nodeSnapshot.updated_at),
+    });
   } else {
     status.textContent = "";
   }
@@ -257,7 +271,8 @@ async function loadCatalog(panel) {
     if (!response.ok) throw new Error("Cluster catalog unavailable");
     const entries = await response.json();
     if (panel === queuesPanel) {
-      queueUsage = entries;
+      queueSummary = entries;
+      queueUsage = entries.queues;
       renderQueueUsage();
       catalogs.set(panel, queueUsage.length === 0 ? "catalogEmpty" : "");
     } else {

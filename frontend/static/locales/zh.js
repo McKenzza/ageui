@@ -311,6 +311,7 @@ export default {
   "complexHardFileSize": "文件大小硬限制",
   "complexFileSizeHelp": "限制作业写入的单个文件的大小。",
   "queueUsageSummary": "{percent} · {used}/{total} 个槽位",
+  "queueCatalogUnavailable": "队列目录（cqueues）不可用",
   "queueUsageUnavailable": "暂无占用数据",
   "jobsTab": "作业",
   "queuesTab": "队列",

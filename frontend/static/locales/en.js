@@ -311,6 +311,7 @@ export default {
   "complexHardFileSize": "Hard file size limit",
   "complexFileSizeHelp": "Limits the size of an individual file written by the job.",
   "queueUsageSummary": "{percent} · {used}/{total} slots",
+  "queueCatalogUnavailable": "Queue catalog (cqueues) unavailable",
   "queueUsageUnavailable": "Usage unavailable",
   "jobsTab": "Jobs",
   "queuesTab": "Queues",

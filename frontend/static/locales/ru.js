@@ -311,6 +311,7 @@ export default {
   "complexHardFileSize": "Жёсткий лимит размера файла",
   "complexFileSizeHelp": "Ограничивает размер отдельного файла, который записывает задача.",
   "queueUsageSummary": "{percent} · {used}/{total} слотов",
+  "queueCatalogUnavailable": "Каталог очередей (cqueues) недоступен",
   "queueUsageUnavailable": "Нет данных о загрузке",
   "jobsTab": "Задачи",
   "queuesTab": "Очереди",

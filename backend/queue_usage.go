@@ -169,16 +169,24 @@ func (cache *queueUsageCache) refresh(ctx context.Context, engine *gridEngine, c
 	}
 }
 
-func (cache *queueUsageCache) rows(configured []string, jobs map[string]queueJobStats, resources map[string]queueResources, stale bool) []queueUsageRow {
-	cache.mu.RLock()
-	slots, updatedAt, slotsStale := cache.slots, cache.updatedAt, cache.stale
-	cache.mu.RUnlock()
+type queueSlotSnapshot struct {
+	slots     map[string]queueSlots
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+	Stale     bool       `json:"stale"`
+}
 
-	names := make(map[string]*queueSlots, len(configured)+len(slots))
+func (cache *queueUsageCache) snapshot() queueSlotSnapshot {
+	cache.mu.RLock()
+	defer cache.mu.RUnlock()
+	return queueSlotSnapshot{slots: cache.slots, UpdatedAt: cache.updatedAt, Stale: cache.stale}
+}
+
+func (snapshot queueSlotSnapshot) rows(configured []string, jobs map[string]queueJobStats, resources map[string]queueResources, stale bool) []queueUsageRow {
+	names := make(map[string]*queueSlots, len(configured)+len(snapshot.slots))
 	for _, name := range configured {
 		names[name] = nil
 	}
-	for name, counts := range slots {
+	for name, counts := range snapshot.slots {
 		names[name] = &counts
 	}
 	for name := range jobs {
@@ -195,7 +203,7 @@ func (cache *queueUsageCache) rows(configured []string, jobs map[string]queueJob
 	for name, counts := range names {
 		row := queueUsageRow{Name: name, Slots: counts}
 		if counts != nil {
-			row.UpdatedAt, row.Stale = updatedAt, slotsStale
+			row.UpdatedAt, row.Stale = snapshot.UpdatedAt, snapshot.Stale
 		}
 		if jobs != nil {
 			stats := jobs[name]

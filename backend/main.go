@@ -38,6 +38,7 @@ type application struct {
 	changeJob       func(context.Context, string, int) error
 	jobActions      sync.Map
 	queues          []string
+	queueCatalogOK  bool
 	queueUsage      queueUsageCache
 	queueHosts      queueHostCache
 	nodes           []string
@@ -148,12 +149,15 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if queueUsage {
 			resources, total := a.nodeStatus.resourcesForQueues()
-			rows := a.queueUsage.rows(a.queues, a.jobs.queueStats(), resources, total.Stale)
+			snapshot := a.queueUsage.snapshot()
+			rows := snapshot.rows(a.queues, a.jobs.queueStats(), resources, total.Stale)
 			if r.URL.Query().Get("summary") == "1" {
 				writeJSON(w, http.StatusOK, struct {
-					Queues []queueUsageRow `json:"queues"`
-					Memory queueMemory     `json:"memory"`
-				}{Queues: rows, Memory: total})
+					Queues           []queueUsageRow   `json:"queues"`
+					Memory           queueMemory       `json:"memory"`
+					SlotSnapshot     queueSlotSnapshot `json:"slot_snapshot"`
+					CatalogAvailable bool              `json:"catalog_available"`
+				}{Queues: rows, Memory: total, SlotSnapshot: snapshot, CatalogAvailable: a.queueCatalogOK})
 				return
 			}
 			writeJSON(w, http.StatusOK, rows)
@@ -294,6 +298,7 @@ func main() {
 	logger.Info("grid_engine_checked", "sge_root", cfg.sgeRoot)
 
 	queues, err := readGridEngineQueues(cfg.sgeRoot, cfg.sgeCell)
+	queueCatalogOK := err == nil
 	if err != nil {
 		logger.Warn("grid_engine_queue_files_unavailable", "error", err)
 		queues = []string{}
@@ -306,7 +311,7 @@ func main() {
 	cache := &jobCache{byOwner: initialJobs, byQueue: summarizeQueueJobs(initialJobs), query: engine.jobs, lastRefresh: updatedAt, updatedAt: updatedAt}
 	go cache.refreshInBackground(ctx)
 	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails,
-		liveJobs: engine.jobsFor, changeJob: engine.changeJob, queues: queues, nodes: nodes,
+		liveJobs: engine.jobsFor, changeJob: engine.changeJob, queues: queues, queueCatalogOK: queueCatalogOK, nodes: nodes,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL}
 	app.metricsEnabled = cfg.metrics.driver != "none"
 	app.metrics, err = openMetrics(cfg.metrics)

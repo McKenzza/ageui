@@ -311,6 +311,7 @@ export default {
   "complexHardFileSize": "Límite estricto de tamaño de archivo",
   "complexFileSizeHelp": "Limita el tamaño de cada archivo escrito por el trabajo.",
   "queueUsageSummary": "{percent} · {used}/{total} slots",
+  "queueCatalogUnavailable": "Catálogo de colas (cqueues) no disponible",
   "queueUsageUnavailable": "Ocupación no disponible",
   "jobsTab": "Trabajos",
   "queuesTab": "Colas",

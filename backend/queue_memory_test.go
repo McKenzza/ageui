@@ -28,7 +28,7 @@ func TestSummarizeQueueResources(t *testing.T) {
 	}
 	cache.record(nil, errors.New("qhost unavailable"))
 	resources, overall = cache.resourcesForQueues()
-	rows := (&queueUsageCache{}).rows(nil, nil, resources, overall.Stale)
+	rows := (&queueUsageCache{}).snapshot().rows(nil, nil, resources, overall.Stale)
 	if len(rows) != 2 || rows[0].Memory == nil || !rows[0].Memory.Stale ||
 		rows[0].CPU == nil || !rows[0].CPU.Stale || rows[0].CPU.UsedProcessors != 20 ||
 		rows[1].Name != "shared.q" || rows[1].Memory == nil || rows[1].Memory.TotalBytes != 1<<30 {

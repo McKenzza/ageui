@@ -311,6 +311,7 @@ export default {
   "complexHardFileSize": "Strogo ograničenje veličine datoteke",
   "complexFileSizeHelp": "Ograničava veličinu pojedinačne datoteke koju zapisuje zadatak.",
   "queueUsageSummary": "{percent} · {used}/{total} slotova",
+  "queueCatalogUnavailable": "Katalog redova (cqueues) nije dostupan",
   "queueUsageUnavailable": "Zauzetost nije dostupna",
   "jobsTab": "Zadaci",
   "queuesTab": "Redovi",

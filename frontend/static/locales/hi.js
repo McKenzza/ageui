@@ -311,6 +311,7 @@ export default {
   "complexHardFileSize": "फ़ाइल आकार की हार्ड सीमा",
   "complexFileSizeHelp": "कार्य द्वारा लिखी गई किसी एक फ़ाइल का आकार सीमित करता है।",
   "queueUsageSummary": "{percent} · {used}/{total} स्लॉट",
+  "queueCatalogUnavailable": "कतार कैटलॉग (cqueues) उपलब्ध नहीं है",
   "queueUsageUnavailable": "उपयोग की जानकारी उपलब्ध नहीं है",
   "jobsTab": "कार्य",
   "queuesTab": "कतारें",

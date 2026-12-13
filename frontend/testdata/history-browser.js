@@ -148,17 +148,21 @@ window.fetch = async (input, options) => {
       ] });
     }
     case "/api/queues/usage":
-      return Response.json([
-        { name: "unavailable.q", slots: null, jobs: null },
-        {
-          name: "compute.q", slots: { used_slots: 10, total_slots: 20, available_slots: 8, reserved_slots: 2 },
-          updated_at: "2026-12-08T10:00:00Z", stale: true,
-          jobs: { count: 4, average_slots: 2.5 },
-          memory: { used_bytes: 8 * 1024 ** 3, total_bytes: 16 * 1024 ** 3, reported_hosts: 2, total_hosts: 3, stale: true },
-          cpu: { used_processors: 40, total_processors: 128, reported_hosts: 1, total_hosts: 3, stale: true },
-        },
-        { name: "compute.q-idle", slots: { used_slots: 0, total_slots: 20, available_slots: 15 }, jobs: { count: 0, average_slots: null } },
-      ]);
+      return Response.json({
+        slot_snapshot: { updated_at: "2026-12-08T10:00:00Z", stale: true },
+        catalog_available: false,
+        queues: [
+          { name: "unavailable.q", slots: null, jobs: null },
+          {
+            name: "compute.q", slots: { used_slots: 10, total_slots: 20, available_slots: 8, reserved_slots: 2 },
+            updated_at: "2026-12-08T10:00:00Z", stale: true,
+            jobs: { count: 4, average_slots: 2.5 },
+            memory: { used_bytes: 8 * 1024 ** 3, total_bytes: 16 * 1024 ** 3, reported_hosts: 2, total_hosts: 3, stale: true },
+            cpu: { used_processors: 40, total_processors: 128, reported_hosts: 1, total_hosts: 3, stale: true },
+          },
+          { name: "compute.q-idle", slots: { used_slots: 0, total_slots: 20, available_slots: 15 }, jobs: { count: 0, average_slots: null } },
+        ],
+      });
     case "/api/jobs/history": {
       historyRequests.push(searchParams);
       const older = searchParams.get("older") === "1";
@@ -739,6 +743,9 @@ window.addEventListener("load", async () => {
     assert([headingGap, countGap].every(gap => gap >= rem / 2 - 0.5 && gap <= rem),
       "the ring did not leave space above and below");
     assert(!get(".queue-slot-legend") && !get(".queue-overview-ram"), "queue overview still shows a legend or overall RAM");
+    const queueStatus = get("#queues-view .catalog-status").textContent;
+    assert(queueStatus.includes("Datos de slots desactualizados") && queueStatus.includes("cqueues"),
+      "queue list did not show stale slots and the unavailable catalog");
     const queueSearch = get("#queue-name-search");
     const clearQueueSearch = get("#queues-view .filter-search-clear");
     const queueFilterSummary = get("#queues-view .queue-picker summary");
