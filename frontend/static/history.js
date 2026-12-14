@@ -4,7 +4,7 @@ import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 import { exitCodeBadge, schedulerCodeBadge } from "./history-codes.js";
 import { formatDuration } from "./duration.js";
 import { t } from "./i18n.js";
-import { historyRecordLabel, jobCell, jobDetailsButton, setHistoryRefreshState, shortNode } from "./jobs.js";
+import { formatRefreshAge, historyRecordLabel, jobCell, jobDetailsButton, setHistoryRefreshState, shortNode } from "./jobs.js";
 
 const active = document.querySelector("#active-jobs-view");
 const history = document.querySelector("#job-history");
@@ -23,6 +23,12 @@ const pageSuffix = document.querySelector("#history-page-suffix");
 const next = document.querySelector("#history-next");
 const archiveFooter = document.querySelector("#history-archive-footer");
 const archiveStatusText = document.querySelector("#history-archive-status");
+const archiveUpdated = document.querySelector("#history-archive-updated");
+const archiveUpdatedTime = document.querySelector("#history-archive-updated-time");
+const updateArchiveTooltip = attachTooltip(archiveUpdated, {
+  label: () => t("historyTitle"),
+  content: () => archiveUpdated.getAttribute("aria-label"),
+});
 const report = document.querySelector("#history-report");
 const reportForm = document.querySelector("#history-report-form");
 const reportStatus = document.querySelector("#history-report-status");
@@ -267,12 +273,19 @@ function renderArchiveStatus() {
   report.hidden = archiveStatus?.percent !== 100;
   if (!archiveStatus) return;
   const locale = document.documentElement.lang;
-  const percent = new Intl.NumberFormat(locale, { style: "percent" }).format(archiveStatus.percent / 100);
-  if (archiveStatus.state === "ready" && archiveStatus.updated_at) {
-    const time = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" })
-      .format(new Date(archiveStatus.updated_at));
-    archiveStatusText.textContent = t("historyArchiveReady", { time });
+  const updatedAt = Date.parse(archiveStatus.updated_at);
+  const ready = archiveStatus.state === "ready" && Number.isFinite(updatedAt);
+  archiveUpdated.hidden = !ready;
+  archiveStatusText.hidden = ready;
+  if (ready) {
+    const time = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" }).format(updatedAt);
+    archiveUpdatedTime.textContent = formatRefreshAge(updatedAt, locale);
+    archiveUpdatedTime.dateTime = new Date(updatedAt).toISOString();
+    archiveUpdated.setAttribute("aria-label", t("historyArchiveReady", { time }));
+    updateArchiveTooltip();
   } else {
+    dismissTooltipWithin(archiveUpdated);
+    const percent = new Intl.NumberFormat(locale, { style: "percent" }).format(archiveStatus.percent / 100);
     archiveStatusText.textContent = t(archiveStatus.state === "error" ? "historyArchiveError" : "historyArchiveImporting", { percent });
   }
 }

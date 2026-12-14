@@ -348,6 +348,14 @@ const updateLastRefreshTooltip = attachTooltip(lastRefresh, {
   content: () => lastRefresh.getAttribute("aria-label"),
 });
 
+export function formatRefreshAge(updatedAt, language) {
+  const age = Math.max(0, Math.floor((Date.now() - updatedAt) / 1000));
+  const [value, unit] = age < 3600 ? [Math.floor(age / 60), "minute"] :
+    age < 86400 ? [Math.floor(age / 3600), "hour"] : [Math.floor(age / 86400), "day"];
+  return age < 10 ? t("refreshJustNow") :
+    age < 60 ? t("refreshLessThanMinute") : new Intl.RelativeTimeFormat(language).format(-value, unit);
+}
+
 function renderRefreshStatus() {
   if (!historyRefresh) {
     const now = Date.now() / 1000;
@@ -359,12 +367,7 @@ function renderRefreshStatus() {
   const refreshLabel = historyRefresh ? "refreshHistory" : "refreshNow";
   refreshButton.setAttribute("aria-label", t(refreshLabel));
   if (updatedAt !== undefined) {
-    const age = Math.max(0, Math.floor((Date.now() - updatedAt) / 1000));
-    const [value, unit] = age < 3600 ? [Math.floor(age / 60), "minute"] :
-      age < 86400 ? [Math.floor(age / 3600), "hour"] : [Math.floor(age / 86400), "day"];
-    const relative = age < 10 ? t("refreshJustNow") :
-      age < 60 ? t("refreshLessThanMinute") : new Intl.RelativeTimeFormat(language).format(-value, unit);
-    lastRefreshTime.textContent = relative;
+    lastRefreshTime.textContent = formatRefreshAge(updatedAt, language);
     lastRefreshTime.dateTime = new Date(updatedAt).toISOString();
     lastRefresh.setAttribute("aria-label", t(lastUpdateLabel, {
       time: new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "medium" }).format(updatedAt),

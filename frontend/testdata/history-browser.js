@@ -267,7 +267,17 @@ window.addEventListener("load", async () => {
       get('[aria-controls="my-jobs-view"]').click();
       get("#show-job-history").click();
       const report = get("#history-report");
-      await waitFor(() => !report.hidden && archive.textContent.includes("History archive updated"), "archive report did not become available");
+      const updated = get("#history-archive-updated");
+      await waitFor(() => !report.hidden && !updated.hidden, "archive report did not become available");
+      const time = updated.querySelector("time");
+      assert(archive.hidden && updated.querySelector(".icon-archive") && time.textContent &&
+        time.dateTime === "2026-12-14T10:00:00.000Z" && !time.textContent.includes("History archive updated"),
+        "ready archive status did not show a compact update time");
+      updated.focus({ preventScroll: true });
+      const tooltip = get(".table-tooltip:not([hidden])");
+      assert(tooltip?.textContent.includes("History archive updated") && tooltip.textContent.includes("2026"),
+        "archive update tooltip did not show the full date");
+      updated.blur();
       report.open = true;
       const form = get("#history-report-form");
       form.elements.from.value = "2026-01-01";
