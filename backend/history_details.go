@@ -167,61 +167,68 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 	}
 	includeRecords := r.URL.Query().Get("records") == "1"
 	var details historyDetails
-	err := a.accounting.read(r.Context(), a.accountingFile, a.accountingBytes, func(file io.ReaderAt) error {
-		key := historyJobKey{id, submitted}
-		records := a.accounting.recordsForOwner(owner)
-		snapshot, err := a.accounting.historySnapshot(cursor, records)
-		if err != nil {
-			return err
+	var err error
+	if a.historyArchive.useIndex(cursor) {
+		if a.historyArchive == nil {
+			err = errHistoryCursor
+		} else {
+			var lines []string
+			lines, err = a.historyArchive.records(r.Context(), owner, historyJobKey{id, submitted}, cursor, includeRecords)
+			if err == nil {
+				details = archivedHistoryDetails(lines, owner, includeRecords)
+			}
 		}
-		numbers := make(map[int64]int)
-		var olderFields []jobDetailField
-		for i := len(records) - 1; i >= 0 && records[i].offset >= snapshot.first; i-- {
-			record := records[i]
-			if record.offset >= snapshot.end || record.key != key ||
-				(!snapshot.expanded && snapshot.isOlder(record)) {
-				continue
-			}
-			if err := r.Context().Err(); err != nil {
-				return err
-			}
-			line, job, err := readIndexedJob(file, record, owner)
+	} else {
+		err = a.accounting.read(r.Context(), a.accountingFile, a.accountingBytes, func(file io.ReaderAt) error {
+			key := historyJobKey{id, submitted}
+			records := a.accounting.recordsForOwner(owner)
+			snapshot, err := a.accounting.historySnapshot(cursor, records)
 			if err != nil {
 				return err
 			}
-			if details.Fields == nil {
-				if !snapshot.isOlder(record) {
-					details.Fields = historyDetailFields(line, owner, job)
-					if !includeRecords {
-						break
-					}
-				} else if olderFields == nil {
-					olderFields = historyDetailFields(line, owner, job)
+			numbers := make(map[int64]int)
+			var olderFields []jobDetailField
+			for i := len(records) - 1; i >= 0 && records[i].offset >= snapshot.first; i-- {
+				record := records[i]
+				if record.offset >= snapshot.end || record.key != key ||
+					(!snapshot.expanded && snapshot.isOlder(record)) {
+					continue
 				}
+				if err := r.Context().Err(); err != nil {
+					return err
+				}
+				line, job, err := readIndexedJob(file, record, owner)
+				if err != nil {
+					return err
+				}
+				if details.Fields == nil {
+					if !snapshot.isOlder(record) {
+						details.Fields = historyDetailFields(line, owner, job)
+						if !includeRecords {
+							break
+						}
+					} else if olderFields == nil {
+						olderFields = historyDetailFields(line, owner, job)
+					}
+				}
+				if !includeRecords {
+					continue
+				}
+				details.appendExecution(line, job)
+				numbers[executionTaskKey(details.Records[len(details.Records)-1].TaskNumber)]++
 			}
-			if !includeRecords {
-				continue
+			if details.Fields == nil {
+				details.Fields = olderFields
 			}
-			columns := strings.SplitN(line, ":", 37)
-			task := accountingTask(columns)
-			numbers[executionTaskKey(task)]++
-			details.Records = append(details.Records, historyExecution{
-				TaskNumber: task, Started: job.Started, Ended: job.Ended,
-				RuntimeSeconds: accountingRuntime(columns, job), Failed: job.Failed, ExitStatus: job.ExitStatus,
-			})
-		}
-		if details.Fields == nil {
-			details.Fields = olderFields
-		}
-		for i := range details.Records {
-			record := &details.Records[i]
-			key := executionTaskKey(record.TaskNumber)
-			record.RecordNumber = numbers[key]
-			numbers[key]--
-		}
-		return nil
-	})
-
+			for i := range details.Records {
+				record := &details.Records[i]
+				key := executionTaskKey(record.TaskNumber)
+				record.RecordNumber = numbers[key]
+				numbers[key]--
+			}
+			return nil
+		})
+	}
 	switch {
 	case errors.Is(err, errHistoryCursor):
 		writeError(w, http.StatusConflict, "history_changed", "История изменилась. Откройте первую страницу.")
@@ -244,4 +251,34 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 			writeJSON(w, http.StatusOK, details.Fields)
 		}
 	}
+}
+
+func (details *historyDetails) appendExecution(line string, job historyJob) {
+	columns := strings.SplitN(line, ":", 37)
+	details.Records = append(details.Records, historyExecution{
+		TaskNumber: accountingTask(columns), Started: job.Started, Ended: job.Ended,
+		RuntimeSeconds: accountingRuntime(columns, job), Failed: job.Failed, ExitStatus: job.ExitStatus,
+	})
+}
+
+func archivedHistoryDetails(lines []string, owner string, includeRecords bool) historyDetails {
+	var details historyDetails
+	numbers := make(map[int64]int)
+	for i, line := range lines {
+		job, _, _ := parseAccountingRecord(line)
+		if i == 0 {
+			details.Fields = historyDetailFields(line, owner, job)
+		}
+		if includeRecords {
+			details.appendExecution(line, job)
+			numbers[executionTaskKey(details.Records[len(details.Records)-1].TaskNumber)]++
+		}
+	}
+	for i := range details.Records {
+		record := &details.Records[i]
+		key := executionTaskKey(record.TaskNumber)
+		record.RecordNumber = numbers[key]
+		numbers[key]--
+	}
+	return details
 }

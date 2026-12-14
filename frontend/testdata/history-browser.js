@@ -1,4 +1,5 @@
 const historyRequests = [];
+const archiveFixture = new URLSearchParams(location.search).get("test") === "archive";
 const jobActionRequests = [];
 let firstJobHeld = false;
 let shareExpires = 0;
@@ -163,12 +164,20 @@ window.fetch = async (input, options) => {
           { name: "compute.q-idle", slots: { used_slots: 0, total_slots: 20, available_slots: 15 }, jobs: { count: 0, average_slots: null } },
         ],
       });
+    case "/api/jobs/history/import":
+      return archiveFixture ? Response.json({ state: "importing", percent: 62 }) : new Response(null, { status: 404 });
+    case "/api/jobs/history/report":
+      if (archiveFixture && searchParams.get("from") === "2026-01-01" && searchParams.get("until") === "2026-02-01") {
+        return Response.json([{ queue: "compute.q", executions: 2, runtime_seconds: 3600, cpu_seconds: 7200 }]);
+      }
+      return new Response(null, { status: 400 });
     case "/api/jobs/history": {
       historyRequests.push(searchParams);
       const older = searchParams.get("older") === "1";
       const expanded = older || searchParams.get("cursor") === "expanded";
       const selectedPage = Number(searchParams.get("page") ?? "1");
       return Response.json({
+        archive_import: archiveFixture ? { state: "ready", percent: 100, updated_at: "2026-12-14T10:00:00Z" } : undefined,
         jobs: [{ ...job, id: 43 - selectedPage }],
         page_cursor: "current",
         snapshot_cursor: expanded ? "expanded" : "initial",
@@ -238,6 +247,22 @@ window.addEventListener("load", async () => {
       await waitFor(() => get(`#${kind}-details`).open, `linked ${kind} card did not open`);
       const expected = kind === "queue" ? "compute.q" : "node1";
       assert(get(`#${kind}-details-heading`).textContent === expected, `wrong linked ${kind} card opened`);
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
+    if (archiveFixture) {
+      const footer = get("#history-archive-status");
+      await waitFor(() => !footer.hidden && footer.textContent.includes("62%"), "archive progress did not render");
+      get("#show-job-history").click();
+      const report = get("#history-report");
+      await waitFor(() => !report.hidden && footer.textContent.includes("History archive updated"), "archive report did not become available");
+      report.open = true;
+      const form = get("#history-report-form");
+      form.elements.from.value = "2026-01-01";
+      form.elements.through.value = "2026-01-31";
+      form.requestSubmit();
+      await waitFor(() => get("#history-report-results tbody").textContent.includes("compute.q"), "archive report did not render");
+      assert(get("#history-report-results tbody td:last-child .job-cell-value").textContent === "2", "CPU seconds were not shown as hours");
       document.body.dataset.browserResult = "passed";
       return;
     }

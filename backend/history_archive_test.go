@@ -1,0 +1,226 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestHistoryArchive(t *testing.T) {
+	drivers := []metricsConfig{{driver: "none", clusterID: "test"}}
+	if dsn := os.Getenv("AGEUI_TEST_HISTORY_POSTGRES_DSN"); dsn != "" {
+		drivers = append(drivers, metricsConfig{driver: "postgres", postgresDSN: dsn,
+			clusterID: fmt.Sprintf("test-%d", time.Now().UnixNano())})
+	}
+	for _, cfg := range drivers {
+		t.Run(cfg.driver, func(t *testing.T) {
+			testHistoryArchive(t, cfg)
+		})
+	}
+}
+
+func testHistoryArchive(t *testing.T, cfg metricsConfig) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "accounting")
+	out := filepath.Join(dir, "archive")
+	a, err := openHistoryArchive(ctx, cfg, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { a.db.Close() }()
+	first := time.Date(2026, 1, 31, 23, 59, 0, 0, time.UTC).Unix()
+	second := first + 120
+	submitted := first - 90*86400
+	record := func(owner, name string, ended int64, task int) string {
+		fields := []string{"compute.q", "node", "group", owner, name, "9", "acct", "0",
+			fmt.Sprint(submitted), fmt.Sprint(submitted), fmt.Sprint(ended), "0", "0", "12"}
+		fields = append(fields, make([]string, 21)...)
+		fields = append(fields, fmt.Sprint(task), "42")
+		return strings.Join(fields, ":") + "\n"
+	}
+	write := func(source string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ingest := func() {
+		t.Helper()
+		if err := a.importAccounting(ctx, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	jan, feb := record("alice", "old_name", first, 1), record("alice", "new_name", second, 2)
+	bob := record("bob", "private", first, 1)
+	write(jan + bob + strings.TrimSuffix(feb, "\n"))
+	app := &application{historyArchive: a, accountingFile: path, accountingBytes: defaultHistoryBytes}
+	app.sessions.start("token", "alice", time.Now().Add(defaultSessionTTL))
+	request := func(path string, want int, out any) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.AddCookie(&http.Cookie{Name: cookieName, Value: "token"})
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Fatalf("%s: got %d, want %d: %s", path, rec.Code, want, rec.Body)
+		}
+		if out != nil {
+			if err := json.Unmarshal(rec.Body.Bytes(), out); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	var tail historyPage
+	request("/api/jobs/history", 200, &tail)
+	if strings.HasPrefix(tail.SnapshotCursor, archiveCursorPrefix) || tail.Import == nil || tail.Import.State != "importing" {
+		t.Fatalf("tail unavailable during bootstrap: %+v", tail)
+	}
+	request("/api/jobs/history/report?from=2026-01-01&until=2026-03-01", 503, nil)
+	ingest()
+	var imported historyPage
+	request("/api/jobs/history", 200, &imported)
+	if !strings.HasPrefix(imported.SnapshotCursor, archiveCursorPrefix) {
+		t.Fatalf("history did not switch to the archive: %+v", imported)
+	}
+	request("/api/jobs/history?cursor="+url.QueryEscape(tail.SnapshotCursor), 200, nil)
+	var card historyDetails
+	request(fmt.Sprintf("/api/jobs/history/9?records=1&submission_time=%d&cursor=%s", submitted,
+		url.QueryEscape(imported.SnapshotCursor)), 200, &card)
+	if len(card.Records) != 1 {
+		t.Fatalf("wrong archive card: %+v", card)
+	}
+	var apiStatus archiveStatus
+	request("/api/jobs/history/import", 200, &apiStatus)
+	if apiStatus.Percent != 100 {
+		t.Fatalf("wrong progress: %+v", apiStatus)
+	}
+	request("/api/jobs/history/report?from=2026-01-01&until=2026-03-01", 200, nil)
+	page, err := a.page(ctx, "alice", "", 20, historyFilters{query: "old_"}, 0)
+	if err != nil || len(page.Jobs) != 1 || page.Jobs[0].Ended != first || !a.useIndex("") {
+		t.Fatalf("unexpected initial page: %+v, %v", page, err)
+	}
+	oldCursor := page.SnapshotCursor
+	if err := a.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	a, err = openHistoryArchive(ctx, cfg, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(jan + bob + feb + record("alice", "late older", first-10, 3))
+	ingest()
+	ingest()
+	got, err := a.page(ctx, "alice", "", 20, historyFilters{}, 0)
+	if err != nil || len(got.Jobs) != 1 || got.Jobs[0].Ended != second || got.Jobs[0].Name != "new_name" {
+		t.Fatalf("unexpected current page: %+v, %v", got, err)
+	}
+	old, err := a.page(ctx, "alice", oldCursor, 20, historyFilters{}, 1)
+	if err != nil || len(old.Jobs) != 1 || old.Jobs[0].Ended != first {
+		t.Fatalf("old page changed: %+v, %v", old, err)
+	}
+	previousCard, err := a.records(ctx, "alice", historyJobKey{9, submitted}, oldCursor, true)
+	if err != nil || len(previousCard) != 1 {
+		t.Fatalf("old card changed: %q, %v", previousCard, err)
+	}
+	lines, err := a.records(ctx, "alice", historyJobKey{9, submitted}, got.SnapshotCursor, true)
+	if err != nil || len(lines) != 3 || lines[0] != strings.TrimSuffix(feb, "\n") || lines[1] != strings.TrimSuffix(jan, "\n") {
+		t.Fatalf("wrong execution records: %q, %v", lines, err)
+	}
+	if private, err := a.records(ctx, "carol", historyJobKey{9, submitted}, got.SnapshotCursor, true); err != nil || len(private) != 0 {
+		t.Fatalf("unowned execution exposed: %q, %v", private, err)
+	}
+	report, err := a.report(ctx, "alice", first-first%86400, second-second%86400+86400)
+	if err != nil || len(report) != 1 || report[0].Executions != 3 || *report[0].CPUSeconds != 126 || *report[0].RuntimeSeconds != 36 {
+		t.Fatalf("unexpected report: %+v, %v", report, err)
+	}
+	for _, month := range []string{"2026-01", "2026-02"} {
+		if files, err := filepath.Glob(filepath.Join(a.dir, month, "*.gz")); err != nil || len(files) == 0 {
+			t.Fatalf("no archive blocks for %s: %v", month, err)
+		}
+	}
+	if err := a.saveActive(ctx, map[string][]job{"alice": {{ID: 10}}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var saved string
+	if err := a.db.QueryRow("SELECT payload FROM ageui_history_active WHERE cluster=$1 AND owner_name=$2", a.cluster, "alice").Scan(&saved); err != nil ||
+		!strings.Contains(saved, `"id":10`) {
+		t.Fatalf("active snapshot missing: %s, %v", saved, err)
+	}
+	if err := a.saveActive(ctx, map[string][]job{}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	write(jan)
+	if err := a.importAccounting(ctx, path); err == nil {
+		t.Fatal("accounting truncation was not detected")
+	}
+}
+
+func TestHistoryArchiveMigratesSharedSQLiteIndex(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	cfg := metricsConfig{driver: "sqlite", sqlitePath: filepath.Join(root, "metrics.sqlite"), clusterID: "test"}
+	metricsDB, err := openDatabase(cfg, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer metricsDB.Close()
+	directory := filepath.Join(root, "archive")
+	clusterDir := filepath.Join(directory, "74657374")
+	if err := makeArchiveDir(clusterDir); err != nil {
+		t.Fatal(err)
+	}
+	legacy := &historyArchive{db: metricsDB, dir: clusterDir, cluster: cfg.clusterID}
+	if err := legacy.init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(root, "accounting")
+	original := "q:node:g:alice:old:9:acct:0:1750000000:1750000010:1750000020:0:0:10\n"
+	if err := os.WriteFile(source, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := legacy.importAccounting(ctx, source); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		a, err := openHistoryArchive(ctx, cfg, directory)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := a.importAccounting(ctx, source); err != nil {
+			a.db.Close()
+			t.Fatal(err)
+		}
+		rows, err := a.records(ctx, "alice", historyJobKey{9, 1750000000}, "", true)
+		if err != nil || len(rows) != 1 || rows[0]+"\n" != original {
+			a.db.Close()
+			t.Fatalf("migrated card: %q, %v", rows, err)
+		}
+		tx, err := a.db.BeginTx(ctx, nil)
+		if err != nil {
+			a.db.Close()
+			t.Fatal(err)
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE ageui_history_checkpoint SET updated=updated+1"); err != nil {
+			tx.Rollback()
+			a.db.Close()
+			t.Fatal(err)
+		}
+		writeCtx, cancel := context.WithTimeout(ctx, time.Second)
+		_, err = metricsDB.ExecContext(writeCtx, "CREATE TABLE IF NOT EXISTS unrelated_metrics (value INTEGER)")
+		cancel()
+		tx.Rollback()
+		a.db.Close()
+		if err != nil {
+			t.Fatalf("metrics were blocked by an open archive write transaction: %v", err)
+		}
+	}
+}

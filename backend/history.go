@@ -46,13 +46,14 @@ type historyJob struct {
 }
 
 type historyPage struct {
-	Jobs           []historyJob `json:"jobs"`
-	BlockBytes     int64        `json:"block_bytes"`
-	PageCursor     string       `json:"page_cursor"`
-	SnapshotCursor string       `json:"snapshot_cursor"`
-	NextCursor     string       `json:"next_cursor,omitempty"`
-	TotalPages     int          `json:"total_pages"`
-	Truncated      bool         `json:"truncated"`
+	Jobs           []historyJob   `json:"jobs"`
+	BlockBytes     int64          `json:"block_bytes"`
+	PageCursor     string         `json:"page_cursor"`
+	SnapshotCursor string         `json:"snapshot_cursor"`
+	NextCursor     string         `json:"next_cursor,omitempty"`
+	TotalPages     int            `json:"total_pages"`
+	Truncated      bool           `json:"truncated"`
+	Import         *archiveStatus `json:"archive_import,omitempty"`
 }
 
 func accountingSeconds(value int64) int64 {
@@ -376,8 +377,18 @@ func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, to
 			return
 		}
 	}
-	page, err := a.accounting.page(r.Context(), a.accountingFile, owner, cursor, limit, a.accountingBytes, filters, cursor != "" && older,
-		historyMonthStart(time.Now()), pageNumber)
+	var page historyPage
+	if a.historyArchive.useIndex(cursor) {
+		if a.historyArchive == nil {
+			err = errHistoryCursor
+		} else {
+			page, err = a.historyArchive.page(r.Context(), owner, cursor, limit, filters, pageNumber)
+		}
+	} else {
+		page, err = a.accounting.page(r.Context(), a.accountingFile, owner, cursor, limit, a.accountingBytes, filters, cursor != "" && older,
+			historyMonthStart(time.Now()), pageNumber)
+	}
+	page.Import = a.historyArchive.currentStatus()
 	switch {
 	case errors.Is(err, errHistoryCursor):
 		writeError(w, http.StatusConflict, "history_changed", "История изменилась. Откройте первую страницу.")

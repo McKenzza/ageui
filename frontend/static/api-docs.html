@@ -54,6 +54,10 @@
         <dd>Revokes the owner’s link. Send the same JSON as for creation. Returns <code>204</code>.</dd>
         <dt><code>POST /api/job-shares/resolve</code></dt>
         <dd>Send JSON with <code>token</code>. Requires a session. Returns a read-only job summary including the owner and, when shared, its submission command, plus the link expiry. Invalid, expired and revoked links return <code>404</code>.</dd>
+        <dt><code>GET /api/jobs/history/import</code></dt>
+        <dd>Returns background archive import progress and the last committed update. Requires a session and a configured archive.</dd>
+        <dt><code>GET /api/jobs/history/report?from=2026-01-01&amp;until=2026-02-01</code></dt>
+        <dd>Returns execution counts, runtime and CPU seconds grouped by queue for the signed-in owner. Dates form a half-open UTC period and records are attributed by completion day.</dd>
         <dt><code>GET /api/queues</code></dt>
         <dd>Returns <code>200</code> and an array of queue names, or <code>[]</code> when queue information is unavailable.</dd>
         <dt><code>GET /api/queues/usage</code></dt>

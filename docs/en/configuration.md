@@ -19,6 +19,14 @@ Configure the services with command-line flags or environment variables. Flags t
 | `SGE_CELL` | `--sge-cell` | No | `default` | Grid Engine cell name. When unset, `qstat` uses the `default` cell. |
 | `AGEUI_NODE_EXTRA_COMPLEXES` | `--node-extra-complexes` | No | `gpu,gpu_model,versionOS` | Comma-separated Grid Engine resource names. No extra resources are requested by default. An empty flag value clears the environment setting. |
 
+### Local job history archive
+
+Set `AGEUI_HISTORY_ARCHIVE_DIR=/var/lib/ageui/accounting` or pass `--history-archive-dir`. The backend needs write access to this directory. With `--db-driver=none` or `sqlite`, the index uses a separate `history.sqlite` file in the archive directory. On first startup, an earlier index in the metrics SQLite database is copied along with its import checkpoint. The copy requires additional disk space. With `--db-driver=postgres`, the archive uses the configured database and `--metrics-cluster-id`. The `--metrics-write` flag controls metrics separately.
+
+The first background pass imports `accounting` from the start. History remains available from the tail while the footer shows import progress. New history requests use the index after the first pass, and the importer checks for appended records every minute. Independent gzip blocks are grouped by completion month in UTC. Late records go into their corresponding month. Active `qstat` snapshots are stored separately. Only accounting records are archived.
+
+Run one importer per accounting source. This version expects an append-only `accounting` file. Import stops on detected truncation or changes at the checkpoint. Back up the database together with the archive directory. A backend using the same PostgreSQL history index needs access to its referenced archive files.
+
 ### Metrics storage
 
 The backend can store queue and node metrics in SQLite or PostgreSQL. Storage is disabled by default.

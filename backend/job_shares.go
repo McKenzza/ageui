@@ -98,6 +98,16 @@ func (a *application) findSharedJob(ctx context.Context, key jobShareKey) (*shar
 		}
 	}
 
+	if a.historyArchive.useIndex("") {
+		lines, err := a.historyArchive.records(ctx, key.owner, historyJobKey{key.id, key.submitted}, "", false)
+		if err != nil {
+			return nil, err
+		}
+		if len(lines) > 0 {
+			completed, _, _ := parseAccountingRecord(lines[0])
+			return completedSharedJob(lines[0], completed), nil
+		}
+	}
 	var result *sharedJob
 	err := a.accounting.read(ctx, a.accountingFile, a.accountingBytes, func(file io.ReaderAt) error {
 		records := a.accounting.recordsForOwner(key.owner)
@@ -112,18 +122,7 @@ func (a *application) findSharedJob(ctx context.Context, key jobShareKey) (*shar
 			if err != nil {
 				return err
 			}
-			columns := strings.SplitN(line, ":", 37)
-			command := extendedAccountingValue(extendedAccountingFields(line), 51)
-			result = &sharedJob{
-				ID: completed.ID, Name: completed.Name, SubmitCommand: &command, Status: "completed", Queue: &completed.Queue, Node: &completed.Node,
-				Submitted: completed.Submitted, Started: completed.Started, Ended: completed.Ended,
-				RuntimeSeconds: accountingRuntime(columns, completed), ExitStatus: &completed.ExitStatus, Failed: &completed.Failed,
-			}
-			if len(columns) > 34 {
-				if slots, err := strconv.Atoi(columns[34]); err == nil && slots >= 0 {
-					result.Slots = &slots
-				}
-			}
+			result = completedSharedJob(line, completed)
 			break
 		}
 		return nil
@@ -132,6 +131,22 @@ func (a *application) findSharedJob(ctx context.Context, key jobShareKey) (*shar
 		err = nil
 	}
 	return result, err
+}
+
+func completedSharedJob(line string, completed historyJob) *sharedJob {
+	columns := strings.SplitN(line, ":", 37)
+	command := extendedAccountingValue(extendedAccountingFields(line), 51)
+	result := &sharedJob{
+		ID: completed.ID, Name: completed.Name, SubmitCommand: &command, Status: "completed", Queue: &completed.Queue, Node: &completed.Node,
+		Submitted: completed.Submitted, Started: completed.Started, Ended: completed.Ended,
+		RuntimeSeconds: accountingRuntime(columns, completed), ExitStatus: &completed.ExitStatus, Failed: &completed.Failed,
+	}
+	if len(columns) > 34 {
+		if slots, err := strconv.Atoi(columns[34]); err == nil && slots >= 0 {
+			result.Slots = &slots
+		}
+	}
+	return result
 }
 
 func decodeJobShare(w http.ResponseWriter, r *http.Request, target any) bool {

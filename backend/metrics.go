@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -220,7 +221,14 @@ func (store *metricsStore) maintain(ctx context.Context) {
 
 func logMetricsFailure(ctx context.Context, driver, operation string, err error) {
 	// Database errors may include connection details. Keep driver messages out of logs.
-	slog.WarnContext(ctx, "metrics_database_failed", "driver", driver, "operation", operation, "error_type", fmt.Sprintf("%T", err))
+	attrs := []any{"driver", driver, "operation", operation, "error_type", fmt.Sprintf("%T", err)}
+	if driver == "sqlite" {
+		var sqliteError interface{ Code() int }
+		if errors.As(err, &sqliteError) {
+			attrs = append(attrs, "sqlite_code", sqliteError.Code())
+		}
+	}
+	slog.WarnContext(ctx, "metrics_database_failed", attrs...)
 }
 
 type metricSample struct {

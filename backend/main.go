@@ -44,6 +44,7 @@ type application struct {
 	nodes           []string
 	nodeStatus      nodeStatusCache
 	accounting      accountingIndex
+	historyArchive  *historyArchive
 	accountingFile  string
 	accountingBytes int64
 	metricsEnabled  bool
@@ -83,6 +84,8 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	manualRefresh := r.Method == http.MethodPost && r.URL.Path == "/api/jobs/refresh"
+	historyImport := r.Method == http.MethodGet && r.URL.Path == "/api/jobs/history/import"
+	historyReport := r.Method == http.MethodGet && r.URL.Path == "/api/jobs/history/report"
 	jobHistory := r.Method == http.MethodGet && r.URL.Path == "/api/jobs/history"
 	jobHistoryID, jobHistoryDetails := strings.CutPrefix(r.URL.Path, "/api/jobs/history/")
 	jobHistoryDetails = r.Method == http.MethodGet && jobHistoryDetails && jobHistoryID != "" && !strings.Contains(jobHistoryID, "/")
@@ -101,7 +104,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		(r.Method == http.MethodGet || r.Method == http.MethodPost || r.Method == http.MethodDelete)
 	shareResolve := r.URL.Path == "/api/job-shares/resolve" && r.Method == http.MethodPost
 	switch {
-	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || jobHistory || jobHistoryDetails || jobDetailsRoute || jobActionRoute || metricsHistory || shareManagement || shareResolve:
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || jobHistory || historyImport || historyReport || jobHistoryDetails || jobDetailsRoute || jobActionRoute || metricsHistory || shareManagement || shareResolve:
 		if r.Method != http.MethodGet && r.Header.Get("Origin") != a.origin {
 			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
 			return
@@ -116,6 +119,18 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if metricsHistory {
 			a.serveMetricsHistory(w, r)
+			return
+		}
+		if historyImport {
+			if status := a.historyArchive.currentStatus(); status != nil {
+				writeJSON(w, http.StatusOK, status)
+			} else {
+				writeError(w, http.StatusNotFound, "history_archive_disabled", "Архив истории отключён.")
+			}
+			return
+		}
+		if historyReport {
+			a.serveHistoryReport(w, r, owner)
 			return
 		}
 		if jobHistory {
@@ -313,6 +328,15 @@ func main() {
 	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails,
 		liveJobs: engine.jobsFor, changeJob: engine.changeJob, queues: queues, queueCatalogOK: queueCatalogOK, nodes: nodes,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL}
+	app.historyArchive, err = openHistoryArchive(ctx, cfg.metrics, cfg.historyArchiveDir)
+	if err != nil {
+		logger.Error("history_archive_open_failed", "error", err)
+		os.Exit(1)
+	}
+	if app.historyArchive != nil {
+		go app.historyArchive.maintain(ctx, app.accountingFile)
+		go app.historyArchive.maintainActive(ctx, cache)
+	}
 	app.metricsEnabled = cfg.metrics.driver != "none"
 	app.metrics, err = openMetrics(cfg.metrics)
 	if err != nil {
