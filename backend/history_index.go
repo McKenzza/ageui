@@ -13,9 +13,11 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 const accountingBoundarySize = 64
+const accountingTailIdle = 15 * time.Minute
 
 type historyJobKey struct {
 	id, submitted int64
@@ -47,13 +49,24 @@ type accountingIndex struct {
 	boundary   []byte
 	generation string
 	owners     map[string]*ownerHistory
+	lastUsed   time.Time
 }
 
 func (idx *accountingIndex) read(ctx context.Context, path string, limit int64, use func(io.ReaderAt) error) error {
+	return idx.readSnapshot(ctx, path, limit, "", use)
+}
+
+func (idx *accountingIndex) readSnapshot(ctx context.Context, path string, limit int64, cursor string, use func(io.ReaderAt) error) error {
 	idx.mu.Lock()
 	defer idx.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if cursor != "" {
+		generation, _, ok := strings.Cut(cursor, ".")
+		if !ok || idx.info == nil || generation != idx.generation {
+			return errHistoryCursor
+		}
 	}
 	file, err := os.Open(path)
 	if err != nil {
@@ -74,7 +87,23 @@ func (idx *accountingIndex) read(ctx context.Context, path string, limit int64, 
 		}
 		return err
 	}
+	idx.lastUsed = time.Now()
 	return nil
+}
+
+// Keep legacy cursors usable while a client is still reading the tail.
+func (idx *accountingIndex) releaseIdle(now time.Time) {
+	if !idx.mu.TryLock() {
+		return
+	}
+	defer idx.mu.Unlock()
+	if now.Sub(idx.lastUsed) < accountingTailIdle {
+		return
+	}
+	idx.info = nil
+	idx.boundary = nil
+	idx.owners = nil
+	idx.generation = ""
 }
 
 // update reuses offsets when the active file has only grown. A new inode,

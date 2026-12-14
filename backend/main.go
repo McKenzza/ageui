@@ -334,7 +334,7 @@ func main() {
 		os.Exit(1)
 	}
 	if app.historyArchive != nil {
-		go app.historyArchive.maintain(ctx, app.accountingFile)
+		go app.historyArchive.maintain(ctx, app.accountingFile, &app.accounting)
 		go app.historyArchive.maintainActive(ctx, cache)
 	}
 	app.metricsEnabled = cfg.metrics.driver != "none"

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io"
 	"math"
@@ -172,14 +173,10 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 		if a.historyArchive == nil {
 			err = errHistoryCursor
 		} else {
-			var lines []string
-			lines, err = a.historyArchive.records(r.Context(), owner, historyJobKey{id, submitted}, cursor, includeRecords)
-			if err == nil {
-				details = archivedHistoryDetails(lines, owner, includeRecords)
-			}
+			details, err = a.historyArchive.details(r.Context(), owner, historyJobKey{id, submitted}, cursor, includeRecords)
 		}
 	} else {
-		err = a.accounting.read(r.Context(), a.accountingFile, a.accountingBytes, func(file io.ReaderAt) error {
+		err = a.accounting.readSnapshot(r.Context(), a.accountingFile, a.accountingBytes, cursor, func(file io.ReaderAt) error {
 			key := historyJobKey{id, submitted}
 			records := a.accounting.recordsForOwner(owner)
 			snapshot, err := a.accounting.historySnapshot(cursor, records)
@@ -261,18 +258,20 @@ func (details *historyDetails) appendExecution(line string, job historyJob) {
 	})
 }
 
-func archivedHistoryDetails(lines []string, owner string, includeRecords bool) historyDetails {
+func (a *historyArchive) details(ctx context.Context, owner string, key historyJobKey, cursor string, includeRecords bool) (historyDetails, error) {
 	var details historyDetails
 	numbers := make(map[int64]int)
-	for i, line := range lines {
-		job, _, _ := parseAccountingRecord(line)
-		if i == 0 {
+	err := a.visitRecords(ctx, owner, key, cursor, includeRecords, func(line string, job historyJob) {
+		if details.Fields == nil {
 			details.Fields = historyDetailFields(line, owner, job)
 		}
 		if includeRecords {
 			details.appendExecution(line, job)
 			numbers[executionTaskKey(details.Records[len(details.Records)-1].TaskNumber)]++
 		}
+	})
+	if err != nil {
+		return historyDetails{}, err
 	}
 	for i := range details.Records {
 		record := &details.Records[i]
@@ -280,5 +279,5 @@ func archivedHistoryDetails(lines []string, owner string, includeRecords bool) h
 		record.RecordNumber = numbers[key]
 		numbers[key]--
 	}
-	return details
+	return details, nil
 }

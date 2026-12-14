@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 type accountingReadCounter struct {
@@ -123,4 +125,49 @@ func TestAccountingIndexDropsOldOffsetsOnSlideAndRotation(t *testing.T) {
 	}
 	write(record(7))
 	check(7)
+}
+
+func TestReleaseIdleAccountingTail(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "accounting")
+	data := []byte(accountingFixtureRecord("alice", 9))
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	var idx accountingIndex
+	read := func(cursor string) (historyPage, error) {
+		return idx.page(ctx, path, "alice", cursor, 20, defaultHistoryBytes, historyFilters{}, false, 0, 0)
+	}
+	page, err := read("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx.releaseIdle(idx.lastUsed.Add(accountingTailIdle - time.Second))
+	if _, err := read(page.SnapshotCursor); err != nil {
+		t.Fatalf("recent cursor did not survive cleanup: %v", err)
+	}
+	expiredAt := idx.lastUsed.Add(accountingTailIdle)
+	idx.mu.Lock()
+	idx.releaseIdle(expiredAt)
+	if idx.owners == nil {
+		t.Fatal("cleanup discarded an in-use index")
+	}
+	idx.mu.Unlock()
+	idx.releaseIdle(expiredAt)
+	if idx.info != nil || idx.owners != nil || idx.boundary != nil {
+		t.Fatal("idle tail retained its cached records")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := read(page.SnapshotCursor); !errors.Is(err, errHistoryCursor) {
+		t.Fatalf("expired cursor opened the accounting file: %v", err)
+	}
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := read("")
+	if err != nil || len(fresh.Jobs) != 1 || fresh.SnapshotCursor == page.SnapshotCursor {
+		t.Fatalf("fresh tail request could not rebuild the expired index: %+v, %v", fresh, err)
+	}
 }

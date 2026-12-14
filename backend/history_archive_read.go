@@ -126,22 +126,25 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 	return result, rows.Err()
 }
 
+const archiveRecordBatchSize = 128
+
 type archiveRecordRef struct {
-	block          string
-	offset, length int64
+	block           string
+	offset, length  int64
+	ended, position int64
 }
 
-func (a *historyArchive) records(ctx context.Context, owner string, key historyJobKey, cursor string, all bool) ([]string, error) {
-	end, _, err := a.snapshot(ctx, cursor)
-	if err != nil {
-		return nil, err
+func (a *historyArchive) recordRefs(ctx context.Context, owner string, key historyJobKey, end int64,
+	limit int, before *archiveRecordRef) ([]archiveRecordRef, error) {
+	query := `SELECT block_path,record_offset,record_length,ended,position FROM ageui_history_execution
+	  WHERE cluster=$1 AND owner_name=$2 AND job_id=$3 AND submitted=$4 AND position<$5`
+	args := []any{a.cluster, owner, key.id, key.submitted, end, limit}
+	if before != nil {
+		query += " AND (ended,position)<($7,$8)"
+		args = append(args, before.ended, before.position)
 	}
-	query := `SELECT block_path,record_offset,record_length FROM ageui_history_execution
-	  WHERE cluster=$1 AND owner_name=$2 AND job_id=$3 AND submitted=$4 AND position<$5 ORDER BY ended DESC,position DESC`
-	if !all {
-		query += " LIMIT 1"
-	}
-	rows, err := a.db.QueryContext(ctx, query, a.cluster, owner, key.id, key.submitted, end)
+	query += " ORDER BY ended DESC,position DESC LIMIT $6"
+	rows, err := a.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -149,44 +152,65 @@ func (a *historyArchive) records(ctx context.Context, owner string, key historyJ
 	var refs []archiveRecordRef
 	for rows.Next() {
 		var ref archiveRecordRef
-		if err := rows.Scan(&ref.block, &ref.offset, &ref.length); err != nil {
+		if err := rows.Scan(&ref.block, &ref.offset, &ref.length, &ref.ended, &ref.position); err != nil {
 			return nil, err
 		}
 		refs = append(refs, ref)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
+	return refs, rows.Err()
+}
+
+func (a *historyArchive) visitRecords(ctx context.Context, owner string, key historyJobKey, cursor string, all bool,
+	visit func(string, historyJob)) error {
+	end, _, err := a.snapshot(ctx, cursor)
+	if err != nil {
+		return err
 	}
-	lines := make([]string, 0, len(refs))
+	limit := 1
+	if all {
+		limit = archiveRecordBatchSize
+	}
+
+	// Close each query before decompressing its blocks so a large card does
+	// not hold a database connection while reading and parsing the archive.
 	blocks := make(map[string][]byte)
-	for _, ref := range refs {
-		if err := ctx.Err(); err != nil {
-			return nil, err
+	var before *archiveRecordRef
+	for {
+		refs, err := a.recordRefs(ctx, owner, key, end, limit, before)
+		if err != nil {
+			return err
 		}
-		data, ok := blocks[ref.block]
-		if !ok {
-			data, err = a.readBlock(ref.block)
-			if err != nil {
-				return nil, err
+		for _, ref := range refs {
+			if err := ctx.Err(); err != nil {
+				return err
 			}
-			// Limit the cache for unusually large array jobs.
-			if len(blocks) == 4 {
-				clear(blocks)
+			data, ok := blocks[ref.block]
+			if !ok {
+				data, err = a.readBlock(ref.block)
+				if err != nil {
+					return err
+				}
+				if len(blocks) == 4 {
+					clear(blocks)
+				}
+				blocks[ref.block] = data
 			}
-			blocks[ref.block] = data
+			if ref.offset < 0 || ref.length <= 0 || ref.offset > int64(len(data)) || ref.length >= int64(len(data))-ref.offset ||
+				data[ref.offset+ref.length] != '\n' {
+				return errors.New("invalid execution reference in history archive")
+			}
+			line := string(data[ref.offset : ref.offset+ref.length])
+			job, recordOwner, ok := parseAccountingRecord(line)
+			if !ok || recordOwner != owner || job.key() != key {
+				return errors.New("history archive execution does not match the requested job")
+			}
+			visit(line, job)
 		}
-		if ref.offset < 0 || ref.length <= 0 || ref.offset > int64(len(data)) || ref.length >= int64(len(data))-ref.offset ||
-			data[ref.offset+ref.length] != '\n' {
-			return nil, errors.New("invalid execution reference in history archive")
+		if !all || len(refs) < limit {
+			return nil
 		}
-		line := string(data[ref.offset : ref.offset+ref.length])
-		job, recordOwner, ok := parseAccountingRecord(line)
-		if !ok || recordOwner != owner || job.key() != key {
-			return nil, errors.New("history archive execution does not match the requested job")
-		}
-		lines = append(lines, line)
+		before = &refs[len(refs)-1]
 	}
-	return lines, nil
 }
 
 func (a *historyArchive) readBlock(path string) ([]byte, error) {

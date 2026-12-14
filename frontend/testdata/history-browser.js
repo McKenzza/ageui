@@ -719,7 +719,8 @@ window.addEventListener("load", async () => {
       get("#job-execution-list").querySelectorAll("dt button").length === 5,
       "some job detail or execution record fields are missing accessible help");
     get("#job-details .job-details-header button[type=submit]").click();
-    await waitFor(() => !get("#job-details").open && document.activeElement === trigger(), "closing details did not restore focus");
+    await waitFor(() => !get("#job-details").open && document.activeElement === trigger() &&
+      !get("#job-execution-list").children.length, "closing details did not restore focus and clear executions");
 
     settingsTrigger.click();
     if (mobile) {

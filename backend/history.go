@@ -215,7 +215,7 @@ func historyMonthStart(now time.Time) int64 {
 
 func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string, limit int, byteLimit int64, filters historyFilters, older bool, cutoff int64, pageNumber int) (historyPage, error) {
 	page := historyPage{Jobs: make([]historyJob, 0, limit), BlockBytes: byteLimit}
-	err := idx.read(ctx, path, byteLimit, func(file io.ReaderAt) error {
+	err := idx.readSnapshot(ctx, path, byteLimit, cursor, func(file io.ReaderAt) error {
 		records := idx.recordsForOwner(owner)
 		snapshot, err := idx.historySnapshot(cursor, records)
 		if err != nil {

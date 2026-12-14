@@ -165,6 +165,10 @@ jobDetails.addEventListener("close", () => {
   setShareTarget();
   resetJobBinding();
   const target = jobDetailsTrigger?.isConnected ? jobDetailsTrigger : jobDetailsRegion;
+  jobDetailsRequest = undefined;
+  jobDetailsTrigger = undefined;
+  jobDetailsRegion = undefined;
+  renderExecutions([]);
   target?.focus();
 });
 

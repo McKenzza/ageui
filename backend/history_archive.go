@@ -535,13 +535,16 @@ func (a *historyArchive) currentStatus() *archiveStatus {
 	return &result
 }
 
-func (a *historyArchive) maintain(ctx context.Context, source string) {
+func (a *historyArchive) maintain(ctx context.Context, source string, tail *accountingIndex) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
 		if err := a.importAccounting(ctx, source); err != nil && ctx.Err() == nil {
 			a.updateStatus(archiveCheckpoint{}, true)
 			slog.WarnContext(ctx, "history_archive_import_failed", "error", err)
+		}
+		if a.useIndex("") {
+			tail.releaseIdle(time.Now())
 		}
 		select {
 		case <-ctx.Done():

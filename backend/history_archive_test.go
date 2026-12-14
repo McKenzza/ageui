@@ -139,15 +139,15 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	if err != nil || len(old.Jobs) != 1 || old.Jobs[0].Ended != first {
 		t.Fatalf("old page changed: %+v, %v", old, err)
 	}
-	previousCard, err := a.records(ctx, "alice", historyJobKey{912, submitted}, oldCursor, true)
+	previousCard, err := collectArchiveRecords(ctx, a, "alice", historyJobKey{912, submitted}, oldCursor, true)
 	if err != nil || len(previousCard) != 1 {
 		t.Fatalf("old card changed: %q, %v", previousCard, err)
 	}
-	lines, err := a.records(ctx, "alice", historyJobKey{912, submitted}, got.SnapshotCursor, true)
+	lines, err := collectArchiveRecords(ctx, a, "alice", historyJobKey{912, submitted}, got.SnapshotCursor, true)
 	if err != nil || len(lines) != 3 || lines[0] != strings.TrimSuffix(feb, "\n") || lines[1] != strings.TrimSuffix(jan, "\n") {
 		t.Fatalf("wrong execution records: %q, %v", lines, err)
 	}
-	if private, err := a.records(ctx, "carol", historyJobKey{912, submitted}, got.SnapshotCursor, true); err != nil || len(private) != 0 {
+	if private, err := collectArchiveRecords(ctx, a, "carol", historyJobKey{912, submitted}, got.SnapshotCursor, true); err != nil || len(private) != 0 {
 		t.Fatalf("unowned execution exposed: %q, %v", private, err)
 	}
 	report, err := a.report(ctx, "alice", first-first%86400, second-second%86400+86400)
@@ -169,6 +169,24 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	}
 	if err := a.saveActive(ctx, map[string][]job{}, time.Now()); err != nil {
 		t.Fatal(err)
+	}
+	// Exercise the keyset boundary with multiple attempts sharing the same completion time.
+	var many strings.Builder
+	const count = archiveRecordBatchSize + 3
+	for i := 1; i <= count; i++ {
+		line := record("alice", "many", second, i)
+		many.WriteString(strings.Replace(line, ":912:acct:", ":913:acct:", 1))
+	}
+	write(jan + bob + feb + record("alice", "late older", first-10, 3) + many.String())
+	ingest()
+	details, err := a.details(ctx, "alice", historyJobKey{913, submitted}, "", true)
+	if err != nil || len(details.Records) != count {
+		t.Fatalf("batched archive card lost executions: got %d, want %d, %v", len(details.Records), count, err)
+	}
+	for i, execution := range details.Records {
+		if execution.TaskNumber == nil || *execution.TaskNumber != int64(count-i) || execution.RecordNumber != 1 {
+			t.Fatalf("execution order changed across archive batches at row %d: %+v", i, execution)
+		}
 	}
 	write(jan)
 	if err := a.importAccounting(ctx, path); err == nil {
@@ -211,7 +229,7 @@ func TestHistoryArchiveMigratesSharedSQLiteIndex(t *testing.T) {
 			a.db.Close()
 			t.Fatal(err)
 		}
-		rows, err := a.records(ctx, "alice", historyJobKey{9, 1750000000}, "", true)
+		rows, err := collectArchiveRecords(ctx, a, "alice", historyJobKey{9, 1750000000}, "", true)
 		if err != nil || len(rows) != 1 || rows[0]+"\n" != original {
 			a.db.Close()
 			t.Fatalf("migrated card: %q, %v", rows, err)
@@ -235,4 +253,12 @@ func TestHistoryArchiveMigratesSharedSQLiteIndex(t *testing.T) {
 			t.Fatalf("metrics were blocked by an open archive write transaction: %v", err)
 		}
 	}
+}
+
+func collectArchiveRecords(ctx context.Context, a *historyArchive, owner string, key historyJobKey, cursor string, all bool) ([]string, error) {
+	var lines []string
+	err := a.visitRecords(ctx, owner, key, cursor, all, func(line string, _ historyJob) {
+		lines = append(lines, line)
+	})
+	return lines, err
 }

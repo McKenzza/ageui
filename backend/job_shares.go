@@ -99,13 +99,11 @@ func (a *application) findSharedJob(ctx context.Context, key jobShareKey) (*shar
 	}
 
 	if a.historyArchive.useIndex("") {
-		lines, err := a.historyArchive.records(ctx, key.owner, historyJobKey{key.id, key.submitted}, "", false)
-		if err != nil {
-			return nil, err
-		}
-		if len(lines) > 0 {
-			completed, _, _ := parseAccountingRecord(lines[0])
-			return completedSharedJob(lines[0], completed), nil
+		var result *sharedJob
+		err := a.historyArchive.visitRecords(ctx, key.owner, historyJobKey{key.id, key.submitted}, "", false,
+			func(line string, completed historyJob) { result = completedSharedJob(line, completed) })
+		if err != nil || result != nil {
+			return result, err
 		}
 	}
 	var result *sharedJob
