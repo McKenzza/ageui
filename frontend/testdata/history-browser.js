@@ -251,11 +251,21 @@ window.addEventListener("load", async () => {
       return;
     }
     if (archiveFixture) {
-      const footer = get("#history-archive-status");
-      await waitFor(() => !footer.hidden && footer.textContent.includes("62%"), "archive progress did not render");
+      const footer = get("#history-archive-footer");
+      const archive = get("#history-archive-status");
+      await waitFor(() => !footer.hidden && archive.textContent.includes("62%"), "archive progress did not render");
+      const separator = archive.previousElementSibling;
+      const lastRefresh = get("#last-refresh");
+      assert(separator.textContent === "|" && separator.checkVisibility() &&
+        lastRefresh.parentElement.nextElementSibling === footer,
+        "archive separator did not follow the last jobs refresh");
+      get('[aria-controls="queues-view"]').click();
+      assert(!separator.checkVisibility() && archive.checkVisibility(),
+        "archive separator was visible without the jobs refresh time");
+      get('[aria-controls="my-jobs-view"]').click();
       get("#show-job-history").click();
       const report = get("#history-report");
-      await waitFor(() => !report.hidden && footer.textContent.includes("History archive updated"), "archive report did not become available");
+      await waitFor(() => !report.hidden && archive.textContent.includes("History archive updated"), "archive report did not become available");
       report.open = true;
       const form = get("#history-report-form");
       form.elements.from.value = "2026-01-01";
@@ -351,6 +361,7 @@ window.addEventListener("load", async () => {
       document.body.dataset.browserResult = "passed";
       return;
     }
+    assert(get("#history-archive-footer").hidden, "disabled archive showed a footer separator");
     const topbar = get(".topbar");
     const mobileTitle = get(".mobile-view-title");
     const toolbar = get(".cluster-toolbar");

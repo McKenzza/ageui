@@ -20,7 +20,8 @@ const pageInput = document.querySelector("#history-page-input");
 const pagePrefix = document.querySelector("#history-page-prefix");
 const pageSuffix = document.querySelector("#history-page-suffix");
 const next = document.querySelector("#history-next");
-const archiveFooter = document.querySelector("#history-archive-status");
+const archiveFooter = document.querySelector("#history-archive-footer");
+const archiveStatusText = document.querySelector("#history-archive-status");
 const report = document.querySelector("#history-report");
 const reportForm = document.querySelector("#history-report-form");
 const reportStatus = document.querySelector("#history-report-status");
@@ -261,9 +262,9 @@ function renderArchiveStatus() {
   if (archiveStatus.state === "ready" && archiveStatus.updated_at) {
     const time = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" })
       .format(new Date(archiveStatus.updated_at));
-    archiveFooter.textContent = t("historyArchiveReady", { time });
+    archiveStatusText.textContent = t("historyArchiveReady", { time });
   } else {
-    archiveFooter.textContent = t(archiveStatus.state === "error" ? "historyArchiveError" : "historyArchiveImporting", { percent });
+    archiveStatusText.textContent = t(archiveStatus.state === "error" ? "historyArchiveError" : "historyArchiveImporting", { percent });
   }
 }
 

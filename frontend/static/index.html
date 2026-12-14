@@ -457,17 +457,22 @@
   </main>
   <footer class="jobs-footer">
     <div class="jobs-footer-inner">
-      <div class="jobs-refresh">
-        <button id="refresh-jobs" type="button" aria-label="Refresh now">
-          <span class="semantic-icon icon-sync" aria-hidden="true"></span>
-          <span id="refresh-countdown" aria-hidden="true">—</span>
-        </button>
-        <span id="last-refresh" class="last-refresh" tabindex="0" role="group">
-          <span class="semantic-icon icon-clock" aria-hidden="true"></span>
-          <time id="last-refresh-time">—</time>
+      <div class="jobs-footer-statuses">
+        <div class="jobs-refresh">
+          <button id="refresh-jobs" type="button" aria-label="Refresh now">
+            <span class="semantic-icon icon-sync" aria-hidden="true"></span>
+            <span id="refresh-countdown" aria-hidden="true">—</span>
+          </button>
+          <span id="last-refresh" class="last-refresh" tabindex="0" role="group">
+            <span class="semantic-icon icon-clock" aria-hidden="true"></span>
+            <time id="last-refresh-time">—</time>
+          </span>
+        </div>
+        <span id="history-archive-footer" class="last-refresh" hidden>
+          <span class="history-archive-separator" aria-hidden="true">|</span>
+          <span id="history-archive-status" role="status"></span>
         </span>
       </div>
-      <span id="history-archive-status" class="last-refresh" role="status" hidden></span>
       <a class="build-number" href="/changelog" aria-label="Changelog" data-i18n-aria="changelog" aria-describedby="build-id">
         <span data-i18n="build">Build</span> <code id="build-id">—</code>
       </a>
