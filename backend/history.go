@@ -190,7 +190,7 @@ func (filters historyFilters) matches(job historyJob) bool {
 	if (filters.result == "error" && !failed) || (filters.result == "success" && failed) {
 		return false
 	}
-	return (filters.query == "" || filters.query == strconv.FormatInt(job.ID, 10) ||
+	return (filters.query == "" || strings.Contains(strconv.FormatInt(job.ID, 10), filters.query) ||
 		strings.Contains(strings.ToLower(job.Name), filters.query)) &&
 		(filters.queue == "" || strings.Contains(strings.ToLower(job.Queue), filters.queue)) &&
 		(filters.node == "" || strings.Contains(strings.ToLower(job.Node), filters.node))

@@ -407,6 +407,8 @@ export default {
   "allNodes": "Сви чворови",
   "closeSettings": "Затвори",
   "backSettings": "Назад",
+  "jobSlotCountsSelected": "Izabrani brojevi slotova: {count}",
+  "allSlots": "Bilo koji broj slotova",
   "allQueues": "Сви редови",
   "settings": "Подешавања",
   "jobDetailsLoading": "Učitavanje detalja zadatka…",

@@ -210,8 +210,8 @@ func TestHistoryFiltersBeforePaginationAndAfterDeduplication(t *testing.T) {
 	}
 	data := record("alice", "batch.q", "node01.example.org", "mesh-small", 1, 100, 1, 0) +
 		record("alice", "batch.q", "node01.example.org", "mesh-large", 2, 120, 0, 7) +
-		record("alice", "batch.q", "node01.example.org", "mesh-retry", 3, 125, 0, 1) +
-		record("alice", "batch.q", "node01.example.org", "mesh-retry", 3, 130, 0, 0) +
+		record("alice", "batch.q", "node01.example.org", "mesh-retry", 312, 125, 0, 1) +
+		record("alice", "batch.q", "node01.example.org", "mesh-retry", 312, 130, 0, 0) +
 		record("alice", "test.q", "node01.example.org", "mesh-other-queue", 4, 140, 0, 1) +
 		record("alice", "batch.q", "node02.example.org", "mesh-other-node", 5, 145, 0, 1) +
 		record("alice", "batch.q", "node01.example.org", "mesh-too-new", 6, 150, 0, 1) +
@@ -244,9 +244,11 @@ func TestHistoryFiltersBeforePaginationAndAfterDeduplication(t *testing.T) {
 	if len(second.Jobs) != 1 || second.Jobs[0].ID != 1 || second.NextCursor != "" {
 		t.Fatalf("unexpected second filtered page: %+v", second)
 	}
-	success := read("", historyFilters{query: "3", result: "success"})
-	if len(success.Jobs) != 1 || success.Jobs[0].ID != 3 || success.NextCursor != "" {
-		t.Fatalf("unexpected exact ID match: %+v", success)
+	for _, query := range []string{"312", "12"} {
+		success := read("", historyFilters{query: query, result: "success"})
+		if len(success.Jobs) != 1 || success.Jobs[0].ID != 312 || success.NextCursor != "" {
+			t.Fatalf("unexpected ID match for %q: %+v", query, success)
+		}
 	}
 }
 

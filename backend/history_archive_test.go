@@ -41,7 +41,7 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	second := first + 120
 	submitted := first - 90*86400
 	record := func(owner, name string, ended int64, task int) string {
-		fields := []string{"compute.q", "node", "group", owner, name, "9", "acct", "0",
+		fields := []string{"compute.q", "node", "group", owner, name, "912", "acct", "0",
 			fmt.Sprint(submitted), fmt.Sprint(submitted), fmt.Sprint(ended), "0", "0", "12"}
 		fields = append(fields, make([]string, 21)...)
 		fields = append(fields, fmt.Sprint(task), "42")
@@ -92,8 +92,20 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 		t.Fatalf("history did not switch to the archive: %+v", imported)
 	}
 	request("/api/jobs/history?cursor="+url.QueryEscape(tail.SnapshotCursor), 200, nil)
+	for _, search := range []string{"912", "12"} {
+		var found historyPage
+		request("/api/jobs/history?q="+search, 200, &found)
+		if len(found.Jobs) != 1 || found.Jobs[0].ID != 912 {
+			t.Fatalf("archive ID search %q: %+v", search, found.Jobs)
+		}
+	}
+	var noMatch historyPage
+	request("/api/jobs/history?q=%25", 200, &noMatch)
+	if len(noMatch.Jobs) != 0 {
+		t.Fatalf("archive search treated a literal percent as a wildcard: %+v", noMatch.Jobs)
+	}
 	var card historyDetails
-	request(fmt.Sprintf("/api/jobs/history/9?records=1&submission_time=%d&cursor=%s", submitted,
+	request(fmt.Sprintf("/api/jobs/history/912?records=1&submission_time=%d&cursor=%s", submitted,
 		url.QueryEscape(imported.SnapshotCursor)), 200, &card)
 	if len(card.Records) != 1 {
 		t.Fatalf("wrong archive card: %+v", card)
@@ -127,15 +139,15 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	if err != nil || len(old.Jobs) != 1 || old.Jobs[0].Ended != first {
 		t.Fatalf("old page changed: %+v, %v", old, err)
 	}
-	previousCard, err := a.records(ctx, "alice", historyJobKey{9, submitted}, oldCursor, true)
+	previousCard, err := a.records(ctx, "alice", historyJobKey{912, submitted}, oldCursor, true)
 	if err != nil || len(previousCard) != 1 {
 		t.Fatalf("old card changed: %q, %v", previousCard, err)
 	}
-	lines, err := a.records(ctx, "alice", historyJobKey{9, submitted}, got.SnapshotCursor, true)
+	lines, err := a.records(ctx, "alice", historyJobKey{912, submitted}, got.SnapshotCursor, true)
 	if err != nil || len(lines) != 3 || lines[0] != strings.TrimSuffix(feb, "\n") || lines[1] != strings.TrimSuffix(jan, "\n") {
 		t.Fatalf("wrong execution records: %q, %v", lines, err)
 	}
-	if private, err := a.records(ctx, "carol", historyJobKey{9, submitted}, got.SnapshotCursor, true); err != nil || len(private) != 0 {
+	if private, err := a.records(ctx, "carol", historyJobKey{912, submitted}, got.SnapshotCursor, true); err != nil || len(private) != 0 {
 		t.Fatalf("unowned execution exposed: %q, %v", private, err)
 	}
 	report, err := a.report(ctx, "alice", first-first%86400, second-second%86400+86400)

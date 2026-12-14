@@ -281,6 +281,8 @@ window.addEventListener("load", async () => {
     if (linked.get("test") === "filter-reload") {
       const stage = sessionStorage.getItem("test-filter-reload");
       const status = get('[data-job-status="running"]');
+      const jobSearch = get("#job-name-search");
+      const jobSlots = get("#job-slots-filter");
       const queueOption = get('#queue-filter input[value="compute.q"]');
       const historyForm = get("#history-filters");
       const search = historyForm.elements.q;
@@ -296,6 +298,10 @@ window.addEventListener("load", async () => {
       if (!stage) {
         status.click();
         queueOption.click();
+        jobSearch.value = "36";
+        jobSearch.dispatchEvent(new Event("input"));
+        jobSlots.querySelector('input[value="2"]').click();
+        jobSlots.querySelector('input[value="4"]').click();
         get("#show-job-history").click();
         search.value = "sample";
         through.value = "2026-12-13";
@@ -321,7 +327,8 @@ window.addEventListener("load", async () => {
       if (stage === "restore") {
         assert(!get("#nodes-view").hidden && nodeSearch.value === "node2" && architecture.value === "lx-arm64",
           "node view and filters did not survive reload");
-        assert(status.getAttribute("aria-pressed") === "true" && queueOption.checked,
+        assert(status.getAttribute("aria-pressed") === "true" && queueOption.checked &&
+          jobSearch.value === "36" && [...jobSlots.querySelectorAll("input:checked")].map(input => input.value).join() === "2,4",
           "active job filters did not survive reload");
         assert(!get("#job-history").hidden && search.value === "sample" && through.value === "2026-12-13",
           "history view and filters did not survive reload");
@@ -346,8 +353,8 @@ window.addEventListener("load", async () => {
         jobReset.focus();
         assert(get(".table-tooltip")?.textContent === "Reset filters", "reset tooltip did not open on focus");
         jobReset.click();
-        assert(status.getAttribute("aria-pressed") === "false" && !queueOption.checked &&
-          jobReset.getAttribute("aria-disabled") === "true", "job reset did not clear all job filters");
+        assert(status.getAttribute("aria-pressed") === "false" && !queueOption.checked && !jobSearch.value &&
+          !jobSlots.querySelector("input:checked") && jobReset.getAttribute("aria-disabled") === "true", "job reset did not clear all job filters");
         get("#show-job-history").click();
         get("#history-clear-filters").click();
         sessionStorage.setItem("test-filter-reload", "cleared");
@@ -358,7 +365,7 @@ window.addEventListener("load", async () => {
         historyRequests.length > 0 && historyRequests.every(params => !params.has("q") && !params.has("ended_before")),
       "cleared history filters returned after reload");
       assert(status.getAttribute("aria-pressed") === "false" && !queueOption.checked &&
-        !nodeSearch.value && !architecture.value && !queueSearch.value,
+        !jobSearch.value && !jobSlots.querySelector("input:checked") && !nodeSearch.value && !architecture.value && !queueSearch.value,
         "reset filters returned after reload");
       document.body.dataset.browserResult = "passed";
       return;
@@ -411,7 +418,11 @@ window.addEventListener("load", async () => {
       await waitFor(() => parseFloat(getComputedStyle(mobileTitle).fontSize) === expandedFont,
         "the mobile title did not return to its full size");
     }
-    assertMobileFilters(["#queue-filter summary", "#node-filter summary"], []);
+    assertMobileFilters(["#job-name-search", "#queue-filter summary"], []);
+    assertMobileFilters(["#node-filter summary", "#job-slots-filter summary"], []);
+    const filterOrder = [...get("#jobs-screen .toolbar").querySelectorAll(".job-filter")];
+    assert(filterOrder.map(field => field.querySelector("input, details").id).join() ===
+      "job-name-search,queue-filter,node-filter,job-slots-filter", "active filters appeared out of order");
     assert(!get("#jobs-screen .toolbar #status"), "a duplicate status filter appeared above the jobs table");
     const jobIDs = () => [...get("#jobs").rows].map(row => row.querySelector(".job-cell-jobID .job-cell-value").textContent).join();
     const statusButton = status => get(`[data-job-status="${status}"]`);
@@ -467,6 +478,27 @@ window.addEventListener("load", async () => {
       "clearing the filters did not restore the rows and status counts");
     assert([statusButton("suspended"), jobQueueSummary, jobNodeSummary].every(control => !hasFilterOutline(control)),
       "active jobs kept a filter outlined after clearing");
+    const activeJobSearch = get("#job-name-search");
+    const slotsSummary = get("#job-slots-filter summary");
+    openJobFilter("job-slots-filter");
+    jobFilterOption("job-slots-filter", "2").click();
+    assert(jobIDs() === "34,36" && hasFilterOutline(slotsSummary), "slot count did not filter active jobs");
+    jobFilterOption("job-slots-filter", "4").click();
+    assert(jobIDs() === "33,34,36", "multiple slot counts were not combined");
+    activeJobSearch.value = " RUNNING ";
+    activeJobSearch.dispatchEvent(new Event("input"));
+    assert(jobIDs() === "36" && hasFilterOutline(activeJobSearch), "job name search did not intersect with slot count");
+    activeJobSearch.value = "34";
+    activeJobSearch.dispatchEvent(new Event("input"));
+    assert(jobIDs() === "34", "job ID search did not match the exact ID");
+    activeJobSearch.value = "6";
+    activeJobSearch.dispatchEvent(new Event("input"));
+    assert(jobIDs() === "36", "job ID search did not match a partial ID");
+    activeJobSearch.parentElement.querySelector(".filter-search-clear").click();
+    assert(jobIDs() === "33,34,36" && !hasFilterOutline(activeJobSearch), "clearing job search reset the slot filter");
+    get("#reset-job-filters").click();
+    assert(jobIDs() === "33,34,35,36,37,38" && !get("#job-slots-filter input:checked") && !hasFilterOutline(slotsSummary),
+      "reset did not restore all slot counts");
     const jobAction = (id, action) => get(`#jobs button[data-job-id="${id}"][data-action="${action}"]`);
     const runningHeldBadges = jobAction(36, "cancel").closest("tr").querySelectorAll(".job-status-badges .badge");
     assert([...runningHeldBadges].map(badge => badge.textContent).join("/") === "Running/On hold" && jobStatusCount("held") === "0",
@@ -591,22 +623,27 @@ window.addEventListener("load", async () => {
       size.dispatchEvent(new Event("change"));
       await waitFor(() => Boolean(trigger()) && historyRequests.at(-1)?.get("limit") === limit, "page size was not applied");
     }
-    get(".history-filter-panel").open = true;
     assertMobileFilters(['#history-filters [name="queue"]', '#history-filters [name="node"]'],
       ['#history-filters [name="q"]', '#history-filters [name="result"]']);
     assertMobileFilters(['#history-filters [name="ended_from"]', '#history-filters [name="ended_before"]'], []);
-    assertMobileFilters(['#history-filters button[type="submit"]', '#history-clear-filters'], []);
+    const historyApply = get("#history-apply-filters");
+    const historyReset = get("#history-clear-filters");
+    assert(historyApply.getBoundingClientRect().top === historyReset.getBoundingClientRect().top &&
+      historyApply.querySelector(".icon-check") && historyReset.querySelector(".icon-eraser"),
+      "history action icons did not align in one row");
+    for (const control of get("#history-filters").querySelectorAll("input, select")) {
+      assert(control.previousElementSibling.getBoundingClientRect().bottom <= control.getBoundingClientRect().top,
+        "history filter label was not above its control");
+    }
     const historySearch = get('#history-filters [name="q"]');
     historySearch.value = "sample";
     assert(!hasFilterOutline(historySearch), "editing history filters showed an outline before applying");
-    get("#history-filters").requestSubmit();
+    historyApply.click();
     await waitFor(() => Boolean(trigger()) && historyRequests.at(-1)?.get("q") === "sample", "filter was not applied");
     assert(historyRequests.at(-1).get("cursor") === "expanded", "filter lost the expanded history snapshot");
-    const historyFilterSummary = get("#history-filters-heading");
     assert(hasFilterOutline(historySearch) && !hasFilterOutline(get('#history-filters [name="node"]')),
       "history did not outline only the applied field");
-    get(".history-filter-panel").open = false;
-    assert(hasFilterOutline(historyFilterSummary), "history did not outline the collapsed filter panel");
+    assert(historyReset.getAttribute("aria-disabled") === "false", "applied filters did not enable reset");
 
     trigger().focus();
     assert(document.activeElement === trigger(), "job details button could not receive focus");
@@ -702,12 +739,10 @@ window.addEventListener("load", async () => {
       "the current view and browser tab titles were not translated");
     assert(get('[data-open-panel="language"] img.locale-flag')?.getAttribute("src") === "/flags/es.png", "current locale flag was not updated");
     get("[data-close-settings]").click();
-    get(".history-filter-panel").open = true;
     get("#history-clear-filters").click();
     await waitFor(() => Boolean(trigger()) && !historyRequests.at(-1)?.has("q"), "history filters did not clear");
-    get(".history-filter-panel").open = false;
-    assert(!hasFilterOutline(historySearch) && !hasFilterOutline(historyFilterSummary),
-      "history kept a filter outlined after clearing");
+    assert(!hasFilterOutline(historySearch) && historyReset.getAttribute("aria-disabled") === "true",
+      "history kept a filter outlined or enabled reset after clearing");
     assertHistoryPageLayout();
     get('[aria-controls="queues-view"]').click();
     assert(mobileTitle.textContent === "Colas" && document.title === "Colas · Grid Engine",

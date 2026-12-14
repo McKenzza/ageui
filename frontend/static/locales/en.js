@@ -407,6 +407,8 @@ export default {
   "allNodes": "All nodes",
   "closeSettings": "Close",
   "backSettings": "Back",
+  "jobSlotCountsSelected": "Counts selected: {count}",
+  "allSlots": "Any slot count",
   "allQueues": "All queues",
   "settings": "Settings",
   "jobDetailsLoading": "Loading job details…",

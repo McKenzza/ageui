@@ -407,6 +407,8 @@ export default {
   "allNodes": "Все узлы",
   "closeSettings": "Закрыть",
   "backSettings": "Назад",
+  "jobSlotCountsSelected": "Выбрано значений: {count}",
+  "allSlots": "Любое количество",
   "allQueues": "Все очереди",
   "settings": "Настройки",
   "jobDetailsLoading": "Загружаем сведения о задании…",

@@ -3,7 +3,7 @@ import { t } from "./i18n.js";
 import { renderNodeCards, showNodeDetails } from "./node-cards.js";
 import { queueDetails, showQueueDetails, updateQueueDetails } from "./queue-details.js";
 import { readFilter, readSelection, saveFilter, saveSelection } from "./filter-state.js";
-import { bindFilterReset, createFilterPicker } from "./filter-picker.js";
+import { bindFilterReset, bindFilterSearch, createFilterPicker } from "./filter-picker.js";
 import { renderQueueSlotChart } from "./queue-slot-chart.js";
 import { updateUtilizationSelection } from "./utilization-history.js";
 import { usageMeter } from "./usage-meter.js";
@@ -33,9 +33,12 @@ const selectedNodeAvailability = readSelection("node-availability");
 const nodeArchitecture = nodesPanel.querySelector("#node-architecture-filter");
 const savedArchitecture = readFilter(nodeArchitecture.id);
 if (savedArchitecture) nodeArchitecture.add(new Option(savedArchitecture, savedArchitecture, false, true));
+const resetQueueSearch = bindFilterSearch(queueSearch, updateQueueUsage);
+const resetNodeSearch = bindFilterSearch(nodeSearch, updateNodes);
 const updateQueueReset = bindFilterReset(document.querySelector("#reset-queue-filters"), () => {
   queuePicker.reset();
-  clearSearch(queueSearch);
+  resetQueueSearch();
+  updateQueueUsage();
 });
 const updateNodeReset = bindFilterReset(document.querySelector("#reset-node-filters"), () => {
   nodeQueuePicker.reset();
@@ -43,7 +46,8 @@ const updateNodeReset = bindFilterReset(document.querySelector("#reset-node-filt
   saveSelection("node-availability", selectedNodeAvailability);
   nodeArchitecture.value = "";
   saveFilter(nodeArchitecture.id, "");
-  clearSearch(nodeSearch);
+  resetNodeSearch();
+  updateNodes();
 });
 const params = new URLSearchParams(location.search);
 const queueNameToOpen = params.get("queue");
@@ -333,9 +337,9 @@ for (const control of [queueSortBy, queueSortOrder]) {
   });
 }
 
-queueSearch.addEventListener("input", () => {
+function updateQueueUsage() {
   if (queueUsage !== undefined) renderQueueUsage();
-});
+}
 
 function updateNodes() {
   updateNodeReset(nodeSearch.value !== "" || nodeArchitecture.value !== "" ||
@@ -356,32 +360,6 @@ nodesPanel.querySelector(".cluster-filters").addEventListener("change", event =>
   if (event.target === nodeArchitecture) saveFilter(nodeArchitecture.id, nodeArchitecture.value);
   if (event.target.matches("select")) updateNodes();
 });
-nodeSearch.addEventListener("input", updateNodes);
-
-function clearSearch(input) {
-  input.value = "";
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-}
-
-for (const field of document.querySelectorAll(".filter-search")) {
-  const input = field.querySelector("input");
-  const clear = field.querySelector(".filter-search-clear");
-  const syncSearch = () => {
-    clear.hidden = input.value === "";
-    input.toggleAttribute("data-filter-active", input.value.trim() !== "");
-  };
-  input.value = readFilter(input.id);
-  input.addEventListener("input", () => {
-    saveFilter(input.id, input.value);
-    syncSearch();
-  });
-  clear.addEventListener("click", () => {
-    input.focus();
-    clearSearch(input);
-  });
-  syncSearch();
-}
-
 setInterval(() => {
   for (const panel of [queuesPanel, nodesPanel]) {
     const visible = !panel.hidden || (panel === nodesPanel && queueDetails.open);

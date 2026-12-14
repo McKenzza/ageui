@@ -1,5 +1,6 @@
 import { readFilter, saveFilter } from "./filter-state.js";
-import { dismissTooltipWithin } from "./tooltip.js";
+import { bindFilterReset } from "./filter-picker.js";
+import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 import { exitCodeBadge, schedulerCodeBadge } from "./history-codes.js";
 import { formatDuration } from "./duration.js";
 import { t } from "./i18n.js";
@@ -187,8 +188,21 @@ function historyFilterParams(values) {
   return filters;
 }
 
+const updateHistoryReset = bindFilterReset(document.querySelector("#history-clear-filters"), () => {
+  filtersForm.reset();
+  applyHistoryFilters(new FormData(filtersForm));
+});
+
+function syncHistoryReset() {
+  updateHistoryReset(appliedFilters.size > 0 || [...new FormData(filtersForm).values()].some(Boolean));
+}
+
+attachTooltip(document.querySelector("#history-apply-filters"), { label: () => t("historyApplyFilters") });
+filtersForm.addEventListener("input", syncHistoryReset);
+
 function updateHistoryFilters(values) {
   appliedFilters = historyFilterParams(values);
+  syncHistoryReset();
   for (const control of filtersForm.elements) {
     if (control.name) control.toggleAttribute("data-filter-active", appliedFilters.has(control.name));
   }
@@ -211,11 +225,6 @@ filtersForm.addEventListener("submit", event => {
     return;
   }
   applyHistoryFilters(values);
-});
-
-document.querySelector("#history-clear-filters").addEventListener("click", () => {
-  filtersForm.reset();
-  applyHistoryFilters(new FormData(filtersForm));
 });
 
 activeButton.addEventListener("click", () => {
@@ -356,5 +365,4 @@ for (const control of filtersForm.elements) {
   if (control.name) control.value = savedFilters.get(control.name) ?? "";
 }
 updateHistoryFilters(new FormData(filtersForm));
-if (appliedFilters.size) filtersForm.closest("details").open = true;
 if (readFilter("jobs-view") === "history") showHistory(true);

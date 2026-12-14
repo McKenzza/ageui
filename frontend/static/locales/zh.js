@@ -407,6 +407,8 @@ export default {
   "allNodes": "所有节点",
   "closeSettings": "关闭",
   "backSettings": "返回",
+  "jobSlotCountsSelected": "已选槽位数：{count}",
+  "allSlots": "任意槽位数",
   "allQueues": "所有队列",
   "settings": "设置",
   "jobDetailsLoading": "正在加载作业详情…",

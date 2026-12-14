@@ -1,4 +1,5 @@
 import { complexLabel } from "./complex-help.js";
+import { updateFilterOptions } from "./filter-picker.js";
 import { t } from "./i18n.js";
 import { memoryBytes } from "./memory-size.js";
 import { renderNodeUtilization } from "./node-utilization.js";
@@ -24,22 +25,11 @@ export function queueName(queue) {
   return queue.name.split("@")[0];
 }
 
-function updateOptions(select, values, collator) {
-  const selected = select.value;
-  const options = new Set(values.filter(Boolean));
-  if (selected) options.add(selected);
-  const names = [...options].sort(collator.compare);
-  const current = [...select.options].slice(1).map(option => option.value);
-  if (names.length === current.length && names.every((name, i) => name === current[i])) return;
-  select.replaceChildren(select.options[0], ...names.map(name => new Option(name, name)));
-  select.value = selected;
-}
-
 function filteredNodes(panel, nodes, language, availabilityByName, queuePicker) {
   const collator = new Intl.Collator(language);
   const architectureFilter = panel.querySelector("#node-architecture-filter");
   queuePicker.update(nodes.flatMap(node => node.queues.map(queueName)));
-  updateOptions(architectureFilter, nodes.map(node => node.architecture), collator);
+  updateFilterOptions(architectureFilter, nodes.map(node => node.architecture), collator);
 
   const search = panel.querySelector("#node-name-search").value.trim().toLowerCase();
   const field = panel.querySelector("#node-sort-by").value;

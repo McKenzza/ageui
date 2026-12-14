@@ -72,7 +72,8 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 		return "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(s) + "%"
 	}
 	if filters.query != "" {
-		add(` AND (CAST(job_id AS TEXT)=%s OR name_search LIKE %s ESCAPE '!')`, filters.query, contains(filters.query))
+		pattern := contains(filters.query)
+		add(` AND (CAST(job_id AS TEXT) LIKE %s ESCAPE '!' OR name_search LIKE %s ESCAPE '!')`, pattern, pattern)
 	}
 	if filters.queue != "" {
 		add(` AND queue_search LIKE %s ESCAPE '!'`, contains(filters.queue))

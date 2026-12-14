@@ -407,6 +407,8 @@ export default {
   "allNodes": "Todos los nodos",
   "closeSettings": "Cerrar",
   "backSettings": "Volver",
+  "jobSlotCountsSelected": "Cantidades seleccionadas: {count}",
+  "allSlots": "Cualquier cantidad",
   "allQueues": "Todas las colas",
   "settings": "Configuración",
   "jobDetailsLoading": "Cargando detalles del trabajo…",

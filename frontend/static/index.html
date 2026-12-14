@@ -157,6 +157,15 @@
           <section id="jobs-screen" class="panel" aria-label="Job list" data-i18n-aria="jobList" hidden>
             <div class="toolbar mobile-filter-grid">
               <div class="job-filter">
+                <label for="job-name-search" data-i18n="historySearch">Job ID or name</label>
+                <div class="filter-search">
+                  <input id="job-name-search" type="search">
+                  <button type="button" class="filter-search-clear" data-i18n-aria="clearSearch" aria-label="Clear search" hidden>
+                    <span class="semantic-icon icon-close" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+              <div class="job-filter">
                 <span id="job-queue-label" data-i18n="queue">Queue</span>
                 <details id="queue-filter" class="queue-picker">
                   <summary><span data-i18n="allQueues">All queues</span></summary>
@@ -172,6 +181,16 @@
                   <summary><span data-i18n="allNodes">All nodes</span></summary>
                   <div class="queue-picker-menu">
                     <div class="queue-picker-options" role="group" aria-labelledby="job-node-label"></div>
+                    <button type="button" class="queue-picker-clear" data-i18n="historyClearFilters" disabled>Clear</button>
+                  </div>
+                </details>
+              </div>
+              <div class="job-filter">
+                <span id="job-slots-label" data-i18n="slots">Slots</span>
+                <details id="job-slots-filter" class="queue-picker">
+                  <summary><span data-i18n="allSlots">Any slot count</span></summary>
+                  <div class="queue-picker-menu">
+                    <div class="queue-picker-options" role="group" aria-labelledby="job-slots-label"></div>
                     <button type="button" class="queue-picker-clear" data-i18n="historyClearFilters" disabled>Clear</button>
                   </div>
                 </details>
@@ -194,27 +213,30 @@
           </section>
         </div>
         <section id="job-history" class="panel" aria-labelledby="show-job-history" hidden>
-          <details class="history-filter-panel">
-            <summary id="history-filters-heading" data-i18n="historyFilters">History filters</summary>
-            <form id="history-filters" class="history-filters mobile-filter-grid" role="search" aria-labelledby="history-filters-heading">
-              <label class="mobile-filter-wide"><span data-i18n="historySearch">Job ID or name</span><input type="search" name="q" maxlength="64"></label>
-              <label><span data-i18n="queue">Queue</span><input type="search" name="queue" maxlength="64"></label>
-              <label><span data-i18n="node">Compute node</span><input type="search" name="node" maxlength="64"></label>
-              <label><span data-i18n="historyEndedFrom">Ended from</span><input type="date" name="ended_from"></label>
-              <label><span data-i18n="historyEndedThrough">Ended through</span><input type="date" name="ended_before"></label>
-              <label class="mobile-filter-wide"><span data-i18n="historyResult">Record result</span>
-                <select name="result">
-                  <option value="" data-i18n="historyAnyResult">Any result</option>
-                  <option value="error" data-i18n="historyOnlyErrors">Only errors</option>
-                  <option value="success" data-i18n="historyNoErrors">Without errors</option>
-                </select>
-              </label>
-              <div class="history-filter-actions mobile-filter-grid mobile-filter-wide">
-                <button type="submit" data-i18n="historyApplyFilters">Apply filters</button>
-                <button type="button" class="settings-action" id="history-clear-filters" data-i18n="historyClearFilters">Clear</button>
-              </div>
-            </form>
-          </details>
+          <form id="history-filters" class="history-filters mobile-filter-grid" role="search" data-i18n-aria="historyFilters" aria-label="History filters">
+            <label class="mobile-filter-wide"><span data-i18n="historySearch">Job ID or name</span><input type="search" name="q" maxlength="64"></label>
+            <label><span data-i18n="queue">Queue</span><input type="search" name="queue" maxlength="64"></label>
+            <label><span data-i18n="node">Compute node</span><input type="search" name="node" maxlength="64"></label>
+            <label><span data-i18n="historyEndedFrom">Ended from</span><input type="date" name="ended_from"></label>
+            <label><span data-i18n="historyEndedThrough">Ended through</span><input type="date" name="ended_before"></label>
+            <label class="mobile-filter-wide"><span data-i18n="historyResult">Record result</span>
+              <select name="result">
+                <option value="" data-i18n="historyAnyResult">Any result</option>
+                <option value="error" data-i18n="historyOnlyErrors">Only errors</option>
+                <option value="success" data-i18n="historyNoErrors">Without errors</option>
+              </select>
+            </label>
+            <div class="history-filter-buttons mobile-filter-wide">
+              <button type="submit" id="history-apply-filters" class="icon-button filter-apply"
+                      data-i18n-aria="historyApplyFilters" aria-label="Apply filters">
+                <span class="semantic-icon icon-check" aria-hidden="true"></span>
+              </button>
+              <button type="button" id="history-clear-filters" class="icon-button filter-reset"
+                      data-i18n-aria="resetFilters" aria-label="Reset filters" aria-disabled="true">
+                <span class="semantic-icon icon-eraser" aria-hidden="true"></span>
+              </button>
+            </div>
+          </form>
           <p class="history-note" id="history-status" role="status"></p>
           <div class="table-wrap" tabindex="0" role="region" aria-label="Job history" data-i18n-aria="historyTitle">
             <table class="jobs-table history-table" role="table">

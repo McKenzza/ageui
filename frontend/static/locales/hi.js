@@ -407,6 +407,8 @@ export default {
   "allNodes": "सभी नोड",
   "closeSettings": "बंद करें",
   "backSettings": "वापस",
+  "jobSlotCountsSelected": "चुनी गई संख्याएँ: {count}",
+  "allSlots": "स्लॉट की कोई भी संख्या",
   "allQueues": "सभी कतारें",
   "settings": "सेटिंग्स",
   "jobDetailsLoading": "जॉब का विवरण लोड हो रहा है…",

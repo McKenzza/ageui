@@ -8,7 +8,7 @@ import { jobDetailLabel } from "./job-detail-help.js";
 import { renderWaitingReasons } from "./job-waiting.js";
 import { refreshInterval } from "./settings.js";
 import { clearFilterState, readSelection, saveSelection } from "./filter-state.js";
-import { bindFilterReset, createFilterPicker } from "./filter-picker.js";
+import { bindFilterReset, bindFilterSearch, createFilterPicker } from "./filter-picker.js";
 import { createJobActions } from "./job-actions.js";
 import { clearShareLinks, setShareTarget } from "./job-share-controls.js";
 
@@ -24,6 +24,12 @@ const queueFilter = createFilterPicker(queueControl, render, { numeric: true, st
 const nodeFilter = createFilterPicker(document.querySelector("#node-filter"), render, {
   allLabel: "allNodes", selectedLabel: "jobNodesSelectedCount", numeric: true,
   storageName: "job-node",
+});
+const jobSearch = document.querySelector("#job-name-search");
+const resetJobSearch = bindFilterSearch(jobSearch, render);
+const slotsFilter = createFilterPicker(document.querySelector("#job-slots-filter"), render, {
+  allLabel: "allSlots", selectedLabel: "jobSlotCountsSelected", numeric: true,
+  storageName: "job-slots-filter",
 });
 const updateJobReset = bindFilterReset(document.querySelector("#reset-job-filters"), () => {
   clearJobFilters();
@@ -237,21 +243,27 @@ function jobRow(job) {
 function render() {
   queueFilter.update([...configuredQueues, ...allJobs.map(job => job.queue)]);
   nodeFilter.update(allJobs.map(job => shortNode(job.node)));
+  const language = document.documentElement.lang;
+  slotsFilter.update(allJobs.map(job => String(job.slots)));
 
+  const jobQuery = jobSearch.value.trim().toLowerCase();
   const matching = allJobs.filter(job =>
     (!queueFilter.selected.size || queueFilter.selected.has(job.queue)) &&
-    (!nodeFilter.selected.size || nodeFilter.selected.has(shortNode(job.node)))
+    (!nodeFilter.selected.size || nodeFilter.selected.has(shortNode(job.node))) &&
+    (!jobQuery || String(job.id).includes(jobQuery) || job.name?.toLowerCase().includes(jobQuery)) &&
+    (!slotsFilter.selected.size || slotsFilter.selected.has(String(job.slots)))
   );
   const statusCounts = new Map();
   for (const { status } of matching) statusCounts.set(status, (statusCounts.get(status) ?? 0) + 1);
-  const number = new Intl.NumberFormat(document.documentElement.lang);
+  const number = new Intl.NumberFormat(language);
   for (const button of statusButtons) {
     const status = button.dataset.jobStatus;
     button.setAttribute("aria-pressed", String(selectedStatuses.has(status)));
     button.querySelector("strong").textContent = number.format(statusCounts.get(status) ?? 0);
   }
   statusOverview.hidden = !jobsLoaded;
-  updateJobReset(selectedStatuses.size > 0 || queueFilter.selected.size > 0 || nodeFilter.selected.size > 0);
+  updateJobReset(selectedStatuses.size > 0 || queueFilter.selected.size > 0 || nodeFilter.selected.size > 0 ||
+    jobSearch.value !== "" || slotsFilter.selected.size > 0);
 
   const jobs = matching.filter(job =>
     !selectedStatuses.size || selectedStatuses.has(job.status)
@@ -271,6 +283,8 @@ function clearJobFilters() {
   selectedStatuses.clear();
   saveSelection("job-status", selectedStatuses);
   nodeFilter.reset();
+  resetJobSearch();
+  slotsFilter.reset();
 }
 
 export function showOwnQueueJobs(name) {
