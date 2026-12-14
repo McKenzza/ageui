@@ -581,6 +581,9 @@ window.addEventListener("load", async () => {
     get("#job-details .job-details-header button[type=submit]").click();
     await waitFor(() => !get("#job-details").open, "memory shortage details did not close");
     get("#show-job-history").click();
+    const historyStatus = get("#history-status");
+    assert(historyStatus.hasAttribute("data-loading") && historyStatus.textContent,
+      "history did not show a spinner next to its loading text");
     await waitFor(() => !get("#history-page-number").hidden && page() === "Page 1/1", "initial history page did not load");
     assert(get("#active-jobs-view").hidden, "active jobs remained visible");
     assert(getComputedStyle(get("#job-status-overview")).display === "none", "active status counters appeared in history");
@@ -673,8 +676,15 @@ window.addEventListener("load", async () => {
       shareTrigger.querySelector(".icon-share"), "job card is missing the share icon beside Close");
     get("#job-share-trigger").click();
     await waitFor(() => get("#job-share").open && !get("#job-share-create").disabled, "share section did not open");
-    get("#job-share-create").click();
+    const createShare = get("#job-share-create");
+    assert(!createShare.hasAttribute("data-loading"), "share create spinner was visible while idle");
+    createShare.click();
+    assert(createShare.hasAttribute("data-loading") && createShare.getAttribute("aria-busy") === "true",
+      "creating a share link did not show a spinner on the button");
     await waitFor(() => !get("#job-share-link").hidden, "share link was not displayed");
+    assert(!createShare.hasAttribute("data-loading") && createShare.getAttribute("aria-busy") === "false",
+      "completed share creation left the button busy");
+    assert(!historyStatus.hasAttribute("data-loading"), "loaded history left its spinner visible");
     assert(get("#job-share-link").value === location.origin + "/s#" + "A".repeat(22) &&
       get("#job-share-create").textContent === "Replace link" && !get("#job-share-expiry").hidden,
       "share controls show the wrong link or expiration state");

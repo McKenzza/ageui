@@ -82,6 +82,7 @@ function render() {
     return row;
   }));
   status.textContent = statusKey ? t(statusKey) : "";
+  status.toggleAttribute("data-loading", statusKey === "historyLoading");
   windowNote.hidden = !page?.truncated;
   pageNumber.hidden = !page;
   if (page) {
@@ -310,6 +311,7 @@ async function refreshArchiveStatus() {
 
 function renderReport() {
   reportStatus.textContent = reportMessage ? t(reportMessage) : "";
+  reportStatus.toggleAttribute("data-loading", reportMessage === "historyLoading");
   reportResults.hidden = !reportRows?.length;
   const number = new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 2 });
   reportResults.querySelector("tbody").replaceChildren(...(reportRows ?? []).map(item => {

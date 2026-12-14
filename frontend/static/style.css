@@ -823,6 +823,27 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .history-note { margin: .5rem .65rem; color: var(--muted); }
 .history-note:empty { display: none; }
 
+:is(.history-note, #job-share-create)[data-loading]::before {
+  content: "";
+  display: inline-block;
+  inline-size: .85em;
+  block-size: .85em;
+  box-sizing: border-box;
+  margin-inline-end: .45em;
+  vertical-align: -.05em;
+  border: .14em solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.history-note, #job-share-create)[data-loading]::before {
+    animation: loading-spin .8s linear infinite;
+  }
+}
+@keyframes loading-spin {
+  to { transform: rotate(1turn); }
+}
+
 
 #job-execution-list { list-style: none; padding: 0; }
 #job-execution-list li { padding-block: .65rem; border-top: 1px solid var(--divider); }

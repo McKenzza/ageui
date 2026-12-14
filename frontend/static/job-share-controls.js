@@ -52,11 +52,14 @@ function render() {
   create.dataset.i18n = expires ? "jobShareReplace" : "jobShareCreate";
   create.textContent = t(create.dataset.i18n);
   create.disabled = revoke.disabled = Boolean(request);
+  const creating = request?.method === "POST";
+  create.toggleAttribute("data-loading", creating);
+  create.setAttribute("aria-busy", String(creating));
   message.textContent = t(messageKey);
 }
 
 export function setShareTarget(job) {
-  request?.abort();
+  request?.controller.abort();
   request = undefined;
   target = job;
   expires = 0;
@@ -71,7 +74,7 @@ export function setShareTarget(job) {
 async function update(method) {
   if (!target || request) return;
   const controller = new AbortController();
-  request = controller;
+  request = { controller, method };
   messageKey = "";
   render();
 
@@ -109,7 +112,7 @@ async function update(method) {
   } catch {
     if (!controller.signal.aborted) messageKey = "jobShareFailed";
   } finally {
-    if (request === controller) {
+    if (request?.controller === controller) {
       request = undefined;
       render();
     }
