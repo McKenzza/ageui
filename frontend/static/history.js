@@ -87,24 +87,30 @@ function render() {
   pageNumber.hidden = !page;
   if (page) {
     const numberFormat = new Intl.NumberFormat(document.documentElement.lang);
-    const total = numberFormat.format(totalPages);
-    const [prefix, suffix] = t("historyPageNumber", { number: "\u0000", total }).split("\u0000");
+    const countKnown = !page.cursor_pagination;
+    const label = countKnown ? "historyPageNumber" : "historyCurrentPage";
+    const total = countKnown ? numberFormat.format(totalPages) : "";
+    const [prefix, suffix] = t(label, { number: "\u0000", total }).split("\u0000");
     pagePrefix.textContent = prefix;
     pageSuffix.textContent = suffix;
     pageInput.value = String(currentPage + 1);
-    pageInput.max = String(totalPages);
-    pageInput.disabled = totalPages === 1;
+    if (countKnown) pageInput.max = String(totalPages);
+    else pageInput.removeAttribute("max");
+    pageInput.disabled = countKnown && totalPages === 1;
     pageInput.readOnly = Boolean(request);
-    pageInput.style.setProperty("--page-digits", String(totalPages).length);
-    pageInput.setAttribute("aria-label", t("historyPageNumber", { number: numberFormat.format(currentPage + 1), total }));
+    const digits = countKnown ? String(totalPages).length : Math.max(5, String(currentPage + 1).length);
+    pageInput.style.setProperty("--page-digits", digits);
+    pageInput.setAttribute("aria-label", t(label, { number: numberFormat.format(currentPage + 1), total }));
   }
-  previous.disabled = Boolean(request) || currentPage === 0;
-  const hasNextPage = page && currentPage + 1 < totalPages;
-  next.disabled = Boolean(request) || !(hasNextPage || page?.truncated) || Boolean(statusKey && statusKey !== "historyEmpty");
+  const hasPreviousPage = page?.cursor_pagination ? Boolean(page.previous_cursor) : currentPage > 0;
+  const hasNextPage = page?.cursor_pagination ? Boolean(page.next_cursor) : page && currentPage + 1 < totalPages;
+  previous.disabled = Boolean(request) || !hasPreviousPage;
+  next.disabled = Boolean(request) || !(hasNextPage || page?.truncated) ||
+    Boolean(!page?.cursor_pagination && statusKey && statusKey !== "historyEmpty");
   updateFooter();
 }
 
-async function load(targetPage, cursor, older = false) {
+async function load(targetPage, cursor, { older = false, seek = false } = {}) {
   request?.abort();
   const controller = new AbortController();
   request = controller;
@@ -113,8 +119,9 @@ async function load(targetPage, cursor, older = false) {
 
   const params = new URLSearchParams(appliedFilters);
   params.set("limit", limit.value);
+  params.set("pagination", "cursor");
   if (older) params.set("older", "1");
-  else if (targetPage > 0) params.set("page", String(targetPage + 1));
+  else if (!seek && targetPage > 0) params.set("page", String(targetPage + 1));
   const blockBytes = page?.block_bytes || 32 * 2 ** 20;
   const blocks = older ? Math.max(1, Math.min(4, Math.floor(128 * 2 ** 20 / blockBytes))) : 1;
   try {
@@ -127,8 +134,10 @@ async function load(targetPage, cursor, older = false) {
         return;
       }
       if (!response.ok) {
-        statusKey = response.status === 409 ? "historyChanged" :
-          response.status === 400 ? "historyInvalidFilters" : "historyError";
+        if (response.status === 409) statusKey = "historyChanged";
+        else if (response.status === 400) {
+          statusKey = params.has("page") && page?.cursor_pagination ? "historyInvalidPage" : "historyInvalidFilters";
+        } else statusKey = "historyError";
         return;
       }
       const result = await response.json();
@@ -244,12 +253,20 @@ historyButton.addEventListener("click", () => {
 });
 limit.addEventListener("change", () => resetHistory(loadedSnapshot));
 previous.addEventListener("click", () => {
+  if (page?.cursor_pagination) {
+    if (page.previous_cursor) void load(currentPage - 1, page.previous_cursor, { seek: true });
+    return;
+  }
   void load(currentPage - 1, loadedSnapshot);
 });
 next.addEventListener("click", async () => {
   const targetPage = currentPage + 1;
+  if (page?.cursor_pagination) {
+    if (page.next_cursor) void load(targetPage, page.next_cursor, { seek: true });
+    return;
+  }
   if (targetPage >= totalPages) {
-    if (!page.truncated || !await load(currentPage, page.page_cursor, true)) return;
+    if (!page.truncated || !await load(currentPage, page.page_cursor, { older: true })) return;
   }
   if (targetPage < totalPages) void load(targetPage, loadedSnapshot);
 });
@@ -257,7 +274,7 @@ next.addEventListener("click", async () => {
 function choosePage() {
   if (!page || request) return;
   const targetPage = pageInput.valueAsNumber - 1;
-  if (!Number.isInteger(targetPage) || targetPage < 0 || targetPage >= totalPages) {
+  if (!Number.isSafeInteger(targetPage) || targetPage < 0 || (!page.cursor_pagination && targetPage >= totalPages)) {
     pageInput.value = String(currentPage + 1);
     return;
   }

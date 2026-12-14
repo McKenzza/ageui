@@ -173,11 +173,23 @@ window.fetch = async (input, options) => {
       return new Response(null, { status: 400 });
     case "/api/jobs/history": {
       historyRequests.push(searchParams);
+      if (archiveFixture) {
+        const cursor = searchParams.get("cursor");
+        const second = cursor === "next-page" || searchParams.get("page") === "2";
+        return Response.json({
+          archive_import: { state: "ready", percent: 100, updated_at: "2026-12-14T10:00:00Z" },
+          jobs: [{ ...job, id: second ? 41 : 42 }],
+          snapshot_cursor: "archive-snapshot",
+          cursor_pagination: true,
+          total_pages: 0,
+          next_cursor: second ? undefined : "next-page",
+          previous_cursor: second ? "previous-page" : undefined,
+        });
+      }
       const older = searchParams.get("older") === "1";
       const expanded = older || searchParams.get("cursor") === "expanded";
       const selectedPage = Number(searchParams.get("page") ?? "1");
       return Response.json({
-        archive_import: archiveFixture ? { state: "ready", percent: 100, updated_at: "2026-12-14T10:00:00Z" } : undefined,
         jobs: [{ ...job, id: 43 - selectedPage }],
         page_cursor: "current",
         snapshot_cursor: expanded ? "expanded" : "initial",
@@ -278,6 +290,32 @@ window.addEventListener("load", async () => {
       assert(tooltip?.textContent.includes("History archive updated") && tooltip.textContent.includes("2026"),
         "archive update tooltip did not show the full date");
       updated.blur();
+      assert(page() === "Page 1" && !get("#history-next").disabled && get("#history-previous").disabled,
+        "archive navigation should work without an exact page count");
+      get("#history-next").click();
+      await waitFor(() => page() === "Page 2" && get("#history-next").disabled, "archive did not reach its last page");
+      assert(historyRequests.at(-1)?.get("cursor") === "next-page" && !historyRequests.at(-1)?.has("page"),
+        "archive next page used an offset instead of a cursor");
+      get("#history-previous").click();
+      await waitFor(() => page() === "Page 1" && !get("#history-next").disabled, "archive did not return to first page");
+      assert(historyRequests.at(-1)?.get("cursor") === "previous-page" && !historyRequests.at(-1)?.has("page"),
+        "archive previous page used an offset instead of a cursor");
+      const archivedJob = trigger();
+      archivedJob.focus();
+      archivedJob.click();
+      await waitFor(() => get("#job-execution-list").children.length > 0, "archive execution records did not load");
+      const archiveDetails = get("#job-details");
+      archiveDetails.close();
+      // The native close event is queued for a rendering frame, which the
+      // virtual clock can skip. Exercise its cleanup handler explicitly.
+      archiveDetails.dispatchEvent(new Event("close"));
+      assert(!archiveDetails.open && document.activeElement === archivedJob &&
+        !get("#job-execution-list").children.length, "closing archive details did not restore focus and release executions");
+      const archivePageInput = get("#history-page-input");
+      archivePageInput.value = "2";
+      archivePageInput.dispatchEvent(new Event("change"));
+      await waitFor(() => page() === "Page 2" && get("#history-next").disabled, "direct archive page navigation failed");
+      assert(historyRequests.at(-1)?.get("page") === "2", "direct archive page navigation lost the page number");
       report.open = true;
       const form = get("#history-report-form");
       form.elements.from.value = "2026-01-01";
@@ -729,8 +767,7 @@ window.addEventListener("load", async () => {
       get("#job-execution-list").querySelectorAll("dt button").length === 5,
       "some job detail or execution record fields are missing accessible help");
     get("#job-details .job-details-header button[type=submit]").click();
-    await waitFor(() => !get("#job-details").open && document.activeElement === trigger() &&
-      !get("#job-execution-list").children.length, "closing details did not restore focus and clear executions");
+    await waitFor(() => !get("#job-details").open && document.activeElement === trigger(), "closing details did not restore focus");
 
     settingsTrigger.click();
     if (mobile) {

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -116,7 +117,7 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 		t.Fatalf("wrong progress: %+v", apiStatus)
 	}
 	request("/api/jobs/history/report?from=2026-01-01&until=2026-03-01", 200, nil)
-	page, err := a.page(ctx, "alice", "", 20, historyFilters{query: "old_"}, 0)
+	page, err := a.page(ctx, "alice", "", 20, historyFilters{query: "old_"}, 0, false)
 	if err != nil || len(page.Jobs) != 1 || page.Jobs[0].Ended != first || !a.useIndex("") {
 		t.Fatalf("unexpected initial page: %+v, %v", page, err)
 	}
@@ -131,11 +132,11 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	write(jan + bob + feb + record("alice", "late older", first-10, 3))
 	ingest()
 	ingest()
-	got, err := a.page(ctx, "alice", "", 20, historyFilters{}, 0)
+	got, err := a.page(ctx, "alice", "", 20, historyFilters{}, 0, false)
 	if err != nil || len(got.Jobs) != 1 || got.Jobs[0].Ended != second || got.Jobs[0].Name != "new_name" {
 		t.Fatalf("unexpected current page: %+v, %v", got, err)
 	}
-	old, err := a.page(ctx, "alice", oldCursor, 20, historyFilters{}, 1)
+	old, err := a.page(ctx, "alice", oldCursor, 20, historyFilters{}, 1, false)
 	if err != nil || len(old.Jobs) != 1 || old.Jobs[0].Ended != first {
 		t.Fatalf("old page changed: %+v, %v", old, err)
 	}
@@ -187,6 +188,37 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 		if execution.TaskNumber == nil || *execution.TaskNumber != int64(count-i) || execution.RecordNumber != 1 {
 			t.Fatalf("execution order changed across archive batches at row %d: %+v", i, execution)
 		}
+	}
+	for id := 1000; id < 1053; id++ {
+		line := record("alice", "page", second, 0)
+		many.WriteString(strings.Replace(line, ":912:acct:", fmt.Sprintf(":%d:acct:", id), 1))
+	}
+	write(jan + bob + feb + record("alice", "late older", first-10, 3) + many.String())
+	ingest()
+	fetchPage := func(cursor string, number int, wantFirst int64, wantLength int) historyPage {
+		t.Helper()
+		value, err := a.page(ctx, "alice", cursor, 20, historyFilters{query: "page"}, number, true)
+		if err != nil || len(value.Jobs) != wantLength || value.Jobs[0].ID != wantFirst ||
+			!value.CursorPagination || value.TotalPages != 0 {
+			t.Fatalf("cursor page: %+v, %v", value, err)
+		}
+		return value
+	}
+	initial := fetchPage("", 0, 1052, 20)
+	if initial.PreviousCursor != "" || initial.NextCursor == "" {
+		t.Fatalf("wrong first page cursors: %+v", initial)
+	}
+	secondPage := fetchPage(initial.NextCursor, 0, 1032, 20)
+	lastPage := fetchPage(secondPage.NextCursor, 0, 1012, 13)
+	if lastPage.NextCursor != "" || lastPage.PreviousCursor == "" {
+		t.Fatalf("wrong last page cursors: %+v", lastPage)
+	}
+	fetchPage(lastPage.PreviousCursor, 0, 1032, 20)
+	fetchPage(secondPage.PreviousCursor, 0, 1052, 20)
+	direct := fetchPage(initial.SnapshotCursor, 3, 1012, 13)
+	fetchPage(direct.PreviousCursor, 0, 1032, 20)
+	if _, err := a.page(ctx, "alice", initial.SnapshotCursor, 20, historyFilters{query: "page"}, 4, true); !errors.Is(err, errHistoryPage) {
+		t.Fatalf("out-of-range direct page: %v", err)
 	}
 	write(jan)
 	if err := a.importAccounting(ctx, path); err == nil {

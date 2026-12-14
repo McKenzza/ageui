@@ -10,9 +10,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,38 +27,84 @@ func (a *historyArchive) useIndex(cursor string) bool {
 		(cursor == "" && a != nil && a.currentStatus().Percent == 100)
 }
 
-func (a *historyArchive) snapshot(ctx context.Context, cursor string) (int64, int, error) {
+type archiveSeek struct {
+	key     historyJob
+	reverse bool
+}
+
+type archiveSnapshot struct {
+	end    int64
+	offset int
+	seek   *archiveSeek
+}
+
+func (a *historyArchive) snapshot(ctx context.Context, cursor string) (archiveSnapshot, error) {
 	var current int64
 	var ready bool
 	err := a.db.QueryRowContext(ctx, `SELECT committed,ready FROM ageui_history_checkpoint WHERE cluster=$1`,
 		a.cluster).Scan(&current, &ready)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && !ready) {
-		return 0, 0, errHistoryCursor
+		return archiveSnapshot{}, errHistoryCursor
 	}
 	if err != nil {
-		return 0, 0, err
+		return archiveSnapshot{}, err
 	}
 	if cursor == "" {
-		return current, 0, nil
+		return archiveSnapshot{end: current}, nil
 	}
-	stamp, page, ok := strings.Cut(strings.TrimPrefix(cursor, archiveCursorPrefix), ":")
-	end, endErr := strconv.ParseInt(stamp, 10, 64)
-	offset, offsetErr := strconv.Atoi(page)
-	if !ok || endErr != nil || offsetErr != nil || end < 0 || end > current || offset < 0 {
-		return 0, 0, errHistoryCursor
+	parts := strings.Split(strings.TrimPrefix(cursor, archiveCursorPrefix), ":")
+	if len(parts) != 2 && len(parts) != 5 {
+		return archiveSnapshot{}, errHistoryCursor
 	}
-	return end, offset, nil
+	end, err := strconv.ParseInt(parts[0], 10, 64)
+	if err != nil || end < 0 || end > current {
+		return archiveSnapshot{}, errHistoryCursor
+	}
+	snapshot := archiveSnapshot{end: end}
+	if len(parts) == 2 {
+		snapshot.offset, err = strconv.Atoi(parts[1])
+		if err != nil || snapshot.offset < 0 {
+			return archiveSnapshot{}, errHistoryCursor
+		}
+		return snapshot, nil
+	}
+	if parts[1] != "next" && parts[1] != "previous" {
+		return archiveSnapshot{}, errHistoryCursor
+	}
+	key := historyJob{}
+	for i, field := range []*int64{&key.Ended, &key.ID, &key.Submitted} {
+		*field, err = strconv.ParseInt(parts[i+2], 10, 64)
+		if err != nil || *field < 0 {
+			return archiveSnapshot{}, errHistoryCursor
+		}
+	}
+	snapshot.seek = &archiveSeek{key: key, reverse: parts[1] == "previous"}
+	return snapshot, nil
 }
 
 func archiveCursor(end int64, offset int) string {
 	return fmt.Sprintf("%s%d:%d", archiveCursorPrefix, end, offset)
 }
 
-func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit int, filters historyFilters, pageNumber int) (historyPage, error) {
-	end, offset, err := a.snapshot(ctx, cursor)
+func archiveSeekCursor(end int64, direction string, job historyJob) string {
+	return fmt.Sprintf("%s%d:%s:%d:%d:%d", archiveCursorPrefix, end, direction, job.Ended, job.ID, job.Submitted)
+}
+
+func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit int, filters historyFilters,
+	pageNumber int, cursorPagination bool) (historyPage, error) {
+	snapshot, err := a.snapshot(ctx, cursor)
 	if err != nil {
 		return historyPage{}, err
 	}
+	end, offset := snapshot.end, snapshot.offset
+	if pageNumber > 0 {
+		if pageNumber-1 > math.MaxInt/limit {
+			return historyPage{}, errHistoryPage
+		}
+		offset = (pageNumber - 1) * limit
+		snapshot.seek = nil
+	}
+	cursorPagination = cursorPagination || snapshot.seek != nil
 	where := ` FROM ageui_history_job WHERE cluster=$1 AND owner_name=$2 AND version_at<=$3
 	  AND (valid_until IS NULL OR valid_until>$3)`
 	args := []any{a.cluster, owner, end}
@@ -90,21 +138,38 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 	if filters.result != "" {
 		add(` AND failed=%s`, filters.result == "error")
 	}
-	var count int64
-	if err := a.db.QueryRowContext(ctx, "SELECT COUNT(*)"+where, args...).Scan(&count); err != nil {
-		return historyPage{}, err
+	result := historyPage{Jobs: []historyJob{}, BlockBytes: defaultHistoryBytes,
+		SnapshotCursor: archiveCursor(end, 0), PageCursor: archiveCursor(end, offset), CursorPagination: cursorPagination}
+	if !cursorPagination {
+		var count int64
+		if err := a.db.QueryRowContext(ctx, "SELECT COUNT(*)"+where, args...).Scan(&count); err != nil {
+			return historyPage{}, err
+		}
+		result.TotalPages = int(max(1, (count+int64(limit)-1)/int64(limit)))
+		if pageNumber > result.TotalPages {
+			return historyPage{}, errHistoryPage
+		}
 	}
-	pages := int(max(1, (count+int64(limit)-1)/int64(limit)))
-	if pageNumber > pages {
-		return historyPage{}, errHistoryPage
+
+	order := " ORDER BY ended DESC,job_id DESC,submitted DESC"
+	reverse := false
+	if seek := snapshot.seek; seek != nil {
+		result.PageCursor = cursor
+		reverse = seek.reverse
+		if reverse {
+			add(` AND (ended,job_id,submitted)>(%s,%s,%s)`, seek.key.Ended, seek.key.ID, seek.key.Submitted)
+			order = " ORDER BY ended ASC,job_id ASC,submitted ASC"
+		} else {
+			add(` AND (ended,job_id,submitted)<(%s,%s,%s)`, seek.key.Ended, seek.key.ID, seek.key.Submitted)
+		}
 	}
-	if pageNumber > 0 {
-		offset = (pageNumber - 1) * limit
+	query := "SELECT payload" + where + order + fmt.Sprintf(" LIMIT $%d", len(args)+1)
+	args = append(args, limit+1)
+	if offset != 0 {
+		query += fmt.Sprintf(" OFFSET $%d", len(args)+1)
+		args = append(args, offset)
 	}
-	result := historyPage{Jobs: []historyJob{}, TotalPages: pages, BlockBytes: defaultHistoryBytes,
-		SnapshotCursor: archiveCursor(end, 0), PageCursor: archiveCursor(end, offset)}
-	query := "SELECT payload" + where + fmt.Sprintf(" ORDER BY ended DESC,job_id DESC,submitted DESC LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2)
-	rows, err := a.db.QueryContext(ctx, query, append(args, limit, offset)...)
+	rows, err := a.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return historyPage{}, err
 	}
@@ -120,10 +185,38 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 		}
 		result.Jobs = append(result.Jobs, job)
 	}
-	if len(result.Jobs) > 0 && int64(offset)+int64(len(result.Jobs)) < count {
-		result.NextCursor = archiveCursor(end, offset+len(result.Jobs))
+	if err := rows.Err(); err != nil {
+		return historyPage{}, err
 	}
-	return result, rows.Err()
+	if len(result.Jobs) == 0 {
+		if pageNumber > 1 {
+			return historyPage{}, errHistoryPage
+		}
+		return result, nil
+	}
+	more := len(result.Jobs) > limit
+	if more {
+		result.Jobs = result.Jobs[:limit]
+	}
+	if !cursorPagination {
+		if more {
+			result.NextCursor = archiveCursor(end, offset+limit)
+		}
+		return result, nil
+	}
+
+	hasPrevious, hasNext := offset > 0 || snapshot.seek != nil, more
+	if reverse {
+		slices.Reverse(result.Jobs)
+		hasPrevious, hasNext = more, true
+	}
+	if hasPrevious {
+		result.PreviousCursor = archiveSeekCursor(end, "previous", result.Jobs[0])
+	}
+	if hasNext {
+		result.NextCursor = archiveSeekCursor(end, "next", result.Jobs[len(result.Jobs)-1])
+	}
+	return result, nil
 }
 
 const archiveRecordBatchSize = 128
@@ -162,7 +255,7 @@ func (a *historyArchive) recordRefs(ctx context.Context, owner string, key histo
 
 func (a *historyArchive) visitRecords(ctx context.Context, owner string, key historyJobKey, cursor string, all bool,
 	visit func(string, historyJob)) error {
-	end, _, err := a.snapshot(ctx, cursor)
+	snapshot, err := a.snapshot(ctx, cursor)
 	if err != nil {
 		return err
 	}
@@ -176,7 +269,7 @@ func (a *historyArchive) visitRecords(ctx context.Context, owner string, key his
 	blocks := make(map[string][]byte)
 	var before *archiveRecordRef
 	for {
-		refs, err := a.recordRefs(ctx, owner, key, end, limit, before)
+		refs, err := a.recordRefs(ctx, owner, key, snapshot.end, limit, before)
 		if err != nil {
 			return err
 		}

@@ -46,14 +46,16 @@ type historyJob struct {
 }
 
 type historyPage struct {
-	Jobs           []historyJob   `json:"jobs"`
-	BlockBytes     int64          `json:"block_bytes"`
-	PageCursor     string         `json:"page_cursor"`
-	SnapshotCursor string         `json:"snapshot_cursor"`
-	NextCursor     string         `json:"next_cursor,omitempty"`
-	TotalPages     int            `json:"total_pages"`
-	Truncated      bool           `json:"truncated"`
-	Import         *archiveStatus `json:"archive_import,omitempty"`
+	Jobs             []historyJob   `json:"jobs"`
+	BlockBytes       int64          `json:"block_bytes"`
+	PageCursor       string         `json:"page_cursor"`
+	SnapshotCursor   string         `json:"snapshot_cursor"`
+	NextCursor       string         `json:"next_cursor,omitempty"`
+	PreviousCursor   string         `json:"previous_cursor,omitempty"`
+	CursorPagination bool           `json:"cursor_pagination,omitempty"`
+	TotalPages       int            `json:"total_pages"`
+	Truncated        bool           `json:"truncated"`
+	Import           *archiveStatus `json:"archive_import,omitempty"`
 }
 
 func accountingSeconds(value int64) int64 {
@@ -382,7 +384,7 @@ func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, to
 		if a.historyArchive == nil {
 			err = errHistoryCursor
 		} else {
-			page, err = a.historyArchive.page(r.Context(), owner, cursor, limit, filters, pageNumber)
+			page, err = a.historyArchive.page(r.Context(), owner, cursor, limit, filters, pageNumber, query.Get("pagination") == "cursor")
 		}
 	} else {
 		page, err = a.accounting.page(r.Context(), a.accountingFile, owner, cursor, limit, a.accountingBytes, filters, cursor != "" && older,
