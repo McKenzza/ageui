@@ -461,7 +461,6 @@ export default {
   "username": "用户名",
   "password": "密码",
   "signIn": "登录",
-  "jobsTitle": "作业 · Grid Engine",
   "signOut": "退出登录",
   "jobsHeading": "我的作业",
   "jobsIntro": "作业状态和队列信息。",

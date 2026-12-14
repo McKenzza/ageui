@@ -461,7 +461,6 @@ export default {
   "username": "Usuario",
   "password": "Contraseña",
   "signIn": "Iniciar sesión",
-  "jobsTitle": "Trabajos · Grid Engine",
   "signOut": "Cerrar sesión",
   "jobsHeading": "Mis trabajos",
   "jobsIntro": "Estado de los trabajos e información de las colas.",

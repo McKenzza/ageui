@@ -461,7 +461,6 @@ export default {
   "username": "Корисничко име",
   "password": "Лозинка",
   "signIn": "Пријави се",
-  "jobsTitle": "Послови · Grid Engine",
   "signOut": "Одјави се",
   "jobsHeading": "Моји послови",
   "jobsIntro": "Статус послова и подаци о редовима чекања.",

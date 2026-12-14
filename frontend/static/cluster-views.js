@@ -288,6 +288,10 @@ async function loadCatalog(panel) {
   refreshQueueDetails();
 }
 
+function updatePageTitle() {
+  document.title = `${t(mobileTitle.dataset.i18n)} · Grid Engine`;
+}
+
 function updateMobileTitleSize() {
   mobileTitle.toggleAttribute("data-compact", mobile.matches && window.scrollY > 24);
 }
@@ -314,6 +318,7 @@ for (const tab of tabs) {
       const title = tab.querySelector("[data-i18n]").dataset.i18n;
       mobileTitle.dataset.i18n = title;
       mobileTitle.textContent = t(title);
+      updatePageTitle();
       if (mobile.matches) {
         window.scrollTo(0, 0);
         updateMobileTitleSize();
@@ -387,6 +392,7 @@ setInterval(() => {
 }, 60000 + Math.random() * 15000);
 
 document.addEventListener("languagechange", () => {
+  updatePageTitle();
   if (queueUsage !== undefined) renderQueueUsage();
   updateNodes();
   refreshQueueDetails();
@@ -394,4 +400,5 @@ document.addEventListener("languagechange", () => {
 });
 
 const initialPanel = pendingDetails?.panel.id || readFilter("cluster-view");
+updatePageTitle();
 [...tabs].find(tab => tab.getAttribute("aria-controls") === initialPanel)?.click();

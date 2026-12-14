@@ -461,7 +461,6 @@ export default {
   "username": "Username",
   "password": "Password",
   "signIn": "Sign in",
-  "jobsTitle": "Jobs · Grid Engine",
   "signOut": "Sign out",
   "jobsHeading": "My jobs",
   "jobsIntro": "Job status and queue information.",

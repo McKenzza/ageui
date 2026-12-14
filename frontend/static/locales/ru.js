@@ -461,7 +461,6 @@ export default {
   "username": "Имя пользователя",
   "password": "Пароль",
   "signIn": "Войти",
-  "jobsTitle": "Задачи · Grid Engine",
   "signOut": "Выйти",
   "jobsHeading": "Мои задачи",
   "jobsIntro": "Статусы задач и их очереди.",

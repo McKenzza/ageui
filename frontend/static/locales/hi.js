@@ -461,7 +461,6 @@ export default {
   "username": "उपयोगकर्ता नाम",
   "password": "पासवर्ड",
   "signIn": "साइन इन करें",
-  "jobsTitle": "जॉब · Grid Engine",
   "signOut": "साइन आउट करें",
   "jobsHeading": "मेरे जॉब",
   "jobsIntro": "जॉब की स्थिति और कतार की जानकारी।",
