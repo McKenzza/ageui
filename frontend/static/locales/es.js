@@ -393,6 +393,8 @@ export default {
   "historyExit": "Código de salida",
   "historyFailedCode": "Código de fallo del planificador",
   "historyWindow": "Se muestran los registros recientes de la ventana de contabilización.",
+  "historyFirst": "Primera página",
+  "historyLast": "Última página",
   "historyPrevious": "Anterior",
   "historyNext": "Siguiente",
   "historyLoading": "Cargando historial…",

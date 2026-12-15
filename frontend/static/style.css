@@ -318,8 +318,10 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .icon-adjust::before { content: "\f042"; }
 .icon-code::before { content: "\f121"; }
 .icon-sign-out::before { content: "\f2f5"; }
-.icon-chevron-left::before { content: "\f053"; }
-.icon-chevron-right::before { content: "\f054"; }
+.icon-angle-double-left::before { content: "\f100"; }
+.icon-angle-double-right::before { content: "\f101"; }
+.icon-angle-left::before { content: "\f104"; }
+.icon-angle-right::before { content: "\f105"; }
 .icon-check::before { content: "\f00c"; }
 .icon-eraser::before { content: "\f12d"; }
 .icon-close::before { content: "\f00d"; }
@@ -728,20 +730,20 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 }
 .history-pagination {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  grid-template-areas: "previous page next";
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  grid-template-areas: "first previous page next last";
   gap: .5rem;
 }
 .history-pagination button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: .35rem;
   min-inline-size: 0;
-  overflow-wrap: anywhere;
 }
+#history-first { grid-area: first; }
 #history-previous { grid-area: previous; }
 #history-next { grid-area: next; }
+#history-last { grid-area: last; }
 .history-page-number {
   grid-area: page;
   align-self: center;
@@ -825,18 +827,23 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 
 :is(.history-note, #job-share-create)[data-loading]::before {
   content: "";
+  margin-inline-end: .45em;
+}
+:is(.history-note, #job-share-create)[data-loading]::before,
+.history-page-spinner {
   display: inline-block;
   inline-size: .85em;
   block-size: .85em;
   box-sizing: border-box;
-  margin-inline-end: .45em;
   vertical-align: -.05em;
   border: .14em solid currentColor;
   border-inline-end-color: transparent;
   border-radius: 50%;
 }
+.history-page-spinner { margin-inline-start: .25em; }
 @media (prefers-reduced-motion: no-preference) {
-  :is(.history-note, #job-share-create)[data-loading]::before {
+  :is(.history-note, #job-share-create)[data-loading]::before,
+  .history-page-spinner {
     animation: loading-spin .8s linear infinite;
   }
 }

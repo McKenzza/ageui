@@ -15,11 +15,15 @@ const filtersForm = document.querySelector("#history-filters");
 const rows = document.querySelector("#history-rows");
 const status = document.querySelector("#history-status");
 const windowNote = document.querySelector("#history-window");
+const first = document.querySelector("#history-first");
+const last = document.querySelector("#history-last");
 const previous = document.querySelector("#history-previous");
 const pageNumber = document.querySelector("#history-page-number");
 const pageInput = document.querySelector("#history-page-input");
 const pagePrefix = document.querySelector("#history-page-prefix");
 const pageSuffix = document.querySelector("#history-page-suffix");
+const pageCountSpinner = document.createElement("span");
+pageCountSpinner.className = "history-page-spinner";
 const next = document.querySelector("#history-next");
 const archiveFooter = document.querySelector("#history-archive-footer");
 const archiveStatusText = document.querySelector("#history-archive-status");
@@ -45,7 +49,9 @@ let appliedFilters = new URLSearchParams();
 let page;
 let loadedSnapshot = "";
 let currentPage = 0;
-let totalPages = 1;
+let totalPages = 0;
+let lastPageCursor;
+let countRequest;
 let statusKey = "";
 let request;
 let updatedAt;
@@ -83,17 +89,30 @@ function render() {
   }));
   status.textContent = statusKey ? t(statusKey) : "";
   status.toggleAttribute("data-loading", statusKey === "historyLoading");
+  renderPagination();
+  updateFooter();
+}
+
+function renderPagination(syncInput = true) {
   windowNote.hidden = !page?.truncated;
   pageNumber.hidden = !page;
   if (page) {
     const numberFormat = new Intl.NumberFormat(document.documentElement.lang);
-    const countKnown = !page.cursor_pagination;
+    const countKnown = totalPages > 0;
     const label = countKnown ? "historyPageNumber" : "historyCurrentPage";
     const total = countKnown ? numberFormat.format(totalPages) : "";
-    const [prefix, suffix] = t(label, { number: "\u0000", total }).split("\u0000");
+    const counting = !countKnown && Boolean(countRequest);
+    const [prefix, suffix] = t(counting ? "historyPageNumber" : label, {
+      number: "\u0000", total: counting ? "\u0001" : total,
+    }).split("\u0000");
     pagePrefix.textContent = prefix;
-    pageSuffix.textContent = suffix;
-    pageInput.value = String(currentPage + 1);
+    if (counting) {
+      const [before, after] = suffix.split("\u0001");
+      pageSuffix.replaceChildren(before, pageCountSpinner, after);
+    } else {
+      pageSuffix.textContent = suffix;
+    }
+    if (syncInput || document.activeElement !== pageInput) pageInput.value = String(currentPage + 1);
     if (countKnown) pageInput.max = String(totalPages);
     else pageInput.removeAttribute("max");
     pageInput.disabled = countKnown && totalPages === 1;
@@ -107,7 +126,33 @@ function render() {
   previous.disabled = Boolean(request) || !hasPreviousPage;
   next.disabled = Boolean(request) || !(hasNextPage || page?.truncated) ||
     Boolean(!page?.cursor_pagination && statusKey && statusKey !== "historyEmpty");
-  updateFooter();
+  first.disabled = Boolean(request) || !page || currentPage === 0;
+  last.disabled = Boolean(request) || !page || totalPages <= currentPage + 1;
+}
+
+async function loadPageCount() {
+  if (!page?.cursor_pagination || totalPages || countRequest) return;
+  const controller = new AbortController();
+  countRequest = controller;
+  renderPagination(false);
+  const params = new URLSearchParams(appliedFilters);
+  params.set("limit", limit.value);
+  params.set("cursor", loadedSnapshot);
+  try {
+    const response = await fetch(`/api/jobs/history?${params}`, { signal: controller.signal });
+    if (!response.ok || countRequest !== controller) return;
+    const result = await response.json();
+    if (countRequest !== controller || !Number.isSafeInteger(result.total_pages) || result.total_pages <= 0) return;
+    totalPages = result.total_pages;
+    lastPageCursor = result.last_cursor;
+  } catch {
+    // Navigation by cursor remains available when the count cannot be read.
+  } finally {
+    if (countRequest === controller) {
+      countRequest = undefined;
+      renderPagination(false);
+    }
+  }
 }
 
 async function load(targetPage, cursor, { older = false, seek = false } = {}) {
@@ -148,7 +193,7 @@ async function load(targetPage, cursor, { older = false, seek = false } = {}) {
         renderArchiveStatus();
       }
       currentPage = targetPage;
-      totalPages = result.total_pages;
+      if (!result.cursor_pagination) totalPages = result.total_pages;
       loadedSnapshot = result.snapshot_cursor;
       if (!cursor) updatedAt = Date.now();
       if (!older || !result.truncated || block + 1 === blocks) {
@@ -164,11 +209,16 @@ async function load(targetPage, cursor, { older = false, seek = false } = {}) {
     if (request === controller) {
       request = undefined;
       render();
+      if (!statusKey || statusKey === "historyEmpty") void loadPageCount();
     }
   }
 }
 
 function resetHistory(cursor) {
+  countRequest?.abort();
+  countRequest = undefined;
+  totalPages = 0;
+  lastPageCursor = undefined;
   currentPage = 0;
   page = undefined;
   return load(0, cursor);
@@ -252,6 +302,14 @@ historyButton.addEventListener("click", () => {
   showHistory(true);
 });
 limit.addEventListener("change", () => resetHistory(loadedSnapshot));
+first.addEventListener("click", () => {
+  void load(0, loadedSnapshot);
+});
+last.addEventListener("click", () => {
+  if (totalPages <= currentPage + 1) return;
+  if (lastPageCursor) void load(totalPages - 1, lastPageCursor, { seek: true });
+  else void load(totalPages - 1, loadedSnapshot);
+});
 previous.addEventListener("click", () => {
   if (page?.cursor_pagination) {
     if (page.previous_cursor) void load(currentPage - 1, page.previous_cursor, { seek: true });
@@ -274,7 +332,7 @@ next.addEventListener("click", async () => {
 function choosePage() {
   if (!page || request) return;
   const targetPage = pageInput.valueAsNumber - 1;
-  if (!Number.isSafeInteger(targetPage) || targetPage < 0 || (!page.cursor_pagination && targetPage >= totalPages)) {
+  if (!Number.isSafeInteger(targetPage) || targetPage < 0 || (totalPages > 0 && targetPage >= totalPages)) {
     pageInput.value = String(currentPage + 1);
     return;
   }

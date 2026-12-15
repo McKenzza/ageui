@@ -393,6 +393,8 @@ export default {
   "historyExit": "Exit code",
   "historyFailedCode": "Scheduler failure code",
   "historyWindow": "Showing recent records within the accounting window.",
+  "historyFirst": "First page",
+  "historyLast": "Last page",
   "historyPrevious": "Previous",
   "historyNext": "Next",
   "historyLoading": "Loading history…",

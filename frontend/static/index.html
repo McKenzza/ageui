@@ -258,18 +258,22 @@
           <p class="history-note" id="history-window" data-i18n="historyWindow" hidden>Showing recent records within the accounting window.</p>
           <div class="history-controls">
             <div class="history-pagination">
-              <button id="history-previous" type="button" disabled>
-                <span class="semantic-icon icon-chevron-left" aria-hidden="true"></span>
-                <span data-i18n="historyPrevious">Previous</span>
+              <button id="history-first" type="button" data-i18n-aria="historyFirst" aria-label="First page" disabled>
+                <span class="semantic-icon icon-angle-double-left" aria-hidden="true"></span>
+              </button>
+              <button id="history-previous" type="button" data-i18n-aria="historyPrevious" aria-label="Previous" disabled>
+                <span class="semantic-icon icon-angle-left" aria-hidden="true"></span>
               </button>
               <form id="history-page-number" class="history-page-number" hidden>
                 <span id="history-page-prefix" aria-hidden="true"></span>
                 <input id="history-page-input" type="number" min="1" step="1" inputmode="numeric" aria-label="Page 1/1" required>
                 <span id="history-page-suffix" aria-hidden="true"></span>
               </form>
-              <button id="history-next" type="button" disabled>
-                <span data-i18n="historyNext">Next</span>
-                <span class="semantic-icon icon-chevron-right" aria-hidden="true"></span>
+              <button id="history-next" type="button" data-i18n-aria="historyNext" aria-label="Next" disabled>
+                <span class="semantic-icon icon-angle-right" aria-hidden="true"></span>
+              </button>
+              <button id="history-last" type="button" data-i18n-aria="historyLast" aria-label="Last page" disabled>
+                <span class="semantic-icon icon-angle-double-right" aria-hidden="true"></span>
               </button>
             </div>
             <div class="history-page-size">

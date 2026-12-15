@@ -33,9 +33,10 @@ type archiveSeek struct {
 }
 
 type archiveSnapshot struct {
-	end    int64
-	offset int
-	seek   *archiveSeek
+	end      int64
+	offset   int
+	lastSize int
+	seek     *archiveSeek
 }
 
 func (a *historyArchive) snapshot(ctx context.Context, cursor string) (archiveSnapshot, error) {
@@ -53,7 +54,7 @@ func (a *historyArchive) snapshot(ctx context.Context, cursor string) (archiveSn
 		return archiveSnapshot{end: current}, nil
 	}
 	parts := strings.Split(strings.TrimPrefix(cursor, archiveCursorPrefix), ":")
-	if len(parts) != 2 && len(parts) != 5 {
+	if len(parts) != 2 && len(parts) != 3 && len(parts) != 5 {
 		return archiveSnapshot{}, errHistoryCursor
 	}
 	end, err := strconv.ParseInt(parts[0], 10, 64)
@@ -64,6 +65,13 @@ func (a *historyArchive) snapshot(ctx context.Context, cursor string) (archiveSn
 	if len(parts) == 2 {
 		snapshot.offset, err = strconv.Atoi(parts[1])
 		if err != nil || snapshot.offset < 0 {
+			return archiveSnapshot{}, errHistoryCursor
+		}
+		return snapshot, nil
+	}
+	if len(parts) == 3 {
+		snapshot.lastSize, err = strconv.Atoi(parts[2])
+		if parts[1] != "last" || err != nil || snapshot.lastSize < 1 || snapshot.lastSize > 50 {
 			return archiveSnapshot{}, errHistoryCursor
 		}
 		return snapshot, nil
@@ -103,8 +111,12 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 		}
 		offset = (pageNumber - 1) * limit
 		snapshot.seek = nil
+		snapshot.lastSize = 0
 	}
-	cursorPagination = cursorPagination || snapshot.seek != nil
+	if snapshot.lastSize > limit {
+		return historyPage{}, errHistoryCursor
+	}
+	cursorPagination = cursorPagination || snapshot.seek != nil || snapshot.lastSize > 0
 	where := ` FROM ageui_history_job WHERE cluster=$1 AND owner_name=$2 AND version_at<=$3
 	  AND (valid_until IS NULL OR valid_until>$3)`
 	args := []any{a.cluster, owner, end}
@@ -146,6 +158,10 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 			return historyPage{}, err
 		}
 		result.TotalPages = int(max(1, (count+int64(limit)-1)/int64(limit)))
+		if result.TotalPages > 1 {
+			lastSize := (count-1)%int64(limit) + 1
+			result.LastCursor = fmt.Sprintf("%s%d:last:%d", archiveCursorPrefix, end, lastSize)
+		}
 		if pageNumber > result.TotalPages {
 			return historyPage{}, errHistoryPage
 		}
@@ -162,6 +178,11 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 		} else {
 			add(` AND (ended,job_id,submitted)<(%s,%s,%s)`, seek.key.Ended, seek.key.ID, seek.key.Submitted)
 		}
+	} else if snapshot.lastSize > 0 {
+		result.PageCursor = cursor
+		reverse = true
+		order = " ORDER BY ended ASC,job_id ASC,submitted ASC"
+		limit = snapshot.lastSize
 	}
 	query := "SELECT payload" + where + order + fmt.Sprintf(" LIMIT $%d", len(args)+1)
 	args = append(args, limit+1)
@@ -208,7 +229,7 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 	hasPrevious, hasNext := offset > 0 || snapshot.seek != nil, more
 	if reverse {
 		slices.Reverse(result.Jobs)
-		hasPrevious, hasNext = more, true
+		hasPrevious, hasNext = more, snapshot.lastSize == 0
 	}
 	if hasPrevious {
 		result.PreviousCursor = archiveSeekCursor(end, "previous", result.Jobs[0])

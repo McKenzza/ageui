@@ -393,6 +393,8 @@ export default {
   "historyExit": "Izlazni kod",
   "historyFailedCode": "Kod greške planera",
   "historyWindow": "Prikazani su nedavni zapisi iz dostupnog dela evidencije.",
+  "historyFirst": "Prva stranica",
+  "historyLast": "Poslednja stranica",
   "historyPrevious": "Prethodna",
   "historyNext": "Sledeća",
   "historyLoading": "Učitavanje istorije…",

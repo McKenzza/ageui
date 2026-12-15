@@ -393,6 +393,8 @@ export default {
   "historyExit": "退出码",
   "historyFailedCode": "调度器错误码",
   "historyWindow": "正在显示记账范围内的近期记录。",
+  "historyFirst": "第一页",
+  "historyLast": "最后一页",
   "historyPrevious": "上一页",
   "historyNext": "下一页",
   "historyLoading": "正在加载历史记录…",

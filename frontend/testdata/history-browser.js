@@ -1,4 +1,5 @@
 const historyRequests = [];
+let completeArchiveCount;
 const archiveFixture = new URLSearchParams(location.search).get("test") === "archive";
 const jobActionRequests = [];
 let firstJobHeld = false;
@@ -174,8 +175,13 @@ window.fetch = async (input, options) => {
     case "/api/jobs/history": {
       historyRequests.push(searchParams);
       if (archiveFixture) {
+        if (!searchParams.has("pagination")) {
+          return new Promise(resolve => {
+            completeArchiveCount = () => resolve(Response.json({ total_pages: 2, last_cursor: "last-page" }));
+          });
+        }
         const cursor = searchParams.get("cursor");
-        const second = cursor === "next-page" || searchParams.get("page") === "2";
+        const second = cursor === "next-page" || cursor === "last-page" || searchParams.get("page") === "2";
         return Response.json({
           archive_import: { state: "ready", percent: 100, updated_at: "2026-12-14T10:00:00Z" },
           jobs: [{ ...job, id: second ? 41 : 42 }],
@@ -311,10 +317,24 @@ window.addEventListener("load", async () => {
       archiveDetails.dispatchEvent(new Event("close"));
       assert(!archiveDetails.open && document.activeElement === archivedJob &&
         !get("#job-execution-list").children.length, "closing archive details did not restore focus and release executions");
+      assert(get("#history-last").disabled, "last page jump was enabled before the total arrived");
+      const pageSuffix = get("#history-page-suffix");
+      assert(pageSuffix.textContent === "/" && pageSuffix.querySelector(".history-page-spinner")?.checkVisibility(),
+        "pending archive count did not show a spinner after the slash");
+      completeArchiveCount();
+      await waitFor(() => page() === "Page 1/2" && !get("#history-last").disabled, "archive did not show the total page count");
+      assert(!pageSuffix.querySelector(".history-page-spinner") && pageSuffix.textContent === "/2",
+        "archive page total did not replace the spinner");
+      get("#history-last").click();
+      await waitFor(() => page() === "Page 2/2" && get("#history-last").disabled, "last page jump did not navigate");
+      assert(historyRequests.at(-1)?.get("cursor") === "last-page" && !historyRequests.at(-1)?.has("page"),
+        "last page jump did not use the archive cursor");
+      get("#history-first").click();
+      await waitFor(() => page() === "Page 1/2" && get("#history-first").disabled, "first page jump did not navigate");
       const archivePageInput = get("#history-page-input");
       archivePageInput.value = "2";
       archivePageInput.dispatchEvent(new Event("change"));
-      await waitFor(() => page() === "Page 2" && get("#history-next").disabled, "direct archive page navigation failed");
+      await waitFor(() => page() === "Page 2/2" && get("#history-next").disabled, "direct archive page navigation failed");
       assert(historyRequests.at(-1)?.get("page") === "2", "direct archive page navigation lost the page number");
       report.open = true;
       const form = get("#history-report-form");
@@ -636,11 +656,13 @@ window.addEventListener("load", async () => {
 
     const historyNext = get("#history-next");
     const historyPrevious = get("#history-previous");
+    const historyFirst = get("#history-first");
+    const historyLast = get("#history-last");
     const pageInput = get("#history-page-input");
     const assertHistoryPageLayout = () => {
       const bounds = pageInput.getBoundingClientRect();
       const center = bounds.top + bounds.height / 2;
-      for (const element of [get("#history-page-prefix"), get("#history-page-suffix"), historyPrevious, historyNext]) {
+      for (const element of [get("#history-page-prefix"), get("#history-page-suffix"), historyFirst, historyPrevious, historyNext, historyLast]) {
         const rect = element.getBoundingClientRect();
         assert(rect.height > 0 && Math.abs(rect.top + rect.height / 2 - center) <= 1,
           "the page number and navigation buttons did not fit on the same line");
@@ -648,12 +670,16 @@ window.addEventListener("load", async () => {
     };
     assertHistoryPageLayout();
     const nextWidth = historyNext.getBoundingClientRect().width;
-    assert(!historyNext.disabled && pageInput.disabled && historyNext.textContent.trim() === "Next" &&
+    assert(!historyNext.disabled && pageInput.disabled &&
+      historyNext.getAttribute("aria-label") === "Next" && historyPrevious.getAttribute("aria-label") === "Previous" &&
+      historyNext.querySelector(".icon-angle-right") && historyPrevious.querySelector(".icon-angle-left") &&
+      historyFirst.querySelector(".icon-angle-double-left") && historyLast.querySelector(".icon-angle-double-right") &&
+      !historyNext.textContent.trim() && !historyPrevious.textContent.trim() &&
       Math.abs(nextWidth - historyPrevious.getBoundingClientRect().width) <= 1,
-      "history navigation did not use equal buttons and the standard next label");
+      "history navigation did not use equal icon buttons with accessible labels");
     get("#history-next").click();
     await waitFor(() => page() === "Page 2/3" && !historyNext.disabled, "Next did not advance after loading older items");
-    assert(historyNext.textContent.trim() === "Next" && Math.abs(historyNext.getBoundingClientRect().width - nextWidth) <= 1,
+    assert(historyNext.getAttribute("aria-label") === "Next" && Math.abs(historyNext.getBoundingClientRect().width - nextWidth) <= 1,
       "the next button changed label or size after loading more history");
     historyPrevious.click();
     await waitFor(() => page() === "Page 1/3", "previous page or expanded page count was lost");

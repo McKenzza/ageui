@@ -51,6 +51,7 @@ type historyPage struct {
 	PageCursor       string         `json:"page_cursor"`
 	SnapshotCursor   string         `json:"snapshot_cursor"`
 	NextCursor       string         `json:"next_cursor,omitempty"`
+	LastCursor       string         `json:"last_cursor,omitempty"`
 	PreviousCursor   string         `json:"previous_cursor,omitempty"`
 	CursorPagination bool           `json:"cursor_pagination,omitempty"`
 	TotalPages       int            `json:"total_pages"`

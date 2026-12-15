@@ -393,6 +393,8 @@ export default {
   "historyExit": "निकास कोड",
   "historyFailedCode": "शेड्यूलर त्रुटि कोड",
   "historyWindow": "लेखा फ़ाइल के उपलब्ध हिस्से से हाल के रिकॉर्ड दिखाए गए हैं।",
+  "historyFirst": "पहला पेज",
+  "historyLast": "आखिरी पेज",
   "historyPrevious": "पिछला",
   "historyNext": "अगला",
   "historyLoading": "इतिहास लोड हो रहा है…",

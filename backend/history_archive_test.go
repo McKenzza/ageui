@@ -217,6 +217,15 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	fetchPage(secondPage.PreviousCursor, 0, 1052, 20)
 	direct := fetchPage(initial.SnapshotCursor, 3, 1012, 13)
 	fetchPage(direct.PreviousCursor, 0, 1032, 20)
+	counted, err := a.page(ctx, "alice", initial.SnapshotCursor, 20, historyFilters{query: "page"}, 0, false)
+	if err != nil || counted.TotalPages != 3 || counted.LastCursor == "" {
+		t.Fatalf("archive count did not provide a last page cursor: %+v, %v", counted, err)
+	}
+	lastJump := fetchPage(counted.LastCursor, 0, 1012, 13)
+	if lastJump.NextCursor != "" || lastJump.PreviousCursor == "" {
+		t.Fatalf("last page cursor returned the wrong navigation: %+v", lastJump)
+	}
+	fetchPage(lastJump.PreviousCursor, 0, 1032, 20)
 	if _, err := a.page(ctx, "alice", initial.SnapshotCursor, 20, historyFilters{query: "page"}, 4, true); !errors.Is(err, errHistoryPage) {
 		t.Fatalf("out-of-range direct page: %v", err)
 	}

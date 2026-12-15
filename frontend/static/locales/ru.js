@@ -393,6 +393,8 @@ export default {
   "historyExit": "Код выхода",
   "historyFailedCode": "Код сбоя планировщика",
   "historyWindow": "Показаны только свежие записи из доступной части accounting.",
+  "historyFirst": "Первая страница",
+  "historyLast": "Последняя страница",
   "historyPrevious": "Назад",
   "historyNext": "Далее",
   "historyLoading": "Загрузка истории…",
