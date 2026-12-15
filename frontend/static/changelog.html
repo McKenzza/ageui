@@ -14,6 +14,17 @@
   <main class="api-docs" aria-labelledby="changelog-heading">
     <a href="/">Back to jobs</a>
     <h1 id="changelog-heading">Changelog</h1>
+    <section class="panel api-docs-section" aria-labelledby="release-v1.0.0">
+      <h2 id="release-v1.0.0">AgeUI v1.0.0</h2>
+      <p><time datetime="2026-12-15">December 15, 2026</time></p>
+      <ul>
+        <li>Filter active and completed Grid Engine jobs, hold or resume active jobs, cancel them, and share job details through expiring links.</li>
+        <li>Import accounting in the background into local gzip archives with an index in SQLite or PostgreSQL. View import progress and report runtime and CPU usage by queue and completion date.</li>
+        <li>Browse large histories with cursor-based pagination, jump to the first or last page, and see the total page count once it finishes loading.</li>
+        <li>Monitor current and historical queue slot usage and node CPU and RAM utilization.</li>
+        <li>Deploy the frontend and backend with LDAP authentication and optional direct HTTPS. Versioned binaries report their release with <code>--version</code>.</li>
+      </ul>
+    </section>
     <section class="panel api-docs-section" aria-label="Changes by commit">
       <dl>
         <dt>Cluster layout <code>3bc931b</code></dt>
