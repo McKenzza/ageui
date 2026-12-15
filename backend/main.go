@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"ageui/internal/buildinfo"
 	"ageui/internal/logging"
 	"ageui/internal/weborigin"
 )
@@ -277,6 +278,9 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 }
 
 func main() {
+	if buildinfo.PrintVersion(os.Args[1:], buildRevision) {
+		return
+	}
 	cfg, err := parseBackendConfig(flag.NewFlagSet("ageui-backend", flag.ContinueOnError), os.Args[1:])
 	if errors.Is(err, flag.ErrHelp) {
 		return

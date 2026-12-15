@@ -15,6 +15,7 @@ import (
 	"os"
 	"time"
 
+	"ageui/internal/buildinfo"
 	"ageui/internal/logging"
 )
 
@@ -22,6 +23,9 @@ import (
 var assets embed.FS
 
 func main() {
+	if buildinfo.PrintVersion(os.Args[1:], "") {
+		return
+	}
 	cfg, err := parseFrontendConfig(flag.NewFlagSet("ageui-frontend", flag.ContinueOnError), os.Args[1:])
 	if errors.Is(err, flag.ErrHelp) {
 		return

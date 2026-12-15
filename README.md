@@ -52,6 +52,8 @@ make
 
 The binaries are written to `bin/`. Use `make backend` or `make frontend` to build one component. If Go is outside your `PATH`, pass its path, for example `make GO=/usr/local/go/bin/go`.
 
+To build versioned release binaries, run `make VERSION=v1.0.0`. It writes `bin/ageui-backend-v1.0.0` and `bin/ageui-frontend-v1.0.0`. Both report the embedded version with `--version`.
+
 To build with Nix, run the following command.
 
 ```sh
