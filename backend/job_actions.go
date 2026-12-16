@@ -12,8 +12,6 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
-
-	"ageui/internal/logging"
 )
 
 // The read-only qstat filter must use a literal account name.
@@ -85,7 +83,7 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 		writeError(w, http.StatusBadRequest, "invalid_job_action", "Некорректное действие над задачей.")
 		return
 	}
-	logger := logging.RequestLogger(r.Context()).With("job_id", id, "action", request.Action)
+	logger := a.limits.securityLog(r).With("job_id", id, "action", request.Action)
 	if !jobActionOwner.MatchString(owner) {
 		logger.WarnContext(r.Context(), "grid_engine_job_action", "result", "invalid_owner")
 		writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
@@ -93,6 +91,7 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 	}
 	jobs, _, _ := a.jobs.forOwner(owner)
 	if !slices.ContainsFunc(jobs, func(job job) bool { return job.ID == id }) {
+		logger.InfoContext(r.Context(), "grid_engine_job_action", "result", "not_visible")
 		writeError(w, http.StatusNotFound, "job_not_found", "Задача не найдена.")
 		return
 	}

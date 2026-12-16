@@ -139,14 +139,14 @@ func TestLoginWindowExpiry(t *testing.T) {
 	l := loginLimiter{config: loginConfig{perIP: 1, failures: 1, parallel: 2}}
 	r := httptest.NewRequest("POST", "/api/login", nil)
 	user := [32]byte{1}
-	if l.begin(r, user, now) != 0 {
+	if delay, _ := l.begin(r, user, now); delay != 0 {
 		t.Fatal("first attempt blocked")
 	}
 	l.finish(user, true, now.Add(time.Second))
-	if delay := l.begin(r, user, now.Add(time.Minute)); delay != time.Second {
+	if delay, _ := l.begin(r, user, now.Add(time.Minute)); delay != time.Second {
 		t.Fatal(delay)
 	}
-	if delay := l.begin(r, user, now.Add(time.Minute+time.Second)); delay != 0 {
+	if delay, _ := l.begin(r, user, now.Add(time.Minute+time.Second)); delay != 0 {
 		t.Fatal(delay)
 	}
 	l.finish(user, false, now.Add(time.Minute+time.Second))

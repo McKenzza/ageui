@@ -126,6 +126,23 @@ Selecting SQLite or PostgreSQL also enables the **Share job** section in active 
 
 For PostgreSQL, the first backend to initialize sharing needs permission to create the table and index. Other backend roles serving links need `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on `ageui_job_shares`. The permissions on the metrics tables can remain read-only on the metrics reader replicas. [Job sharing API](api.md#job-sharing)
 
+## Security logging
+
+The backend writes security events to its JSON log. Use `AGEUI_LOG_LEVEL=INFO` or `DEBUG` to see all events below. Match `request_id` to `http_request` for the method, path and HTTP status. The `username` field identifies the authenticated session user. Failed sign-ins omit the submitted login name. The `client_ip` field follows the rate limiter's trusted proxy rules.
+
+| Event | Meaning |
+|---|---|
+| `ldap_login` | Sign-in result. For `rate_limited`, `scope` identifies `ip`, `account`, `account_pending`, `ldap_concurrency` or `capacity`. |
+| `session_logout` | Sign-out. The `active` flag indicates whether the session was valid. |
+| `csrf_rejected` | Missing or mismatched Origin header. |
+| `api_rate_limited` | Limit scope of `ip`, `user`, `history`, `reports` or `history_concurrency`. The `retry_after` field is in seconds. |
+| `history_timeout` | History or report deadline exceeded. |
+| `job_access` | Details, history or link creation unavailable for the requested `job_id`. A `not_visible` result alone does not establish that another user owns the job. |
+| `grid_engine_job_action` | Job action and result. |
+| `job_share` | Link creation or revocation request. For revocation, `removed=true` means a row was deleted. |
+
+Restrict log access and configure retention in your log collector. Logs include IP addresses, usernames and job IDs.
+
 ## Frontend
 
 | Variable | Flag | Default | Purpose |

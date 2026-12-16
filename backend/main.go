@@ -82,7 +82,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 
 	logout := r.Method == http.MethodPost && r.URL.Path == "/api/logout"
-	if l := a.limits; l != nil && !logout && rateLimited(w, l.ips.take(clientIP(r, l.proxies), l.cfg.perIP, time.Now())) {
+	if l := a.limits; l != nil && !logout && l.rateLimited(w, r, "ip", l.ips.take(clientIP(r, l.proxies), l.cfg.perIP, time.Now())) {
 		return
 	}
 	var token string
@@ -119,7 +119,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || jobHistory || historyImport || historyReport || jobHistoryDetails || jobDetailsRoute || jobActionRoute || metricsHistory || shareManagement || shareResolve || events:
 		if r.Method != http.MethodGet && r.Header.Get("Origin") != a.origin {
-			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
+			a.rejectOrigin(w, r)
 			return
 		}
 		if !signedIn {
@@ -127,7 +127,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if l := a.limits; l != nil {
-			if rateLimited(w, l.users.take(owner, l.cfg.perUser, time.Now())) {
+			if l.rateLimited(w, r, "user", l.users.take(owner, l.cfg.perUser, time.Now())) {
 				return
 			}
 			if !historyImport && (jobHistory || jobHistoryDetails || historyReport) {
@@ -247,11 +247,12 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, jobs)
 	case r.Method == http.MethodPost && (r.URL.Path == "/api/login" || r.URL.Path == "/api/logout"):
 		if r.Header.Get("Origin") != a.origin {
-			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
+			a.rejectOrigin(w, r)
 			return
 		}
 		if r.URL.Path == "/api/logout" {
 			a.sessions.delete(token)
+			a.limits.securityLog(r).InfoContext(r.Context(), "session_logout", "active", signedIn)
 			expired := a.cookie("", -1)
 			expired.Expires = time.Unix(1, 0).UTC()
 			http.SetCookie(w, expired)
@@ -265,21 +266,25 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken string) {
+	invalidForm := func() {
+		a.limits.securityLog(r).InfoContext(r.Context(), "ldap_login", "result", "invalid_form")
+		writeError(w, http.StatusBadRequest, "invalid_form", "Некорректная форма входа.")
+	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/x-www-form-urlencoded" {
-		writeError(w, http.StatusBadRequest, "invalid_form", "Некорректная форма входа.")
+		invalidForm()
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
 	if err := r.ParseForm(); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_form", "Некорректная форма входа.")
+		invalidForm()
 		return
 	}
 	remember := true
 	allowedFields := 2
 	if values, exists := r.PostForm["remember_me"]; exists {
 		if len(values) != 1 || (values[0] != "true" && values[0] != "false") {
-			writeError(w, http.StatusBadRequest, "invalid_form", "Некорректная форма входа.")
+			invalidForm()
 			return
 		}
 		allowedFields++
@@ -287,25 +292,26 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 	}
 	user, password := r.PostForm["username"], r.PostForm["password"]
 	if len(r.PostForm) != allowedFields || len(user) != 1 || len(password) != 1 || user[0] == "" || password[0] == "" {
+		a.limits.securityLog(r).InfoContext(r.Context(), "ldap_login", "result", "missing_credentials")
 		writeError(w, http.StatusBadRequest, "missing_credentials", "Введите имя пользователя и пароль.")
 		return
 	}
-	ok, err, retry := a.limitedLogin(r, user[0], password[0])
+	ok, err, retry, scope := a.limitedLogin(r, user[0], password[0])
 	if retry > 0 {
 		seconds := int((retry + time.Second - 1) / time.Second)
 		w.Header().Set("Retry-After", strconv.Itoa(seconds))
-		logging.RequestLogger(r.Context()).InfoContext(r.Context(), "ldap_login", "result", "rate_limited", "retry_after", seconds)
+		a.limits.securityLog(r).InfoContext(r.Context(), "ldap_login", "result", "rate_limited", "scope", scope, "retry_after", seconds)
 		writeError(w, http.StatusTooManyRequests, "login_rate_limited", "Слишком много попыток входа. Повторите позже.")
 		return
 	}
 	if err != nil {
 		attrs := append([]any{"result", "directory_unavailable"}, ldapFailureAttrs(err)...)
-		logging.RequestLogger(r.Context()).WarnContext(r.Context(), "ldap_login", attrs...)
+		a.limits.securityLog(r).WarnContext(r.Context(), "ldap_login", attrs...)
 		writeError(w, http.StatusServiceUnavailable, "ldap_unavailable", "Каталог LDAP временно недоступен.")
 		return
 	}
 	if !ok {
-		logging.RequestLogger(r.Context()).InfoContext(r.Context(), "ldap_login", "result", "invalid_credentials")
+		a.limits.securityLog(r).InfoContext(r.Context(), "ldap_login", "result", "invalid_credentials")
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "Неверное имя пользователя или пароль.")
 		return
 	}
@@ -326,7 +332,7 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 	}
 	http.SetCookie(w, cookie)
 	logging.SetAuthenticatedUser(r.Context(), user[0])
-	logging.RequestLogger(r.Context()).InfoContext(r.Context(), "ldap_login", "result", "success")
+	a.limits.securityLog(r).InfoContext(r.Context(), "ldap_login", "result", "success")
 	w.WriteHeader(http.StatusNoContent)
 }
 

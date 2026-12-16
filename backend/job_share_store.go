@@ -9,9 +9,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"log/slog"
+
 	"sync"
 	"time"
+
+	"ageui/internal/logging"
 )
 
 const jobShareTTL = 24 * time.Hour
@@ -153,14 +155,18 @@ func (s *jobShareStore) status(ctx context.Context, job jobShareKey, now time.Ti
 	return status, err
 }
 
-func (s *jobShareStore) revoke(ctx context.Context, job jobShareKey) error {
+func (s *jobShareStore) revoke(ctx context.Context, job jobShareKey) (bool, error) {
 	if err := s.ensureSchema(ctx); err != nil {
-		return err
+		return false, err
 	}
-	_, err := s.db.ExecContext(ctx, `DELETE FROM ageui_job_shares
+	result, err := s.db.ExecContext(ctx, `DELETE FROM ageui_job_shares
 		WHERE cluster_id = $1 AND owner = $2 AND job_id = $3 AND submitted_at = $4`,
 		s.cluster, job.owner, job.id, job.submitted)
-	return err
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count > 0, err
 }
 
 func (s *jobShareStore) expire(ctx context.Context, now time.Time) error {
@@ -192,5 +198,5 @@ func (s *jobShareStore) maintain(ctx context.Context) {
 
 func logJobShareFailure(ctx context.Context, operation string, err error) {
 	// Database errors can contain credentials or parameters.
-	slog.WarnContext(ctx, "job_share_storage_failed", "operation", operation, "error_type", fmt.Sprintf("%T", err))
+	logging.RequestLogger(ctx).WarnContext(ctx, "job_share_storage_failed", "operation", operation, "error_type", fmt.Sprintf("%T", err))
 }

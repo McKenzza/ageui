@@ -127,6 +127,10 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		}
 
 		throttled, throttleBody := do(t, http.MethodPost, "/api/login", allowedOrigin, credentials, http.StatusTooManyRequests)
+		line := waitForLog(t, backendLog, throttled.Get("X-Request-ID"), "ldap_login")
+		if !strings.Contains(line, `"result":"rate_limited"`) || !strings.Contains(line, `"scope":"ip"`) || strings.Contains(line, "fixture-password") {
+			t.Fatal("missing or unsafe login limit event")
+		}
 		if throttled.Get("Retry-After") == "" || throttled.Get("Set-Cookie") != "" ||
 			!strings.Contains(string(throttleBody), "login_rate_limited") {
 			t.Fatalf("unexpected throttled response: %v %s", throttled, throttleBody)

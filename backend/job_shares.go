@@ -209,10 +209,12 @@ func (a *application) serveJobShare(w http.ResponseWriter, r *http.Request, sess
 			writeJSON(w, http.StatusOK, status)
 		}
 	case http.MethodDelete:
-		if err := a.shares.revoke(ctx, key); err != nil {
+		removed, err := a.shares.revoke(ctx, key)
+		if err != nil {
 			writeJobShareFailure(w, ctx, "revoke", err)
 			return
 		}
+		a.limits.securityLog(r).InfoContext(ctx, "job_share", "operation", "revoke", "job_id", key.id, "removed", removed)
 		w.WriteHeader(http.StatusNoContent)
 	case http.MethodPost:
 		job, err := a.findSharedJob(ctx, key)
@@ -221,6 +223,7 @@ func (a *application) serveJobShare(w http.ResponseWriter, r *http.Request, sess
 			return
 		}
 		if job == nil {
+			a.jobNotVisible(r, key.id, "share")
 			writeError(w, http.StatusNotFound, "job_not_found", "Задача не найдена.")
 			return
 		}
@@ -237,6 +240,7 @@ func (a *application) serveJobShare(w http.ResponseWriter, r *http.Request, sess
 			writeJobShareFailure(w, ctx, "create", err)
 			return
 		}
+		a.limits.securityLog(r).InfoContext(ctx, "job_share", "operation", "create", "job_id", key.id, "includes_submit_command", job.SubmitCommand != nil)
 		writeJSON(w, http.StatusCreated, struct {
 			Token string `json:"token"`
 			jobShareStatus

@@ -236,6 +236,7 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 		logHistoryFailure(r.Context(), "details", err)
 		writeError(w, http.StatusServiceUnavailable, "history_unavailable", "История заданий временно недоступна.")
 	case details.Fields == nil:
+		a.jobNotVisible(r, id, "history")
 		writeError(w, http.StatusNotFound, "job_not_found", "Задание не найдено.")
 	default:
 		if _, signedIn := a.sessions.owner(token); !signedIn {

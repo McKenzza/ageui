@@ -87,7 +87,7 @@ type loginLimiter struct {
 	users       map[[32]byte]loginWindow
 }
 
-func (l *loginLimiter) begin(r *http.Request, user [32]byte, now time.Time) time.Duration {
+func (l *loginLimiter) begin(r *http.Request, user [32]byte, now time.Time) (time.Duration, string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.ips == nil {
@@ -105,7 +105,7 @@ func (l *loginLimiter) begin(r *http.Request, user [32]byte, now time.Time) time
 	ip := clientIP(r, l.config.proxies)
 	address, exists := l.ips[ip]
 	if !exists && len(l.ips) >= maxLoginKeys {
-		return l.nextCleanup.Sub(now)
+		return l.nextCleanup.Sub(now), "capacity"
 	}
 	if !now.Before(address.until) {
 		address = loginWindow{until: now.Add(time.Minute)}
@@ -115,29 +115,33 @@ func (l *loginLimiter) begin(r *http.Request, user [32]byte, now time.Time) time
 		account.count = 0
 	}
 	var wait time.Duration
+	var scope string
 	if address.count >= l.config.perIP {
-		wait = address.until.Sub(now)
+		wait, scope = address.until.Sub(now), "ip"
 	}
-	if account.count >= l.config.failures {
-		wait = max(wait, account.until.Sub(now))
+	if account.count >= l.config.failures && account.until.Sub(now) > wait {
+		wait, scope = account.until.Sub(now), "account"
 	}
 	if wait > 0 {
-		return wait
+		return wait, scope
 	}
 	if !exists && len(l.users) >= maxLoginKeys {
-		return l.nextCleanup.Sub(now)
+		return l.nextCleanup.Sub(now), "capacity"
 	}
 	// Reserve a potential failure before binding so concurrent attempts cannot
 	// exceed the account limit. Never queue requests waiting for an LDAP slot.
-	if l.active >= l.config.parallel || account.count+account.pending >= l.config.failures {
-		return time.Second
+	if l.active >= l.config.parallel {
+		return time.Second, "ldap_concurrency"
+	}
+	if account.count+account.pending >= l.config.failures {
+		return time.Second, "account_pending"
 	}
 	address.count++
 	account.pending++
 	l.ips[ip] = address
 	l.users[user] = account
 	l.active++
-	return 0
+	return 0, ""
 }
 
 func (l *loginLimiter) finish(user [32]byte, failed bool, now time.Time) {
@@ -162,15 +166,15 @@ func (l *loginLimiter) finish(user [32]byte, failed bool, now time.Time) {
 	}
 }
 
-func (a *application) limitedLogin(r *http.Request, username, password string) (ok bool, err error, retry time.Duration) {
+func (a *application) limitedLogin(r *http.Request, username, password string) (ok bool, err error, retry time.Duration, scope string) {
 	l := &a.logins
 	user := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(username))))
-	if delay := l.begin(r, user, time.Now()); delay > 0 {
-		return false, nil, delay
+	if delay, reason := l.begin(r, user, time.Now()); delay > 0 {
+		return false, nil, delay, reason
 	}
 	failed := false
 	defer func() { l.finish(user, failed, time.Now()) }()
 	ok, err = a.authenticate(username, password)
 	failed = err == nil && !ok
-	return ok, err, 0
+	return ok, err, 0, ""
 }

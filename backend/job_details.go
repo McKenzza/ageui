@@ -84,6 +84,9 @@ func (a *application) serveJobDetails(w http.ResponseWriter, r *http.Request, to
 	id, err := strconv.Atoi(rawID)
 	jobs, _, _ := a.jobs.forOwner(owner)
 	if err != nil || id <= 0 || !slices.ContainsFunc(jobs, func(job job) bool { return job.ID == id }) {
+		if err == nil && id > 0 {
+			a.jobNotVisible(r, int64(id), "details")
+		}
 		writeError(w, http.StatusNotFound, "job_not_found", "Задание не найдено.")
 		return
 	}
@@ -102,6 +105,7 @@ func (a *application) serveJobDetails(w http.ResponseWriter, r *http.Request, to
 
 	// The snapshot can outlive a job. Verify the live record before exposing any fields.
 	if !verifiedJobDetails(fields, owner, id) {
+		a.jobNotVisible(r, int64(id), "details")
 		writeError(w, http.StatusNotFound, "job_not_found", "Задание не найдено.")
 		return
 	}

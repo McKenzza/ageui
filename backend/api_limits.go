@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"ageui/internal/logging"
 )
 
 type apiConfig struct {
@@ -113,22 +115,26 @@ func newAPILimits(cfg apiConfig, proxies []netip.Addr) *apiLimits {
 	return &apiLimits{cfg: cfg, proxies: proxies, readers: make(chan struct{}, cfg.historyMax)}
 }
 
-func rateLimited(w http.ResponseWriter, wait time.Duration) bool {
+func (l *apiLimits) rateLimited(w http.ResponseWriter, r *http.Request, scope string, wait time.Duration) bool {
 	if wait <= 0 {
 		return false
 	}
-	w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
+	seconds := int((wait + time.Second - 1) / time.Second)
+	l.securityLog(r).InfoContext(r.Context(), "api_rate_limited", "scope", scope, "retry_after", seconds)
+	w.Header().Set("Retry-After", strconv.Itoa(seconds))
 	writeError(w, http.StatusTooManyRequests, "api_rate_limited", "Слишком много запросов. Повторите позже.")
 	return true
 }
 
 func (l *apiLimits) historyRequest(w http.ResponseWriter, r *http.Request, owner string, report bool) (*http.Request, func()) {
 	now := time.Now()
+	scope := "history"
 	counter, limit, timeout := &l.history, l.cfg.history, l.cfg.historyTimeout
 	if report {
+		scope = "reports"
 		counter, limit, timeout = &l.reports, l.cfg.reports, l.cfg.reportTimeout
 	}
-	if rateLimited(w, counter.take(owner, limit, now)) {
+	if l.rateLimited(w, r, scope, counter.take(owner, limit, now)) {
 		return nil, nil
 	}
 	select {
@@ -136,7 +142,7 @@ func (l *apiLimits) historyRequest(w http.ResponseWriter, r *http.Request, owner
 		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		return r.WithContext(ctx), func() { cancel(); <-l.readers }
 	default:
-		rateLimited(w, time.Second)
+		l.rateLimited(w, r, "history_concurrency", time.Second)
 		return nil, nil
 	}
 }
@@ -145,6 +151,7 @@ func historyTimedOut(w http.ResponseWriter, r *http.Request) bool {
 	if r.Context().Err() != context.DeadlineExceeded {
 		return false
 	}
+	logging.RequestLogger(r.Context()).WarnContext(r.Context(), "history_timeout")
 	writeError(w, http.StatusGatewayTimeout, "history_timeout", "Истекло время ожидания ответа истории.")
 	return true
 }

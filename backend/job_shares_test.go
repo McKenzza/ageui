@@ -106,6 +106,7 @@ func TestJobShareAuthorizationAndAccountingFallback(t *testing.T) {
 	}
 	app.sessions.start("owner", "alice", time.Now().Add(time.Hour))
 	app.sessions.start("viewer", "bob", time.Now().Add(time.Hour))
+	handler, logs := captureSecurityLogs(app)
 	request := func(method, path, session, origin, body string, status int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -115,7 +116,7 @@ func TestJobShareAuthorizationAndAccountingFallback(t *testing.T) {
 			r.AddCookie(&http.Cookie{Name: cookieName, Value: session})
 		}
 		w := httptest.NewRecorder()
-		app.ServeHTTP(w, r)
+		handler.ServeHTTP(w, r)
 		if w.Code != status || w.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("%s %s: got %d, want %d (%s)", method, path, w.Code, status, w.Body)
 		}
@@ -131,6 +132,11 @@ func TestJobShareAuthorizationAndAccountingFallback(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &link); err != nil || len(link.Token) != 22 {
 			t.Fatalf("invalid link response: %v", err)
 		}
+		t.Cleanup(func() {
+			if strings.Contains(logs.String(), link.Token) || strings.Contains(logs.String(), jobShareHash(link.Token)) {
+				t.Error("shared link credential logged")
+			}
+		})
 		return fmt.Sprintf(`{"token":%q}`, link.Token)
 	}
 	first := create()
@@ -181,6 +187,13 @@ func TestJobShareAuthorizationAndAccountingFallback(t *testing.T) {
 	request("DELETE", manage, "owner", "http://other.example", target, 403)
 	request("DELETE", manage, "owner", localOrigin, target, 204)
 	request("POST", resolve, "viewer", localOrigin, second, 404)
+	verifyEvent(t, logs, "job_share", map[string]any{"username": "alice", "operation": "create", "job_id": float64(42), "includes_submit_command": true})
+	verifyEvent(t, logs, "job_share", map[string]any{"username": "alice", "operation": "revoke", "removed": true})
+	verifyEvent(t, logs, "job_share", map[string]any{"username": "bob", "operation": "revoke", "removed": false})
+	verifyEvent(t, logs, "job_access", map[string]any{"username": "bob", "operation": "share", "result": "not_visible"})
+	if strings.Contains(logs.String(), "secret-command") || strings.Contains(logs.String(), "/secret/path") {
+		t.Fatal("sensitive job content logged")
+	}
 }
 
 func TestExistingJobShareKeepsSubmissionCommandPrivate(t *testing.T) {
