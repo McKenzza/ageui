@@ -35,6 +35,8 @@ The **Events** view groups cluster changes by date. The calendar and filters nar
 
 </details>
 
+Explore the expanded [node details](docs/screenshots/node-details.png) and [queue details](docs/screenshots/queue-details.png) with sample resource values and host-specific limits.
+
 | View | Desktop light | Desktop dark | Mobile light | Mobile dark |
 | --- | --- | --- | --- | --- |
 | Jobs | [PNG](docs/screenshots/active-jobs.png) | [PNG](docs/screenshots/active-jobs-dark.png) | [PNG](docs/screenshots/active-jobs-mobile.png) | [PNG](docs/screenshots/active-jobs-mobile-dark.png) |

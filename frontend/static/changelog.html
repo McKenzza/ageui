@@ -15,6 +15,19 @@
   <main class="api-docs" aria-labelledby="changelog-heading">
     <a href="/">Back to jobs</a>
     <h1 id="changelog-heading">Changelog</h1>
+    <section class="panel api-docs-section" aria-labelledby="release-v1.3.0">
+      <h2 id="release-v1.3.0">AgeUI v1.3.0</h2>
+      <p><time datetime="2026-12-16">December 16, 2026</time></p>
+      <ul>
+        <li>Inspect NUMA memory, CPU caches, GPU counts, load, swap and Docker resources in node details when Grid Engine reports them. Queue details now show scheduling thresholds, limits and host overrides.</li>
+        <li>History import now handles escaped colons in accounting metadata, including explicit CPU bindings. Previously skipped records are not automatically backfilled.</li>
+        <li>Sign-in and API requests now have configurable rate limits. AgeUI also limits concurrent LDAP requests, history reads and Grid Engine commands. History and report queries default to a 15-second timeout.</li>
+        <li>Use HTTPS between the frontend and backend with optional private CA trust. The frontend adds browser security headers and optional HSTS. Session pages and API responses disable caching.</li>
+        <li>Backend JSON logs now report sign-in limits, rejected origins, session logout, unavailable jobs and shared link creation and revocation.</li>
+        <li>Security checks run in GitHub Actions and GitLab CI. Building from source requires Go 1.26.12 or newer. Versioned builds run govulncheck.</li>
+        <li>Upgrade both services together. Rate limits are enabled by default. If the frontend runs on another host, set AGEUI_LOGIN_TRUSTED_PROXIES on the backend to the trusted frontend IP so users do not share one IP limit. Backend HTTPS and HSTS remain opt-in.</li>
+      </ul>
+    </section>
     <section class="panel api-docs-section" aria-labelledby="release-v1.2.0">
       <h2 id="release-v1.2.0">AgeUI v1.2.0</h2>
       <p><time datetime="2026-12-16">December 16, 2026</time></p>
