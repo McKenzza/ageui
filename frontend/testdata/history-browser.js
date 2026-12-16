@@ -1375,7 +1375,7 @@ window.addEventListener("load", async () => {
     assert(groups.map(group => group.label).join("|") === "General|Cantidades y capacidad|Utilización|Recursos adicionales",
       "node sort groups were not localized");
     assert(groups.map(group => [...group.querySelectorAll("option")].map(option => option.value).join()).join("|") ===
-      "name,status,queue|processors,memory_total,memory_free,swap_total,swap_used,used_slots|cpu_percent,ram_utilization,swap_utilization,slot_utilization|extra:gpu,extra:license_eda,extra:missing_complex",
+      "name,status,queue,load_average|processors,memory_total,memory_free,swap_total,swap_used,used_slots|cpu_percent,ram_utilization,swap_utilization,slot_utilization|extra:gpu,extra:license_eda,extra:missing_complex",
       "node sort options are not in the expected groups");
     const selectNodeOption = (id, value) => {
       const field = get(id);
@@ -1384,6 +1384,7 @@ window.addEventListener("load", async () => {
     };
     for (const [field, ascending, descending] of [
       ["status", "node1,node3,node2", "node2,node3,node1"],
+      ["load_average", "node1,node2,node3", "node2,node1,node3"],
       ["slot_utilization", "node2,node1,node3", "node1,node2,node3"],
       ["queue", "node2,node1,node3", "node1,node2,node3"],
       ["processors", "node2,node1,node3", "node1,node2,node3"],
@@ -1438,8 +1439,14 @@ window.addEventListener("load", async () => {
     assert(computeCard.lastElementChild.matches(".node-card-extra-metrics") &&
       computeCard.lastElementChild.querySelector("dd").textContent === "2",
       "custom metrics did not appear under the bars");
+    const nodeSearchForReset = get("#node-name-search");
+    nodeSearchForReset.value = "node1";
+    nodeSearchForReset.dispatchEvent(new Event("input"));
     get("#reset-node-filters").click();
-    assert(!get(".node-card-swap") && !get(".node-card-extra-metrics"), "reset did not clear optional metrics");
+    assert(!nodeSearchForReset.value && metricOption("swap").checked && metricOption("extra:gpu").checked &&
+      get(".node-card-swap") && get(".node-card-extra-metrics"), "reset did not preserve the metric display settings");
+    metricOption("swap").click();
+    metricOption("extra:gpu").click();
     const nodeQueueFilter = get("#node-queue-filter");
     nodeQueueFilter.querySelector("summary").click();
     const pickerBounds = nodeQueueFilter.querySelector(".queue-picker-menu").getBoundingClientRect();

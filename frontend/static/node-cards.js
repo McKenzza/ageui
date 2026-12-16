@@ -34,6 +34,12 @@ function complexSortValue(value) {
   return memoryBytes(text) ?? (Number.isFinite(numeric) ? numeric : text);
 }
 
+function nodeLoadAverage(node) {
+  if (node.load == null || node.load === "") return undefined;
+  const load = Number(node.load);
+  return Number.isFinite(load) ? load : undefined;
+}
+
 function filteredNodes(panel, nodes, language, availabilityByName, queuePicker) {
   const collator = new Intl.Collator(language);
   const architectureFilter = panel.querySelector("#node-architecture-filter");
@@ -52,6 +58,7 @@ function filteredNodes(panel, nodes, language, availabilityByName, queuePicker) 
     switch (field) {
       case "status": return availabilityRank[availabilityByName.get(node.name)];
       case "queue": return node.queues.map(queueName).sort(collator.compare)[0];
+      case "load_average": return nodeLoadAverage(node);
       case "processors": return node.processors ?? undefined;
       case "cpu_percent": return node.cpu_percent ?? undefined;
       case "used_slots": return sumQueueSlots(node.queues, "used_slots");
@@ -337,9 +344,9 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
     header.className = "node-card-header";
     const load = document.createElement("span");
     load.className = "node-card-load";
-    const average = node.load == null || node.load === "" ? NaN : Number(node.load);
-    const high = Number.isFinite(average) && node.processors > 0 && average >= node.processors;
-    const value = Number.isFinite(average) ? loadNumber.format(average) : "—";
+    const average = nodeLoadAverage(node);
+    const high = average !== undefined && node.processors > 0 && average >= node.processors;
+    const value = average !== undefined ? loadNumber.format(average) : "—";
     load.textContent = `LA ${value}`;
     load.title = `${t("nodeLoad")} · ${value}`;
     if (high) {

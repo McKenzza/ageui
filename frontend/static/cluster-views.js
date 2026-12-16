@@ -52,7 +52,6 @@ const updateQueueReset = bindFilterReset(document.querySelector("#reset-queue-fi
   updateQueueUsage();
 });
 const updateNodeReset = bindFilterReset(document.querySelector("#reset-node-filters"), () => {
-  nodeMetricPicker.reset();
   nodeQueuePicker.reset();
   selectedNodeAvailability.clear();
   saveSelection("node-availability", selectedNodeAvailability);
@@ -364,9 +363,7 @@ function updateQueueUsage() {
 
 function updateNodes() {
   updateNodeReset(nodeSearch.value !== "" || nodeArchitecture.value !== "" ||
-    nodeQueuePicker.selected.size > 0 || selectedNodeAvailability.size > 0 ||
-    nodeMetricPicker.selected.size !== nodeMetricDefaults.length ||
-    nodeMetricDefaults.some(name => !nodeMetricPicker.selected.has(name)));
+    nodeQueuePicker.selected.size > 0 || selectedNodeAvailability.size > 0);
   if (nodeSnapshot !== undefined) {
     const extras = nodeSnapshot.extra_complexes ??
       [...new Set(nodeSnapshot.nodes.flatMap(node => Object.keys(node.extra_resources ?? {})))];

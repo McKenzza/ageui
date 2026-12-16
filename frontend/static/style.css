@@ -1230,7 +1230,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .node-card-swap .usage-meter[data-usage="low"] {
   --usage-fill: color-mix(in srgb, var(--muted) 52%, var(--usage-track));
 }
-.node-card-swap:has(.usage-meter[data-usage="high"]) > span:last-of-type {
+.node-card-metric:has(.usage-meter[data-usage="high"]) > span:last-of-type {
   color: var(--error-text);
   font-weight: 700;
 }
