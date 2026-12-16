@@ -44,7 +44,7 @@ The **Events** view groups cluster changes by date. The calendar and filters nar
 
 ## Prerequisites
 
-- Make builds require GNU Make and Go 1.23 or later.
+- Make builds require GNU Make and Go 1.26.12 or later.
 - Nix builds require the `nix-command` and `flakes` features. The `flake.lock` file pins Nixpkgs. Nix fetches Go and the module dependencies.
 
 ## Build and run
@@ -56,6 +56,8 @@ make
 ```
 
 The binaries are written to `bin/`. Use `make backend` or `make frontend` to build one component. If Go is outside your `PATH`, pass its path, for example `make GO=/usr/local/go/bin/go`.
+
+Run `make check-go` to check the active compiler and `make govulncheck` to scan the project. Builds with `VERSION` run both checks automatically and stop if either fails. Unversioned builds only check the compiler. The scanner runs via `go run` and needs access to the Go vulnerability database. To use an installed scanner, pass `GOVULNCHECK=/path/to/govulncheck`.
 
 To build versioned release binaries, run `make VERSION=v1.0.0`. It writes `bin/ageui-backend-v1.0.0` and `bin/ageui-frontend-v1.0.0`. Both report the embedded version with `--version`.
 
