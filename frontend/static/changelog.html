@@ -36,59 +36,35 @@
         <li>Deploy the frontend and backend with LDAP authentication and optional direct HTTPS. Versioned binaries report their release with <code>--version</code>.</li>
       </ul>
     </section>
-    <section class="panel api-docs-section" aria-label="Changes by commit">
-      <dl>
-        <dt>Cluster layout <code>3bc931b</code></dt>
-        <dd>Wide screens show section descriptions beside the tables and give the tables more space.</dd>
-        <dt>Queues and nodes <code>03b82e2</code></dt>
-        <dd>Added separate header tabs with queue slot utilization and the configured execution host list.</dd>
-        <dt>Mobile pagination <code>66ed7e3</code></dt>
-        <dd>History navigation stays at the bottom of the mobile screen. Filters sit directly below the history tabs.</dd>
-        <dt>One month of history <code>a79f63c</code></dt>
-        <dd>History opens on jobs completed in the past month within a 1 GiB tail. Added page totals and submission metadata when accounting provides it.</dd>
-        <dt>Roadmap <code>294410d</code></dt>
-        <dd>Recorded planned history filters, array-job results, accounting archive search, and cluster diagnostics.</dd>
-        <dt>Context-aware refresh <code>784942a</code></dt>
-        <dd>The footer refreshes the selected tab. Reloading History returns to its first page and keeps the selected page size.</dd>
-        <dt>Short node names in History <code>edceccc</code></dt>
-        <dd>The history list shortens qualified hostnames and displays IP addresses in full.</dd>
-        <dt>Clearer refresh labels <code>759999d</code></dt>
-        <dd>The footer shows elapsed time in readable steps. The interval choices are marked as approximate.</dd>
-        <dt>Incremental accounting index <code>dc2cc47</code></dt>
-        <dd>History pages and job details share a bounded index. The backend processes new records as the file grows and rebuilds the index after rotation.</dd>
-        <dt>Refresh indicators <code>5c0edc8</code></dt>
-        <dd>The footer shows the last successful active-jobs update and a countdown to the next poll.</dd>
-        <dt>Session expiry and LDAP TLS <code>fe89bde</code></dt>
-        <dd>Sessions expire after 24 hours by default, with a configurable lifetime. LDAP TLS is enabled by default.</dd>
-        <dt>Integration tests <code>8a21ec7</code></dt>
-        <dd>Both services are tested together with local LDAP and Grid Engine fixtures.</dd>
-        <dt>Mobile history cards <code>b97c097</code></dt>
-        <dd>Completed jobs use cards on narrow screens and open the same details dialog as active jobs.</dd>
-        <dt>Completed job details <code>a85d4ff</code></dt>
-        <dd>The history card displays available accounting fields, including timestamps, exit status, and resource usage.</dd>
-        <dt>Paginated job history <code>e5b57cb</code></dt>
-        <dd>Completed jobs are scoped to the signed-in user and shown in pages of 10, 20, or 50. The accounting window is configurable.</dd>
-        <dt>API reference <code>ff83ef7</code></dt>
-        <dd>Added a browser reference covering authentication, jobs, queues, and error responses.</dd>
-        <dt>HTTP error pages <code>5ce04fb</code></dt>
-        <dd>Added browser pages for common HTTP errors and retained JSON errors for API requests.</dd>
-        <dt>Detailed active-job cards <code>09eb869</code></dt>
-        <dd>Cards load metadata and resource requests from qstat, open full screen on mobile, and keep the close button visible.</dd>
-        <dt>Job filters and mobile settings <code>9256015</code></dt>
-        <dd>Added queue and node filters, along with a mobile layout for settings.</dd>
-        <dt>Live Grid Engine jobs <code>3b01103</code></dt>
-        <dd>The backend periodically refreshes a shared qstat snapshot and returns jobs owned by the signed-in user.</dd>
-        <dt>Structured service logs <code>77b9187</code></dt>
-        <dd>Frontend and backend emit structured logs for requests and operational events.</dd>
-        <dt>Light and dark themes <code>5d1dc4e</code></dt>
-        <dd>Added a theme switch and saved the selected appearance.</dd>
-        <dt>Serbian and Hindi <code>d934d66</code></dt>
-        <dd>Added Serbian and Hindi translations alongside English and Russian.</dd>
-        <dt>Nix builds <code>8d1b887</code></dt>
-        <dd>Added a flake that builds the frontend and backend.</dd>
-        <dt>Separate frontend and backend <code>c76b207</code></dt>
-        <dd>Split AgeUI into two Go services and routed API requests through the frontend.</dd>
-      </dl>
+    <section class="panel api-docs-section" aria-labelledby="pre-release">
+      <h2 id="pre-release">Pre-release</h2>
+      <ul>
+        <li><strong>Cluster layout.</strong> Wide screens show section descriptions beside the tables and give the tables more space.</li>
+        <li><strong>Queues and nodes.</strong> Added separate header tabs with queue slot utilization and the configured execution host list.</li>
+        <li><strong>Mobile pagination.</strong> History navigation stays at the bottom of the mobile screen. Filters sit directly below the history tabs.</li>
+        <li><strong>One month of history.</strong> History opens on jobs completed in the past month within a 1 GiB tail. Added page totals and submission metadata when accounting provides it.</li>
+        <li><strong>Roadmap.</strong> Recorded planned history filters, array-job results, accounting archive search, and cluster diagnostics.</li>
+        <li><strong>Context-aware refresh.</strong> The footer refreshes the selected tab. Reloading History returns to its first page and keeps the selected page size.</li>
+        <li><strong>Short node names in History.</strong> The history list shortens qualified hostnames and displays IP addresses in full.</li>
+        <li><strong>Clearer refresh labels.</strong> The footer shows elapsed time in readable steps. The interval choices are marked as approximate.</li>
+        <li><strong>Incremental accounting index.</strong> History pages and job details share a bounded index. The backend processes new records as the file grows and rebuilds the index after rotation.</li>
+        <li><strong>Refresh indicators.</strong> The footer shows the last successful active-jobs update and a countdown to the next poll.</li>
+        <li><strong>Session expiry and LDAP TLS.</strong> Sessions expire after 24 hours by default, with a configurable lifetime. LDAP TLS is enabled by default.</li>
+        <li><strong>Integration tests.</strong> Both services are tested together with local LDAP and Grid Engine fixtures.</li>
+        <li><strong>Mobile history cards.</strong> Completed jobs use cards on narrow screens and open the same details dialog as active jobs.</li>
+        <li><strong>Completed job details.</strong> The history card displays available accounting fields, including timestamps, exit status, and resource usage.</li>
+        <li><strong>Paginated job history.</strong> Completed jobs are scoped to the signed-in user and shown in pages of 10, 20, or 50. The accounting window is configurable.</li>
+        <li><strong>API reference.</strong> Added a browser reference covering authentication, jobs, queues, and error responses.</li>
+        <li><strong>HTTP error pages.</strong> Added browser pages for common HTTP errors and retained JSON errors for API requests.</li>
+        <li><strong>Detailed active-job cards.</strong> Cards load metadata and resource requests from qstat, open full screen on mobile, and keep the close button visible.</li>
+        <li><strong>Job filters and mobile settings.</strong> Added queue and node filters, along with a mobile layout for settings.</li>
+        <li><strong>Live Grid Engine jobs.</strong> The backend periodically refreshes a shared qstat snapshot and returns jobs owned by the signed-in user.</li>
+        <li><strong>Structured service logs.</strong> Frontend and backend emit structured logs for requests and operational events.</li>
+        <li><strong>Light and dark themes.</strong> Added a theme switch and saved the selected appearance.</li>
+        <li><strong>Serbian and Hindi.</strong> Added Serbian and Hindi translations alongside English and Russian.</li>
+        <li><strong>Nix builds.</strong> Added a flake that builds the frontend and backend.</li>
+        <li><strong>Separate frontend and backend.</strong> Split AgeUI into two Go services and routed API requests through the frontend.</li>
+      </ul>
     </section>
   </main>
 </body>

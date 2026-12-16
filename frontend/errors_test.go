@@ -26,7 +26,7 @@ func TestErrorPages(t *testing.T) {
 		{http.MethodGet, "/s", 200, "shared-job-card"},
 		{http.MethodGet, "/docs/api", 200, "POST /api/login"},
 		{http.MethodHead, "/docs/api", 200, ""},
-		{http.MethodGet, "/changelog", 200, "dc2cc47"},
+		{http.MethodGet, "/changelog", 200, "Pre-release"},
 		{http.MethodHead, "/changelog", 200, ""},
 		{http.MethodGet, "/style.css", 200, ".error-page"},
 		{http.MethodGet, "/errors/401", 401, `href="/login"`},
