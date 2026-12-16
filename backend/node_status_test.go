@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"slices"
 	"testing"
 )
 
@@ -109,5 +110,43 @@ func TestNodeLoadSources(t *testing.T) {
 		if node.Load != want[node.Name] {
 			t.Errorf("%s load = %q, want %q", node.Name, node.Load, want[node.Name])
 		}
+	}
+}
+
+func TestNodeQueryResources(t *testing.T) {
+	catalog := `#name shortcut type
+cpu cpu DOUBLE
+m_gpu mgpu INT
+m_mem_total_n12 mmem12 MEMORY
+m_mem_free_n0 mfree0 MEMORY
+m_mem_used_nX notvalid MEMORY
+docker_images dockimg RESTRING
+license lic INT
+unrelated other INT
+m_gpu mgpu INT`
+	extras := []string{"m_gpu", "license", "absent"}
+	want := []string{"cpu", "m_gpu", "m_mem_total_n12", "m_mem_free_n0", "docker_images", "license"}
+	if got := nodeQueryResources(catalog, extras); !slices.Equal(got, want) {
+		t.Fatalf("catalog: %v", got)
+	}
+	if got := nodeQueryResources("", extras); !slices.Equal(got, append(slices.Clone(nodeResourceNames), extras...)) {
+		t.Fatalf("fallback: %v", got)
+	}
+}
+
+func TestNodeDetailResources(t *testing.T) {
+	nodes, err := parseNodeStatus([]byte(`<qhost><host name="node">
+ <resourcevalue name="m_gpu" dominance="hl">0</resourcevalue>
+ <resourcevalue name="m_mem_used_n12">24G</resourcevalue>
+ <resourcevalue name="docker_images">-NA-</resourcevalue>
+ <resourcevalue name="unrelated">no</resourcevalue>
+ </host></qhost>`), []string{"m_gpu"})
+	if err != nil || len(nodes) != 1 {
+		t.Fatal(nodes, err)
+	}
+	node := nodes[0]
+	if len(node.Complexes) != 2 || node.Complexes["m_mem_used_n12"] != "24G" || node.Complexes["m_gpu"] != "0" ||
+		node.ExtraResources["m_gpu"].Value != "0" || len(node.ExtraResources) != 1 {
+		t.Fatalf("unexpected details: %+v", node)
 	}
 }

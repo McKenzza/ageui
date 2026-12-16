@@ -43,7 +43,11 @@ const resources = new Map([
 
 export function complexLabel(name, text) {
   const resource = resources.get(name);
-  if (!resource) return document.createTextNode(text ?? name);
+  if (!resource) {
+    const key = `detail_${name}`;
+    const label = t(key);
+    return label === key ? document.createTextNode(text ?? name) : tooltipLabel(text ?? label, name, label);
+  }
 
   const [label, help = label, effect] = resource;
   const description = [t(`${help}Help`), effect && t(effect)].filter(Boolean).join(" ");

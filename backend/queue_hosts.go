@@ -17,6 +17,9 @@ var queueParameterNames = []string{
 	"qtype", "pe_list", "calendar", "rerun", "tmpdir",
 	"s_rt", "h_rt", "s_vmem", "h_vmem", "s_cpu", "h_cpu",
 	"s_rss", "h_rss", "s_fsize", "h_fsize",
+	"s_core", "h_core", "s_data", "h_data", "s_stack", "h_stack",
+	"seq_no", "priority", "load_thresholds", "suspend_thresholds", "nsuspend", "suspend_interval",
+	"notify", "min_cpu_interval", "shell", "shell_start_mode", "complex_values",
 }
 
 type queueHostMembership struct {

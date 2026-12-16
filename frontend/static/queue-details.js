@@ -20,6 +20,7 @@ const nodeStatus = document.querySelector("#queue-details-nodes-status");
 
 const parametersSection = document.querySelector("#queue-parameters");
 const mainParameters = document.querySelector("#queue-main-parameters");
+const scheduling = document.querySelector("#queue-scheduling");
 const extraParameters = document.querySelector("#queue-extra-parameters");
 
 let selectedQueue;
@@ -56,6 +57,7 @@ export function showQueueDetails(queue, snapshot, nodeMessage) {
   selectedQueue = queue.name;
   hostMembership = undefined;
   extraParameters.open = false;
+  scheduling.open = false;
   renderQueueParameters();
   queueDetails.returnValue = "";
   updateQueueDetails([queue], snapshot, nodeMessage);
@@ -149,12 +151,17 @@ function renderQueueParameters() {
   const rows = names => names.filter(name => parameters[name]).map(name => {
     return [null, queueParameterValue(parameters[name]), name];
   });
-  const primary = rows(["qtype", "pe_list", "h_rt", "s_rt", "h_vmem", "s_vmem", "calendar", "rerun", "tmpdir"]);
-  const secondary = rows(["h_cpu", "s_cpu", "h_rss", "s_rss", "h_fsize", "s_fsize"]);
+  const primary = rows(["qtype", "pe_list", "seq_no", "priority", "h_rt", "s_rt", "h_vmem", "s_vmem", "calendar", "rerun", "tmpdir"]);
+  const settings = rows(["complex_values", "load_thresholds", "suspend_thresholds", "nsuspend",
+    "suspend_interval", "notify", "min_cpu_interval", "shell", "shell_start_mode"]);
+  const secondary = rows(["h_cpu", "s_cpu", "h_rss", "s_rss", "h_fsize", "s_fsize",
+    "h_core", "s_core", "h_data", "s_data", "h_stack", "s_stack"]);
   dismissTooltipWithin(parametersSection);
-  parametersSection.hidden = !primary.length && !secondary.length;
+  parametersSection.hidden = !primary.length && !settings.length && !secondary.length;
   mainParameters.hidden = !primary.length;
   mainParameters.replaceChildren(metrics(primary));
+  scheduling.hidden = !settings.length;
+  scheduling.querySelector("dl").replaceChildren(metrics(settings));
   extraParameters.hidden = !secondary.length;
   extraParameters.querySelector("dl").replaceChildren(metrics(secondary));
 }

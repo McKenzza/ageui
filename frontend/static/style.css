@@ -1156,6 +1156,14 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   padding-block-start: .65rem;
   border-block-start: 1px solid var(--divider);
 }
+.numa-memory { list-style: none; padding: 0; }
+.numa-memory li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .35rem .7rem; }
+.numa-memory li + li { margin-block-start: .8rem; }
+.numa-memory span { text-align: end; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.numa-memory meter { grid-column: 1 / -1; width: 100%; }
+.node-load-table { margin-block-start: .6rem; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.node-load-table :is(th, td) { white-space: normal; overflow-wrap: anywhere; padding: .45rem; text-align: end; }
+.node-load-table :is(th, td):first-child { text-align: start; width: 26%; }
 .node-detail-group summary { cursor: pointer; font-weight: 600; }
 .node-detail-group > :is(dl, ul) { margin-block: .6rem 0; }
 .complex-label {

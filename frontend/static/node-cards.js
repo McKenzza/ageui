@@ -199,6 +199,64 @@ function nodeQueueList(entries, numberOrDash) {
   return queues;
 }
 
+function numaMemory(complexes, language) {
+  const indices = new Set();
+  for (const name of Object.keys(complexes)) {
+    const match = /^m_mem_(?:used|free|total)_n(\d+)$/.exec(name);
+    if (match) indices.add(match[1]);
+  }
+  if (!indices.size) return null;
+  const list = document.createElement("ul");
+  list.className = "numa-memory";
+  const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
+  for (const index of [...indices].sort((a, b) => Number(a) - Number(b))) {
+    const item = document.createElement("li");
+    const title = document.createElement("strong");
+    title.textContent = `NUMA ${index}`;
+    const used = complexes[`m_mem_used_n${index}`];
+    const total = complexes[`m_mem_total_n${index}`];
+    const free = complexes[`m_mem_free_n${index}`];
+    const value = document.createElement("span");
+    const parts = [];
+    if (used || total) parts.push(`${used ?? "—"} / ${total ?? "—"}`);
+    const usedBytes = memoryBytes(used);
+    const totalBytes = memoryBytes(total);
+    const meter = usageMeter(usedBytes, totalBytes, title.textContent);
+    if (meter) parts.push(percent.format(usedBytes / totalBytes));
+    if (free) parts.push(`${t("complexFreeRAM")} ${free}`);
+    value.textContent = parts.join(" · ");
+    item.append(title, value);
+    if (meter) item.append(meter);
+    list.append(item);
+  }
+  return list;
+}
+
+function loadDetails(complexes, language, average) {
+  const minutes = new Intl.NumberFormat(language, { style: "unit", unit: "minute" });
+  const rows = [["short", 1], ["medium", 5], ["long", 15]].map(([period, count]) => [
+    complexLabel(`load_${period}`, minutes.format(count)),
+    complexes[`load_${period}`] ?? (period === "medium" ? average : undefined),
+    complexes[`np_load_${period}`] ?? (period === "medium" ? complexes.np_load_avg : undefined),
+  ]).filter(([, load, normalized]) => load || normalized);
+  if (!rows.length) return null;
+  const table = document.createElement("table");
+  table.className = "node-load-table";
+  const header = table.createTHead().insertRow();
+  for (const label of ["loadInterval", "nodeLoad", "complexNormalizedLoad"]) {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = t(label);
+    header.append(cell);
+  }
+  const body = table.createTBody();
+  for (const values of rows) {
+    const row = body.insertRow();
+    for (const value of values) row.insertCell().append(value ?? "—");
+  }
+  return table;
+}
+
 function renderNodeDetails(node, snapshot) {
   detailsHeading.textContent = shortNode(node.name);
   const language = document.documentElement.lang;
@@ -256,17 +314,23 @@ function renderNodeDetails(node, snapshot) {
   const processor = group("cpu", "nodeDetailCPU", nodeMetricList([
     ["nodeArchitecture", node.architecture ?? "—", "arch"],
     ["nodeProcessors", numberOrDash(node.processors), "num_proc"],
-    ...resources(["m_socket", "m_core", "m_thread"]),
+    ...resources(["m_socket", "m_core", "m_thread", "m_gpu", "m_numa_nodes",
+      "m_cache_l1", "m_cache_l2", "m_cache_l3", "display_win_gui"]),
   ]), true);
   nodeTopologyView.update(snapshot.updated_at);
   processor.append(nodeTopologyView.element);
   sections.push(processor, group("memory", "nodeDetailMemory", nodeMetricList([
     ...resources(["mem_free"]),
     ["nodeSchedulerMemory", available ? [available.value, available.scope].filter(Boolean).join(" · ") : "—", "m_mem_free"],
-    ...resources(["swap_total", "swap_used", "swap_free", "virtual_total", "virtual_used", "virtual_free"]),
+    ...resources(["m_mem_total", "m_mem_used", "swap_total", "swap_used", "swap_free",
+      "swap_rsvd", "swap_rate", "virtual_total", "virtual_used", "virtual_free"]),
   ])));
-  const loads = resources(["load_short", "load_medium", "load_long", "np_load_avg"]);
-  if (loads.length) sections.push(group("load", "nodeDetailLoad", nodeMetricList(loads)));
+  const numa = numaMemory(complexes, language);
+  if (numa) sections.push(group("numa", "nodeDetailNUMA", numa));
+  const loads = loadDetails(complexes, language, node.load);
+  if (loads) sections.push(group("load", "nodeDetailLoad", loads));
+  const docker = resources(["docker", "docker_version", "docker_api_version", "docker_images"]);
+  if (docker.length) sections.push(group("docker", "nodeDetailDocker", nodeMetricList(docker)));
 
   dismissTooltipWithin(detailsContent);
   detailsContent.replaceChildren(...sections);

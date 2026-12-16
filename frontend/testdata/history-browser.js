@@ -87,7 +87,10 @@ window.fetch = async (input, options) => {
         nodes: [{
           name: "node1.example.org", architecture: "lx-amd64", processors: 128, load: "12.4", cpu_percent: 31.25,
           memory_used: "508.3G", memory_total: "1T", m_mem_free: { value: "515.747G", scope: "hc" },
-          complexes: { m_core: "64", mem_free: "515.7G", swap_free: "52G", np_load_avg: "0.097", swap_used: "2G", swap_total: "8G" },
+          complexes: { m_core: "64", m_gpu: "2", m_cache_l3: "96M", m_numa_nodes: "2",
+            m_mem_total_n7: "512G", m_mem_used_n7: "384G", m_mem_free_n7: "128G", m_mem_free_n0: "387.7G",
+            docker_version: "27.3.1", docker_images: "linux:latest", swap_rsvd: "12M", swap_rate: "0",
+            np_load_short: "0.12", load_short: "15.36", mem_free: "515.7G", swap_free: "52G", np_load_avg: "0.097", swap_used: "2G", swap_total: "8G" },
           extra_resources: { gpu: { value: "2", scope: "hc" }, license_eda: { value: "3/10", scope: "gc" } },
           queues: [
             { name: "compute.q@node1.example.org", state: "du", used_slots: 8, reserved_slots: 0, total_slots: 32 },
@@ -109,7 +112,8 @@ window.fetch = async (input, options) => {
         return Response.json({
           hosts: ["node1.example.org", "node12.example.org", "node2.example.org"], complete: true,
           parameters: { qtype: "BATCH INTERACTIVE", pe_list: "threads", h_rt: "24:00:00,[node2.example.org=48:00:00]",
-            h_vmem: "64G", h_cpu: "INFINITY" },
+            h_vmem: "64G", h_cpu: "INFINITY", seq_no: "0", priority: "-10", h_stack: "32M",
+            complex_values: "slots=32", load_thresholds: "np_load_avg=1.75,[node2=1.5]" },
         });
       }
       return new Response(null, { status: 404 });
@@ -1132,6 +1136,10 @@ window.addEventListener("load", async () => {
       get("#queue-main-parameters dd li").textContent === "node2.example.org · 48:00:00" &&
       get("#queue-extra-parameters dd").textContent === "Sin límite",
       "queue conditions did not preserve the default, override and optional limits");
+    assert(get("#queue-main-parameters").textContent.includes("-10") &&
+      !get("#queue-scheduling").hidden && get("#queue-scheduling").textContent.includes("slots=32") &&
+      get("#queue-scheduling dd li").textContent === "node2 · 1.5" &&
+      get("#queue-extra-parameters").textContent.includes("32M"), "queue scheduling or limits missing");
     const runtimeHelp = [...get("#queue-main-parameters").querySelectorAll(".complex-label")]
       .find(button => button.textContent.includes("duración"));
     runtimeHelp.scrollIntoView({ block: "center" });
@@ -1325,7 +1333,7 @@ window.addEventListener("load", async () => {
     const details = get("#node-details-content");
     assert(details.textContent.includes("515.747G") && details.textContent.includes("508.3G"), "details lost scheduler memory or RAM");
     assert(details.firstElementChild.querySelector("h3").textContent === "Estado y carga" &&
-      [...details.children].slice(1).map(group => group.dataset.nodeDetailGroup).join() === "queues,extra,cpu,memory,load" &&
+      [...details.children].slice(1).map(group => group.dataset.nodeDetailGroup).join() === "queues,extra,cpu,memory,numa,load,docker" &&
       details.firstElementChild.textContent.includes("508.3G") && nodeGroup("memory").textContent.includes("515.747G") &&
       nodeGroup("cpu").textContent.includes("lx-amd64") && nodeGroup("load").textContent.includes("0.097"),
       "node detail groups omitted metrics or put them under the wrong headings");
@@ -1333,6 +1341,19 @@ window.addEventListener("load", async () => {
       "node detail groups did not use the requested default state");
     await waitFor(() => nodeGroup("cpu").querySelectorAll(".cpu-topology-core").length === 46,
       "the node topology did not render all cores");
+    const numaRows = nodeGroup("numa").querySelectorAll("li");
+    assert(numaRows.length === 2 && numaRows[0].textContent.includes("NUMA 0") && !numaRows[0].querySelector("meter") &&
+      numaRows[1].textContent.includes("NUMA 7") && numaRows[1].querySelector("meter").value === 384 * 1024 ** 3,
+      "NUMA memory usage or partial data rendered incorrectly");
+    assert(nodeGroup("cpu").textContent.includes("96M") && nodeGroup("memory").textContent.includes("12M") &&
+      nodeGroup("docker").textContent.includes("linux:latest") && nodeGroup("load").textContent.includes("0.12"),
+      "optional node metrics missing");
+    for (const name of ["load", "numa", "docker"]) {
+      const group = nodeGroup(name);
+      group.open = true;
+      assert(group.scrollWidth <= group.clientWidth + 1, "overflow in " + name);
+      group.open = false;
+    }
     const nodeSockets = [...nodeGroup("cpu").querySelectorAll(".cpu-topology-sockets section")];
     assert(nodeSockets.map(socket => socket.querySelector("h4").textContent).join() === "NUMA 0 · Socket 0,NUMA 1 · Socket 1" &&
       nodeSockets.map(socket => socket.querySelectorAll('.cpu-topology-core[data-assigned="true"]').length).join() === "2,0" &&
@@ -1366,6 +1387,8 @@ window.addEventListener("load", async () => {
     get('.node-card-trigger[data-node-name="node2.example.org"]').click();
     await waitFor(() => nodeGroup("cpu").querySelectorAll(".cpu-topology-core").length === 2,
       "the node topology disappeared when no cores were bound");
+    assert(!details.querySelector('[data-node-detail-group="numa"], [data-node-detail-group="docker"]'),
+      "empty optional sections on a host without data");
     assert(!nodeGroup("cpu").querySelector('[data-assigned="true"]') &&
       nodeGroup("cpu").textContent.includes("0 de 2"), "the topology misreported an idle binding mask");
     get("#node-details button").click();

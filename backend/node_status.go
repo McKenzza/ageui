@@ -8,6 +8,7 @@ import (
 	"math"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -24,6 +25,55 @@ var nodeComplexNames = []string{
 }
 
 var nodeResourceNames = append([]string{"m_mem_free", "cpu", "m_topology", "m_topology_inuse", "m_topology_numa", "load_avg"}, nodeComplexNames...)
+
+// Keep optional detail fields separate from the legacy request and from
+// explicitly selected tile metrics. NUMA indices depend on the cluster.
+var numaMemoryName = regexp.MustCompile(`^m_mem_(free|total|used)_n[0-9]+$`)
+
+func nodeDetailResource(name string) bool {
+	switch name {
+	case "m_gpu", "m_numa_nodes", "m_cache_l1", "m_cache_l2", "m_cache_l3",
+		"m_mem_total", "m_mem_used", "swap_rate", "swap_rsvd",
+		"np_load_short", "np_load_medium", "np_load_long",
+		"docker", "docker_version", "docker_api_version", "docker_images", "display_win_gui":
+		return true
+	}
+	return numaMemoryName.MatchString(name)
+}
+
+func nodeQueryResources(catalog string, extras []string) []string {
+	requested := append(slices.Clone(nodeResourceNames), extras...)
+	var names []string
+	seen := make(map[string]bool)
+	for _, line := range strings.Split(catalog, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 3 || strings.HasPrefix(fields[0], "#") {
+			continue
+		}
+		name := fields[0]
+		if !seen[name] && (slices.Contains(requested, name) || nodeDetailResource(name)) {
+			names = append(names, name)
+			seen[name] = true
+		}
+	}
+	if len(names) == 0 {
+		return requested
+	}
+	return names
+}
+
+func (g *gridEngine) discoverNodeResources(ctx context.Context, extras []string) []string {
+	ctx, cancel := context.WithTimeout(ctx, gridEngineTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qconf"), "-sc")
+	cmd.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
+	output, err := cmd.Output()
+	if err != nil {
+		slog.InfoContext(ctx, "grid_engine_complex_catalog_unavailable", "error", err)
+		output = nil
+	}
+	return nodeQueryResources(string(output), extras)
+}
 
 type nodeTopology struct {
 	CPU   string `json:"cpu"`
@@ -77,7 +127,7 @@ func parseNodeLoad(value string) (float64, bool) {
 }
 
 func (node *nodeStatus) addComplex(name, value string) {
-	if value == "" || value == "-" || strings.EqualFold(value, "-NA-") || !slices.Contains(nodeComplexNames, name) {
+	if value == "" || value == "-" || strings.EqualFold(value, "-NA-") || (!slices.Contains(nodeComplexNames, name) && !nodeDetailResource(name)) {
 		return
 	}
 	if node.Complexes == nil {
@@ -201,8 +251,7 @@ func parseNodeStatus(output []byte, extraComplexes []string) ([]nodeStatus, erro
 	return nodes, nil
 }
 
-func (g *gridEngine) nodeStatus(ctx context.Context, extraComplexes []string) ([]nodeStatus, error) {
-	resources := append(slices.Clone(nodeResourceNames), extraComplexes...)
+func (g *gridEngine) nodeStatus(ctx context.Context, resources, extraComplexes []string) ([]nodeStatus, error) {
 	query := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qhost"), "-xml", "-q", "-F", strings.Join(resources, ","))
 	query.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
 	output, err := query.Output()
@@ -227,12 +276,13 @@ type nodeStatusCache struct {
 }
 
 func (cache *nodeStatusCache) refresh(ctx context.Context, engine *gridEngine, extraComplexes []string, collect func(context.Context, time.Time, []nodeStatus), events *eventFeed) {
+	resources := engine.discoverNodeResources(ctx, extraComplexes)
 	ticker := time.NewTicker(nodeRefreshInterval)
 	defer ticker.Stop()
 	for {
 		started := time.Now()
 		queryCtx, cancel := context.WithTimeout(ctx, gridEngineTimeout)
-		nodes, err := engine.nodeStatus(queryCtx, extraComplexes)
+		nodes, err := engine.nodeStatus(queryCtx, resources, extraComplexes)
 		cancel()
 		if ctx.Err() != nil {
 			return

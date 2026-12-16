@@ -39,7 +39,7 @@ func TestReadQueueHostMembership(t *testing.T) {
 	spool := filepath.Join(root, "default", "spool", "qmaster")
 	for file, contents := range map[string]string{
 		"cqueues/main":      "qname main.q\nhostlist node1 @top \\\n node3\n",
-		"cqueues/empty":     "qname empty.q\nhostlist NONE\n",
+		"cqueues/empty":     "qname empty.q\nhostlist NONE\nseq_no 0\npriority -10\nh_stack 32M\nload_thresholds np_load_avg=1.75,[node2=1.5]\ncomplex_values slots=32\n",
 		"cqueues/partial":   "qname partial.q\nhostlist node4 @missing @cycle\n",
 		"cqueues/all":       "qname all.q\nhostlist @all\n",
 		"hostgroups/@top":   "group_name @top\nhostlist node1, @nested\n",
@@ -62,8 +62,10 @@ func TestReadQueueHostMembership(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]queueHostMembership{
-		"main.q":    {Hosts: []string{"node1", "node2", "node3"}, Complete: true},
-		"empty.q":   {Hosts: []string{}, Complete: true},
+		"main.q": {Hosts: []string{"node1", "node2", "node3"}, Complete: true},
+		"empty.q": {Hosts: []string{}, Complete: true, Parameters: map[string]string{
+			"seq_no": "0", "priority": "-10", "h_stack": "32M", "load_thresholds": "np_load_avg=1.75,[node2=1.5]", "complex_values": "slots=32",
+		}},
 		"partial.q": {Hosts: []string{"node4"}},
 		"all.q":     {Hosts: []string{"node1"}, Complete: true},
 	}
