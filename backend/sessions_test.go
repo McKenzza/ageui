@@ -110,3 +110,54 @@ func TestSessionCleanupRemovesOnlyExpiredEntries(t *testing.T) {
 		t.Error("cleanup removed a valid session")
 	}
 }
+
+func TestRememberMeControlsCookiePersistence(t *testing.T) {
+	for _, tc := range []struct {
+		name, fields string
+		persistent   bool
+		status       int
+	}{
+		{"persistent", "&remember_me=true", true, http.StatusNoContent},
+		{"browser session", "&remember_me=false", false, http.StatusNoContent},
+		{"invalid value", "&remember_me=other", false, http.StatusBadRequest},
+		{"duplicate value", "&remember_me=true&remember_me=false", false, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := &application{
+				origin: localOrigin, sessionTTL: 2 * time.Hour, secure: true,
+				authenticate: func(username, password string) (bool, error) { return true, nil },
+			}
+			req := httptest.NewRequest(http.MethodPost, "/api/login",
+				strings.NewReader("username=alice&password=test"+tc.fields))
+			req.Header.Set("Origin", localOrigin)
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			rec := httptest.NewRecorder()
+			app.ServeHTTP(rec, req)
+			cookies := rec.Result().Cookies()
+			if rec.Code != tc.status {
+				t.Fatalf("status = %d, want %d", rec.Code, tc.status)
+			}
+			if tc.status != http.StatusNoContent {
+				if len(cookies) != 0 {
+					t.Fatal("invalid form issued a cookie")
+				}
+				return
+			}
+			if len(cookies) != 1 {
+				t.Fatalf("issued %d cookies, want 1", len(cookies))
+			}
+			cookie := cookies[0]
+			stored, ok := app.sessions.entries.Load(cookie.Value)
+			if !ok || !stored.(session).expiresAt.After(time.Now()) || !cookie.HttpOnly || !cookie.Secure {
+				t.Fatal("login did not issue a protected, expiring session")
+			}
+			if tc.persistent {
+				if cookie.MaxAge != 7200 || !cookie.Expires.Equal(stored.(session).expiresAt.Truncate(time.Second)) {
+					t.Fatalf("unexpected persistent cookie: %v", cookie)
+				}
+			} else if cookie.MaxAge != 0 || !cookie.Expires.IsZero() {
+				t.Fatalf("browser session cookie has a persistent expiry: %v", cookie)
+			}
+		})
+	}
+}

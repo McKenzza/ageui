@@ -503,6 +503,7 @@ export default {
   "build": "बिल्ड",
   "darkTheme": "डार्क थीम",
   "language": "भाषा",
+  "loginRememberMe": "मुझे याद रखें",
   "loginTitle": "साइन इन · AgeUI",
   "loginHeading": "साइन इन",
   "loginIntro": "अपने LDAP खाते का उपयोग करें।",

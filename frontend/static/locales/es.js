@@ -503,6 +503,7 @@ export default {
   "build": "Compilación",
   "darkTheme": "Tema oscuro",
   "language": "Idioma",
+  "loginRememberMe": "Recordarme",
   "loginTitle": "Iniciar sesión · AgeUI",
   "loginHeading": "Iniciar sesión",
   "loginIntro": "Usa tu cuenta LDAP.",

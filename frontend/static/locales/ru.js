@@ -503,6 +503,7 @@ export default {
   "build": "Сборка",
   "darkTheme": "Тёмная тема",
   "language": "Язык",
+  "loginRememberMe": "Запомнить меня",
   "loginTitle": "Вход · AgeUI",
   "loginHeading": "Вход",
   "loginIntro": "Используйте свою учётную запись LDAP.",

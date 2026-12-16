@@ -503,6 +503,7 @@ export default {
   "build": "Верзија",
   "darkTheme": "Тамна тема",
   "language": "Језик",
+  "loginRememberMe": "Zapamti me",
   "loginTitle": "Пријава · AgeUI",
   "loginHeading": "Пријава",
   "loginIntro": "Користите свој LDAP налог.",

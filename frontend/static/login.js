@@ -31,9 +31,11 @@ form.addEventListener("submit", async event => {
 
   submit.disabled = true;
   try {
+    const data = new URLSearchParams(new FormData(form));
+    data.set("remember_me", String(form.elements.remember_me.checked));
     const response = await fetch(form.action, {
       method: "POST",
-      body: new URLSearchParams(new FormData(form)),
+      body: data,
     });
     if (response.ok) {
       clearFilterState();

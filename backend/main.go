@@ -252,8 +252,18 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 		writeError(w, http.StatusBadRequest, "invalid_form", "Некорректная форма входа.")
 		return
 	}
+	remember := true
+	allowedFields := 2
+	if values, exists := r.PostForm["remember_me"]; exists {
+		if len(values) != 1 || (values[0] != "true" && values[0] != "false") {
+			writeError(w, http.StatusBadRequest, "invalid_form", "Некорректная форма входа.")
+			return
+		}
+		allowedFields++
+		remember = values[0] == "true"
+	}
 	user, password := r.PostForm["username"], r.PostForm["password"]
-	if len(r.PostForm) != 2 || len(user) != 1 || len(password) != 1 || user[0] == "" || password[0] == "" {
+	if len(r.PostForm) != allowedFields || len(user) != 1 || len(password) != 1 || user[0] == "" || password[0] == "" {
 		writeError(w, http.StatusBadRequest, "missing_credentials", "Введите имя пользователя и пароль.")
 		return
 	}
@@ -279,8 +289,11 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 	a.sessions.delete(oldToken)
 	expiresAt := time.Now().Add(a.sessionTTL)
 	a.sessions.start(token, user[0], expiresAt)
-	cookie := a.cookie(token, int(a.sessionTTL/time.Second))
-	cookie.Expires = expiresAt.UTC()
+	cookie := a.cookie(token, 0)
+	if remember {
+		cookie.MaxAge = int(a.sessionTTL / time.Second)
+		cookie.Expires = expiresAt.UTC()
+	}
 	http.SetCookie(w, cookie)
 	logging.SetAuthenticatedUser(r.Context(), user[0])
 	logging.RequestLogger(r.Context()).InfoContext(r.Context(), "ldap_login", "result", "success")

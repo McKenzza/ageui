@@ -32,10 +32,20 @@
     <h1 data-i18n="loginHeading">Sign in</h1>
     <p class="intro" data-i18n="loginIntro">Use your LDAP account.</p>
     <form class="panel login-form" method="post" action="/api/login" novalidate>
-      <label for="username" data-i18n="username">Username</label>
-      <input id="username" name="username" autocomplete="username" required>
-      <label for="password" data-i18n="password">Password</label>
-      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <div class="login-field">
+        <span class="semantic-icon icon-user" aria-hidden="true"></span>
+        <input id="username" name="username" autocomplete="username" required
+               placeholder="Username" aria-label="Username" data-i18n-placeholder="username" data-i18n-aria="username">
+      </div>
+      <div class="login-field">
+        <span class="semantic-icon icon-lock" aria-hidden="true"></span>
+        <input id="password" name="password" type="password" autocomplete="current-password" required
+               placeholder="Password" aria-label="Password" data-i18n-placeholder="password" data-i18n-aria="password">
+      </div>
+      <label class="login-remember">
+        <input type="checkbox" name="remember_me" value="true">
+        <span data-i18n="loginRememberMe">Remember me</span>
+      </label>
       <p class="login-error" role="alert"></p>
       <button type="submit" data-i18n="signIn">Sign in</button>
     </form>

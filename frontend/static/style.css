@@ -123,14 +123,35 @@ td:nth-child(2) { font-weight: 600; }
 .account { display: flex; align-items: center; gap: .75rem; }
 .login { max-width: 29rem; }
 .login-form { display: grid; gap: .65rem; padding: 1.25rem; }
-.login-form input {
+.login-field { position: relative; }
+.login-field input {
+  inline-size: 100%;
   border: 1px solid var(--field-border);
   border-radius: .45rem;
-  padding: .5rem .65rem;
+  padding: .6rem .65rem .6rem 2.45rem;
   background: var(--surface);
   color: inherit;
   font: inherit;
 }
+.login-field .semantic-icon {
+  position: absolute;
+  inset-inline-start: .8rem;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.login-remember {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  margin-block-start: .25rem;
+  padding-block-start: .65rem;
+  border-block-start: 1px solid var(--divider);
+  cursor: pointer;
+}
+.login-remember input { margin: 0; accent-color: #335cc1; }
+
 button {
   border: 1px solid transparent;
   border-radius: .45rem;
@@ -313,6 +334,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .icon-clock::before { content: "\f017"; }
 .icon-sync::before { content: "\f2f1"; }
 .icon-share::before { content: "\f1e0"; }
+.icon-lock::before { content: "\f023"; }
 .icon-user::before { content: "\f007"; }
 .icon-globe::before { content: "\f0ac"; }
 .icon-adjust::before { content: "\f042"; }
