@@ -31,6 +31,10 @@
           <span class="semantic-icon icon-server" aria-hidden="true"></span>
           <span data-i18n="nodesTab">Nodes</span>
         </button>
+        <button type="button" aria-controls="events-view" aria-pressed="false">
+          <span class="semantic-icon icon-clock" aria-hidden="true"></span>
+          <span data-i18n="eventsTab">Events</span>
+        </button>
       </nav>
       <div class="account">
         <details id="settings" class="settings" hidden>
@@ -477,6 +481,12 @@
         <p class="catalog-status" role="status"></p>
         <p class="node-filter-empty" role="status" hidden data-i18n="nodeNoMatches">No nodes match the filters.</p>
         <ul class="cluster-list node-cards" hidden></ul>
+      </div>
+    </section>
+    <section id="events-view" class="cluster-view" aria-labelledby="events-heading" hidden>
+      <div class="cluster-intro">
+        <h1 id="events-heading" data-i18n="eventsTab">Events</h1>
+        <p class="intro" data-i18n="eventsPending">The cluster event feed is not yet available.</p>
       </div>
     </section>
     <noscript><p>Enable JavaScript to view jobs.</p></noscript>

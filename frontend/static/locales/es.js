@@ -316,6 +316,8 @@ export default {
   "jobsTab": "Trabajos",
   "queuesTab": "Colas",
   "nodesTab": "Nodos",
+  "eventsTab": "Eventos",
+  "eventsPending": "El registro de eventos del clúster aún no está disponible.",
   "queuesIntro": "Uso de slots en cada cola de Grid Engine.",
   "nodesIntro": "Nodos de ejecución configurados en Grid Engine.",
   "clusterViews": "Secciones del clúster",

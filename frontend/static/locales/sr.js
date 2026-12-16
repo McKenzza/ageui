@@ -316,6 +316,8 @@ export default {
   "jobsTab": "Zadaci",
   "queuesTab": "Redovi",
   "nodesTab": "Čvorovi",
+  "eventsTab": "Događaji",
+  "eventsPending": "Tok događaja klastera još nije dostupan.",
   "queuesIntro": "Zauzetost slotova u svakom redu Grid Engine-a.",
   "nodesIntro": "Izvršni čvorovi podešeni u Grid Engine-u.",
   "clusterViews": "Odeljci klastera",

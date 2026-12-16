@@ -316,6 +316,8 @@ export default {
   "jobsTab": "Задачи",
   "queuesTab": "Очереди",
   "nodesTab": "Узлы",
+  "eventsTab": "События",
+  "eventsPending": "Лента событий кластера пока недоступна.",
   "queuesIntro": "Занятость слотов в каждой очереди Grid Engine.",
   "nodesIntro": "Вычислительные узлы, настроенные в Grid Engine.",
   "clusterViews": "Разделы кластера",

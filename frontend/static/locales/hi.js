@@ -316,6 +316,8 @@ export default {
   "jobsTab": "कार्य",
   "queuesTab": "कतारें",
   "nodesTab": "नोड",
+  "eventsTab": "इवेंट",
+  "eventsPending": "क्लस्टर इवेंट फ़ीड अभी उपलब्ध नहीं है।",
   "queuesIntro": "हर Grid Engine कतार में स्लॉट का उपयोग।",
   "nodesIntro": "Grid Engine में कॉन्फ़िगर किए गए निष्पादन नोड।",
   "clusterViews": "क्लस्टर अनुभाग",

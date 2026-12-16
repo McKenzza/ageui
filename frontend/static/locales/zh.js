@@ -316,6 +316,8 @@ export default {
   "jobsTab": "作业",
   "queuesTab": "队列",
   "nodesTab": "节点",
+  "eventsTab": "事件",
+  "eventsPending": "集群事件流暂不可用。",
   "queuesIntro": "查看 Grid Engine 各队列的槽位使用情况。",
   "nodesIntro": "在 Grid Engine 中配置的执行节点。",
   "clusterViews": "集群视图",

@@ -316,6 +316,8 @@ export default {
   "jobsTab": "Jobs",
   "queuesTab": "Queues",
   "nodesTab": "Nodes",
+  "eventsTab": "Events",
+  "eventsPending": "The cluster event feed is not yet available.",
   "queuesIntro": "Slot usage for each Grid Engine queue.",
   "nodesIntro": "Execution hosts configured in Grid Engine.",
   "clusterViews": "Cluster views",
