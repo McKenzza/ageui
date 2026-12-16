@@ -293,7 +293,7 @@ async function loadCatalog(panel) {
 }
 
 function updatePageTitle() {
-  document.title = `${t(mobileTitle.dataset.i18n)} · Grid Engine`;
+  document.title = `${t(mobileTitle.dataset.i18n)} · AgeUI`;
 }
 
 function updateMobileTitleSize() {

@@ -489,7 +489,7 @@ export default {
   "build": "बिल्ड",
   "darkTheme": "डार्क थीम",
   "language": "भाषा",
-  "loginTitle": "साइन इन · Grid Engine",
+  "loginTitle": "साइन इन · AgeUI",
   "loginHeading": "साइन इन",
   "loginIntro": "अपने LDAP खाते का उपयोग करें।",
   "username": "उपयोगकर्ता नाम",

@@ -489,7 +489,7 @@ export default {
   "build": "Верзија",
   "darkTheme": "Тамна тема",
   "language": "Језик",
-  "loginTitle": "Пријава · Grid Engine",
+  "loginTitle": "Пријава · AgeUI",
   "loginHeading": "Пријава",
   "loginIntro": "Користите свој LDAP налог.",
   "username": "Корисничко име",

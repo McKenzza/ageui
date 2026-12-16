@@ -489,7 +489,7 @@ export default {
   "build": "Build",
   "darkTheme": "Dark theme",
   "language": "Language",
-  "loginTitle": "Sign in · Grid Engine",
+  "loginTitle": "Sign in · AgeUI",
   "loginHeading": "Sign in",
   "loginIntro": "Use your LDAP account.",
   "username": "Username",

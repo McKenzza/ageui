@@ -489,7 +489,7 @@ export default {
   "build": "构建版本",
   "darkTheme": "深色主题",
   "language": "语言",
-  "loginTitle": "登录 · Grid Engine",
+  "loginTitle": "登录 · AgeUI",
   "loginHeading": "登录",
   "loginIntro": "请使用 LDAP 账户。",
   "username": "用户名",

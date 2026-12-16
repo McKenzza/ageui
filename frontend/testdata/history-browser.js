@@ -265,7 +265,7 @@ window.addEventListener("load", async () => {
       await waitFor(() => get(`#${kind}-details`).open, `linked ${kind} card did not open`);
       const expected = kind === "queue" ? "compute.q" : "node1";
       assert(get(`#${kind}-details-heading`).textContent === expected, `wrong linked ${kind} card opened`);
-      assert(document.title === (kind === "queue" ? "Queues · Grid Engine" : "Nodes · Grid Engine"),
+      assert(document.title === (kind === "queue" ? "Queues · AgeUI" : "Nodes · AgeUI"),
         "deep link did not set the browser tab title");
       document.body.dataset.browserResult = "passed";
       return;
@@ -828,7 +828,7 @@ window.addEventListener("load", async () => {
     assert(options.length === 1 && options[0].lang === "es", "language search did not find Spanish");
     options[0].click();
     assert(document.documentElement.lang === "es" && page() === "Página 1/3", "language switch did not update history");
-    assert(mobileTitle.textContent === "Trabajos" && document.title === "Trabajos · Grid Engine",
+    assert(mobileTitle.textContent === "Trabajos" && document.title === "Trabajos · AgeUI",
       "the current view and browser tab titles were not translated");
     assert(get('[data-open-panel="language"] img.locale-flag')?.getAttribute("src") === "/flags/es.png", "current locale flag was not updated");
     get("[data-close-settings]").click();
@@ -838,7 +838,7 @@ window.addEventListener("load", async () => {
       "history kept a filter outlined or enabled reset after clearing");
     assertHistoryPageLayout();
     get('[aria-controls="queues-view"]').click();
-    assert(mobileTitle.textContent === "Colas" && document.title === "Colas · Grid Engine",
+    assert(mobileTitle.textContent === "Colas" && document.title === "Colas · AgeUI",
       "the view and browser tab titles did not follow the queues tab");
     if (mobile) assert(scrollY === 0, "switching tabs left the mobile page scrolled down");
     const queues = () => [...document.querySelectorAll(".queue-usage-name")].map(node => node.textContent);
@@ -1194,7 +1194,7 @@ window.addEventListener("load", async () => {
     get("#job-details .job-details-header button[type=submit]").click();
     await waitFor(() => !get("#job-details").open, "active job card could not close");
     get('[aria-controls="nodes-view"]').click();
-    assert(mobileTitle.textContent === "Nodos" && document.title === "Nodos · Grid Engine",
+    assert(mobileTitle.textContent === "Nodos" && document.title === "Nodos · AgeUI",
       "the view and browser tab titles did not follow the nodes tab");
     await waitFor(() => Boolean(get(".node-card")), "node metrics did not load");
     assertMobileFilters(["#node-sort-by", "#node-sort-order"],

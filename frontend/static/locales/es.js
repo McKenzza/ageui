@@ -489,7 +489,7 @@ export default {
   "build": "Compilación",
   "darkTheme": "Tema oscuro",
   "language": "Idioma",
-  "loginTitle": "Iniciar sesión · Grid Engine",
+  "loginTitle": "Iniciar sesión · AgeUI",
   "loginHeading": "Iniciar sesión",
   "loginIntro": "Usa tu cuenta LDAP.",
   "username": "Usuario",
