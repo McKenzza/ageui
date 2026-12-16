@@ -7,19 +7,25 @@ let shareExpires = 0;
 let lastJobCancelled = false;
 let queueHostConfigUnavailable = false;
 const queueHistoryRequests = [];
+// Harmless markup must remain literal Grid Engine text, even without CSP.
+const gridText = '<b title="a&b">GE</b>';
 const job = {
-  id: 42, name: "Long-job-name-".repeat(12), queue: "compute.q", node: "node1.example.org",
+  id: 42, name: "Long-job-name-".repeat(12) + gridText, queue: "compute.q", node: "node1.example.org",
   submission_time: 1700000000, end_time: 1700000200, failed: 0, exit_status: 0,
 };
 
 window.fetch = async (input, options) => {
   const { pathname, searchParams } = new URL(input, location.origin);
   switch (pathname) {
+    case "/api/events":
+      return Response.json([{
+        kind: "queue_added", at: new Date().toISOString(), object: gridText + "&node=other#part", source: gridText,
+      }]);
     case "/api/jobs":
     case "/api/jobs/refresh":
       return Response.json([
         { id: 33, name: "waiting job", status: firstJobHeld ? "held" : "pending", slots: 4, user_hold: firstJobHeld },
-        { id: 34, name: "unknown wait", status: "pending", slots: 2, user_hold: false },
+        { id: 34, name: "unknown wait " + gridText, status: "pending", slots: 2, user_hold: false },
         { id: 35, name: "memory wait", status: "pending", slots: 1, user_hold: false },
         { id: 36, name: "running in compute", status: "running", on_hold: true, slots: 2, queue: "compute.q", node: "node1.example.org" },
         { id: 37, name: "suspended in batch", status: "suspended", slots: 1, queue: "batch.q", node: "node2.example.org" },
@@ -38,7 +44,7 @@ window.fetch = async (input, options) => {
         'queue instance "compute.q@node1" dropped because it is full',
         'queue instance "compute.q@node1" dropped because it is full',
         'queue instance "compute.q@node2" dropped because it is full',
-        'unrecognized scheduler message',
+        'unrecognized scheduler message ' + gridText,
         'Job is in hold state',
       ].join("\n"), waiting_reasons: [{ key: "jobWaitingHold" }, { key: "jobWaitingSlots", count: 2 }] },
       { name: "jid_predecessor_list", value: "30, 31, 30" },
@@ -89,7 +95,7 @@ window.fetch = async (input, options) => {
           memory_used: "508.3G", memory_total: "1T", m_mem_free: { value: "515.747G", scope: "hc" },
           complexes: { m_core: "64", m_gpu: "2", m_cache_l3: "96M", m_numa_nodes: "2",
             m_mem_total_n7: "512G", m_mem_used_n7: "384G", m_mem_free_n7: "128G", m_mem_free_n0: "387.7G",
-            docker_version: "27.3.1", docker_images: "linux:latest", swap_rsvd: "12M", swap_rate: "0",
+            docker_version: "27.3.1", docker_images: "linux:latest " + gridText, swap_rsvd: "12M", swap_rate: "0",
             np_load_short: "0.12", load_short: "15.36", mem_free: "515.7G", swap_free: "52G", np_load_avg: "0.097", swap_used: "2G", swap_total: "8G" },
           extra_resources: { gpu: { value: "2", scope: "hc" }, license_eda: { value: "3/10", scope: "gc" } },
           queues: [
@@ -113,7 +119,7 @@ window.fetch = async (input, options) => {
           hosts: ["node1.example.org", "node12.example.org", "node2.example.org"], complete: true,
           parameters: { qtype: "BATCH INTERACTIVE", pe_list: "threads", h_rt: "24:00:00,[node2.example.org=48:00:00]",
             h_vmem: "64G", h_cpu: "INFINITY", seq_no: "0", priority: "-10", h_stack: "32M",
-            complex_values: "slots=32", load_thresholds: "np_load_avg=1.75,[node2=1.5]" },
+            complex_values: "slots=32 " + gridText, load_thresholds: "np_load_avg=1.75,[node2=1.5]" },
         });
       }
       return new Response(null, { status: 404 });
@@ -227,7 +233,7 @@ window.fetch = async (input, options) => {
       return Response.json({ token: "A".repeat(22), expires_at: shareExpires, link_id: "fixture-link" }, { status: 201 });
     case "/api/jobs/history/42":
       return Response.json({ fields: [
-        { name: "cwd", value: "/work/alice" }, { name: "project", value: "simulation" }, { name: "department", value: "NONE" },
+        { name: "cwd", value: "/work/alice/" + gridText }, { name: "project", value: "simulation" }, { name: "department", value: "NONE" },
         { name: "granted_pe", value: "mpi" }, { name: "slots", value: "16" }, { name: "arid", value: "19" },
         { name: "start_time", value: "2026-12-08T10:00:00Z" },
       ], records: [{ record_number: 1, start_time: 1700000100, end_time: 1700000200, failed: 0, exit_status: 0, runtime_seconds: 100 }] },
@@ -264,6 +270,11 @@ window.addEventListener("load", async () => {
     }
   };
   const page = () => get("#history-page-input").getAttribute("aria-label");
+  const assertGridText = selector => {
+    const element = get(selector);
+    assert(element.textContent.includes(gridText) && !element.querySelector('b[title="a&b"]'),
+      selector + " did not preserve Grid Engine markup as literal text");
+  };
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
@@ -284,6 +295,13 @@ window.addEventListener("load", async () => {
         "deep link did not set the browser tab title");
       get(`#${kind}-details .job-details-header button`).click();
       get('[aria-controls="events-view"]').click();
+      await waitFor(() => document.querySelector("#events-feed code a"), "event object did not render");
+      assertGridText("#events-feed code a");
+      assertGridText("#events-feed details p");
+      const target = new URL(get("#events-feed code a").href);
+      assert(target.origin === location.origin && target.pathname === "/" && !target.hash &&
+        target.searchParams.size === 1 && target.searchParams.get("queue") === gridText + "&node=other#part",
+        "event queue name changed the link destination or parameters");
       const updated = new URLSearchParams(location.search);
       assert(!updated.has("queue") && !updated.has("node") && updated.get("source") === "events",
         "switching tabs did not clear the deep link while preserving other parameters");
@@ -634,6 +652,7 @@ window.addEventListener("load", async () => {
     await waitFor(() => !cancelDialog.open && !jobAction(38, "cancel"), "confirmed cancellation did not refresh the job list");
     assert(jobActionRequests[2].action === "cancel" && jobActionRequests[2].name === "render error",
       "the confirmation did not cancel the selected job");
+    assertGridText("#jobs");
     const pending = () => document.querySelectorAll("#jobs .job-details-trigger");
     pending()[0].click();
     await waitFor(() => !get("#job-waiting").hidden, "pending job explanation did not load");
@@ -644,6 +663,7 @@ window.addEventListener("load", async () => {
       "resolved job and array dependencies were not displayed with the scheduling status");
     assert(!get("#job-waiting-details").open, "scheduler details should be collapsed");
     get("#job-waiting-details summary").click();
+    assertGridText("#job-waiting-output");
     assert(get("#job-waiting-details").open && get("#job-waiting-output").textContent.includes("unrecognized scheduler message"), "raw scheduler messages are unavailable");
     get("#job-details .job-details-header button[type=submit]").click();
     await waitFor(() => !get("#job-details").open, "waiting job details did not close");
@@ -679,6 +699,7 @@ window.addEventListener("load", async () => {
     assert(historyStatus.hasAttribute("data-loading") && historyStatus.textContent,
       "history did not show a spinner next to its loading text");
     await waitFor(() => !get("#history-page-number").hidden && page() === "Page 1/1", "initial history page did not load");
+    assertGridText("#history-rows");
     assert(get("#active-jobs-view").hidden, "active jobs remained visible");
     assert(getComputedStyle(get("#job-status-overview")).display === "none", "active status counters appeared in history");
     assert((getComputedStyle(get(".history-pagination")).position === "fixed") === mobile, "incorrect pagination positioning");
@@ -761,6 +782,7 @@ window.addEventListener("load", async () => {
     assert(document.activeElement === trigger(), "job details button could not receive focus");
     trigger().click();
     await waitFor(() => get("#job-details").open && get("#job-files").textContent.includes("/work/alice"), "job details did not load");
+    assertGridText("#job-files");
     assert(detailValues("#job-accounting").join("|") === "simulation" &&
       detailValues("#job-parallel").join("|") === "mpi|16" && detailValues("#job-submission").join("|") === "alice|19",
       "completed job details did not show accounting, granted PE or reservation");
@@ -1143,6 +1165,7 @@ window.addEventListener("load", async () => {
       get("#queue-main-parameters dd li").textContent === "node2.example.org · 48:00:00" &&
       get("#queue-extra-parameters dd").textContent === "Sin límite",
       "queue conditions did not preserve the default, override and optional limits");
+    assertGridText("#queue-scheduling");
     assert(get("#queue-main-parameters").textContent.includes("-10") &&
       !get("#queue-scheduling").hidden && get("#queue-scheduling").textContent.includes("slots=32") &&
       get("#queue-scheduling dd li").textContent === "node2 · 1.5" &&
@@ -1337,6 +1360,7 @@ window.addEventListener("load", async () => {
     triggerNode.focus();
     triggerNode.click();
     assert(get("#node-details").open, "node details did not open");
+    assertGridText("#node-details-content");
     const details = get("#node-details-content");
     assert(details.textContent.includes("515.747G") && details.textContent.includes("508.3G"), "details lost scheduler memory or RAM");
     assert(details.firstElementChild.querySelector("h3").textContent === "Estado y carga" &&

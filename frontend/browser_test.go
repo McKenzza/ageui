@@ -112,14 +112,14 @@ func TestSharedJobInBrowser(t *testing.T) {
 				time.Now().Add(time.Hour).Unix())
 			return
 		}
-		fmt.Fprintf(w, `{"job":{"id":42,"name":"Viewer's simulation","status":"completed","owner":"alice","submit_cmd":"qsub simulation.sh","slots":3,"queue":"compute.q","node":"node42.example.org","failed":0,"exit_status":0},"expires_at":%d,"using_saved_data":true}`,
+		fmt.Fprintf(w, `{"job":{"id":42,"name":"Viewer's <b>simulation</b>","status":"completed","owner":"alice","submit_cmd":"qsub simulation.sh","slots":3,"queue":"compute.q","node":"node42.example.org","failed":0,"exit_status":0},"expires_at":%d,"using_saved_data":true}`,
 			time.Now().Add(time.Hour).Unix())
 	})
 	server := httptest.NewServer(mux)
 	defer server.Close()
 
 	body := dumpBrowserPage(t, server.URL+"/s#"+token, 500)
-	if !strings.Contains(body, `id="shared-job-name">Viewer's simulation</h2>`) ||
+	if !strings.Contains(body, `id="shared-job-name">Viewer's &lt;b&gt;simulation&lt;/b&gt;</h2>`) ||
 		!strings.Contains(body, "Showing the job data saved when the link was created.") ||
 		!strings.Contains(body, ">alice</dd>") || !strings.Contains(body, ">qsub simulation.sh</dd>") ||
 		!strings.Contains(body, `href="/?node=node42.example.org"`) || !strings.Contains(body, ">node42</a>") ||
