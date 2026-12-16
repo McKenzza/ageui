@@ -25,8 +25,10 @@ type clusterEvent struct {
 }
 
 type observedNode struct {
-	status nodeStatus
-	misses int
+	status            nodeStatus
+	misses            int
+	unreachableSince  time.Time
+	reachabilityKnown bool
 }
 
 type eventFeed struct {
@@ -46,6 +48,10 @@ func (f *eventFeed) observe(ctx context.Context, at time.Time, source string, no
 	add := func(kind, object, before, after string) {
 		events = append(events, clusterEvent{at, object, kind, source, before, after})
 	}
+	failureKind, recoveryKind := "poll_failed", "poll_recovered"
+	if source == "accounting" {
+		failureKind, recoveryKind = "history_import_failed", "history_import_recovered"
+	}
 	failedAt := f.failures[source]
 	if pollErr != nil {
 		if failedAt.IsZero() {
@@ -53,15 +59,15 @@ func (f *eventFeed) observe(ctx context.Context, at time.Time, source string, no
 				f.failures = make(map[string]time.Time)
 			}
 			f.failures[source] = at
-			add("poll_failed", source, "", "")
+			add(failureKind, source, "", "")
 		}
 	} else {
 		if !failedAt.IsZero() {
 			delete(f.failures, source)
-			add("poll_recovered", source, "", strconv.FormatInt(int64(at.Sub(failedAt)/time.Second), 10))
+			add(recoveryKind, source, "", strconv.FormatInt(int64(at.Sub(failedAt)/time.Second), 10))
 		}
 		if source == "qhost" {
-			f.compareNodes(nodes, add)
+			f.compareNodes(at, nodes, add)
 		}
 	}
 	f.recent = append(f.recent, events...)
@@ -80,12 +86,29 @@ func (f *eventFeed) observe(ctx context.Context, at time.Time, source string, no
 	f.recent = nil
 }
 
-func (f *eventFeed) compareNodes(nodes []nodeStatus, add func(string, string, string, string)) {
+func (f *eventFeed) compareNodes(at time.Time, nodes []nodeStatus, add func(string, string, string, string)) {
 	initial := f.nodes == nil
 	next := make(map[string]observedNode, len(nodes))
 	for _, node := range nodes {
 		previous, found := f.nodes[node.Name]
-		next[node.Name] = observedNode{status: node}
+		current := observedNode{status: node}
+		if previous.misses < 2 {
+			current.unreachableSince = previous.unreachableSince
+			current.reachabilityKnown = previous.reachabilityKnown
+		}
+		if unreachable, known := nodeReachability(node.Queues); known {
+			if unreachable && current.unreachableSince.IsZero() {
+				current.unreachableSince = at
+				if current.reachabilityKnown {
+					add("node_unreachable", node.Name, "", "")
+				}
+			} else if !unreachable && !current.unreachableSince.IsZero() {
+				add("node_reachable", node.Name, "", strconv.FormatInt(int64(at.Sub(current.unreachableSince)/time.Second), 10))
+				current.unreachableSince = time.Time{}
+			}
+			current.reachabilityKnown = true
+		}
+		next[node.Name] = current
 		switch {
 		case !found:
 			if !initial {
@@ -124,27 +147,62 @@ func configuredSlots(queues []nodeQueue) (int, bool) {
 	return total, len(queues) != 0
 }
 
+// A node is unreachable when every reported queue instance has the unknown
+// state. Missing states cannot establish unreachability.
+func nodeReachability(queues []nodeQueue) (unreachable, known bool) {
+	complete := len(queues) > 0
+	for _, queue := range queues {
+		if queue.State == nil {
+			complete = false
+		} else if !strings.ContainsRune(*queue.State, 'u') {
+			return false, true
+		}
+	}
+	return complete, complete
+}
+
+func queueInstanceName(queue, node string) string {
+	if strings.Contains(queue, "@") {
+		return queue
+	}
+	return queue + "@" + node
+}
+
 func compareNodeQueues(previous, current nodeStatus, add func(string, string, string, string)) {
 	before, beforeOK := configuredSlots(previous.Queues)
 	after, afterOK := configuredSlots(current.Queues)
 	if beforeOK && afterOK && before != after {
 		add("slots_changed", current.Name, strconv.Itoa(before), strconv.Itoa(after))
 	}
-	states := make(map[string]string, len(previous.Queues))
+	previousQueues := make(map[string]nodeQueue, len(previous.Queues))
 	for _, queue := range previous.Queues {
-		if queue.State != nil {
-			states[queue.Name] = *queue.State
-		}
+		previousQueues[queueInstanceName(queue.Name, current.Name)] = queue
 	}
 	for _, queue := range current.Queues {
-		state, found := states[queue.Name]
-		if found && queue.State != nil && state != *queue.State {
-			name := queue.Name
-			if !strings.Contains(name, "@") {
-				name += "@" + current.Name
+		name := queueInstanceName(queue.Name, current.Name)
+		prior, found := previousQueues[name]
+		if !found {
+			value := ""
+			if queue.Total != nil {
+				value = strconv.Itoa(*queue.Total)
 			}
-			add("queue_changed", name, state, *queue.State)
+			add("queue_added", name, "", value)
+			continue
 		}
+		delete(previousQueues, name)
+		if prior.State != nil && queue.State != nil && *prior.State != *queue.State {
+			add("queue_changed", name, *prior.State, *queue.State)
+		}
+		if prior.Total != nil && queue.Total != nil && *prior.Total != *queue.Total {
+			add("queue_slots_changed", name, strconv.Itoa(*prior.Total), strconv.Itoa(*queue.Total))
+		}
+	}
+	for name, queue := range previousQueues {
+		value := ""
+		if queue.Total != nil {
+			value = strconv.Itoa(*queue.Total)
+		}
+		add("queue_removed", name, value, "")
 	}
 }
 

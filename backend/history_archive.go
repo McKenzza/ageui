@@ -535,14 +535,19 @@ func (a *historyArchive) currentStatus() *archiveStatus {
 	return &result
 }
 
-func (a *historyArchive) maintain(ctx context.Context, source string, tail *accountingIndex) {
+func (a *historyArchive) maintain(ctx context.Context, source string, tail *accountingIndex, events *eventFeed) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
-		if err := a.importAccounting(ctx, source); err != nil && ctx.Err() == nil {
+		err := a.importAccounting(ctx, source)
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
 			a.updateStatus(archiveCheckpoint{}, true)
 			slog.WarnContext(ctx, "history_archive_import_failed", "error", err)
 		}
+		events.observe(ctx, time.Now(), "accounting", nil, err)
 		if a.useIndex("") {
 			tail.releaseIdle(time.Now())
 		}

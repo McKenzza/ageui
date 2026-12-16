@@ -343,10 +343,6 @@ func main() {
 		logger.Error("history_archive_open_failed", "error", err)
 		os.Exit(1)
 	}
-	if app.historyArchive != nil {
-		go app.historyArchive.maintain(ctx, app.accountingFile, &app.accounting)
-		go app.historyArchive.maintainActive(ctx, cache)
-	}
 	app.metricsEnabled = cfg.metrics.driver != "none"
 	app.metrics, err = openMetrics(cfg.metrics)
 	if err != nil {
@@ -372,6 +368,10 @@ func main() {
 	}
 	if app.events.db != nil {
 		defer app.events.db.Close()
+	}
+	if app.historyArchive != nil {
+		go app.historyArchive.maintain(ctx, app.accountingFile, &app.accounting, &app.events)
+		go app.historyArchive.maintainActive(ctx, cache)
 	}
 	go app.sessions.cleanup(ctx)
 	go app.queueUsage.refresh(ctx, engine, queueCollector, &app.events)

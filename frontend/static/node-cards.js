@@ -9,7 +9,7 @@ import { dismissTooltipWithin, tooltipLabel } from "./tooltip.js";
 import { usageMeter } from "./usage-meter.js";
 
 const queueStates = {
-  a: "nodeQueueAlarm", A: "nodeQueueAlarm", C: "suspended",
+  a: "nodeQueueAlarm", A: "nodeQueueSuspendAlarm", C: "suspended",
   c: "nodeQueueAmbiguous", d: "nodeQueueDisabled", D: "nodeQueueDisabled",
   E: "error", o: "nodeQueueOrphaned", P: "nodeQueuePreempted",
   s: "suspended", S: "suspended", u: "nodeQueueUnreachable",

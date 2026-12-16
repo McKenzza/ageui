@@ -1,3 +1,4 @@
+import { queueStatus } from "./node-cards.js";
 import { dateKey, mountDateRangeCalendar } from "./date-range-calendar.js";
 import { t } from "./i18n.js";
 
@@ -8,6 +9,13 @@ const status = document.querySelector("#events-status");
 const feed = document.querySelector("#events-feed");
 
 const eventTypes = {
+  node_unreachable: ["node", "eventNodeUnreachable"],
+  node_reachable: ["node", "eventNodeReachable"],
+  queue_added: ["queue", "eventQueueAdded"],
+  queue_removed: ["queue", "eventQueueRemoved"],
+  queue_slots_changed: ["queue", "eventQueueSlotsChanged"],
+  history_import_failed: ["poll", "eventHistoryImportFailed"],
+  history_import_recovered: ["poll", "eventHistoryImportRecovered"],
   node_added: ["node", "eventNodeAdded"],
   node_missing: ["node", "eventNodeMissing"],
   node_returned: ["node", "eventNodeReturned"],
@@ -23,6 +31,27 @@ let statusKey = "";
 let loading = false;
 let refreshTimer;
 
+const recoveryEvents = new Set(["poll_recovered", "node_reachable", "history_import_recovered"]);
+const capacityEvents = new Set(["slots_changed", "queue_slots_changed", "queue_added", "queue_removed"]);
+
+function slotChange(event) {
+  return `${event.before ?? "—"} → ${event.after ?? "—"}`;
+}
+
+function queueChangesByNode() {
+  const changes = new Map();
+  for (const event of events) {
+    if (!capacityEvents.has(event.kind) || event.kind === "slots_changed" ||
+        (event.before == null && event.after == null)) continue;
+    const host = event.object.split("@")[1];
+    if (!host) continue;
+    const key = `${event.at}/${host}`;
+    if (!changes.has(key)) changes.set(key, []);
+    changes.get(key).push(event);
+  }
+  return changes;
+}
+
 function renderEvents() {
   const language = document.documentElement.lang;
   const dayFormat = new Intl.DateTimeFormat(language, { dateStyle: "long" });
@@ -31,6 +60,8 @@ function renderEvents() {
   const to = dateRange.to ? dateKey(dateRange.to) : Infinity;
   const query = eventObject.value.trim().toLowerCase();
   const expanded = new Set([...feed.querySelectorAll("details[open]")].map(row => row.dataset.eventKey));
+  const capacityChanges = queueChangesByNode();
+  const durationFormat = new Intl.NumberFormat(language, { style: "unit", unit: "second" });
   const content = document.createDocumentFragment();
   let day;
   let list;
@@ -63,14 +94,38 @@ function renderEvents() {
     details.dataset.eventKey = JSON.stringify([event.at, event.object, event.kind]);
     details.open = expanded.has(details.dataset.eventKey);
     const title = document.createElement("summary");
-    title.textContent = t(type[1]);
+    const stateChange = event.kind === "queue_changed"
+      ? `${queueStatus(event.before ?? "")} → ${queueStatus(event.after ?? "")}`
+      : "";
+    title.textContent = stateChange || t(type[1]);
     const description = document.createElement("p");
-    const values = event.kind === "poll_recovered"
-      ? new Intl.NumberFormat(language, { style: "unit", unit: "second" }).format(Number(event.after))
-      : event.kind === "slots_changed" || event.kind === "queue_changed"
-        ? `${event.before || "—"} → ${event.after || "—"}` : "";
+    let values = "";
+    if (recoveryEvents.has(event.kind)) {
+      values = durationFormat.format(Number(event.after));
+    } else if (stateChange) {
+      values = `${event.before || "—"} → ${event.after || "—"}`;
+    } else if (capacityEvents.has(event.kind) && (event.before != null || event.after != null)) {
+      values = slotChange(event);
+    }
     description.textContent = [values, event.source].filter(Boolean).join(" · ");
     details.append(title, description);
+    const changes = event.kind === "slots_changed" && capacityChanges.get(`${event.at}/${event.object}`);
+    if (changes?.length) {
+      const breakdown = document.createElement("ul");
+      for (const change of changes) {
+        const item = document.createElement("li");
+        item.textContent = `${change.object} · ${slotChange(change)}`;
+        breakdown.append(item);
+      }
+      details.append(breakdown);
+    }
+    if (type[0] === "queue" || type[0] === "node") {
+      const name = type[0] === "queue" ? event.object.split("@")[0] : event.object;
+      const link = document.createElement("a");
+      link.href = `/?${new URLSearchParams({ [type[0]]: name })}`;
+      link.textContent = t("eventOpenDetails");
+      details.append(link);
+    }
     row.append(time, object, details);
     list.append(row);
   }
