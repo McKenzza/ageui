@@ -67,7 +67,7 @@ func (g *gridEngine) discoverNodeResources(ctx context.Context, extras []string)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qconf"), "-sc")
 	cmd.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
-	output, err := cmd.Output()
+	output, err := g.output(ctx, cmd)
 	if err != nil {
 		slog.InfoContext(ctx, "grid_engine_complex_catalog_unavailable", "error", err)
 		output = nil
@@ -254,7 +254,7 @@ func parseNodeStatus(output []byte, extraComplexes []string) ([]nodeStatus, erro
 func (g *gridEngine) nodeStatus(ctx context.Context, resources, extraComplexes []string) ([]nodeStatus, error) {
 	query := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qhost"), "-xml", "-q", "-F", strings.Join(resources, ","))
 	query.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
-	output, err := query.Output()
+	output, err := g.output(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("run Grid Engine qhost: %w", err)
 	}

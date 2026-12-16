@@ -438,6 +438,9 @@ func (a *application) serveHistoryReport(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	rows, err := a.historyArchive.report(r.Context(), owner, from.Unix(), until.Unix())
+	if historyTimedOut(w, r) {
+		return
+	}
 	if err != nil {
 		logHistoryFailure(r.Context(), "report", err)
 		writeError(w, http.StatusServiceUnavailable, "history_unavailable", "Отчёт по заданиям временно недоступен.")

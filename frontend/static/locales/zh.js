@@ -477,6 +477,8 @@ export default {
   "historyNext": "下一页",
   "historyLoading": "正在加载历史记录…",
   "historyEmpty": "当前记账范围内没有已完成的作业。",
+  "historyRateLimited": "请求过多，请稍后重试。",
+  "historyTimedOut": "请求超时，请缩短日期范围。",
   "historyError": "无法加载作业历史。",
   "historyChanged": "记账范围已更改。请刷新以返回第一页。",
   "changelog": "更新日志",

@@ -13,6 +13,16 @@
 | `AGEUI_LOGIN_FAILURES_PER_USER` | `--login-failures-per-user` | Нет | `5` | Неудачные попытки за минуту на одно имя пользователя со всех адресов. |
 | `AGEUI_LDAP_MAX_CONCURRENT` | `--ldap-max-concurrent` | Нет | `20` | Одновременные проверки учётных данных LDAP на процесс. |
 | `AGEUI_LOGIN_TRUSTED_PROXIES` | `--login-trusted-proxies` | Нет | `127.0.0.1,::1` | Доверенные IP-адреса frontend через запятую. Пустое значение отключает доверие к заголовку. |
+| `AGEUI_API_PER_IP` | `--api-per-ip` | Нет | `600` | Запросов API с IP в минуту. |
+| `AGEUI_API_PER_USER` | `--api-per-user` | Нет | `300` | Запросов API пользователя в минуту. |
+| `AGEUI_HISTORY_PER_USER` | `--history-per-user` | Нет | `60` | Запросов истории пользователя в минуту, включая подсчёт и карточки. |
+| `AGEUI_REPORTS_PER_USER` | `--reports-per-user` | Нет | `10` | Отчётов пользователя в минуту. |
+| `AGEUI_HISTORY_MAX_CONCURRENT` | `--history-max-concurrent` | Нет | `4` | Одновременных чтений истории, включая отчёты. |
+| `AGEUI_GRID_MAX_CONCURRENT` | `--grid-max-concurrent` | Нет | `10` | Одновременных команд Grid Engine. |
+| `AGEUI_HISTORY_TIMEOUT` | `--history-timeout` | Нет | `15s` | Таймаут чтения истории. |
+| `AGEUI_REPORT_TIMEOUT` | `--report-timeout` | Нет | `15s` | Таймаут отчёта. |
+| `AGEUI_BACKEND_TLS_CERT_FILE` | `--tls-cert-file` | Нет | `—` | Цепочка сертификатов HTTPS бэкенда в PEM. |
+| `AGEUI_BACKEND_TLS_KEY_FILE` | `--tls-key-file` | Нет | `—` | Закрытый ключ HTTPS бэкенда в PEM. |
 | `AGEUI_USETLS` | `--use-tls` | Нет | `true` | По умолчанию `true`. При включённом TLS адрес `ldap://` использует StartTLS, а `ldaps://` устанавливает TLS сразу. |
 | `AGEUI_LOG_LEVEL` | `--log-level` | Нет | `INFO` | Минимальный уровень JSON-логов. Допустимы `DEBUG`, `INFO`, `WARN` и `ERROR`. |
 | `AGEUI_BACKEND_LISTEN` | `--listen` | Нет | `127.0.0.1:8001` | Адрес прослушивания API. |
@@ -122,6 +132,7 @@ export AGEUI_DB_POSTGRES_SSLMODE=verify-full
 | --- | --- | --- | --- |
 | `AGEUI_LOG_LEVEL` | `--log-level` | `INFO` | Минимальный уровень JSON-логов. |
 | `AGEUI_FRONTEND_LISTEN` | `--listen` | `127.0.0.1:8000` | Адрес прослушивания в режиме HTTP. |
+| `AGEUI_BACKEND_CA_FILE` | `--backend-ca-file` | — | Файл PEM доверенных центров сертификации для HTTPS бэкенда. По умолчанию используются системные корни. |
 | `AGEUI_BACKEND_URL` | `--backend-url` | `http://127.0.0.1:8001` | HTTP(S)-адрес API без пути. |
 | `AGEUI_TLS_ENABLE` | `--tls-enable` | `false` | Переключает фронтенд с HTTP на HTTPS. |
 | `AGEUI_TLS_ADDRESS` | `--tls-address` | `:443` | Адрес прослушивания в режиме HTTPS. |
@@ -200,3 +211,21 @@ export AGEUI_TLS_KEY_FILE='/path/to/privkey.pem'
 ## Несколько реплик
 
 Сессии, индекс истории и границы курсоров хранятся в памяти отдельного бэкенда. При балансировке запросы одной сессии должны попадать в ту же реплику. Перезапуск реплики требует нового входа и обновления истории.
+
+## Лимиты API и HTTPS бэкенда
+
+Каждый процесс бэкенда ведёт отдельные минутные счётчики. Выход из сессии доступен при исчерпании лимита. Статус импорта учитывается только в общих лимитах. Задавайте положительные таймауты с запасом до ограничения записи HTTP-ответа в 20 секунд.
+
+Для двух серверов добавьте к текущим настройкам следующие переменные и перезапустите оба процесса. Укажите одинаковый публичный `AGEUI_ACCESS_URL`. В доверенные прокси включите только адрес фронтенда, с которого приходят запросы с `X-Forwarded-For`. Имя бэкенда должно входить в SAN сертификата. Без пары сертификата и ключа бэкенд продолжает использовать HTTP.
+
+~~~sh
+# Backend
+export AGEUI_BACKEND_LISTEN=192.0.2.20:8001
+export AGEUI_BACKEND_TLS_CERT_FILE=/etc/ageui/backend.crt
+export AGEUI_BACKEND_TLS_KEY_FILE=/etc/ageui/backend.key
+export AGEUI_LOGIN_TRUSTED_PROXIES=192.0.2.10
+
+# Frontend
+export AGEUI_BACKEND_URL=https://backend.example.org:8001
+export AGEUI_BACKEND_CA_FILE=/etc/ageui/ca.pem
+~~~

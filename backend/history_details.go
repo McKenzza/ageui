@@ -226,6 +226,9 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 			return nil
 		})
 	}
+	if historyTimedOut(w, r) {
+		return
+	}
 	switch {
 	case errors.Is(err, errHistoryCursor):
 		writeError(w, http.StatusConflict, "history_changed", "История изменилась. Откройте первую страницу.")

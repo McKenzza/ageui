@@ -160,6 +160,12 @@ async function loadPageCount() {
   }
 }
 
+function historyFailure(status) {
+  if (status === 429) return "historyRateLimited";
+  if (status === 504) return "historyTimedOut";
+  return "historyError";
+}
+
 async function load(targetPage, cursor, { older = false, seek = false } = {}) {
   request?.abort();
   const controller = new AbortController();
@@ -187,7 +193,7 @@ async function load(targetPage, cursor, { older = false, seek = false } = {}) {
         if (response.status === 409) statusKey = "historyChanged";
         else if (response.status === 400) {
           statusKey = params.has("page") && page?.cursor_pagination ? "historyInvalidPage" : "historyInvalidFilters";
-        } else statusKey = "historyError";
+        } else statusKey = historyFailure(response.status);
         return;
       }
       const result = await response.json();
@@ -432,20 +438,25 @@ reportForm.addEventListener("submit", async event => {
   renderReport();
   try {
     const response = await fetch(`/api/jobs/history/report?${new URLSearchParams({ from, until })}`, {
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]),
     });
     if (response.status === 401) {
       location.replace("/login");
       return;
     }
-    if (!response.ok) throw new Error("Report unavailable");
+    if (reportRequest !== controller || controller.signal.aborted) return;
+    if (!response.ok) {
+      reportMessage = historyFailure(response.status);
+      renderReport();
+      return;
+    }
     const rows = await response.json();
     if (reportRequest !== controller || controller.signal.aborted) return;
     reportRows = rows;
     reportMessage = rows.length ? "" : "historyEmpty";
-  } catch {
+  } catch (error) {
     if (reportRequest !== controller || controller.signal.aborted) return;
-    reportMessage = "historyError";
+    reportMessage = error.name === "TimeoutError" ? "historyTimedOut" : "historyError";
   }
   renderReport();
 });

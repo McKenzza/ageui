@@ -11,11 +11,12 @@ import (
 )
 
 type gridEngine struct {
-	qstat string
-	env   []string
+	commands chan struct{}
+	qstat    string
+	env      []string
 }
 
-func newGridEngine(ctx context.Context, root, cell string) (*gridEngine, error) {
+func newGridEngine(ctx context.Context, root, cell string, maxCommands int) (*gridEngine, error) {
 	if !filepath.IsAbs(root) {
 		return nil, fmt.Errorf("SGE_ROOT must be an absolute path")
 	}
@@ -32,7 +33,34 @@ func newGridEngine(ctx context.Context, root, cell string) (*gridEngine, error) 
 		return nil, fmt.Errorf("SGE_ROOT/util/arch returned an invalid architecture")
 	}
 
-	return &gridEngine{qstat: filepath.Join(root, "bin", arch, "qstat"), env: archCommand.Env}, nil
+	return &gridEngine{commands: make(chan struct{}, maxCommands), qstat: filepath.Join(root, "bin", arch, "qstat"), env: archCommand.Env}, nil
+}
+
+// Bound the processes shared by background polls and interactive requests.
+// The caller's deadline covers both waiting for capacity and execution.
+func (g *gridEngine) execute(ctx context.Context, run func() error) error {
+	if g.commands != nil {
+		select {
+		case g.commands <- struct{}{}:
+			defer func() { <-g.commands }()
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return run()
+}
+
+func (g *gridEngine) output(ctx context.Context, cmd *exec.Cmd) ([]byte, error) {
+	var data []byte
+	err := g.execute(ctx, func() error {
+		var err error
+		data, err = cmd.Output()
+		return err
+	})
+	return data, err
 }
 
 type qstatJob struct {
@@ -55,7 +83,7 @@ func (g *gridEngine) queryJobs(ctx context.Context, user string, options ...stri
 	args := append([]string{"-xml", "-u", user}, options...)
 	query := exec.CommandContext(ctx, g.qstat, args...)
 	query.Env = g.env
-	output, err := query.Output()
+	output, err := g.output(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("run Grid Engine qstat: %w", err)
 	}

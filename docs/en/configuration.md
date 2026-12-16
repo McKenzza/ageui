@@ -13,6 +13,16 @@ Configure the services with command-line flags or environment variables. Flags t
 | `AGEUI_LOGIN_FAILURES_PER_USER` | `--login-failures-per-user` | No | `5` | Failed sign-ins per username per minute across all addresses. |
 | `AGEUI_LDAP_MAX_CONCURRENT` | `--ldap-max-concurrent` | No | `20` | Concurrent LDAP authentications per backend process. |
 | `AGEUI_LOGIN_TRUSTED_PROXIES` | `--login-trusted-proxies` | No | `127.0.0.1,::1` | Comma-separated trusted frontend IPs. An empty value disables trust in the forwarded header. |
+| `AGEUI_API_PER_IP` | `--api-per-ip` | No | `600` | API requests per IP per minute. |
+| `AGEUI_API_PER_USER` | `--api-per-user` | No | `300` | API requests per user per minute. |
+| `AGEUI_HISTORY_PER_USER` | `--history-per-user` | No | `60` | History requests per user per minute including counts and details. |
+| `AGEUI_REPORTS_PER_USER` | `--reports-per-user` | No | `10` | Reports per user per minute. |
+| `AGEUI_HISTORY_MAX_CONCURRENT` | `--history-max-concurrent` | No | `4` | Concurrent history reads including reports. |
+| `AGEUI_GRID_MAX_CONCURRENT` | `--grid-max-concurrent` | No | `10` | Concurrent Grid Engine commands. |
+| `AGEUI_HISTORY_TIMEOUT` | `--history-timeout` | No | `15s` | History read timeout. |
+| `AGEUI_REPORT_TIMEOUT` | `--report-timeout` | No | `15s` | Report timeout. |
+| `AGEUI_BACKEND_TLS_CERT_FILE` | `--tls-cert-file` | No | `—` | Backend HTTPS certificate chain in PEM format. |
+| `AGEUI_BACKEND_TLS_KEY_FILE` | `--tls-key-file` | No | `—` | Backend HTTPS private key in PEM format. |
 | `AGEUI_USETLS` | `--use-tls` | No | `true` | Defaults to `true`. With TLS enabled, `ldap://` uses StartTLS and `ldaps://` establishes TLS immediately. |
 | `AGEUI_LOG_LEVEL` | `--log-level` | No | `INFO` | Minimum level for JSON logs. Accepts `DEBUG`, `INFO`, `WARN`, and `ERROR`. |
 | `AGEUI_BACKEND_LISTEN` | `--listen` | No | `127.0.0.1:8001` | API listen address. |
@@ -122,6 +132,7 @@ For PostgreSQL, the first backend to initialize sharing needs permission to crea
 | --- | --- | --- | --- |
 | `AGEUI_LOG_LEVEL` | `--log-level` | `INFO` | Minimum level for JSON logs. |
 | `AGEUI_FRONTEND_LISTEN` | `--listen` | `127.0.0.1:8000` | Listen address in HTTP mode. |
+| `AGEUI_BACKEND_CA_FILE` | `--backend-ca-file` | — | Trusted CA bundle in PEM format for an HTTPS backend. Defaults to system roots. |
 | `AGEUI_BACKEND_URL` | `--backend-url` | `http://127.0.0.1:8001` | HTTP(S) API origin without a path. |
 | `AGEUI_TLS_ENABLE` | `--tls-enable` | `false` | Serve the frontend over HTTPS instead of HTTP. |
 | `AGEUI_TLS_ADDRESS` | `--tls-address` | `:443` | Listen address in HTTPS mode. |
@@ -200,3 +211,21 @@ The backend refreshes one shared `qstat -g c` snapshot per minute. Queue utiliza
 ## Multiple replicas
 
 Sessions, the history index, and cursor boundaries are local to each backend process. Load balancing must route requests from a session to the same backend replica. Restarting that replica requires signing in again and refreshing history.
+
+## API limits and backend HTTPS
+
+Each backend process maintains independent one-minute counters. Logout remains available when throttled. Import status uses only the general limits. Use positive query timeouts and leave headroom below the 20-second HTTP write timeout.
+
+For two hosts, add these variables to the existing settings and restart both services. Use the same public `AGEUI_ACCESS_URL` on both. Trust only the frontend source address for `X-Forwarded-For`. The backend hostname must match the certificate SAN. Omitting both certificate and key keeps HTTP enabled.
+
+~~~sh
+# Backend
+export AGEUI_BACKEND_LISTEN=192.0.2.20:8001
+export AGEUI_BACKEND_TLS_CERT_FILE=/etc/ageui/backend.crt
+export AGEUI_BACKEND_TLS_KEY_FILE=/etc/ageui/backend.key
+export AGEUI_LOGIN_TRUSTED_PROXIES=192.0.2.10
+
+# Frontend
+export AGEUI_BACKEND_URL=https://backend.example.org:8001
+export AGEUI_BACKEND_CA_FILE=/etc/ageui/ca.pem
+~~~

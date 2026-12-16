@@ -391,6 +391,9 @@ func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, to
 		page, err = a.accounting.page(r.Context(), a.accountingFile, owner, cursor, limit, a.accountingBytes, filters, cursor != "" && older,
 			historyMonthStart(time.Now()), pageNumber)
 	}
+	if historyTimedOut(w, r) {
+		return
+	}
 	page.Import = a.historyArchive.currentStatus()
 	switch {
 	case errors.Is(err, errHistoryCursor):

@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"embed"
 	"errors"
 	"flag"
@@ -51,6 +52,20 @@ func main() {
 		request.SetXForwarded()
 		request.Out.Header.Set(logging.RequestIDHeader, request.In.Header.Get(logging.RequestIDHeader))
 	}}
+	if cfg.backendURL.Scheme == "https" {
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+		if cfg.backendCAFile != "" {
+			pem, err := os.ReadFile(cfg.backendCAFile)
+			roots := x509.NewCertPool()
+			if err != nil || !roots.AppendCertsFromPEM(pem) {
+				logger.Error("backend_ca_invalid", "file", cfg.backendCAFile, "error", err)
+				os.Exit(1)
+			}
+			transport.TLSClientConfig.RootCAs = roots
+		}
+		proxy.Transport = transport
+	}
 	proxy.ErrorLog = slog.NewLogLogger(logger.Handler(), slog.LevelError)
 	proxy.ModifyResponse = func(response *http.Response) error {
 		// The frontend already sets the same ID on the client response.

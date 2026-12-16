@@ -15,8 +15,36 @@ import (
 	"ageui/internal/logging"
 )
 
+type positiveOption struct {
+	name, env, help string
+	target          *int
+}
+
+func registerLimits(flags *flag.FlagSet, options ...positiveOption) func(map[string]bool) error {
+	for _, o := range options {
+		flags.IntVar(o.target, o.name, *o.target, o.help)
+	}
+	return func(explicit map[string]bool) error {
+		for _, o := range options {
+			if value := os.Getenv(o.env); value != "" && !explicit[o.name] {
+				n, err := strconv.Atoi(value)
+				if err != nil {
+					return fmt.Errorf("%s must be a positive integer", o.env)
+				}
+				*o.target = n
+			}
+			if *o.target < 1 {
+				return fmt.Errorf("--%s must be positive", o.name)
+			}
+		}
+		return nil
+	}
+}
+
 type backendConfig struct {
 	login                           loginConfig
+	api                             apiConfig
+	tlsCert, tlsKey                 string
 	ldapURI, ldapUserDN, ldapCAFile string
 	accessURL, listen               string
 	sgeRoot, sgeCell                string
@@ -62,6 +90,9 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	logLevel := flags.String("log-level", os.Getenv("AGEUI_LOG_LEVEL"), "Minimum log level: DEBUG, INFO, WARN, ERROR")
 	nodeExtraComplexes := flags.String("node-extra-complexes", os.Getenv("AGEUI_NODE_EXTRA_COMPLEXES"),
 		"Comma-separated Grid Engine resource names to show in node details")
+	flags.StringVar(&cfg.tlsCert, "tls-cert-file", os.Getenv("AGEUI_BACKEND_TLS_CERT_FILE"), "Backend HTTPS certificate chain (PEM)")
+	flags.StringVar(&cfg.tlsKey, "tls-key-file", os.Getenv("AGEUI_BACKEND_TLS_KEY_FILE"), "Backend HTTPS private key (PEM)")
+	resolveAPI := cfg.api.register(flags)
 	resolveLogin := cfg.login.register(flags)
 	cfg.metrics.registerFlags(flags)
 	if err := flags.Parse(args); err != nil {
@@ -70,7 +101,15 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	if flags.NArg() != 0 {
 		return cfg, fmt.Errorf("unexpected positional arguments")
 	}
-	if err := resolveLogin(); err != nil {
+	if (cfg.tlsCert == "") != (cfg.tlsKey == "") {
+		return cfg, fmt.Errorf("backend HTTPS requires both --tls-cert-file and --tls-key-file")
+	}
+	explicit := map[string]bool{}
+	flags.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	if err := resolveAPI(explicit); err != nil {
+		return cfg, err
+	}
+	if err := resolveLogin(explicit); err != nil {
 		return cfg, err
 	}
 	level, err := logging.ConfiguredLevel(*logLevel)
@@ -91,23 +130,14 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 		return cfg, fmt.Errorf("--accounting-tail-bytes must be between %d and %d", minHistoryBytes, maxHistoryBytes)
 	}
 
-	explicitTLS, explicitSessionTTL := false, false
-	flags.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "use-tls":
-			explicitTLS = true
-		case "session-ttl":
-			explicitSessionTTL = true
-		}
-	})
-	if value := os.Getenv("AGEUI_USETLS"); !explicitTLS && value != "" {
+	if value := os.Getenv("AGEUI_USETLS"); !explicit["use-tls"] && value != "" {
 		enabled, err := strconv.ParseBool(value)
 		if err != nil {
 			return cfg, fmt.Errorf("AGEUI_USETLS must be a boolean")
 		}
 		cfg.useTLS = enabled
 	}
-	if value := os.Getenv("AGEUI_SESSION_TTL"); !explicitSessionTTL && value != "" {
+	if value := os.Getenv("AGEUI_SESSION_TTL"); !explicit["session-ttl"] && value != "" {
 		ttl, err := time.ParseDuration(value)
 		if err != nil {
 			return cfg, fmt.Errorf("AGEUI_SESSION_TTL must be a duration such as 8h: %w", err)

@@ -477,6 +477,8 @@ export default {
   "historyNext": "Sledeća",
   "historyLoading": "Učitavanje istorije…",
   "historyEmpty": "Nema završenih zadataka u dostupnom delu evidencije.",
+  "historyRateLimited": "Previše zahteva. Pokušajte ponovo kasnije.",
+  "historyTimedOut": "Vreme čekanja je isteklo. Izaberite kraći period.",
   "historyError": "Istorija zadataka nije dostupna.",
   "historyChanged": "Evidencija je promenjena. Osvežite za povratak na prvu stranicu.",
   "changelog": "Историја измена",

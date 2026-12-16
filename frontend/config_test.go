@@ -55,3 +55,13 @@ func TestFrontendTLSConfiguration(t *testing.T) {
 		t.Fatalf("unexpected HTTP flag override: %+v (%v)", cfg, err)
 	}
 }
+
+func TestBackendCARequiresHTTPS(t *testing.T) {
+	t.Setenv("AGEUI_BACKEND_CA_FILE", "internal.pem")
+	for _, scheme := range []string{"http", "https"} {
+		cfg, err := parseFrontendConfig(flag.NewFlagSet("frontend", flag.ContinueOnError), []string{"--backend-url=" + scheme + "://backend.example"})
+		if scheme == "http" && err == nil || scheme == "https" && (err != nil || cfg.backendCAFile != "internal.pem") {
+			t.Fatal(scheme, err)
+		}
+	}
+}

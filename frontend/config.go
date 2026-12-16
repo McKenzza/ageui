@@ -18,12 +18,14 @@ type frontendConfig struct {
 	tlsCertFile, tlsKeyFile string
 	tlsEnabled              bool
 	backendURL              *url.URL
+	backendCAFile           string
 	logLevel                slog.Level
 }
 
 func parseFrontendConfig(flags *flag.FlagSet, args []string) (frontendConfig, error) {
 	var cfg frontendConfig
 	flags.StringVar(&cfg.listen, "listen", cmp.Or(os.Getenv("AGEUI_FRONTEND_LISTEN"), "127.0.0.1:8000"), "HTTP listen address")
+	flags.StringVar(&cfg.backendCAFile, "backend-ca-file", os.Getenv("AGEUI_BACKEND_CA_FILE"), "PEM trust anchors for HTTPS connections to the backend")
 	backend := flags.String("backend-url", cmp.Or(os.Getenv("AGEUI_BACKEND_URL"), "http://127.0.0.1:8001"), "Backend HTTP(S) origin")
 	logLevel := flags.String("log-level", os.Getenv("AGEUI_LOG_LEVEL"), "Minimum log level: DEBUG, INFO, WARN, ERROR")
 	flags.BoolVar(&cfg.tlsEnabled, "tls-enable", false, "Serve the web UI over HTTPS")
@@ -48,6 +50,9 @@ func parseFrontendConfig(flags *flag.FlagSet, args []string) (frontendConfig, er
 		upstream.User != nil || (upstream.Path != "" && upstream.Path != "/") ||
 		upstream.ForceQuery || upstream.RawQuery != "" || upstream.Fragment != "" {
 		return cfg, fmt.Errorf("--backend-url must be an HTTP(S) origin without a path, credentials or query")
+	}
+	if cfg.backendCAFile != "" && upstream.Scheme != "https" {
+		return cfg, fmt.Errorf("--backend-ca-file requires an HTTPS backend URL")
 	}
 	cfg.backendURL = upstream
 

@@ -3,14 +3,12 @@
 package tests
 
 import (
-	"crypto/x509"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/pem"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
-	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
@@ -341,36 +339,35 @@ func decode(t *testing.T, body []byte, target any) {
 }
 
 func TestAgeUIThroughHTTPSFrontend(t *testing.T) {
+	backend, frontend := build(t, "backend"), build(t, "frontend")
+	for _, mode := range []string{"starttls", "ldaps"} {
+		t.Run(mode, func(t *testing.T) { testHTTPS(t, backend, frontend, mode) })
+	}
+}
+
+func testHTTPS(t *testing.T, backend, frontend, mode string) {
 	root := gridEngineFixture(t, time.Now().Unix())
-	ldapURL := startLDAP(t)
+	dir, certificate, roots := testTLS(t)
+	ldapURL := startDirectory(t, mode, &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{certificate}})
 	backendAddr := serviceAddress(t)
 	frontendAddr := serviceAddress(t)
 	origin := "https://" + frontendAddr
 	t.Setenv("AGEUI_ACCESS_URL", origin)
-
-	fixture := httptest.NewTLSServer(http.NotFoundHandler())
-	certificate := fixture.TLS.Certificates[0]
-	client := fixture.Client()
-	fixture.Close()
-	key, err := x509.MarshalPKCS8PrivateKey(certificate.PrivateKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	writeFixture(t, dir, "cert.pem", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certificate.Certificate[0]})), 0600)
-	writeFixture(t, dir, "key.pem", string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: key})), 0600)
-
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}}
+	defer client.CloseIdleConnections()
+	var err error
 	writeFixture(t, root, "bin/lx-amd64/qdel", `#!/bin/sh
 test "$#" = 1 && test "$1" = 42
 `, 0o700)
-	_, backendLog := start(t, build(t, "backend"), "--listen", backendAddr,
+	_, backendLog := start(t, backend, "--listen", backendAddr,
 		"--ldap-uri", ldapURL, "--ldap-user-dn", "uid={username},ou=people,dc=example,dc=org",
-		"--sge-root", root, "--sge-cell", "default", "--use-tls=false", "--db-driver=none")
+		"--sge-root", root, "--sge-cell", "default", "--use-tls=true", "--db-driver=none",
+		"--ldap-ca-file", filepath.Join(dir, "ca.pem"), "--tls-cert-file", filepath.Join(dir, "cert.pem"), "--tls-key-file", filepath.Join(dir, "key.pem"))
 	t.Setenv("AGEUI_TLS_ENABLE", "true")
 	t.Setenv("AGEUI_TLS_ADDRESS", frontendAddr)
 	t.Setenv("AGEUI_TLS_CERT_FILE", filepath.Join(dir, "cert.pem"))
 	t.Setenv("AGEUI_TLS_KEY_FILE", filepath.Join(dir, "key.pem"))
-	start(t, build(t, "frontend"), "--backend-url", "http://"+backendAddr)
+	start(t, frontend, "--backend-url", "https://"+backendAddr, "--backend-ca-file", filepath.Join(dir, "ca.pem"))
 	client.Timeout = 2 * time.Second
 	client.Jar, err = cookiejar.New(nil)
 	if err != nil {
@@ -399,6 +396,35 @@ test "$#" = 1 && test "$1" = 42
 		}
 		return resp.Cookies()
 	}
+	// The same server must reject a directory whose certificate is not trusted.
+	otherDir, _, _ := testTLS(t)
+	otherCA := filepath.Join(otherDir, "ca.pem")
+	otherAddr := serviceAddress(t)
+	stop, _ := start(t, backend, "--listen", otherAddr, "--ldap-uri", ldapURL,
+		"--ldap-user-dn", "uid={username},ou=people,dc=example,dc=org", "--sge-root", root, "--sge-cell", "default",
+		"--use-tls=true", "--db-driver=none", "--ldap-ca-file", otherCA,
+		"--tls-cert-file", filepath.Join(dir, "cert.pem"), "--tls-key-file", filepath.Join(dir, "key.pem"))
+	waitForHTTPWithClient(t, client, "https://"+otherAddr+"/api/jobs", http.StatusUnauthorized)
+	invalid, err := http.NewRequest(http.MethodPost, "https://"+otherAddr+"/api/login", strings.NewReader(form.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	invalid.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	invalid.Header.Set("Origin", origin)
+	rejected, err := client.Do(invalid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rejected.Body.Close()
+	if rejected.StatusCode != http.StatusServiceUnavailable || len(rejected.Cookies()) != 0 {
+		t.Fatal("untrusted LDAP certificate was not rejected")
+	}
+	stop()
+	// A frontend with an unrelated CA must not proxy over plaintext.
+	wrongAddr := serviceAddress(t)
+	stop, _ = start(t, frontend, "--tls-address", wrongAddr, "--backend-url", "https://"+backendAddr, "--backend-ca-file", otherCA)
+	waitForHTTPWithClient(t, client, "https://"+wrongAddr+"/api/jobs", http.StatusBadGateway)
+	stop()
 	login("http://"+frontendAddr, http.StatusForbidden)
 	cookies := login(origin, http.StatusNoContent)
 	if len(cookies) != 1 || cookies[0].Name != "ageui_session" || !cookies[0].Secure || !cookies[0].HttpOnly {

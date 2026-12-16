@@ -9,7 +9,6 @@ import (
 	"net/netip"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -27,34 +26,18 @@ func defaultLoginConfig() loginConfig {
 	return loginConfig{perIP: 10, failures: 5, parallel: 20, proxies: []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.IPv6Loopback()}}
 }
 
-func (c *loginConfig) register(flags *flag.FlagSet) func() error {
+func (c *loginConfig) register(flags *flag.FlagSet) func(map[string]bool) error {
 	*c = defaultLoginConfig()
-	options := []struct {
-		name, env, help string
-		target          *int
-	}{
+	options := []positiveOption{
 		{"login-attempts-per-ip", "AGEUI_LOGIN_ATTEMPTS_PER_IP", "Maximum login attempts per IP per minute", &c.perIP},
 		{"login-failures-per-user", "AGEUI_LOGIN_FAILURES_PER_USER", "Maximum failed logins per username per minute", &c.failures},
 		{"ldap-max-concurrent", "AGEUI_LDAP_MAX_CONCURRENT", "Maximum concurrent LDAP authentications", &c.parallel},
 	}
-	for _, o := range options {
-		flags.IntVar(o.target, o.name, *o.target, o.help)
-	}
-	proxies := flags.String("login-trusted-proxies", "127.0.0.1,::1", "Comma-separated frontend IPs trusted to supply X-Forwarded-For (empty disables trust)")
-	return func() error {
-		explicit := map[string]bool{}
-		flags.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
-		for _, o := range options {
-			if value := os.Getenv(o.env); value != "" && !explicit[o.name] {
-				n, err := strconv.Atoi(value)
-				if err != nil {
-					return fmt.Errorf("%s must be a positive integer", o.env)
-				}
-				*o.target = n
-			}
-			if *o.target < 1 {
-				return fmt.Errorf("--%s must be positive", o.name)
-			}
+	resolve := registerLimits(flags, options...)
+	proxies := flags.String("login-trusted-proxies", "127.0.0.1,::1", "Comma-separated frontend IPs trusted by login and API limits to supply X-Forwarded-For (empty disables trust)")
+	return func(explicit map[string]bool) error {
+		if err := resolve(explicit); err != nil {
+			return err
 		}
 		if value, ok := os.LookupEnv("AGEUI_LOGIN_TRUSTED_PROXIES"); ok && !explicit["login-trusted-proxies"] {
 			*proxies = value
@@ -73,14 +56,14 @@ func (c *loginConfig) register(flags *flag.FlagSet) func() error {
 	}
 }
 
-func (c loginConfig) clientIP(r *http.Request) netip.Addr {
+func clientIP(r *http.Request, proxies []netip.Addr) netip.Addr {
 	remote, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil {
 		return netip.Addr{}
 	}
 	peer := remote.Addr().Unmap()
 	// The AgeUI frontend replaces incoming forwarded headers with a single address.
-	if slices.Contains(c.proxies, peer) {
+	if slices.Contains(proxies, peer) {
 		if values := r.Header.Values("X-Forwarded-For"); len(values) == 1 {
 			if ip, err := netip.ParseAddr(strings.TrimSpace(values[0])); err == nil && ip.Zone() == "" {
 				return ip.Unmap()
@@ -119,7 +102,7 @@ func (l *loginLimiter) begin(r *http.Request, user [32]byte, now time.Time) time
 		maps.DeleteFunc(l.users, func(_ [32]byte, w loginWindow) bool { return w.pending == 0 && !now.Before(w.until) })
 		l.nextCleanup = now.Add(time.Minute)
 	}
-	ip := l.config.clientIP(r)
+	ip := clientIP(r, l.config.proxies)
 	address, exists := l.ips[ip]
 	if !exists && len(l.ips) >= maxLoginKeys {
 		return l.nextCleanup.Sub(now)

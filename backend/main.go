@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -29,6 +30,7 @@ const (
 )
 
 type application struct {
+	limits          *apiLimits
 	logins          loginLimiter
 	authenticate    func(username, password string) (bool, error)
 	origin          string
@@ -79,6 +81,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 
+	logout := r.Method == http.MethodPost && r.URL.Path == "/api/logout"
+	if l := a.limits; l != nil && !logout && rateLimited(w, l.ips.take(clientIP(r, l.proxies), l.cfg.perIP, time.Now())) {
+		return
+	}
 	var token string
 	if cookie, err := r.Cookie(cookieName); err == nil {
 		token = cookie.Value
@@ -119,6 +125,19 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !signedIn {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
 			return
+		}
+		if l := a.limits; l != nil {
+			if rateLimited(w, l.users.take(owner, l.cfg.perUser, time.Now())) {
+				return
+			}
+			if !historyImport && (jobHistory || jobHistoryDetails || historyReport) {
+				var release func()
+				r, release = l.historyRequest(w, r, owner, historyReport)
+				if release == nil {
+					return
+				}
+				defer release()
+			}
 		}
 		if events {
 			a.serveEvents(w, r)
@@ -335,7 +354,7 @@ func main() {
 	}
 	ctx := context.Background()
 	startupCtx, cancel := context.WithTimeout(ctx, gridEngineTimeout)
-	engine, err := newGridEngine(startupCtx, cfg.sgeRoot, cfg.sgeCell)
+	engine, err := newGridEngine(startupCtx, cfg.sgeRoot, cfg.sgeCell, cfg.api.gridMax)
 	var initialJobs map[string][]job
 	if err == nil {
 		initialJobs, err = engine.jobs(startupCtx)
@@ -361,7 +380,8 @@ func main() {
 	updatedAt := time.Now()
 	cache := &jobCache{byOwner: initialJobs, byQueue: summarizeQueueJobs(initialJobs), query: engine.jobs, lastRefresh: updatedAt, updatedAt: updatedAt}
 	go cache.refreshInBackground(ctx)
-	app := &application{logins: loginLimiter{config: cfg.login}, authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails,
+	app := &application{limits: newAPILimits(cfg.api, cfg.login.proxies),
+		logins: loginLimiter{config: cfg.login}, authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails,
 		liveJobs: engine.jobsFor, changeJob: engine.changeJob, queues: queues, queueCatalogOK: queueCatalogOK, nodes: nodes,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL, nodeExtraComplexes: cfg.nodeExtraComplexes}
 	app.historyArchive, err = openHistoryArchive(ctx, cfg.metrics, cfg.historyArchiveDir)
@@ -408,9 +428,14 @@ func main() {
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second,
 	}
-	logger.Info("server_listening", "address", server.Addr, "ldap_tls", cfg.useTLS, "log_level", cfg.logLevel.String(),
+	serve := server.ListenAndServe
+	if cfg.tlsCert != "" {
+		server.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+		serve = func() error { return server.ListenAndServeTLS(cfg.tlsCert, cfg.tlsKey) }
+	}
+	logger.Info("server_listening", "address", server.Addr, "tls", cfg.tlsCert != "", "ldap_tls", cfg.useTLS, "log_level", cfg.logLevel.String(),
 		"metrics_driver", cfg.metrics.driver, "metrics_write", app.metrics.canWrite())
-	if err := server.ListenAndServe(); err != nil {
+	if err := serve(); err != nil {
 		logger.Error("server_stopped", "error", err)
 		os.Exit(1)
 	}

@@ -34,7 +34,7 @@ var jobDetailNames = []string{
 func (g *gridEngine) jobDetails(ctx context.Context, id int) ([]jobDetailField, error) {
 	query := exec.CommandContext(ctx, g.qstat, "-j", strconv.Itoa(id))
 	query.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
-	output, err := query.Output()
+	output, err := g.output(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("run Grid Engine qstat -j: %w", err)
 	}

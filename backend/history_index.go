@@ -40,7 +40,8 @@ type ownerHistory struct {
 }
 
 type accountingIndex struct {
-	mu sync.Mutex
+	initGate sync.Once
+	gate     chan struct{}
 	// Metadata describes the open file as of the most recent successful update.
 	info       os.FileInfo
 	byteLimit  int64
@@ -52,13 +53,24 @@ type accountingIndex struct {
 	lastUsed   time.Time
 }
 
+// Like a mutex, but queued readers can leave when their request expires.
+func (idx *accountingIndex) readGate() chan struct{} {
+	idx.initGate.Do(func() { idx.gate = make(chan struct{}, 1) })
+	return idx.gate
+}
+
 func (idx *accountingIndex) read(ctx context.Context, path string, limit int64, use func(io.ReaderAt) error) error {
 	return idx.readSnapshot(ctx, path, limit, "", use)
 }
 
 func (idx *accountingIndex) readSnapshot(ctx context.Context, path string, limit int64, cursor string, use func(io.ReaderAt) error) error {
-	idx.mu.Lock()
-	defer idx.mu.Unlock()
+	gate := idx.readGate()
+	select {
+	case gate <- struct{}{}:
+		defer func() { <-gate }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -93,10 +105,13 @@ func (idx *accountingIndex) readSnapshot(ctx context.Context, path string, limit
 
 // Keep legacy cursors usable while a client is still reading the tail.
 func (idx *accountingIndex) releaseIdle(now time.Time) {
-	if !idx.mu.TryLock() {
+	gate := idx.readGate()
+	select {
+	case gate <- struct{}{}:
+		defer func() { <-gate }()
+	default:
 		return
 	}
-	defer idx.mu.Unlock()
 	if now.Sub(idx.lastUsed) < accountingTailIdle {
 		return
 	}

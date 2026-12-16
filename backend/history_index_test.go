@@ -147,12 +147,12 @@ func TestReleaseIdleAccountingTail(t *testing.T) {
 		t.Fatalf("recent cursor did not survive cleanup: %v", err)
 	}
 	expiredAt := idx.lastUsed.Add(accountingTailIdle)
-	idx.mu.Lock()
+	idx.readGate() <- struct{}{}
 	idx.releaseIdle(expiredAt)
 	if idx.owners == nil {
 		t.Fatal("cleanup discarded an in-use index")
 	}
-	idx.mu.Unlock()
+	<-idx.readGate()
 	idx.releaseIdle(expiredAt)
 	if idx.info != nil || idx.owners != nil || idx.boundary != nil {
 		t.Fatal("idle tail retained its cached records")

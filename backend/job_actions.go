@@ -63,7 +63,7 @@ func (g *gridEngine) changeJob(ctx context.Context, action string, id int) error
 	args = append(args, strconv.Itoa(id))
 	command := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), name), args...)
 	command.Env = g.env
-	return command.Run()
+	return g.execute(ctx, command.Run)
 }
 
 func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, token, owner, rawID string) {

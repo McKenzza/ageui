@@ -174,6 +174,8 @@ window.fetch = async (input, options) => {
     case "/api/jobs/history/import":
       return archiveFixture ? Response.json({ state: "importing", percent: 62 }) : new Response(null, { status: 404 });
     case "/api/jobs/history/report":
+      if (archiveFixture && searchParams.get("from") === "2026-01-02") return new Response(null, { status: 429 });
+      if (archiveFixture && searchParams.get("from") === "2026-01-03") return new Response(null, { status: 504 });
       if (archiveFixture && searchParams.get("from") === "2026-01-01" && searchParams.get("until") === "2026-02-01") {
         return Response.json([{ queue: "compute.q", executions: 2, runtime_seconds: 3600, cpu_seconds: 7200 }]);
       }
@@ -362,6 +364,11 @@ window.addEventListener("load", async () => {
       form.requestSubmit();
       await waitFor(() => get("#history-report-results tbody").textContent.includes("compute.q"), "archive report did not render");
       assert(get("#history-report-results tbody td:last-child .job-cell-value").textContent === "2", "CPU seconds were not shown as hours");
+      for (const [date, text] of [["2026-01-02", "Too many requests"], ["2026-01-03", "Request timed out"]]) {
+        form.elements.from.value = date;
+        form.requestSubmit();
+        await waitFor(() => get("#history-report-status").textContent.includes(text), "report failure not explained");
+      }
       document.body.dataset.browserResult = "passed";
       return;
     }

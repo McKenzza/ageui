@@ -27,6 +27,7 @@
     <section class="panel api-docs-section" aria-labelledby="authentication">
       <h2 id="authentication">Authentication</h2>
       <p>Send LDAP credentials as form fields to <code>POST /api/login</code>. Use the session cookie returned by the server for subsequent requests. For <code>POST</code> and <code>DELETE</code> requests, set the <code>Origin</code> header to the public AgeUI origin configured with <code>--access-url</code> or <code>AGEUI_ACCESS_URL</code>.</p>
+      <p>API throttling or exhausted history capacity returns 429 api_rate_limited with Retry-After in seconds. History and report timeouts return 504 history_timeout.</p>
       <p>The jobs endpoints return only jobs owned by the LDAP user in that session.</p>
     </section>
 

@@ -77,7 +77,7 @@ type queueUsageCache struct {
 func (g *gridEngine) queueUsage(ctx context.Context) (map[string]queueSlots, error) {
 	query := exec.CommandContext(ctx, g.qstat, "-g", "c")
 	query.Env = append(slices.Clone(g.env), "LC_ALL=C")
-	output, err := query.Output()
+	output, err := g.output(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("run Grid Engine qstat -g c: %w", err)
 	}

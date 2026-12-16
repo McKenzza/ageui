@@ -477,6 +477,8 @@ export default {
   "historyNext": "Siguiente",
   "historyLoading": "Cargando historial…",
   "historyEmpty": "No hay trabajos finalizados en esta ventana de contabilización.",
+  "historyRateLimited": "Demasiadas solicitudes. Inténtalo más tarde.",
+  "historyTimedOut": "Se agotó el tiempo de espera. Prueba con un intervalo más corto.",
   "historyError": "No se pudo cargar el historial.",
   "historyChanged": "La ventana de contabilización cambió. Actualiza para volver a la primera página.",
   "changelog": "Registro de cambios",

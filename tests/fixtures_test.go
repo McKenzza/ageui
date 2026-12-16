@@ -3,7 +3,14 @@
 package tests
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"fmt"
+	"math/big"
 	"net"
 	"os"
 	"path/filepath"
@@ -35,8 +42,49 @@ func serviceAddress(t *testing.T) string {
 	return addr
 }
 
-// The test LDAP server implements only the simple bind used by the application.
+// Issue a short-lived loopback certificate from a private test CA.
+func testTLS(t *testing.T) (string, tls.Certificate, *x509.CertPool) {
+	t.Helper()
+	now := time.Now()
+	ca := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "AgeUI test CA"}, IsCA: true, BasicConstraintsValid: true,
+		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour), KeyUsage: x509.KeyUsageCertSign}
+	pub, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.CreateCertificate(rand.Reader, ca, ca, pub, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	caPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	roots := x509.NewCertPool()
+	roots.AppendCertsFromPEM(caPEM)
+	writeFixture(t, dir, "ca.pem", string(caPEM), 0600)
+	leaf := &x509.Certificate{SerialNumber: big.NewInt(2), IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, NotBefore: ca.NotBefore, NotAfter: ca.NotAfter,
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	leafPub, leafKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := x509.CreateCertificate(rand.Reader, leaf, ca, leafPub, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := x509.MarshalPKCS8PrivateKey(leafKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, dir, "cert.pem", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert})), 0600)
+	writeFixture(t, dir, "key.pem", string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: raw})), 0600)
+	return dir, tls.Certificate{Certificate: [][]byte{cert}, PrivateKey: leafKey}, roots
+}
+
 func startLDAP(t *testing.T) string {
+	return startDirectory(t, "ldap", nil)
+}
+
+func startDirectory(t *testing.T, mode string, config *tls.Config) string {
 	t.Helper()
 	listener := loopback(t)
 	done := make(chan struct{})
@@ -47,19 +95,39 @@ func startLDAP(t *testing.T) string {
 			if err != nil {
 				return
 			}
-			handleBind(conn)
+			handleBind(conn, mode, config)
 		}
 	}()
-	t.Cleanup(func() {
-		_ = listener.Close()
-		<-done
-	})
-	return "ldap://" + listener.Addr().String()
+	t.Cleanup(func() { _ = listener.Close(); <-done })
+	scheme := "ldap"
+	if mode == "ldaps" {
+		scheme = "ldaps"
+	}
+	return scheme + "://" + listener.Addr().String()
 }
 
-func handleBind(conn net.Conn) {
+func handleBind(conn net.Conn, mode string, config *tls.Config) {
 	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
+	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
+	if mode == "starttls" {
+		packet, err := ber.ReadPacket(conn)
+		if err != nil || len(packet.Children) != 2 {
+			return
+		}
+		request := packet.Children[1]
+		if request.Tag != ldap.ApplicationExtendedRequest || len(request.Children) != 1 || request.Children[0].Data.String() != "1.3.6.1.4.1.1466.20037" {
+			return
+		}
+		ldapReply(conn, packet, ldap.ApplicationExtendedResponse, ldap.LDAPResultSuccess)
+	}
+	if config != nil {
+		secure := tls.Server(conn, config)
+		if err := secure.Handshake(); err != nil {
+			return
+		}
+		defer secure.Close()
+		conn = secure
+	}
 	packet, err := ber.ReadPacket(conn)
 	if err != nil || len(packet.Children) != 2 {
 		return
@@ -73,9 +141,12 @@ func handleBind(conn net.Conn) {
 		bind.Children[2].Data.String() == "fixture-password" {
 		result = ldap.LDAPResultSuccess
 	}
+	ldapReply(conn, packet, ldap.ApplicationBindResponse, result)
+}
+func ldapReply(conn net.Conn, packet *ber.Packet, tag ber.Tag, result int) {
 	response := ber.NewSequence("LDAP message")
 	response.AppendChild(packet.Children[0])
-	reply := ber.Encode(ber.ClassApplication, ber.TypeConstructed, ldap.ApplicationBindResponse, nil, "Bind response")
+	reply := ber.Encode(ber.ClassApplication, ber.TypeConstructed, tag, nil, "Response")
 	reply.AppendChild(ber.NewInteger(ber.ClassUniversal, ber.TypePrimitive, ber.TagEnumerated, int64(result), "Result"))
 	reply.AppendChild(ber.NewString(ber.ClassUniversal, ber.TypePrimitive, ber.TagOctetString, "", "Matched DN"))
 	reply.AppendChild(ber.NewString(ber.ClassUniversal, ber.TypePrimitive, ber.TagOctetString, "", "Diagnostic"))

@@ -477,6 +477,8 @@ export default {
   "historyNext": "Next",
   "historyLoading": "Loading history…",
   "historyEmpty": "No completed jobs in this accounting window.",
+  "historyRateLimited": "Too many requests. Try again shortly.",
+  "historyTimedOut": "Request timed out. Try a shorter date range.",
   "historyError": "Could not load job history.",
   "historyChanged": "The accounting window changed. Refresh to return to the first page.",
   "changelog": "Changelog",

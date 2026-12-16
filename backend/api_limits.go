@@ -1,0 +1,150 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"maps"
+	"net/http"
+	"net/netip"
+	"os"
+	"strconv"
+	"sync"
+	"time"
+)
+
+type apiConfig struct {
+	perIP, perUser, history, reports int
+	historyMax, gridMax              int
+	historyTimeout, reportTimeout    time.Duration
+}
+
+func defaultAPIConfig() apiConfig {
+	return apiConfig{perIP: 600, perUser: 300, history: 60, reports: 10, historyMax: 4, gridMax: 10, historyTimeout: 15 * time.Second, reportTimeout: 15 * time.Second}
+}
+
+func (c *apiConfig) register(flags *flag.FlagSet) func(map[string]bool) error {
+	*c = defaultAPIConfig()
+	opts := []positiveOption{
+		{"api-per-ip", "AGEUI_API_PER_IP", "API requests per IP per minute", &c.perIP},
+		{"api-per-user", "AGEUI_API_PER_USER", "API requests per user per minute", &c.perUser},
+		{"history-per-user", "AGEUI_HISTORY_PER_USER", "History requests per user per minute", &c.history},
+		{"reports-per-user", "AGEUI_REPORTS_PER_USER", "Report requests per user per minute", &c.reports},
+		{"history-max-concurrent", "AGEUI_HISTORY_MAX_CONCURRENT", "Concurrent history reads and reports", &c.historyMax},
+		{"grid-max-concurrent", "AGEUI_GRID_MAX_CONCURRENT", "Concurrent Grid Engine commands", &c.gridMax},
+	}
+	durations := []struct {
+		name, env string
+		value     *time.Duration
+	}{
+		{"history-timeout", "AGEUI_HISTORY_TIMEOUT", &c.historyTimeout},
+		{"report-timeout", "AGEUI_REPORT_TIMEOUT", &c.reportTimeout},
+	}
+	resolve := registerLimits(flags, opts...)
+	for _, o := range durations {
+		flags.DurationVar(o.value, o.name, *o.value, "Query timeout (e.g. 15s)")
+	}
+	return func(explicit map[string]bool) error {
+		if err := resolve(explicit); err != nil {
+			return err
+		}
+		for _, o := range durations {
+			if value := os.Getenv(o.env); !explicit[o.name] && value != "" {
+				n, err := time.ParseDuration(value)
+				if err != nil {
+					return fmt.Errorf("%s must be a duration", o.env)
+				}
+				*o.value = n
+			}
+			if *o.value <= 0 {
+				return fmt.Errorf("--%s must be positive", o.name)
+			}
+		}
+		return nil
+	}
+}
+
+type requestWindow struct {
+	until time.Time
+	count int
+}
+
+// Fixed one-minute windows, bounded even when the set of clients changes rapidly.
+type requestCounter[K comparable] struct {
+	mu      sync.Mutex
+	entries map[K]requestWindow
+	cleanup time.Time
+}
+
+func (c *requestCounter[K]) take(key K, limit int, now time.Time) time.Duration {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = make(map[K]requestWindow)
+	}
+	if !now.Before(c.cleanup) {
+		maps.DeleteFunc(c.entries, func(_ K, w requestWindow) bool { return !now.Before(w.until) })
+		c.cleanup = now.Add(time.Minute)
+	}
+	w, ok := c.entries[key]
+	if !ok && len(c.entries) >= 16384 {
+		return c.cleanup.Sub(now)
+	}
+	if !now.Before(w.until) {
+		w = requestWindow{until: now.Add(time.Minute)}
+	}
+	if w.count >= limit {
+		return w.until.Sub(now)
+	}
+	w.count++
+	c.entries[key] = w
+	return 0
+}
+
+type apiLimits struct {
+	cfg                     apiConfig
+	proxies                 []netip.Addr
+	ips                     requestCounter[netip.Addr]
+	users, history, reports requestCounter[string]
+	readers                 chan struct{}
+}
+
+func newAPILimits(cfg apiConfig, proxies []netip.Addr) *apiLimits {
+	return &apiLimits{cfg: cfg, proxies: proxies, readers: make(chan struct{}, cfg.historyMax)}
+}
+
+func rateLimited(w http.ResponseWriter, wait time.Duration) bool {
+	if wait <= 0 {
+		return false
+	}
+	w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
+	writeError(w, http.StatusTooManyRequests, "api_rate_limited", "Слишком много запросов. Повторите позже.")
+	return true
+}
+
+func (l *apiLimits) historyRequest(w http.ResponseWriter, r *http.Request, owner string, report bool) (*http.Request, func()) {
+	now := time.Now()
+	counter, limit, timeout := &l.history, l.cfg.history, l.cfg.historyTimeout
+	if report {
+		counter, limit, timeout = &l.reports, l.cfg.reports, l.cfg.reportTimeout
+	}
+	if rateLimited(w, counter.take(owner, limit, now)) {
+		return nil, nil
+	}
+	select {
+	case l.readers <- struct{}{}:
+		ctx, cancel := context.WithTimeout(r.Context(), timeout)
+		return r.WithContext(ctx), func() { cancel(); <-l.readers }
+	default:
+		rateLimited(w, time.Second)
+		return nil, nil
+	}
+}
+
+func historyTimedOut(w http.ResponseWriter, r *http.Request) bool {
+	if r.Context().Err() != context.DeadlineExceeded {
+		return false
+	}
+	writeError(w, http.StatusGatewayTimeout, "history_timeout", "Истекло время ожидания ответа истории.")
+	return true
+}

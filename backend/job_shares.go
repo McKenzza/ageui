@@ -98,6 +98,17 @@ func (a *application) findSharedJob(ctx context.Context, key jobShareKey) (*shar
 		}
 	}
 
+	if l := a.limits; l != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, l.cfg.historyTimeout)
+		defer cancel()
+		select {
+		case l.readers <- struct{}{}:
+			defer func() { <-l.readers }()
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	if a.historyArchive.useIndex("") {
 		var result *sharedJob
 		err := a.historyArchive.visitRecords(ctx, key.owner, historyJobKey{key.id, key.submitted}, "", false,
