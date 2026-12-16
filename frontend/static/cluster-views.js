@@ -54,6 +54,7 @@ const queueNameToOpen = params.get("queue");
 const nodeNameToOpen = params.get("node");
 let pendingDetails = queueNameToOpen ? { panel: queuesPanel, name: queueNameToOpen } :
   nodeNameToOpen ? { panel: nodesPanel, name: nodeNameToOpen } : undefined;
+let linkedPanel = pendingDetails?.panel;
 
 function slotUsage(slots) {
   return slots?.total_slots > 0 ? slots.used_slots / slots.total_slots : undefined;
@@ -313,6 +314,14 @@ for (const tab of tabs) {
       document.getElementById(candidate.getAttribute("aria-controls")).hidden = !selected;
     }
     const panel = document.getElementById(tab.getAttribute("aria-controls"));
+    if (linkedPanel && panel !== linkedPanel) {
+      linkedPanel = undefined;
+      pendingDetails = undefined;
+      const url = new URL(location.href);
+      url.searchParams.delete("node");
+      url.searchParams.delete("queue");
+      window.history.replaceState(window.history.state, "", url);
+    }
     if (!pendingDetails) saveFilter("cluster-view", panel.id);
     if (panel === nodesPanel) updateNodes();
     if (panel.dataset.catalog && (!catalogs.has(panel) || ["catalogUnavailable", "nodeSnapshotUnavailable"].includes(catalogs.get(panel)))) {

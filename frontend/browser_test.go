@@ -44,7 +44,7 @@ func TestHistoryInBrowser(t *testing.T) {
 		width      int
 	}{
 		{"500", "/", 500}, {"1366", "/", 1366}, {"filter reload", "/?test=filter-reload", 1366},
-		{"archive report", "/?test=archive", 500}, {"queue link", "/?queue=compute.q", 1366}, {"node link", "/?node=node1.example.org", 500},
+		{"archive report", "/?test=archive", 500}, {"queue link", "/?queue=compute.q&source=events", 1366}, {"node link", "/?node=node1.example.org&source=events", 500},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			output := dumpBrowserPage(t, server.URL+tc.path, tc.width)

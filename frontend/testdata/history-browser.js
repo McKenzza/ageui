@@ -260,6 +260,13 @@ window.addEventListener("load", async () => {
   try {
     await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
     const linked = new URLSearchParams(location.search);
+    if (sessionStorage.getItem("test-linked-tab-reload")) {
+      sessionStorage.removeItem("test-linked-tab-reload");
+      assert(!get("#events-view").hidden && !get("#node-details").open && !get("#queue-details").open,
+        "reload reopened the linked card instead of restoring the selected tab");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (linked.has("queue") || linked.has("node")) {
       const kind = linked.has("queue") ? "queue" : "node";
       await waitFor(() => get(`#${kind}-details`).open, `linked ${kind} card did not open`);
@@ -267,7 +274,13 @@ window.addEventListener("load", async () => {
       assert(get(`#${kind}-details-heading`).textContent === expected, `wrong linked ${kind} card opened`);
       assert(document.title === (kind === "queue" ? "Queues · AgeUI" : "Nodes · AgeUI"),
         "deep link did not set the browser tab title");
-      document.body.dataset.browserResult = "passed";
+      get(`#${kind}-details .job-details-header button`).click();
+      get('[aria-controls="events-view"]').click();
+      const updated = new URLSearchParams(location.search);
+      assert(!updated.has("queue") && !updated.has("node") && updated.get("source") === "events",
+        "switching tabs did not clear the deep link while preserving other parameters");
+      sessionStorage.setItem("test-linked-tab-reload", kind);
+      location.reload();
       return;
     }
     if (archiveFixture) {
