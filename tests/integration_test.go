@@ -34,7 +34,7 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 	stopBackend, backendLog := start(t, backend, "--listen", backendAddr, "--access-url", allowedOrigin,
 		"--ldap-uri", ldapURL, "--ldap-user-dn", "uid={username},ou=people,dc=example,dc=org",
 		"--sge-root", root, "--sge-cell", "default", "--use-tls=false",
-		"--node-extra-complexes=gpu,license_eda",
+		"--node-extra-complexes=gpu,license_eda", "--login-attempts-per-ip=2",
 		"--db-driver=sqlite", "--db-sqlite-path="+filepath.Join(t.TempDir(), "metrics.sqlite"),
 		"--metrics-write", "--metrics-cluster-id=integration")
 	_, frontendLog := start(t, frontend, "--listen", frontendAddr, "--backend-url", "http://"+backendAddr,
@@ -127,6 +127,13 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		if !strings.Contains(header.Get("Set-Cookie"), "HttpOnly") {
 			t.Fatal("login did not set an HttpOnly session cookie")
 		}
+
+		throttled, throttleBody := do(t, http.MethodPost, "/api/login", allowedOrigin, credentials, http.StatusTooManyRequests)
+		if throttled.Get("Retry-After") == "" || throttled.Get("Set-Cookie") != "" ||
+			!strings.Contains(string(throttleBody), "login_rate_limited") {
+			t.Fatalf("unexpected throttled response: %v %s", throttled, throttleBody)
+		}
+		do(t, http.MethodGet, "/api/jobs", "", nil, http.StatusOK)
 
 		for _, metric := range []struct{ query, field string }{
 			{"kind=queue&name=compute.q", `"used_slots":12`},

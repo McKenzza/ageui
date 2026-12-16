@@ -159,3 +159,43 @@ func dumpBrowserPage(t *testing.T, url string, width int) string {
 	}
 	return string(output)
 }
+
+func TestLoginThrottleInBrowser(t *testing.T) {
+	files, err := fs.Sub(assets, "static")
+	if err != nil {
+		t.Fatal(err)
+	}
+	login, err := fs.ReadFile(files, "login.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/", http.FileServer(http.FS(files)))
+	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, strings.Replace(string(login), "</head>", `<script>
+ window.addEventListener("load",()=>{
+ const form=document.querySelector(".login-form");
+ const button=form.querySelector("button");
+ const message=document.querySelector(".login-error");
+ const observer=new MutationObserver(()=>{
+ if(button.disabled && message.textContent.includes("2 s")) document.body.dataset.throttled="yes";
+ if(document.body.dataset.throttled && !button.disabled && !message.textContent) document.body.dataset.ready="yes";
+ });
+ observer.observe(form,{childList:true,subtree:true,attributes:true});
+ form.elements.username.value="viewer";
+ form.elements.password.value="test";
+ form.requestSubmit();
+ });
+ </script></head>`, 1))
+	})
+	mux.HandleFunc("POST /api/login", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "2")
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	if !strings.Contains(dumpBrowserPage(t, server.URL+"/login", 500), `data-ready="yes"`) {
+		t.Fatal("login did not show the countdown and re-enable submission")
+	}
+}

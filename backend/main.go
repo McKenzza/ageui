@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +29,7 @@ const (
 )
 
 type application struct {
+	logins          loginLimiter
 	authenticate    func(username, password string) (bool, error)
 	origin          string
 	secure          bool
@@ -267,7 +269,14 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 		writeError(w, http.StatusBadRequest, "missing_credentials", "Введите имя пользователя и пароль.")
 		return
 	}
-	ok, err := a.authenticate(user[0], password[0])
+	ok, err, retry := a.limitedLogin(r, user[0], password[0])
+	if retry > 0 {
+		seconds := int((retry + time.Second - 1) / time.Second)
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		logging.RequestLogger(r.Context()).InfoContext(r.Context(), "ldap_login", "result", "rate_limited", "retry_after", seconds)
+		writeError(w, http.StatusTooManyRequests, "login_rate_limited", "Слишком много попыток входа. Повторите позже.")
+		return
+	}
 	if err != nil {
 		attrs := append([]any{"result", "directory_unavailable"}, ldapFailureAttrs(err)...)
 		logging.RequestLogger(r.Context()).WarnContext(r.Context(), "ldap_login", attrs...)
@@ -352,7 +361,7 @@ func main() {
 	updatedAt := time.Now()
 	cache := &jobCache{byOwner: initialJobs, byQueue: summarizeQueueJobs(initialJobs), query: engine.jobs, lastRefresh: updatedAt, updatedAt: updatedAt}
 	go cache.refreshInBackground(ctx)
-	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails,
+	app := &application{logins: loginLimiter{config: cfg.login}, authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails,
 		liveJobs: engine.jobsFor, changeJob: engine.changeJob, queues: queues, queueCatalogOK: queueCatalogOK, nodes: nodes,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL, nodeExtraComplexes: cfg.nodeExtraComplexes}
 	app.historyArchive, err = openHistoryArchive(ctx, cfg.metrics, cfg.historyArchiveDir)

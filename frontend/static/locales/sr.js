@@ -572,6 +572,7 @@ export default {
   "invalid_form": "Образац за пријаву није исправан.",
   "missing_credentials": "Унесите корисничко име и лозинку.",
   "invalid_credentials": "Корисничко име или лозинка нису исправни.",
+  "login_rate_limited": "Previše pokušaja prijave. Pokušajte ponovo za {seconds} s.",
   "ldap_unavailable": "LDAP директоријум је привремено недоступан.",
   "forbidden": "Захтев је одбијен.",
   "internal_error": "Интерна грешка сервера."

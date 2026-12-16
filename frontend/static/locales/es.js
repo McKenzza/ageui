@@ -572,6 +572,7 @@ export default {
   "invalid_form": "Formulario de inicio de sesión inválido.",
   "missing_credentials": "Introduce el usuario y la contraseña.",
   "invalid_credentials": "El usuario o la contraseña son incorrectos.",
+  "login_rate_limited": "Demasiados intentos de inicio de sesión. Inténtalo en {seconds} s.",
   "ldap_unavailable": "El directorio LDAP no está disponible temporalmente.",
   "forbidden": "Se rechazó la solicitud.",
   "internal_error": "Error interno del servidor."

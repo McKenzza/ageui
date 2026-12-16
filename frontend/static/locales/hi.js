@@ -572,6 +572,7 @@ export default {
   "invalid_form": "साइन इन फ़ॉर्म अमान्य है।",
   "missing_credentials": "अपना उपयोगकर्ता नाम और पासवर्ड दर्ज करें।",
   "invalid_credentials": "उपयोगकर्ता नाम या पासवर्ड गलत है।",
+  "login_rate_limited": "साइन इन के बहुत अधिक प्रयास हुए। {seconds} सेकंड बाद दोबारा प्रयास करें।",
   "ldap_unavailable": "LDAP डायरेक्टरी अस्थायी रूप से उपलब्ध नहीं है।",
   "forbidden": "अनुरोध अस्वीकार कर दिया गया।",
   "internal_error": "सर्वर में आंतरिक त्रुटि हुई।"

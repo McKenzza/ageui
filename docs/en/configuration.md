@@ -9,6 +9,10 @@ Configure the services with command-line flags or environment variables. Flags t
 | `AGEUI_LDAP_URI` | `--ldap-uri` | Yes | `ldap://ldap.example.org` | Directory endpoint. `ldaps://` requires TLS to be enabled. |
 | `AGEUI_LDAP_USER_DN` | `--ldap-user-dn` | Yes | `uid={username},ou=People,dc=example,dc=org` | DN template. The backend substitutes the submitted username for `{username}` and binds as that user. |
 | `AGEUI_LDAP_CA_FILE` | `--ldap-ca-file` | No | `/path/to/ldap-ca.pem` | PEM file for the trusted LDAP certificate authority. Defaults to the system trust store. |
+| `AGEUI_LOGIN_ATTEMPTS_PER_IP` | `--login-attempts-per-ip` | No | `10` | Login attempts per IP per minute, including successful ones. |
+| `AGEUI_LOGIN_FAILURES_PER_USER` | `--login-failures-per-user` | No | `5` | Failed sign-ins per username per minute across all addresses. |
+| `AGEUI_LDAP_MAX_CONCURRENT` | `--ldap-max-concurrent` | No | `20` | Concurrent LDAP authentications per backend process. |
+| `AGEUI_LOGIN_TRUSTED_PROXIES` | `--login-trusted-proxies` | No | `127.0.0.1,::1` | Comma-separated trusted frontend IPs. An empty value disables trust in the forwarded header. |
 | `AGEUI_USETLS` | `--use-tls` | No | `true` | Defaults to `true`. With TLS enabled, `ldap://` uses StartTLS and `ldaps://` establishes TLS immediately. |
 | `AGEUI_LOG_LEVEL` | `--log-level` | No | `INFO` | Minimum level for JSON logs. Accepts `DEBUG`, `INFO`, `WARN`, and `ERROR`. |
 | `AGEUI_BACKEND_LISTEN` | `--listen` | No | `127.0.0.1:8001` | API listen address. |
@@ -18,6 +22,12 @@ Configure the services with command-line flags or environment variables. Flags t
 | `SGE_ROOT` | `--sge-root` | Yes | `/path/to/SGE_ROOT` | Absolute path to a Grid Engine installation accessible to the backend. Used to read jobs from Grid Engine. |
 | `SGE_CELL` | `--sge-cell` | No | `default` | Grid Engine cell name. When unset, `qstat` uses the `default` cell. |
 | `AGEUI_NODE_EXTRA_COMPLEXES` | `--node-extra-complexes` | No | `gpu,gpu_model,versionOS` | Comma-separated Grid Engine resource names. No extra resources are requested by default. An empty flag value clears the environment setting. |
+
+### Login limits
+
+The table shows the defaults. All three limits must be positive integers. Counters are local to each backend process and reset on restart. The fixed one-minute windows start at the first admitted attempt per IP and first credential failure per username. Only the counter key ignores case and surrounding whitespace. LDAP connection failures do not count as invalid credentials. In-flight checks temporarily reserve username capacity. When a limit is reached, the backend immediately returns `429` with `Retry-After` in seconds. Existing sessions remain active.
+
+The backend accepts a single IP in `X-Forwarded-For` only from a trusted peer. For a separate frontend host, specify its actual source address, for example `--login-trusted-proxies=192.0.2.10`. Only trust proxies that replace incoming headers. The AgeUI frontend forwards its immediate peer address. Clients behind shared NAT or another proxy in front of AgeUI may share an IP limit.
 
 ### Local job history archive
 

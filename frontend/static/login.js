@@ -10,16 +10,33 @@ const errors = new Set([
   "ldap_unavailable", "forbidden", "internal_error",
 ]);
 let messageKey = "";
+let retryUntil = 0;
 
 function showMessage(key) {
   messageKey = key;
-  message.textContent = t(key);
+  message.textContent = t(key, { seconds: Math.max(0, Math.ceil((retryUntil - Date.now()) / 1000)) });
+}
+
+function waitForRetry(seconds) {
+  retryUntil = Date.now() + seconds * 1000;
+  showMessage("login_rate_limited");
+  const timer = setInterval(() => {
+    if (Date.now() < retryUntil) {
+      showMessage("login_rate_limited");
+      return;
+    }
+    clearInterval(timer);
+    retryUntil = 0;
+    showMessage("");
+    submit.disabled = false;
+  }, 1000);
 }
 
 document.addEventListener("languagechange", () => showMessage(messageKey));
 
 form.addEventListener("submit", async event => {
   event.preventDefault();
+  if (submit.disabled) return;
   showMessage("");
   for (const field of form.querySelectorAll("input[required]")) {
     if (!field.value) {
@@ -43,11 +60,16 @@ form.addEventListener("submit", async event => {
       location.replace(token ? `/s#${token}` : "/");
       return;
     }
+    if (response.status === 429) {
+      const seconds = Number(response.headers.get("Retry-After"));
+      waitForRetry(Number.isInteger(seconds) && seconds > 0 && seconds <= 60 ? seconds : 1);
+      return;
+    }
     const result = await response.json();
     showMessage(errors.has(result.code) ? result.code : "loginFailed");
   } catch {
     showMessage("networkFailed");
   } finally {
-    submit.disabled = false;
+    if (!retryUntil) submit.disabled = false;
   }
 });

@@ -572,6 +572,7 @@ export default {
   "invalid_form": "Некорректная форма входа.",
   "missing_credentials": "Введите имя пользователя и пароль.",
   "invalid_credentials": "Неверное имя пользователя или пароль.",
+  "login_rate_limited": "Слишком много попыток входа. Повторите через {seconds} с.",
   "ldap_unavailable": "Каталог LDAP временно недоступен.",
   "forbidden": "Запрос отклонён.",
   "internal_error": "Внутренняя ошибка сервера."

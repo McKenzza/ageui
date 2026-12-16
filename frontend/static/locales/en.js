@@ -572,6 +572,7 @@ export default {
   "invalid_form": "Invalid sign-in form.",
   "missing_credentials": "Enter your username and password.",
   "invalid_credentials": "Incorrect username or password.",
+  "login_rate_limited": "Too many sign-in attempts. Try again in {seconds} s.",
   "ldap_unavailable": "The LDAP directory is temporarily unavailable.",
   "forbidden": "The request was rejected.",
   "internal_error": "Internal server error."

@@ -34,7 +34,7 @@
       <h2 id="endpoints">Endpoints</h2>
       <dl>
         <dt><code>POST /api/login</code></dt>
-        <dd>Send <code>username</code> and <code>password</code> as <code>application/x-www-form-urlencoded</code>. Returns <code>204</code> and sets the session cookie.</dd>
+        <dd>Send <code>username</code> and <code>password</code> as <code>application/x-www-form-urlencoded</code>. Returns <code>204</code> and sets the session cookie. When throttled, returns <code>429</code> with <code>Retry-After</code> in seconds.</dd>
         <dt><code>POST /api/logout</code></dt>
         <dd>Ends the session and clears its cookie. Returns <code>204</code>.</dd>
         <dt><code>GET /api/jobs</code></dt>

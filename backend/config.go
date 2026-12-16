@@ -16,6 +16,7 @@ import (
 )
 
 type backendConfig struct {
+	login                           loginConfig
 	ldapURI, ldapUserDN, ldapCAFile string
 	accessURL, listen               string
 	sgeRoot, sgeCell                string
@@ -61,12 +62,16 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	logLevel := flags.String("log-level", os.Getenv("AGEUI_LOG_LEVEL"), "Minimum log level: DEBUG, INFO, WARN, ERROR")
 	nodeExtraComplexes := flags.String("node-extra-complexes", os.Getenv("AGEUI_NODE_EXTRA_COMPLEXES"),
 		"Comma-separated Grid Engine resource names to show in node details")
+	resolveLogin := cfg.login.register(flags)
 	cfg.metrics.registerFlags(flags)
 	if err := flags.Parse(args); err != nil {
 		return cfg, err
 	}
 	if flags.NArg() != 0 {
 		return cfg, fmt.Errorf("unexpected positional arguments")
+	}
+	if err := resolveLogin(); err != nil {
+		return cfg, err
 	}
 	level, err := logging.ConfiguredLevel(*logLevel)
 	if err != nil {

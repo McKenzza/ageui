@@ -572,6 +572,7 @@ export default {
   "invalid_form": "登录表单无效。",
   "missing_credentials": "请输入用户名和密码。",
   "invalid_credentials": "用户名或密码不正确。",
+  "login_rate_limited": "登录尝试次数过多，请在 {seconds} 秒后重试。",
   "ldap_unavailable": "LDAP 目录暂时不可用。",
   "forbidden": "请求被拒绝。",
   "internal_error": "服务器内部错误。"
