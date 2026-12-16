@@ -318,6 +318,7 @@ export default {
   "nodesTab": "Узлы",
   "eventsTab": "События",
   "eventsScope": "Изменения в кластере и состояние сбора данных.",
+  "historyCalendarDates": "Даты завершения",
   "eventsDate": "Даты событий",
   "eventsToday": "Сегодня",
   "eventsYesterday": "Вчера",

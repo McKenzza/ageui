@@ -318,6 +318,7 @@ export default {
   "nodesTab": "Nodos",
   "eventsTab": "Eventos",
   "eventsScope": "Cambios en el clúster y estado de la recopilación de datos.",
+  "historyCalendarDates": "Fechas de finalización",
   "eventsDate": "Fechas de eventos",
   "eventsToday": "Hoy",
   "eventsYesterday": "Ayer",

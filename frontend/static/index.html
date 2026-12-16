@@ -150,6 +150,7 @@
             <strong>0</strong>
           </button>
         </div>
+        <div id="history-calendar" hidden></div>
       </div>
       <div class="cluster-content">
         <nav class="job-view-tabs" aria-label="Job views" data-i18n-aria="jobViews">
@@ -222,8 +223,6 @@
             <label class="mobile-filter-wide"><span data-i18n="historySearch">Job ID or name</span><input type="search" name="q" maxlength="64"></label>
             <label><span data-i18n="queue">Queue</span><input type="search" name="queue" maxlength="64"></label>
             <label><span data-i18n="node">Compute node</span><input type="search" name="node" maxlength="64"></label>
-            <label><span data-i18n="historyEndedFrom">Ended from</span><input type="date" name="ended_from"></label>
-            <label><span data-i18n="historyEndedThrough">Ended through</span><input type="date" name="ended_before"></label>
             <label class="mobile-filter-wide"><span data-i18n="historyResult">Record result</span>
               <select name="result">
                 <option value="" data-i18n="historyAnyResult">Any result</option>
@@ -232,16 +231,13 @@
               </select>
             </label>
             <div class="history-filter-buttons mobile-filter-wide">
-              <button type="submit" id="history-apply-filters" class="icon-button filter-apply"
-                      data-i18n-aria="historyApplyFilters" aria-label="Apply filters">
-                <span class="semantic-icon icon-check" aria-hidden="true"></span>
-              </button>
               <button type="button" id="history-clear-filters" class="icon-button filter-reset"
                       data-i18n-aria="resetFilters" aria-label="Reset filters" aria-disabled="true">
                 <span class="semantic-icon icon-eraser" aria-hidden="true"></span>
               </button>
             </div>
           </form>
+          <p class="calendar-range-status" id="history-calendar-status" role="status"></p>
           <p class="history-note" id="history-status" role="status"></p>
           <div class="table-wrap" tabindex="0" role="region" aria-label="Job history" data-i18n-aria="historyTitle">
             <table class="jobs-table history-table" role="table">
@@ -488,28 +484,7 @@
       <div class="cluster-intro">
         <h1 id="events-heading" data-i18n="eventsTab">Events</h1>
         <p class="intro" data-i18n="eventsScope">Changes in the cluster and the status of data collection.</p>
-        <div class="events-calendar">
-          <div class="events-calendar-heading">
-            <h2 data-i18n="eventsDate">Event dates</h2>
-            <button type="button" id="reset-events-date" class="icon-button filter-reset"
-                    data-i18n-aria="eventsResetDate" aria-label="Clear selected dates" disabled>
-              <span class="semantic-icon icon-eraser" aria-hidden="true"></span>
-            </button>
-          </div>
-          <div class="events-calendar-presets">
-            <button type="button" data-events-preset="today" aria-pressed="false" data-i18n="eventsToday">Today</button>
-            <button type="button" data-events-preset="yesterday" aria-pressed="false" data-i18n="eventsYesterday">Yesterday</button>
-            <button type="button" data-events-preset="week" aria-pressed="false" data-i18n="eventsLastWeek">Last 7 days</button>
-            <button type="button" data-events-preset="days30" aria-pressed="false" data-i18n="eventsLast30Days">Last 30 days</button>
-            <button type="button" data-events-preset="month" aria-pressed="false" data-i18n="eventsThisMonth">This month</button>
-            <button type="button" data-events-preset="previousMonth" aria-pressed="false" data-i18n="eventsLastMonth">Last month</button>
-          </div>
-          <div class="events-calendar-controls">
-            <select id="events-month" data-i18n-aria="eventsMonth" aria-label="Month"></select>
-            <select id="events-year" data-i18n-aria="eventsYear" aria-label="Year"></select>
-          </div>
-          <div id="events-calendar-grid" class="events-calendar-grid"></div>
-        </div>
+        <div id="events-calendar"></div>
       </div>
       <div class="cluster-content">
         <div class="history-filters mobile-filter-grid">
@@ -523,11 +498,35 @@
           </label>
           <label><span data-i18n="eventsObject">Object</span><input id="events-object" type="search"></label>
         </div>
-        <p id="events-calendar-status" role="status"></p>
+        <p class="calendar-range-status" id="events-calendar-status" role="status"></p>
         <p id="events-status" role="status"></p>
         <div id="events-feed"></div>
       </div>
     </section>
+    <template id="date-range-calendar-template">
+        <div class="events-calendar">
+          <div class="events-calendar-heading">
+            <h2 data-calendar-heading></h2>
+            <button type="button" data-calendar-reset class="icon-button filter-reset"
+                    data-i18n-aria="eventsResetDate" aria-label="Clear selected dates" disabled>
+              <span class="semantic-icon icon-eraser" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div class="events-calendar-presets">
+            <button type="button" data-calendar-preset="today" aria-pressed="false" data-i18n="eventsToday">Today</button>
+            <button type="button" data-calendar-preset="yesterday" aria-pressed="false" data-i18n="eventsYesterday">Yesterday</button>
+            <button type="button" data-calendar-preset="week" aria-pressed="false" data-i18n="eventsLastWeek">Last 7 days</button>
+            <button type="button" data-calendar-preset="days30" aria-pressed="false" data-i18n="eventsLast30Days">Last 30 days</button>
+            <button type="button" data-calendar-preset="month" aria-pressed="false" data-i18n="eventsThisMonth">This month</button>
+            <button type="button" data-calendar-preset="previousMonth" aria-pressed="false" data-i18n="eventsLastMonth">Last month</button>
+          </div>
+          <div class="events-calendar-controls">
+            <select data-calendar-month data-i18n-aria="eventsMonth" aria-label="Month"></select>
+            <select data-calendar-year data-i18n-aria="eventsYear" aria-label="Year"></select>
+          </div>
+          <div data-calendar-grid class="events-calendar-grid"></div>
+        </div>
+    </template>
     <noscript><p>Enable JavaScript to view jobs.</p></noscript>
   </main>
   <footer class="jobs-footer">

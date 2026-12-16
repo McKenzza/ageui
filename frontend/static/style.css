@@ -1608,7 +1608,8 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .events-calendar-grid button[aria-current="date"] { border-color: var(--field-border); }
 .events-calendar-grid button[aria-pressed="true"] { background: var(--selected); }
 .events-calendar-grid button.events-calendar-endpoint { background: #335cc1; color: white; }
-#events-calendar-status { margin-block: .5rem 0; font-size: .875rem; }
+.calendar-range-status { margin-block: .5rem 0; font-size: .875rem; }
+#history-calendar-status { margin-inline: .65rem; }
 
 .events-calendar-presets {
   display: grid;

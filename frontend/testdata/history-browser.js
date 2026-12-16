@@ -354,7 +354,9 @@ window.addEventListener("load", async () => {
       const queueOption = get('#queue-filter input[value="compute.q"]');
       const historyForm = get("#history-filters");
       const search = historyForm.elements.q;
-      const through = historyForm.elements.ended_before;
+      const calendar = get("#history-calendar");
+      const last30Days = calendar.querySelector('[data-calendar-preset="days30"]');
+      const yesterday = calendar.querySelector('[data-calendar-preset="yesterday"]');
       const nodesTab = get('[aria-controls="nodes-view"]');
       const queuesTab = get('[aria-controls="queues-view"]');
       const queueSearch = get("#queue-name-search");
@@ -372,8 +374,10 @@ window.addEventListener("load", async () => {
         jobSlots.querySelector('input[value="4"]').click();
         get("#show-job-history").click();
         search.value = "sample";
-        through.value = "2026-12-13";
-        historyForm.requestSubmit();
+        assert(last30Days.getAttribute("aria-pressed") === "true", "last 30 days was not selected by default");
+        yesterday.click();
+        search.dispatchEvent(new Event("input", { bubbles: true }));
+        await waitFor(() => historyRequests.at(-1)?.get("q") === "sample", "history filter did not apply automatically");
         queuesTab.click();
         await waitFor(() => get('#queues-view input[value="compute.q"]'), "queue options did not load");
         get('#queues-view input[value="compute.q"]').click();
@@ -398,10 +402,15 @@ window.addEventListener("load", async () => {
         assert(status.getAttribute("aria-pressed") === "true" && queueOption.checked &&
           jobSearch.value === "36" && [...jobSlots.querySelectorAll("input:checked")].map(input => input.value).join() === "2,4",
           "active job filters did not survive reload");
-        assert(!get("#job-history").hidden && search.value === "sample" && through.value === "2026-12-13",
+        assert(!get("#job-history").hidden && search.value === "sample" && yesterday.getAttribute("aria-pressed") === "true",
           "history view and filters did not survive reload");
+        const today = new Date();
+        const endOfYesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+        const startOfYesterday = new Date(endOfYesterday);
+        startOfYesterday.setDate(startOfYesterday.getDate() - 1);
         assert(historyRequests.some(params => params.get("q") === "sample" &&
-          params.get("ended_before") === String(new Date(2026, 11, 14).getTime() / 1000)),
+          params.get("ended_from") === String(startOfYesterday.getTime() / 1000) &&
+          params.get("ended_before") === String(endOfYesterday.getTime() / 1000)),
         "restored history filters were missing from the request");
         await waitFor(() => get('#node-queue-filter input[value="batch.q"]') &&
           nodeReset.getAttribute("aria-disabled") === "false", "node reset did not activate");
@@ -425,11 +434,12 @@ window.addEventListener("load", async () => {
           !jobSlots.querySelector("input:checked") && jobReset.getAttribute("aria-disabled") === "true", "job reset did not clear all job filters");
         get("#show-job-history").click();
         get("#history-clear-filters").click();
+        calendar.querySelector("[data-calendar-reset]").click();
         sessionStorage.setItem("test-filter-reload", "cleared");
         location.reload();
         return;
       }
-      assert(search.value === "" && through.value === "" &&
+      assert(search.value === "" && calendar.querySelector("[data-calendar-reset]").disabled &&
         historyRequests.length > 0 && historyRequests.every(params => !params.has("q") && !params.has("ended_before")),
       "cleared history filters returned after reload");
       assert(status.getAttribute("aria-pressed") === "false" && !queueOption.checked &&
@@ -702,12 +712,11 @@ window.addEventListener("load", async () => {
     }
     assertMobileFilters(['#history-filters [name="queue"]', '#history-filters [name="node"]'],
       ['#history-filters [name="q"]', '#history-filters [name="result"]']);
-    assertMobileFilters(['#history-filters [name="ended_from"]', '#history-filters [name="ended_before"]'], []);
-    const historyApply = get("#history-apply-filters");
+    assert(!get('#history-filters input[type="date"]') && !get("#history-calendar").hidden,
+      "history date filters were not moved to the calendar");
     const historyReset = get("#history-clear-filters");
-    assert(historyApply.getBoundingClientRect().top === historyReset.getBoundingClientRect().top &&
-      historyApply.querySelector(".icon-check") && historyReset.querySelector(".icon-eraser"),
-      "history action icons did not align in one row");
+    assert(!get("#history-apply-filters") && historyReset.querySelector(".icon-eraser"),
+      "history should only show the reset button");
     for (const control of get("#history-filters").querySelectorAll("input, select")) {
       assert(control.previousElementSibling.getBoundingClientRect().bottom <= control.getBoundingClientRect().top,
         "history filter label was not above its control");
@@ -715,7 +724,7 @@ window.addEventListener("load", async () => {
     const historySearch = get('#history-filters [name="q"]');
     historySearch.value = "sample";
     assert(!hasFilterOutline(historySearch), "editing history filters showed an outline before applying");
-    historyApply.click();
+    historySearch.dispatchEvent(new Event("input", { bubbles: true }));
     await waitFor(() => Boolean(trigger()) && historyRequests.at(-1)?.get("q") === "sample", "filter was not applied");
     assert(historyRequests.at(-1).get("cursor") === "expanded", "filter lost the expanded history snapshot");
     assert(hasFilterOutline(historySearch) && !hasFilterOutline(get('#history-filters [name="node"]')),

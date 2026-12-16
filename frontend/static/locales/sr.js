@@ -318,6 +318,7 @@ export default {
   "nodesTab": "Čvorovi",
   "eventsTab": "Događaji",
   "eventsScope": "Promene u klasteru i stanje prikupljanja podataka.",
+  "historyCalendarDates": "Datumi završetka",
   "eventsDate": "Datumi događaja",
   "eventsToday": "Danas",
   "eventsYesterday": "Juče",

@@ -1,3 +1,4 @@
+import { dateKey, mountDateRangeCalendar } from "./date-range-calendar.js";
 import { readFilter, saveFilter } from "./filter-state.js";
 import { bindFilterReset } from "./filter-picker.js";
 import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
@@ -11,6 +12,7 @@ const history = document.querySelector("#job-history");
 const activeButton = document.querySelector("#show-active-jobs");
 const historyButton = document.querySelector("#show-job-history");
 const limit = document.querySelector("#history-limit");
+const calendar = document.querySelector("#history-calendar");
 const filtersForm = document.querySelector("#history-filters");
 const rows = document.querySelector("#history-rows");
 const status = document.querySelector("#history-status");
@@ -45,6 +47,8 @@ let reportRows;
 let reportMessage = "";
 let reportRequest;
 
+let dateRange;
+let historyFilterTimer;
 let appliedFilters = new URLSearchParams();
 let page;
 let loadedSnapshot = "";
@@ -135,7 +139,7 @@ async function loadPageCount() {
   const controller = new AbortController();
   countRequest = controller;
   renderPagination(false);
-  const params = new URLSearchParams(appliedFilters);
+  const params = historyRequestParams();
   params.set("limit", limit.value);
   params.set("cursor", loadedSnapshot);
   try {
@@ -162,7 +166,7 @@ async function load(targetPage, cursor, { older = false, seek = false } = {}) {
   statusKey = "historyLoading";
   render();
 
-  const params = new URLSearchParams(appliedFilters);
+  const params = historyRequestParams();
   params.set("limit", limit.value);
   params.set("pagination", "cursor");
   if (older) params.set("older", "1");
@@ -232,65 +236,71 @@ function reloadHistory() {
 function showHistory(show) {
   active.hidden = show;
   history.hidden = !show;
+  calendar.hidden = !show;
   activeButton.setAttribute("aria-pressed", String(!show));
   historyButton.setAttribute("aria-pressed", String(show));
   if (show && !page && !request) void reloadHistory();
   else updateFooter();
 }
 
-function historyFilterParams(values) {
-  const filters = new URLSearchParams();
-  for (const [name, rawValue] of values) {
-    const value = rawValue.trim();
-    if (!value) continue;
-    if (name === "ended_from" || name === "ended_before") {
-      const date = new Date(`${value}T00:00:00`);
-      if (name === "ended_before") date.setDate(date.getDate() + 1);
-      filters.set(name, String(date.getTime() / 1000));
-    } else {
-      filters.set(name, value);
-    }
+function historyRequestParams() {
+  const params = new URLSearchParams(appliedFilters);
+  if (dateRange.from) params.set("ended_from", String(dateRange.from.getTime() / 1000));
+  if (dateRange.to) {
+    const end = new Date(dateRange.to);
+    end.setDate(end.getDate() + 1);
+    params.set("ended_before", String(end.getTime() / 1000));
   }
-  return filters;
+  return params;
+}
+
+function savedCalendarDate(value) {
+  if (!/^\d{8}$/.test(value ?? "")) return undefined;
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(4, 6));
+  const day = Number(value.slice(6, 8));
+  const date = new Date(year, month - 1, day);
+  return dateKey(date) === Number(value) ? date : undefined;
 }
 
 const updateHistoryReset = bindFilterReset(document.querySelector("#history-clear-filters"), () => {
   filtersForm.reset();
-  applyHistoryFilters(new FormData(filtersForm));
+  applyHistoryFilters();
 });
 
 function syncHistoryReset() {
   updateHistoryReset(appliedFilters.size > 0 || [...new FormData(filtersForm).values()].some(Boolean));
 }
 
-attachTooltip(document.querySelector("#history-apply-filters"), { label: () => t("historyApplyFilters") });
-filtersForm.addEventListener("input", syncHistoryReset);
-
 function updateHistoryFilters(values) {
-  appliedFilters = historyFilterParams(values);
+  appliedFilters = new URLSearchParams([...values].map(([name, value]) => [name, value.trim()])
+    .filter(([, value]) => value));
   syncHistoryReset();
   for (const control of filtersForm.elements) {
     if (control.name) control.toggleAttribute("data-filter-active", appliedFilters.has(control.name));
   }
 }
 
-function applyHistoryFilters(values) {
-  updateHistoryFilters(values);
-  saveFilter("history-filters", new URLSearchParams([...values].filter(([, value]) => value.trim())).toString());
+function applyHistoryFilters() {
+  clearTimeout(historyFilterTimer);
+  updateHistoryFilters(new FormData(filtersForm));
+  saveFilter("history-filters", appliedFilters.toString());
   void resetHistory(loadedSnapshot);
 }
 
+filtersForm.addEventListener("input", event => {
+  syncHistoryReset();
+  clearTimeout(historyFilterTimer);
+  if (event.target instanceof HTMLSelectElement) {
+    applyHistoryFilters();
+  } else {
+    historyFilterTimer = setTimeout(applyHistoryFilters, 250);
+  }
+});
+
 filtersForm.addEventListener("submit", event => {
   event.preventDefault();
-  const values = new FormData(filtersForm);
-  const from = values.get("ended_from");
-  const through = values.get("ended_before");
-  if (from && through && from > through) {
-    statusKey = "historyInvalidDates";
-    render();
-    return;
-  }
-  applyHistoryFilters(values);
+  applyHistoryFilters();
 });
 
 activeButton.addEventListener("click", () => {
@@ -449,6 +459,27 @@ document.addEventListener("languagechange", () => {
   renderArchiveStatus();
   renderReport();
 });
+
+const storedRange = readFilter("history-date-range");
+const savedRange = new URLSearchParams(storedRange);
+const savedFrom = savedCalendarDate(savedRange.get("from"));
+const savedTo = savedCalendarDate(savedRange.get("to"));
+const initialRange = savedRange.has("preset")
+  ? { preset: savedRange.get("preset") }
+  : savedFrom && savedTo && savedFrom <= savedTo ? { from: savedFrom, to: savedTo }
+  : storedRange === "all" ? {} : { preset: "days30" };
+dateRange = mountDateRangeCalendar(calendar, document.querySelector("#history-calendar-status"),
+  "historyCalendarDates", range => {
+    dateRange = range;
+    const saved = new URLSearchParams();
+    if (range.preset) saved.set("preset", range.preset);
+    else if (range.from && range.to) {
+      saved.set("from", String(dateKey(range.from)));
+      saved.set("to", String(dateKey(range.to)));
+    }
+    saveFilter("history-date-range", saved.toString() || "all");
+    void resetHistory(loadedSnapshot);
+  }, initialRange);
 
 const savedFilters = new URLSearchParams(readFilter("history-filters"));
 for (const control of filtersForm.elements) {

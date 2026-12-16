@@ -318,6 +318,7 @@ export default {
   "nodesTab": "节点",
   "eventsTab": "事件",
   "eventsScope": "集群变化和数据采集状态。",
+  "historyCalendarDates": "完成日期",
   "eventsDate": "事件日期",
   "eventsToday": "今天",
   "eventsYesterday": "昨天",

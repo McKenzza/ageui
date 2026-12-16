@@ -318,6 +318,7 @@ export default {
   "nodesTab": "नोड",
   "eventsTab": "इवेंट",
   "eventsScope": "क्लस्टर में बदलाव और डेटा संग्रह की स्थिति।",
+  "historyCalendarDates": "समाप्ति की तारीखें",
   "eventsDate": "इवेंट की तारीखें",
   "eventsToday": "आज",
   "eventsYesterday": "कल",
