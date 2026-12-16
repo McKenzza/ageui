@@ -225,7 +225,7 @@ type nodeStatusCache struct {
 	totalQueueMemory queueMemory
 }
 
-func (cache *nodeStatusCache) refresh(ctx context.Context, engine *gridEngine, extraComplexes []string, collect func(context.Context, time.Time, []nodeStatus)) {
+func (cache *nodeStatusCache) refresh(ctx context.Context, engine *gridEngine, extraComplexes []string, collect func(context.Context, time.Time, []nodeStatus), events *eventFeed) {
 	ticker := time.NewTicker(nodeRefreshInterval)
 	defer ticker.Stop()
 	for {
@@ -237,6 +237,9 @@ func (cache *nodeStatusCache) refresh(ctx context.Context, engine *gridEngine, e
 			return
 		}
 		cache.record(nodes, err)
+		if ctx.Err() == nil {
+			events.observe(ctx, time.Now(), "qhost", nodes, err)
+		}
 		if err != nil {
 			slog.WarnContext(ctx, "grid_engine_node_status_failed", "error", err)
 		} else if collect != nil {

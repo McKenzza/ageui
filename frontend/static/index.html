@@ -9,6 +9,7 @@
   <script type="module" src="/jobs.js"></script>
   <script type="module" src="/history.js"></script>
   <script type="module" src="/cluster-views.js"></script>
+  <script type="module" src="/events.js"></script>
 </head>
 <body class="jobs-page">
   <header class="topbar">
@@ -486,7 +487,37 @@
     <section id="events-view" class="cluster-view" aria-labelledby="events-heading" hidden>
       <div class="cluster-intro">
         <h1 id="events-heading" data-i18n="eventsTab">Events</h1>
-        <p class="intro" data-i18n="eventsPending">The cluster event feed is not yet available.</p>
+        <p class="intro" data-i18n="eventsScope">Changes in the cluster and the status of data collection.</p>
+        <div class="events-calendar">
+          <div class="events-calendar-heading">
+            <h2 data-i18n="eventsDate">Event dates</h2>
+            <button type="button" id="reset-events-date" class="icon-button filter-reset"
+                    data-i18n-aria="eventsResetDate" aria-label="Clear selected dates" disabled>
+              <span class="semantic-icon icon-eraser" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div class="events-calendar-controls">
+            <select id="events-month" data-i18n-aria="eventsMonth" aria-label="Month"></select>
+            <select id="events-year" data-i18n-aria="eventsYear" aria-label="Year"></select>
+          </div>
+          <div id="events-calendar-grid" class="events-calendar-grid"></div>
+          <p id="events-calendar-status" role="status"></p>
+        </div>
+      </div>
+      <div class="cluster-content">
+        <div class="history-filters mobile-filter-grid">
+          <label><span data-i18n="eventsType">Event type</span>
+            <select id="events-type">
+              <option value="" data-i18n="eventsAll">All events</option>
+              <option value="node" data-i18n="nodesTab">Nodes</option>
+              <option value="queue" data-i18n="queuesTab">Queues</option>
+              <option value="poll" data-i18n="eventsCollection">Data collection</option>
+            </select>
+          </label>
+          <label><span data-i18n="eventsObject">Object</span><input id="events-object" type="search"></label>
+        </div>
+        <p id="events-status" role="status"></p>
+        <div id="events-feed"></div>
       </div>
     </section>
     <noscript><p>Enable JavaScript to view jobs.</p></noscript>

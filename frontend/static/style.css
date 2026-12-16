@@ -1540,3 +1540,72 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .job-share-record-note { color: var(--muted); font-size: .875rem; }
 
 .shared-job .job-details-trigger { overflow-wrap: anywhere; }
+
+.events-feed {
+  list-style: none;
+  padding: 0;
+  margin-block: 1rem;
+}
+.events-date { margin-block: 1.25rem .25rem; }
+.events-feed > li {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 12rem) minmax(0, 1fr);
+  gap: .5rem;
+  align-items: baseline;
+  padding: .75rem .5rem;
+  border-block-end: 1px solid currentColor;
+  border-block-end-color: color-mix(in srgb, currentColor 20%, transparent);
+}
+.events-feed time { font-variant-numeric: tabular-nums; }
+.events-feed summary { cursor: pointer; overflow-wrap: anywhere; }
+.events-feed details p { margin-block: .5rem 0; }
+
+.events-feed code { overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .events-feed > li { grid-template-columns: 5.5rem minmax(0, 1fr); }
+  .events-feed details { grid-column: 2; }
+}
+
+.events-calendar {
+  margin-block: 1rem 1.5rem;
+  padding-block-start: .55rem;
+  border-block-start: 1px solid var(--field-border);
+}
+.events-calendar-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.events-calendar-heading h2 { margin: 0; font-size: 1rem; }
+.events-calendar-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .35rem;
+  margin-block: .4rem;
+}
+.events-calendar-controls select { min-inline-size: 0; }
+.events-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+}
+.events-calendar-weekday {
+  padding-block: .3rem;
+  font-size: .75rem;
+  overflow: hidden;
+}
+.events-calendar-grid button {
+  min-block-size: 2rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: .2rem;
+  background: transparent;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.events-calendar-grid button:hover,
+.events-calendar-grid button[aria-current="date"] { border-color: var(--field-border); }
+.events-calendar-grid button[aria-pressed="true"] { background: var(--selected); }
+.events-calendar-grid button.events-calendar-endpoint { background: #335cc1; color: white; }
+#events-calendar-status { margin-block: .5rem 0; font-size: .875rem; }

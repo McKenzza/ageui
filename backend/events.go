@@ -1,0 +1,233 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const eventFeedLimit = 500
+
+type clusterEvent struct {
+	At     time.Time `json:"at"`
+	Object string    `json:"object"`
+	Kind   string    `json:"kind"`
+	Source string    `json:"source"`
+	Before string    `json:"before,omitempty"`
+	After  string    `json:"after,omitempty"`
+}
+
+type observedNode struct {
+	status nodeStatus
+	misses int
+}
+
+type eventFeed struct {
+	mu          sync.Mutex
+	nodes       map[string]observedNode
+	failures    map[string]time.Time
+	recent      []clusterEvent
+	db          *sql.DB
+	cluster     string
+	schemaReady bool
+}
+
+func (f *eventFeed) observe(ctx context.Context, at time.Time, source string, nodes []nodeStatus, pollErr error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var events []clusterEvent
+	add := func(kind, object, before, after string) {
+		events = append(events, clusterEvent{at, object, kind, source, before, after})
+	}
+	failedAt := f.failures[source]
+	if pollErr != nil {
+		if failedAt.IsZero() {
+			if f.failures == nil {
+				f.failures = make(map[string]time.Time)
+			}
+			f.failures[source] = at
+			add("poll_failed", source, "", "")
+		}
+	} else {
+		if !failedAt.IsZero() {
+			delete(f.failures, source)
+			add("poll_recovered", source, "", strconv.FormatInt(int64(at.Sub(failedAt)/time.Second), 10))
+		}
+		if source == "qhost" {
+			f.compareNodes(nodes, add)
+		}
+	}
+	f.recent = append(f.recent, events...)
+	if len(f.recent) > eventFeedLimit {
+		f.recent = slices.Clone(f.recent[len(f.recent)-eventFeedLimit:])
+	}
+	if len(f.recent) == 0 || f.db == nil {
+		return
+	}
+	dbCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := f.save(dbCtx, f.recent); err != nil {
+		slog.WarnContext(ctx, "cluster_events_storage_failed", "error_type", fmt.Sprintf("%T", err))
+		return
+	}
+	f.recent = nil
+}
+
+func (f *eventFeed) compareNodes(nodes []nodeStatus, add func(string, string, string, string)) {
+	initial := f.nodes == nil
+	next := make(map[string]observedNode, len(nodes))
+	for _, node := range nodes {
+		previous, found := f.nodes[node.Name]
+		next[node.Name] = observedNode{status: node}
+		switch {
+		case !found:
+			if !initial {
+				add("node_added", node.Name, "", "")
+			}
+		case previous.misses == 2:
+			add("node_returned", node.Name, "", "")
+		default:
+			compareNodeQueues(previous.status, node, add)
+		}
+	}
+	for name, previous := range f.nodes {
+		if _, found := next[name]; found {
+			continue
+		}
+		if previous.misses < 2 {
+			previous.misses++
+			if previous.misses == 2 {
+				add("node_missing", name, "", "")
+				previous.status = nodeStatus{}
+			}
+		}
+		next[name] = previous
+	}
+	f.nodes = next
+}
+
+func configuredSlots(queues []nodeQueue) (int, bool) {
+	total := 0
+	for _, queue := range queues {
+		if queue.Total == nil {
+			return 0, false
+		}
+		total += *queue.Total
+	}
+	return total, len(queues) != 0
+}
+
+func compareNodeQueues(previous, current nodeStatus, add func(string, string, string, string)) {
+	before, beforeOK := configuredSlots(previous.Queues)
+	after, afterOK := configuredSlots(current.Queues)
+	if beforeOK && afterOK && before != after {
+		add("slots_changed", current.Name, strconv.Itoa(before), strconv.Itoa(after))
+	}
+	states := make(map[string]string, len(previous.Queues))
+	for _, queue := range previous.Queues {
+		if queue.State != nil {
+			states[queue.Name] = *queue.State
+		}
+	}
+	for _, queue := range current.Queues {
+		state, found := states[queue.Name]
+		if found && queue.State != nil && state != *queue.State {
+			name := queue.Name
+			if !strings.Contains(name, "@") {
+				name += "@" + current.Name
+			}
+			add("queue_changed", name, state, *queue.State)
+		}
+	}
+}
+
+func (f *eventFeed) ensureSchema(ctx context.Context) error {
+	if f.schemaReady {
+		return nil
+	}
+	_, err := f.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS ageui_cluster_events (
+		cluster_id TEXT NOT NULL, observed_at BIGINT NOT NULL, object_name TEXT NOT NULL,
+		kind TEXT NOT NULL, source TEXT NOT NULL, previous_value TEXT NOT NULL, current_value TEXT NOT NULL
+	)`)
+	if err != nil {
+		return err
+	}
+	_, err = f.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS ageui_cluster_events_time
+		ON ageui_cluster_events (cluster_id, observed_at)`)
+	f.schemaReady = err == nil
+	return err
+}
+
+func (f *eventFeed) save(ctx context.Context, events []clusterEvent) error {
+	if err := f.ensureSchema(ctx); err != nil {
+		return err
+	}
+	tx, err := f.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, event := range events {
+		_, err := tx.ExecContext(ctx, `INSERT INTO ageui_cluster_events
+			(cluster_id, observed_at, object_name, kind, source, previous_value, current_value)
+			VALUES ($1,$2,$3,$4,$5,$6,$7)`, f.cluster, event.At.UnixNano(), event.Object,
+			event.Kind, event.Source, event.Before, event.After)
+		if err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (f *eventFeed) list(ctx context.Context) ([]clusterEvent, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	events := make([]clusterEvent, 0)
+	if f.db == nil {
+		events = append(events, f.recent...)
+		slices.Reverse(events)
+		return events, nil
+	}
+	if err := f.ensureSchema(ctx); err != nil {
+		return nil, err
+	}
+	rows, err := f.db.QueryContext(ctx, `SELECT observed_at, object_name, kind, source, previous_value, current_value
+		FROM ageui_cluster_events WHERE cluster_id = $1 ORDER BY observed_at DESC, object_name, kind LIMIT $2`, f.cluster, eventFeedLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var event clusterEvent
+		var ns int64
+		if err := rows.Scan(&ns, &event.Object, &event.Kind, &event.Source, &event.Before, &event.After); err != nil {
+			return nil, err
+		}
+		event.At = time.Unix(0, ns).UTC()
+		events = append(events, event)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	events = append(events, f.recent...)
+	slices.SortStableFunc(events, func(a, b clusterEvent) int { return b.At.Compare(a.At) })
+	return events[:min(len(events), eventFeedLimit)], nil
+}
+
+func (a *application) serveEvents(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	events, err := a.events.list(ctx)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "events_unavailable", "Лента событий недоступна.")
+		return
+	}
+	writeJSON(w, http.StatusOK, events)
+}

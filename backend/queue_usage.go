@@ -142,7 +142,7 @@ func (cache *queueUsageCache) record(slots map[string]queueSlots, err error) {
 	}
 }
 
-func (cache *queueUsageCache) refresh(ctx context.Context, engine *gridEngine, collect func(context.Context, time.Time, map[string]queueSlots)) {
+func (cache *queueUsageCache) refresh(ctx context.Context, engine *gridEngine, collect func(context.Context, time.Time, map[string]queueSlots), events *eventFeed) {
 	ticker := time.NewTicker(queueUsageInterval)
 	defer ticker.Stop()
 	for {
@@ -152,6 +152,9 @@ func (cache *queueUsageCache) refresh(ctx context.Context, engine *gridEngine, c
 		timedOut := queryCtx.Err() == context.DeadlineExceeded
 		cancel()
 		cache.record(slots, err)
+		if ctx.Err() == nil {
+			events.observe(ctx, time.Now(), "qstat -g c", nil, err)
+		}
 		duration := float64(time.Since(started)) / float64(time.Millisecond)
 		if err == nil {
 			slog.DebugContext(ctx, "grid_engine_queue_usage_refreshed", "duration_ms", duration, "queue_count", len(slots))

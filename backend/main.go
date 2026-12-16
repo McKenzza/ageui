@@ -51,6 +51,7 @@ type application struct {
 	metricsEnabled  bool
 	metrics         *metricsStore
 	shares          *jobShareStore
+	events          eventFeed
 }
 
 func (a *application) cookie(value string, maxAge int) *http.Cookie {
@@ -94,6 +95,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	jobActionID, jobActionRoute := strings.CutSuffix(jobDetailsID, "/actions")
 	jobActionRoute = r.Method == http.MethodPost && jobDetailsRoute && jobActionRoute && jobActionID != "" && !strings.Contains(jobActionID, "/")
 	jobDetailsRoute = r.Method == http.MethodGet && !jobHistory && jobDetailsRoute && jobDetailsID != "" && !strings.Contains(jobDetailsID, "/")
+	events := r.Method == http.MethodGet && r.URL.Path == "/api/events"
 	queueList := r.Method == http.MethodGet && r.URL.Path == "/api/queues"
 	queueUsage := r.Method == http.MethodGet && r.URL.Path == "/api/queues/usage"
 	queueHosts := r.Method == http.MethodGet && r.URL.Path == "/api/queues/hosts"
@@ -105,13 +107,17 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		(r.Method == http.MethodGet || r.Method == http.MethodPost || r.Method == http.MethodDelete)
 	shareResolve := r.URL.Path == "/api/job-shares/resolve" && r.Method == http.MethodPost
 	switch {
-	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || jobHistory || historyImport || historyReport || jobHistoryDetails || jobDetailsRoute || jobActionRoute || metricsHistory || shareManagement || shareResolve:
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || jobHistory || historyImport || historyReport || jobHistoryDetails || jobDetailsRoute || jobActionRoute || metricsHistory || shareManagement || shareResolve || events:
 		if r.Method != http.MethodGet && r.Header.Get("Origin") != a.origin {
 			writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
 			return
 		}
 		if !signedIn {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
+			return
+		}
+		if events {
+			a.serveEvents(w, r)
 			return
 		}
 		if shareManagement || shareResolve {
@@ -359,10 +365,18 @@ func main() {
 		queueCollector, nodeCollector = app.collectQueueMetrics, app.collectNodeMetrics
 		go app.metrics.maintain(ctx)
 	}
+	app.events.cluster = cfg.metrics.clusterID
+	app.events.db, err = openDatabase(cfg.metrics, true)
+	if err != nil {
+		logger.Warn("cluster_events_database_open_failed")
+	}
+	if app.events.db != nil {
+		defer app.events.db.Close()
+	}
 	go app.sessions.cleanup(ctx)
-	go app.queueUsage.refresh(ctx, engine, queueCollector)
+	go app.queueUsage.refresh(ctx, engine, queueCollector, &app.events)
 	go app.queueHosts.refresh(ctx, cfg.sgeRoot, cfg.sgeCell)
-	go app.nodeStatus.refresh(ctx, engine, cfg.nodeExtraComplexes, nodeCollector)
+	go app.nodeStatus.refresh(ctx, engine, cfg.nodeExtraComplexes, nodeCollector, &app.events)
 	server := &http.Server{
 		Addr: cfg.listen, Handler: logging.Access(logger, app, true),
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),
