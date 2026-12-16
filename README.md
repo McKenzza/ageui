@@ -19,7 +19,7 @@ The **Jobs** view puts clickable status counts beside the active job table. Each
 ![Desktop Jobs view with status counts, queue and node filters, and a table of active jobs](docs/screenshots/active-jobs.png)
 
 <details>
-<summary>Queue and node previews</summary>
+<summary>Queue, node, and event previews</summary>
 
 The **Queues** view shows aggregate slot usage and the total number of active jobs beside per-queue slot, CPU, and memory usage.
 
@@ -27,7 +27,11 @@ The **Queues** view shows aggregate slot usage and the total number of active jo
 
 The **Nodes** view pairs cluster-wide CPU and memory charts with host cards that show availability, resource utilization, and slot usage. The desktop screenshot shows the first 12 cards, sorted by logical processor count.
 
-![Desktop Nodes view with availability counts, CPU and RAM charts, and a grid of compute and GPU hosts](docs/screenshots/nodes.png)
+![Desktop Nodes view with availability counts, CPU and RAM charts, and a grid of compute host cards](docs/screenshots/nodes.png)
+
+The **Events** view groups cluster changes by date. The calendar and filters narrow the feed, and event links open the corresponding node or queue card.
+
+![Desktop Events view with a date range calendar, two days of events, and an expanded slot change](docs/screenshots/events.png)
 
 </details>
 
@@ -36,6 +40,7 @@ The **Nodes** view pairs cluster-wide CPU and memory charts with host cards that
 | Jobs | [PNG](docs/screenshots/active-jobs.png) | [PNG](docs/screenshots/active-jobs-dark.png) | [PNG](docs/screenshots/active-jobs-mobile.png) | [PNG](docs/screenshots/active-jobs-mobile-dark.png) |
 | Queues | [PNG](docs/screenshots/queues.png) | [PNG](docs/screenshots/queues-dark.png) | [PNG](docs/screenshots/queues-mobile.png) | [PNG](docs/screenshots/queues-mobile-dark.png) |
 | Nodes | [PNG](docs/screenshots/nodes.png) | [PNG](docs/screenshots/nodes-dark.png) | [PNG](docs/screenshots/nodes-mobile.png) | [PNG](docs/screenshots/nodes-mobile-dark.png) |
+| Events | [PNG](docs/screenshots/events.png) | [PNG](docs/screenshots/events-dark.png) | [PNG](docs/screenshots/events-mobile.png) | [PNG](docs/screenshots/events-mobile-dark.png) |
 
 ## Prerequisites
 
