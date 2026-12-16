@@ -496,12 +496,19 @@
               <span class="semantic-icon icon-eraser" aria-hidden="true"></span>
             </button>
           </div>
+          <div class="events-calendar-presets">
+            <button type="button" data-events-preset="today" aria-pressed="false" data-i18n="eventsToday">Today</button>
+            <button type="button" data-events-preset="yesterday" aria-pressed="false" data-i18n="eventsYesterday">Yesterday</button>
+            <button type="button" data-events-preset="week" aria-pressed="false" data-i18n="eventsLastWeek">Last 7 days</button>
+            <button type="button" data-events-preset="days30" aria-pressed="false" data-i18n="eventsLast30Days">Last 30 days</button>
+            <button type="button" data-events-preset="month" aria-pressed="false" data-i18n="eventsThisMonth">This month</button>
+            <button type="button" data-events-preset="previousMonth" aria-pressed="false" data-i18n="eventsLastMonth">Last month</button>
+          </div>
           <div class="events-calendar-controls">
             <select id="events-month" data-i18n-aria="eventsMonth" aria-label="Month"></select>
             <select id="events-year" data-i18n-aria="eventsYear" aria-label="Year"></select>
           </div>
           <div id="events-calendar-grid" class="events-calendar-grid"></div>
-          <p id="events-calendar-status" role="status"></p>
         </div>
       </div>
       <div class="cluster-content">
@@ -516,6 +523,7 @@
           </label>
           <label><span data-i18n="eventsObject">Object</span><input id="events-object" type="search"></label>
         </div>
+        <p id="events-calendar-status" role="status"></p>
         <p id="events-status" role="status"></p>
         <div id="events-feed"></div>
       </div>

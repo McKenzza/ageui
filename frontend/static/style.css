@@ -1609,3 +1609,20 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .events-calendar-grid button[aria-pressed="true"] { background: var(--selected); }
 .events-calendar-grid button.events-calendar-endpoint { background: #335cc1; color: white; }
 #events-calendar-status { margin-block: .5rem 0; font-size: .875rem; }
+
+.events-calendar-presets {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .25rem;
+  margin-block: .4rem;
+}
+.events-calendar-presets button {
+  min-block-size: 2rem;
+  border-color: var(--field-border);
+  background: var(--surface);
+  color: var(--text);
+  padding: .3rem .25rem;
+  font-size: .8125rem;
+  line-height: 1.2;
+}
+.events-calendar-presets button[aria-pressed="true"] { background: #335cc1; color: white; }

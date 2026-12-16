@@ -1,6 +1,7 @@
 import { t } from "./i18n.js";
 
 const panel = document.querySelector("#events-view");
+const presets = document.querySelectorAll("[data-events-preset]");
 const monthSelect = document.querySelector("#events-month");
 const yearSelect = document.querySelector("#events-year");
 const calendarGrid = document.querySelector("#events-calendar-grid");
@@ -26,6 +27,7 @@ let month = today.getMonth();
 let year = today.getFullYear();
 let rangeStart = null;
 let rangeEnd = null;
+let selectedPreset = "";
 let events = [];
 let statusKey = "";
 let loading = false;
@@ -33,6 +35,22 @@ let refreshTimer;
 
 function dateKey(date) {
   return date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+}
+
+function presetRange(preset, now) {
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const day = now.getDate();
+  const date = (offset = 0) => new Date(year, month, day + offset);
+
+  switch (preset) {
+    case "today": return [date(), date()];
+    case "yesterday": return [date(-1), date(-1)];
+    case "week": return [date(-6), date()];
+    case "days30": return [date(-29), date()];
+    case "month": return [new Date(year, month, 1), new Date(year, month + 1, 0)];
+    case "previousMonth": return [new Date(year, month - 1, 1), new Date(year, month, 0)];
+  }
 }
 
 function renderCalendar(focusDay) {
@@ -76,6 +94,7 @@ function renderCalendar(focusDay) {
     if (key === dateKey(today)) button.setAttribute("aria-current", "date");
     if (endpoint) button.classList.add("events-calendar-endpoint");
     button.addEventListener("click", () => {
+      selectedPreset = "";
       if (!rangeStart || rangeEnd) {
         rangeStart = date;
         rangeEnd = null;
@@ -92,6 +111,9 @@ function renderCalendar(focusDay) {
   }
 
   calendarGrid.replaceChildren(grid);
+  for (const button of presets) {
+    button.setAttribute("aria-pressed", String(selectedPreset === button.dataset.eventsPreset));
+  }
   resetDate.disabled = !rangeStart;
   calendarStatus.textContent = rangeEnd
     ? t("eventsRange", { from: dateFormat.format(rangeStart), to: dateFormat.format(rangeEnd) })
@@ -198,7 +220,18 @@ yearSelect.addEventListener("change", () => {
   year = Number(yearSelect.value);
   renderCalendar();
 });
+for (const button of presets) {
+  button.addEventListener("click", () => {
+    selectedPreset = button.dataset.eventsPreset;
+    [rangeStart, rangeEnd] = presetRange(selectedPreset, new Date());
+    month = rangeEnd.getMonth();
+    year = rangeEnd.getFullYear();
+    renderCalendar();
+    renderEvents();
+  });
+}
 resetDate.addEventListener("click", () => {
+  selectedPreset = "";
   rangeStart = null;
   rangeEnd = null;
   renderCalendar();
