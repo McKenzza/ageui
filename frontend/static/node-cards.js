@@ -25,6 +25,15 @@ export function queueName(queue) {
   return queue.name.split("@")[0];
 }
 
+function complexSortValue(value) {
+  const text = value?.trim();
+  if (!text || /^(?:NONE|-NA-|-)$/i.test(text)) return undefined;
+  const ratio = /^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/.exec(text);
+  if (ratio && Number(ratio[2]) > 0) return Number(ratio[1]) / Number(ratio[2]);
+  const numeric = Number(text);
+  return memoryBytes(text) ?? (Number.isFinite(numeric) ? numeric : text);
+}
+
 function filteredNodes(panel, nodes, language, availabilityByName, queuePicker) {
   const collator = new Intl.Collator(language);
   const architectureFilter = panel.querySelector("#node-architecture-filter");
@@ -33,10 +42,13 @@ function filteredNodes(panel, nodes, language, availabilityByName, queuePicker) 
 
   const search = panel.querySelector("#node-name-search").value.trim().toLowerCase();
   const field = panel.querySelector("#node-sort-by").value;
+  const complex = field.startsWith("extra:") ? field.slice(6) : "";
+  const compareValues = complex ? new Intl.Collator(language, { numeric: true }).compare : collator.compare;
   const direction = panel.querySelector("#node-sort-order").value === "desc" ? -1 : 1;
   const selectedQueues = queuePicker.selected;
   const architecture = architectureFilter.value;
   const valueFor = node => {
+    if (complex) return complexSortValue(node.extra_resources?.[complex]?.value);
     switch (field) {
       case "status": return availabilityRank[availabilityByName.get(node.name)];
       case "queue": return node.queues.map(queueName).sort(collator.compare)[0];
@@ -51,6 +63,13 @@ function filteredNodes(panel, nodes, language, availabilityByName, queuePicker) 
       case "ram_utilization": {
         const used = memoryBytes(node.memory_used);
         const total = memoryBytes(node.memory_total);
+        return used !== undefined && total > 0 ? used / total : undefined;
+      }
+      case "swap_total": return memoryBytes(node.complexes?.swap_total);
+      case "swap_used": return memoryBytes(node.complexes?.swap_used);
+      case "swap_utilization": {
+        const used = memoryBytes(node.complexes?.swap_used);
+        const total = memoryBytes(node.complexes?.swap_total);
         return used !== undefined && total > 0 ? used / total : undefined;
       }
       case "memory_total": return memoryBytes(node.memory_total);
@@ -70,7 +89,10 @@ function filteredNodes(panel, nodes, language, availabilityByName, queuePicker) 
       const byName = collator.compare(a.node.name, b.node.name);
       if (a.value === undefined) return b.value === undefined ? byName : 1;
       if (b.value === undefined) return -1;
-      const comparison = typeof a.value === "number" ? a.value - b.value : collator.compare(a.value, b.value);
+      const aNumeric = typeof a.value === "number";
+      const bNumeric = typeof b.value === "number";
+      if (aNumeric !== bNumeric) return aNumeric ? -1 : 1;
+      const comparison = aNumeric ? a.value - b.value : compareValues(a.value, b.value);
       return direction * comparison || byName;
     }).map(entry => entry.node);
 }

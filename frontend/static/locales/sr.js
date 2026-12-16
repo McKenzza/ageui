@@ -272,6 +272,7 @@ export default {
   "complexFreeRAM": "Slobodna RAM memorija",
   "complexFreeRAMHelp": "Neiskorišćena fizička memorija koju prijavljuje čvor.",
   "complexSchedulerMemoryHelp": "Količina memorije koju Grid Engine može da ponudi zadacima koji traže m_mem_free.",
+  "nodeSwapUtilization": "Iskorišćenost swap prostora",
   "complexSwapTotal": "Ukupan swap",
   "complexSwapTotalHelp": "Ukupan swap prostor konfigurisan na čvoru.",
   "complexSwapUsed": "Iskorišćen swap",

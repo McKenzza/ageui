@@ -97,6 +97,8 @@ window.fetch = async (input, options) => {
         }, {
           name: "node2.example.org", architecture: "lx-arm64", processors: 64, cpu_percent: 0, load: "80.126",
           memory_used: "480G", memory_total: "900G", m_mem_free: { value: "1T" },
+          complexes: { swap_used: "3.8G", swap_total: "4G" },
+          extra_resources: { gpu: { value: "12", scope: "hc" } },
           queues: [{ name: "batch.q", state: "", used_slots: 0, total_slots: 16 }],
         }, {
           name: "node3.example.org", queues: [],
@@ -1370,10 +1372,10 @@ window.addEventListener("load", async () => {
     await waitFor(() => !get("#node-details").open, "the second node dialog did not close");
     const names = () => [...document.querySelectorAll(".node-card h2")].map(heading => heading.textContent).join();
     const groups = [...document.querySelectorAll("#node-sort-by optgroup")];
-    assert(groups.map(group => group.label).join("|") === "General|Cantidades y capacidad|Utilización",
+    assert(groups.map(group => group.label).join("|") === "General|Cantidades y capacidad|Utilización|Recursos adicionales",
       "node sort groups were not localized");
     assert(groups.map(group => [...group.querySelectorAll("option")].map(option => option.value).join()).join("|") ===
-      "name,status,queue|processors,memory_total,memory_free,used_slots|cpu_percent,ram_utilization,slot_utilization",
+      "name,status,queue|processors,memory_total,memory_free,swap_total,swap_used,used_slots|cpu_percent,ram_utilization,swap_utilization,slot_utilization|extra:gpu,extra:license_eda,extra:missing_complex",
       "node sort options are not in the expected groups");
     const selectNodeOption = (id, value) => {
       const field = get(id);
@@ -1390,6 +1392,10 @@ window.addEventListener("load", async () => {
       ["ram_utilization", "node1,node2,node3", "node2,node1,node3"],
       ["memory_total", "node2,node1,node3", "node1,node2,node3"],
       ["memory_free", "node1,node2,node3", "node2,node1,node3"],
+      ["swap_total", "node2,node1,node3", "node1,node2,node3"],
+      ["swap_used", "node1,node2,node3", "node2,node1,node3"],
+      ["swap_utilization", "node1,node2,node3", "node2,node1,node3"],
+      ["extra:gpu", "node1,node2,node3", "node2,node1,node3"],
     ]) {
       selectNodeOption("#node-sort-by", field);
       selectNodeOption("#node-sort-order", "asc");
@@ -1425,6 +1431,10 @@ window.addEventListener("load", async () => {
     assert(swap.textContent.includes("2G / 8G") && swap.querySelector("meter").max === 8 * 1024 ** 3 &&
       swap.previousElementSibling.textContent.includes("RAM"),
       "swap was not shown on a separate scale below RAM");
+    assert(getComputedStyle(swap).borderBlockStartStyle === "none" &&
+      getComputedStyle(swap.querySelector("meter")).getPropertyValue("--usage-fill").includes("color-mix") &&
+      cardFor("node2").querySelector('.node-card-swap meter[data-usage="high"]'),
+      "swap did not use a neutral meter without a separator and warn at high utilization");
     assert(computeCard.lastElementChild.matches(".node-card-extra-metrics") &&
       computeCard.lastElementChild.querySelector("dd").textContent === "2",
       "custom metrics did not appear under the bars");

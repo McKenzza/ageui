@@ -272,6 +272,7 @@ export default {
   "complexFreeRAM": "Свободная RAM",
   "complexFreeRAMHelp": "Свободная физическая память по данным узла.",
   "complexSchedulerMemoryHelp": "Объём памяти, который Grid Engine может выделить задаче с запросом m_mem_free.",
+  "nodeSwapUtilization": "Утилизация swap",
   "complexSwapTotal": "Всего swap",
   "complexSwapTotalHelp": "Общий объём swap, настроенный на узле.",
   "complexSwapUsed": "Занято swap",

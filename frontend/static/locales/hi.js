@@ -272,6 +272,7 @@ export default {
   "complexFreeRAM": "खाली RAM",
   "complexFreeRAMHelp": "नोड द्वारा बताई गई खाली भौतिक मेमोरी।",
   "complexSchedulerMemoryHelp": "m_mem_free का अनुरोध करने वाले कार्यों को Grid Engine जितनी मेमोरी दे सकता है।",
+  "nodeSwapUtilization": "स्वैप उपयोग",
   "complexSwapTotal": "कुल स्वैप",
   "complexSwapTotalHelp": "नोड पर कॉन्फ़िगर किया गया कुल स्वैप।",
   "complexSwapUsed": "उपयोग में स्वैप",

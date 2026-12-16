@@ -1226,9 +1226,13 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 }
 .node-card-load[data-high] { color: var(--error-text); font-weight: 700; }
 .node-card-load-warning { margin-inline-end: .3rem; }
-.node-card-swap {
-  border-block-start: 1px solid var(--divider);
-  padding-block-start: .45rem;
+.node-card-swap { color: var(--muted); }
+.node-card-swap .usage-meter[data-usage="low"] {
+  --usage-fill: color-mix(in srgb, var(--muted) 52%, var(--usage-track));
+}
+.node-card-swap:has(.usage-meter[data-usage="high"]) > span:last-of-type {
+  color: var(--error-text);
+  font-weight: 700;
 }
 .node-card-extra-metrics {
   display: grid;

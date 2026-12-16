@@ -35,6 +35,7 @@ const nodeMetricPicker = createFilterPicker(nodesPanel.querySelector("#node-metr
     name === "swap" ? "Swap" : name === "nodeSlotUsage" ? t("slots") : t(name),
   optionGroup: name => name.startsWith("extra:") ? "nodeDetailExtraResources" : "nodeSortGeneral",
 });
+const nodeSortComplexes = document.querySelector("#node-sort-complexes");
 const queueOverview = queuesPanel.querySelector(".queue-overview");
 let queueUsage;
 let queueSummary;
@@ -369,6 +370,15 @@ function updateNodes() {
   if (nodeSnapshot !== undefined) {
     const extras = nodeSnapshot.extra_complexes ??
       [...new Set(nodeSnapshot.nodes.flatMap(node => Object.keys(node.extra_resources ?? {})))];
+    const complexOptions = extras.map(name => `extra:${name}`);
+    if (complexOptions.length !== nodeSortComplexes.children.length ||
+        complexOptions.some((value, i) => value !== nodeSortComplexes.children[i].value)) {
+      const sort = nodeSortComplexes.parentElement;
+      const selectedSort = sort.value;
+      nodeSortComplexes.replaceChildren(...extras.map((name, i) => new Option(name, complexOptions[i])));
+      if (complexOptions.includes(selectedSort)) sort.value = selectedSort;
+    }
+    nodeSortComplexes.hidden = !extras.length;
     nodeMetricPicker.update([...nodeMetricDefaults, "swap", ...extras.map(name => `extra:${name}`)]);
     renderNodeCards(nodesPanel, nodeSnapshot, nodeQueuePicker, selectedNodeAvailability, nodeMetricPicker.selected);
   }

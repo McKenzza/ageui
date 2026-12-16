@@ -272,6 +272,7 @@ export default {
   "complexFreeRAM": "RAM libre",
   "complexFreeRAMHelp": "Memoria física sin usar que informa el nodo.",
   "complexSchedulerMemoryHelp": "Memoria que Grid Engine puede ofrecer a los trabajos que solicitan m_mem_free.",
+  "nodeSwapUtilization": "Uso de swap",
   "complexSwapTotal": "Swap total",
   "complexSwapTotalHelp": "Espacio de swap total configurado en el nodo.",
   "complexSwapUsed": "Swap usado",

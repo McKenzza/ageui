@@ -272,6 +272,7 @@ export default {
   "complexFreeRAM": "Free RAM",
   "complexFreeRAMHelp": "Unused physical memory reported by the host.",
   "complexSchedulerMemoryHelp": "Amount of memory Grid Engine can offer to jobs requesting m_mem_free.",
+  "nodeSwapUtilization": "Swap utilization",
   "complexSwapTotal": "Total swap",
   "complexSwapTotalHelp": "Total swap space configured on the host.",
   "complexSwapUsed": "Used swap",

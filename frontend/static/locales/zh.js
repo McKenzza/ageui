@@ -272,6 +272,7 @@ export default {
   "complexFreeRAM": "空闲 RAM",
   "complexFreeRAMHelp": "节点报告的空闲物理内存。",
   "complexSchedulerMemoryHelp": "Grid Engine 可向请求 m_mem_free 的作业提供的内存量。",
+  "nodeSwapUtilization": "交换空间利用率",
   "complexSwapTotal": "交换空间总量",
   "complexSwapTotalHelp": "节点配置的交换空间总量。",
   "complexSwapUsed": "已用交换空间",
