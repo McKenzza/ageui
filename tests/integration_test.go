@@ -364,6 +364,7 @@ test "$#" = 1 && test "$1" = 42
 		"--sge-root", root, "--sge-cell", "default", "--use-tls=true", "--db-driver=none",
 		"--ldap-ca-file", filepath.Join(dir, "ca.pem"), "--tls-cert-file", filepath.Join(dir, "cert.pem"), "--tls-key-file", filepath.Join(dir, "key.pem"))
 	t.Setenv("AGEUI_TLS_ENABLE", "true")
+	t.Setenv("AGEUI_HSTS_ENABLE", "true")
 	t.Setenv("AGEUI_TLS_ADDRESS", frontendAddr)
 	t.Setenv("AGEUI_TLS_CERT_FILE", filepath.Join(dir, "cert.pem"))
 	t.Setenv("AGEUI_TLS_KEY_FILE", filepath.Join(dir, "key.pem"))
@@ -435,6 +436,9 @@ test "$#" = 1 && test "$1" = 42
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
+	if resp.Header.Get("Strict-Transport-Security") != "max-age=31536000" || len(resp.Header.Values("X-Content-Type-Options")) != 1 || resp.Header.Get("Referrer-Policy") != "no-referrer" {
+		t.Fatalf("unexpected HTTPS API security headers: %v", resp.Header)
+	}
 	if resp.StatusCode != http.StatusOK || resp.Header.Get("X-AgeUI-Username") != "alice" {
 		t.Fatalf("HTTPS jobs request returned %d for %q", resp.StatusCode, resp.Header.Get("X-AgeUI-Username"))
 	}

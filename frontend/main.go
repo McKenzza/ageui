@@ -70,6 +70,11 @@ func main() {
 	proxy.ModifyResponse = func(response *http.Response) error {
 		// The frontend already sets the same ID on the client response.
 		response.Header.Del(logging.RequestIDHeader)
+		// The frontend owns browser-facing security policy.
+		for name := range browserHeaders {
+			response.Header.Del(name)
+		}
+		response.Header.Del("Strict-Transport-Security")
 		return nil
 	}
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
@@ -84,7 +89,7 @@ func main() {
 	mux.Handle("/api/", proxy)
 	mux.Handle("/", pageHandler(files, errorView))
 	server := &http.Server{
-		Addr: cfg.listen, Handler: logging.Access(logger, mux, false),
+		Addr: cfg.listen, Handler: logging.Access(logger, securityHeaders(mux, cfg.hstsEnabled), false),
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		ReadTimeout: 10 * time.Second, WriteTimeout: 25 * time.Second, IdleTimeout: 60 * time.Second,
 	}

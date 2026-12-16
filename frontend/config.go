@@ -16,7 +16,7 @@ import (
 type frontendConfig struct {
 	listen, accessURL       string
 	tlsCertFile, tlsKeyFile string
-	tlsEnabled              bool
+	tlsEnabled, hstsEnabled bool
 	backendURL              *url.URL
 	backendCAFile           string
 	logLevel                slog.Level
@@ -28,6 +28,7 @@ func parseFrontendConfig(flags *flag.FlagSet, args []string) (frontendConfig, er
 	flags.StringVar(&cfg.backendCAFile, "backend-ca-file", os.Getenv("AGEUI_BACKEND_CA_FILE"), "PEM trust anchors for HTTPS connections to the backend")
 	backend := flags.String("backend-url", cmp.Or(os.Getenv("AGEUI_BACKEND_URL"), "http://127.0.0.1:8001"), "Backend HTTP(S) origin")
 	logLevel := flags.String("log-level", os.Getenv("AGEUI_LOG_LEVEL"), "Minimum log level: DEBUG, INFO, WARN, ERROR")
+	flags.BoolVar(&cfg.hstsEnabled, "hsts-enable", false, "Send one-year HSTS over frontend HTTPS")
 	flags.BoolVar(&cfg.tlsEnabled, "tls-enable", false, "Serve the web UI over HTTPS")
 	tlsAddress := flags.String("tls-address", cmp.Or(os.Getenv("AGEUI_TLS_ADDRESS"), ":443"), "HTTPS listen address")
 	flags.StringVar(&cfg.tlsCertFile, "tls-cert-file", os.Getenv("AGEUI_TLS_CERT_FILE"), "PEM file containing the HTTPS certificate chain")
@@ -56,17 +57,24 @@ func parseFrontendConfig(flags *flag.FlagSet, args []string) (frontendConfig, er
 	}
 	cfg.backendURL = upstream
 
-	explicitTLS := false
-	flags.Visit(func(f *flag.Flag) {
-		if f.Name == "tls-enable" {
-			explicitTLS = true
+	explicit := make(map[string]bool)
+	flags.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	for _, option := range []struct {
+		name, env string
+		target    *bool
+	}{
+		{"tls-enable", "AGEUI_TLS_ENABLE", &cfg.tlsEnabled},
+		{"hsts-enable", "AGEUI_HSTS_ENABLE", &cfg.hstsEnabled},
+	} {
+		if value := os.Getenv(option.env); !explicit[option.name] && value != "" {
+			*option.target, err = strconv.ParseBool(value)
+			if err != nil {
+				return cfg, fmt.Errorf("%s must be a boolean", option.env)
+			}
 		}
-	})
-	if value := os.Getenv("AGEUI_TLS_ENABLE"); !explicitTLS && value != "" {
-		cfg.tlsEnabled, err = strconv.ParseBool(value)
-		if err != nil {
-			return cfg, fmt.Errorf("AGEUI_TLS_ENABLE must be a boolean")
-		}
+	}
+	if cfg.hstsEnabled && !cfg.tlsEnabled {
+		return cfg, fmt.Errorf("--hsts-enable requires --tls-enable")
 	}
 	if cfg.tlsEnabled {
 		cfg.listen = *tlsAddress

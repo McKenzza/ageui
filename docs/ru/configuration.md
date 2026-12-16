@@ -135,6 +135,7 @@ export AGEUI_DB_POSTGRES_SSLMODE=verify-full
 | `AGEUI_BACKEND_CA_FILE` | `--backend-ca-file` | — | Файл PEM доверенных центров сертификации для HTTPS бэкенда. По умолчанию используются системные корни. |
 | `AGEUI_BACKEND_URL` | `--backend-url` | `http://127.0.0.1:8001` | HTTP(S)-адрес API без пути. |
 | `AGEUI_TLS_ENABLE` | `--tls-enable` | `false` | Переключает фронтенд с HTTP на HTTPS. |
+| `AGEUI_HSTS_ENABLE` | `--hsts-enable` | `false` | Включает HSTS на год для текущего хоста. Требует `--tls-enable`. Если TLS завершается на обратном прокси, настройте HSTS там. Включайте только при постоянной доступности HTTPS. Отключение флага не сбрасывает сохранённую браузером политику. |
 | `AGEUI_TLS_ADDRESS` | `--tls-address` | `:443` | Адрес прослушивания в режиме HTTPS. |
 | `AGEUI_TLS_CERT_FILE` | `--tls-cert-file` | — | PEM-файл сертификата сервера и промежуточных сертификатов. Обязателен для HTTPS. |
 | `AGEUI_TLS_KEY_FILE` | `--tls-key-file` | — | PEM-файл закрытого ключа сертификата. Обязателен для HTTPS. |

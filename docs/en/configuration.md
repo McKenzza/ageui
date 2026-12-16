@@ -135,6 +135,7 @@ For PostgreSQL, the first backend to initialize sharing needs permission to crea
 | `AGEUI_BACKEND_CA_FILE` | `--backend-ca-file` | — | Trusted CA bundle in PEM format for an HTTPS backend. Defaults to system roots. |
 | `AGEUI_BACKEND_URL` | `--backend-url` | `http://127.0.0.1:8001` | HTTP(S) API origin without a path. |
 | `AGEUI_TLS_ENABLE` | `--tls-enable` | `false` | Serve the frontend over HTTPS instead of HTTP. |
+| `AGEUI_HSTS_ENABLE` | `--hsts-enable` | `false` | Enable one year of HSTS for this host. Requires `--tls-enable`. If a reverse proxy terminates TLS, configure HSTS there. Enable only when HTTPS is permanently available. Disabling the flag does not clear policies cached by browsers. |
 | `AGEUI_TLS_ADDRESS` | `--tls-address` | `:443` | Listen address in HTTPS mode. |
 | `AGEUI_TLS_CERT_FILE` | `--tls-cert-file` | — | PEM file containing the server certificate and any intermediate certificates. Required in HTTPS mode. |
 | `AGEUI_TLS_KEY_FILE` | `--tls-key-file` | — | PEM file containing the private key for the server certificate. Required in HTTPS mode. |

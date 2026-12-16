@@ -73,7 +73,7 @@ func TestSharedJobInBrowser(t *testing.T) {
 	}
 	view := template.Must(template.ParseFS(assets, "templates/error.html"))
 	mux := http.NewServeMux()
-	mux.Handle("/", pageHandler(files, view))
+	mux.Handle("/", securityHeaders(pageHandler(files, view), false))
 	mux.HandleFunc("GET /login", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprint(w, strings.Replace(string(login), "</head>", `<script src="/share-login-fixture.js" defer></script></head>`, 1))
