@@ -303,3 +303,46 @@ func collectArchiveRecords(ctx context.Context, a *historyArchive, owner string,
 	})
 	return lines, err
 }
+
+func TestArchiveEscapedBinding(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "accounting")
+	a, err := openHistoryArchive(ctx, metricsConfig{driver: "none", clusterID: "test"}, filepath.Join(dir, "archive"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.db.Close()
+	cols := make([]string, 55)
+	copy(cols, strings.Split("all.q:node:group:alice:bash:912:sge:4294967277:1797437453478:1797437454015:1797437561135:0:0:107.120", ":"))
+	cols[39] = "-binding explicit 0 0 0 0 explicit\xff3,31"
+	cols[51] = "qrsh -binding set explicit\xff3,31 /bin/bash"
+	line := strings.Join(cols, ":") + "\n"
+	bad := strings.Replace(line, "alice", "al\xffice", 1) + strings.Replace(line, "/bin", "/\xfe", 1) + strings.Replace(line, "/bin", "/\x00", 1)
+	for _, data := range []string{bad, bad + line, bad + line} {
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.importAccounting(ctx, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := a.page(ctx, "alice", "", 10, historyFilters{query: "912"}, 0, true)
+	if err != nil || len(page.Jobs) != 1 {
+		t.Fatalf("search: %+v, %v", page, err)
+	}
+	var count, position int
+	if err := a.db.QueryRow("SELECT COUNT(*), MIN(position) FROM ageui_history_execution").Scan(&count, &position); err != nil || count != 1 || position != len(bad) {
+		t.Fatalf("count=%d position=%d err=%v", count, position, err)
+	}
+	details, err := a.details(ctx, "alice", page.Jobs[0].key(), page.SnapshotCursor, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range details.Fields {
+		if field.Name == "submit_cmd" && field.Value == "qrsh -binding set explicit:3,31 /bin/bash" {
+			return
+		}
+	}
+	t.Fatalf("missing decoded command: %+v", details.Fields)
+}

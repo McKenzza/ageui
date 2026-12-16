@@ -266,6 +266,32 @@ func (a *historyArchive) writeBlock(month string, data []byte) (string, error) {
 	return filepath.Join(month, name), nil
 }
 
+func validArchiveRecord(line []byte) bool {
+	if bytes.IndexByte(line, 0) >= 0 {
+		return false
+	}
+	if utf8.Valid(line) {
+		return true
+	}
+	// Grid Engine escapes literal colons as 0xff in the category (column 40)
+	// and later metadata. Keep the original bytes for field splitting and
+	// decoding in extendedAccountingValue. Indexed fields must stay UTF-8.
+	first := bytes.IndexByte(line, 0xff)
+	if first < 0 || bytes.Count(line[:first], []byte(":")) < 39 {
+		return false
+	}
+	for {
+		part, rest, more := bytes.Cut(line, []byte{0xff})
+		if !utf8.Valid(part) {
+			return false
+		}
+		if !more {
+			return true
+		}
+		line = rest
+	}
+}
+
 func (a *historyArchive) readBatch(ctx context.Context, file *os.File, cp archiveCheckpoint, size int64) (int64, []archivedExecution, error) {
 	end := min(cp.offset+archiveBatchBytes, size)
 	// Give a record crossing the batch boundary room to finish.
@@ -279,7 +305,7 @@ func (a *historyArchive) readBatch(ctx context.Context, file *os.File, cp archiv
 	months := make(map[string]*monthBlock)
 	var records []archivedExecution
 	next, err := readAccountingRecords(ctx, file, cp.offset, end, func(line []byte, position int64) {
-		if !utf8.Valid(line) || bytes.IndexByte(line, 0) >= 0 {
+		if !validArchiveRecord(line) {
 			return
 		}
 		text := string(line)
