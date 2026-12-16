@@ -42,6 +42,8 @@ export default {
   "nodeRAMTotal": "Общий объём RAM",
   "nodeRAMUtilization": "Использование RAM",
   "nodeProcessors": "Логические процессоры",
+  "nodeCardMetrics": "Показатели плиток",
+  "nodeCardMetricsSelected": "Показатели ({count})",
   "nodeLoad": "Средняя нагрузка",
   "nodeRAM": "Оперативная память",
   "nodeSchedulerMemory": "Память для планировщика (m_mem_free)",

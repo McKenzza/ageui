@@ -42,6 +42,8 @@ export default {
   "nodeRAMTotal": "Ukupna RAM memorija",
   "nodeRAMUtilization": "Iskorišćenost RAM-a",
   "nodeProcessors": "Logički procesori",
+  "nodeCardMetrics": "Metrike kartica",
+  "nodeCardMetricsSelected": "Metrike ({count})",
   "nodeLoad": "Prosečno opterećenje",
   "nodeRAM": "RAM",
   "nodeSchedulerMemory": "Memorija za planer (m_mem_free)",

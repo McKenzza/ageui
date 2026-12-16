@@ -42,6 +42,8 @@ export default {
   "nodeRAMTotal": "कुल रैम",
   "nodeRAMUtilization": "रैम उपयोग",
   "nodeProcessors": "लॉजिकल प्रोसेसर",
+  "nodeCardMetrics": "कार्ड के मेट्रिक",
+  "nodeCardMetricsSelected": "मेट्रिक ({count})",
   "nodeLoad": "औसत लोड",
   "nodeRAM": "रैम",
   "nodeSchedulerMemory": "शेड्यूलर के लिए मेमोरी (m_mem_free)",

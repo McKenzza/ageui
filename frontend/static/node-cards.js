@@ -263,9 +263,11 @@ details.addEventListener("close", () => {
   nodeTopologyView = undefined;
 });
 
-export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailability) {
+export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailability, selectedMetrics) {
   const language = document.documentElement.lang;
   const number = new Intl.NumberFormat(language);
+  const loadNumber = new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const extras = [...selectedMetrics].filter(name => name.startsWith("extra:")).map(name => name.slice(6));
   const list = panel.querySelector(".cluster-list");
   const fullNodes = new Map(snapshot.nodes.map(node => [node.name, node]));
   const stale = snapshot.stale || !snapshot.updated_at;
@@ -309,7 +311,25 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
     button.append(dot, name);
     button.addEventListener("click", () => showNodeDetails(fullNode, snapshot));
     heading.append(button);
-    card.append(heading);
+    const header = document.createElement("div");
+    header.className = "node-card-header";
+    const load = document.createElement("span");
+    load.className = "node-card-load";
+    const average = node.load == null || node.load === "" ? NaN : Number(node.load);
+    const high = Number.isFinite(average) && node.processors > 0 && average >= node.processors;
+    const value = Number.isFinite(average) ? loadNumber.format(average) : "—";
+    load.textContent = `LA ${value}`;
+    load.title = `${t("nodeLoad")} · ${value}`;
+    if (high) {
+      load.dataset.high = "";
+      const warning = document.createElement("span");
+      warning.className = "node-card-load-warning";
+      warning.textContent = "⚠︎";
+      warning.setAttribute("aria-hidden", "true");
+      load.prepend(warning);
+    }
+    header.append(heading, load);
+    card.append(header);
 
     const slotsUsed = sumQueueSlots(node.queues, "used_slots");
     const slotsTotal = sumQueueSlots(node.queues, "total_slots");
@@ -317,22 +337,45 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
       used: slotsUsed === undefined ? "—" : number.format(slotsUsed),
       total: slotsTotal === undefined ? "—" : number.format(slotsTotal),
     });
-    for (const [label, value, used, total] of [
+    const memory = [
       ["nodeRAM", nodeMemoryText(node), memoryBytes(node.memory_used), memoryBytes(node.memory_total)],
+    ];
+    if (selectedMetrics.has("swap")) {
+      const used = node.complexes?.swap_used;
+      const total = node.complexes?.swap_total;
+      memory.push(["swap", t("nodeMemoryUsage", { used: used ?? "—", total: total ?? "—" }),
+        memoryBytes(used), memoryBytes(total)]);
+    }
+    for (const [label, value, used, total] of [
+      ...memory,
       ["nodeCPU", cpuText(node, language), node.cpu_percent, 100],
       ["nodeSlotUsage", slotText, slotsUsed, slotsTotal],
     ]) {
+      if (!selectedMetrics.has(label)) continue;
       const row = document.createElement("div");
       row.className = "node-card-metric";
       const caption = document.createElement("span");
-      caption.textContent = t(label);
+      caption.textContent = label === "swap" ? "Swap" : t(label);
+      if (label === "swap") row.classList.add("node-card-swap");
       const text = document.createElement("span");
       text.textContent = value;
       row.append(caption, text);
-      const meter = usageMeter(used, total, `${caption.textContent}: ${value}`, { showZeroCapacity: label === "nodeSlotUsage" });
+      const meter = usageMeter(used, total, `${caption.textContent}: ${value}`, { showZeroCapacity: label === "nodeSlotUsage" || label === "swap" });
       if (meter) row.append(meter);
       if (label === "nodeSlotUsage" && node.queues.some(slotsInUseWithZeroCapacity)) appendSlotWarning(row);
       card.append(row);
+    }
+    if (extras.length) {
+      const metrics = document.createElement("dl");
+      metrics.className = "node-card-extra-metrics";
+      for (const resource of extras) {
+        const name = document.createElement("dt");
+        name.textContent = resource;
+        const value = document.createElement("dd");
+        value.textContent = node.extra_resources?.[resource]?.value ?? "—";
+        metrics.append(name, value);
+      }
+      card.append(metrics);
     }
     return card;
   }));

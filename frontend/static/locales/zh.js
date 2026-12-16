@@ -42,6 +42,8 @@ export default {
   "nodeRAMTotal": "内存总量",
   "nodeRAMUtilization": "内存使用率",
   "nodeProcessors": "逻辑处理器",
+  "nodeCardMetrics": "卡片指标",
+  "nodeCardMetricsSelected": "指标（{count}）",
   "nodeLoad": "平均负载",
   "nodeRAM": "内存",
   "nodeSchedulerMemory": "调度器可用内存（m_mem_free）",

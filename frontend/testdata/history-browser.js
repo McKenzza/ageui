@@ -83,11 +83,11 @@ window.fetch = async (input, options) => {
       return Response.json({ code: "node_topology_unavailable" }, { status: 404 });
     case "/api/nodes/status":
       return Response.json({
-        updated_at: "2026-12-08T10:00:00Z", stale: false,
+        updated_at: "2026-12-08T10:00:00Z", stale: false, extra_complexes: ["gpu", "license_eda", "missing_complex"],
         nodes: [{
           name: "node1.example.org", architecture: "lx-amd64", processors: 128, load: "12.4", cpu_percent: 31.25,
           memory_used: "508.3G", memory_total: "1T", m_mem_free: { value: "515.747G", scope: "hc" },
-          complexes: { m_core: "64", mem_free: "515.7G", swap_free: "52G", np_load_avg: "0.097" },
+          complexes: { m_core: "64", mem_free: "515.7G", swap_free: "52G", np_load_avg: "0.097", swap_used: "2G", swap_total: "8G" },
           extra_resources: { gpu: { value: "2", scope: "hc" }, license_eda: { value: "3/10", scope: "gc" } },
           queues: [
             { name: "compute.q@node1.example.org", state: "du", used_slots: 8, reserved_slots: 0, total_slots: 32 },
@@ -95,7 +95,7 @@ window.fetch = async (input, options) => {
             { name: "render.q", state: "d", used_slots: 0, reserved_slots: 0, total_slots: 0 },
           ],
         }, {
-          name: "node2.example.org", architecture: "lx-arm64", processors: 64, cpu_percent: 0,
+          name: "node2.example.org", architecture: "lx-arm64", processors: 64, cpu_percent: 0, load: "80.126",
           memory_used: "480G", memory_total: "900G", m_mem_free: { value: "1T" },
           queues: [{ name: "batch.q", state: "", used_slots: 0, total_slots: 16 }],
         }, {
@@ -1397,6 +1397,39 @@ window.addEventListener("load", async () => {
       selectNodeOption("#node-sort-order", "desc");
       assert(names() === descending, `node sort descending failed for ${field}`);
     }
+    const metricPicker = get("#node-metric-picker");
+    metricPicker.querySelector("summary").click();
+    const metricOption = name => metricPicker.querySelector(`input[value="${name}"]`);
+    assert(metricOption("extra:missing_complex"), "configured metric without a value was unavailable");
+    const coreMetrics = ["nodeCPU", "nodeRAM", "nodeSlotUsage"];
+    assert(coreMetrics.every(name => metricOption(name).checked) &&
+      metricOption("nodeCPU").closest("fieldset") !== metricOption("extra:gpu").closest("fieldset"),
+      "standard metrics were not enabled by default or grouped separately from complex values");
+    for (const name of coreMetrics) metricOption(name).click();
+    assert(!get(".node-card-metric") && get(".node-card-load"), "disabling all standard scales also affected LA");
+    for (const name of coreMetrics) metricOption(name).click();
+    metricOption("swap").click();
+    metricOption("extra:gpu").click();
+    const cardFor = host => get(`[data-node-name="${host}.example.org"]`).closest(".node-card");
+    const computeCard = cardFor("node1");
+    const centerY = element => {
+      const bounds = element.getBoundingClientRect();
+      return bounds.top + bounds.height / 2;
+    };
+    assert(Math.abs(centerY(computeCard.querySelector(".node-card-load")) -
+      centerY(computeCard.querySelector(".node-card-trigger"))) <= 1, "LA did not align with the host name");
+    const swap = computeCard.querySelector(".node-card-swap");
+    assert(computeCard.querySelector(".node-card-load").textContent === "LA 12,40" &&
+      cardFor("node2").querySelector(".node-card-load[data-high]").textContent.includes("80,13"),
+      "load average did not round to hundredths or flag a high value");
+    assert(swap.textContent.includes("2G / 8G") && swap.querySelector("meter").max === 8 * 1024 ** 3 &&
+      swap.previousElementSibling.textContent.includes("RAM"),
+      "swap was not shown on a separate scale below RAM");
+    assert(computeCard.lastElementChild.matches(".node-card-extra-metrics") &&
+      computeCard.lastElementChild.querySelector("dd").textContent === "2",
+      "custom metrics did not appear under the bars");
+    get("#reset-node-filters").click();
+    assert(!get(".node-card-swap") && !get(".node-card-extra-metrics"), "reset did not clear optional metrics");
     const nodeQueueFilter = get("#node-queue-filter");
     nodeQueueFilter.querySelector("summary").click();
     const pickerBounds = nodeQueueFilter.querySelector(".queue-picker-menu").getBoundingClientRect();

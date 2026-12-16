@@ -25,6 +25,16 @@ const queuePicker = createFilterPicker(queuesPanel.querySelector(".queue-picker"
 const nodeQueuePicker = createFilterPicker(nodesPanel.querySelector(".queue-picker"), updateNodes, {
   storageName: "node-queue",
 });
+const nodeMetricDefaults = ["nodeCPU", "nodeRAM", "nodeSlotUsage"];
+const nodeMetricPicker = createFilterPicker(nodesPanel.querySelector("#node-metric-picker"), updateNodes, {
+  storageName: "node-card-metrics",
+  defaults: nodeMetricDefaults,
+  allLabel: "nodeCardMetrics",
+  selectedLabel: "nodeCardMetricsSelected",
+  optionLabel: name => name.startsWith("extra:") ? name.slice(6) :
+    name === "swap" ? "Swap" : name === "nodeSlotUsage" ? t("slots") : t(name),
+  optionGroup: name => name.startsWith("extra:") ? "nodeDetailExtraResources" : "nodeSortGeneral",
+});
 const queueOverview = queuesPanel.querySelector(".queue-overview");
 let queueUsage;
 let queueSummary;
@@ -41,6 +51,7 @@ const updateQueueReset = bindFilterReset(document.querySelector("#reset-queue-fi
   updateQueueUsage();
 });
 const updateNodeReset = bindFilterReset(document.querySelector("#reset-node-filters"), () => {
+  nodeMetricPicker.reset();
   nodeQueuePicker.reset();
   selectedNodeAvailability.clear();
   saveSelection("node-availability", selectedNodeAvailability);
@@ -352,8 +363,15 @@ function updateQueueUsage() {
 
 function updateNodes() {
   updateNodeReset(nodeSearch.value !== "" || nodeArchitecture.value !== "" ||
-    nodeQueuePicker.selected.size > 0 || selectedNodeAvailability.size > 0);
-  if (nodeSnapshot !== undefined) renderNodeCards(nodesPanel, nodeSnapshot, nodeQueuePicker, selectedNodeAvailability);
+    nodeQueuePicker.selected.size > 0 || selectedNodeAvailability.size > 0 ||
+    nodeMetricPicker.selected.size !== nodeMetricDefaults.length ||
+    nodeMetricDefaults.some(name => !nodeMetricPicker.selected.has(name)));
+  if (nodeSnapshot !== undefined) {
+    const extras = nodeSnapshot.extra_complexes ??
+      [...new Set(nodeSnapshot.nodes.flatMap(node => Object.keys(node.extra_resources ?? {})))];
+    nodeMetricPicker.update([...nodeMetricDefaults, "swap", ...extras.map(name => `extra:${name}`)]);
+    renderNodeCards(nodesPanel, nodeSnapshot, nodeQueuePicker, selectedNodeAvailability, nodeMetricPicker.selected);
+  }
 }
 
 for (const button of nodesPanel.querySelectorAll("[data-node-availability]")) {

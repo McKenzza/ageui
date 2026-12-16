@@ -54,15 +54,20 @@ export function createFilterPicker(picker, onChange, {
   selectedLabel = "queueSelectedCount",
   numeric = false,
   storageName,
+  optionLabel = name => name,
+  optionGroup = () => "",
+  defaults = [],
 } = {}) {
   const summary = picker.querySelector("summary");
   const caption = summary.querySelector("span");
   const options = picker.querySelector(".queue-picker-options");
   const clear = picker.querySelector(".queue-picker-clear");
   const selected = readSelection(storageName);
+  if (!selected.size) defaults.forEach(name => selected.add(name));
+  selected.delete("");
 
   function selectionChanged() {
-    saveSelection(storageName, selected);
+    saveSelection(storageName, selected.size || !defaults.length ? selected : [""]);
     onChange();
   }
 
@@ -93,11 +98,12 @@ export function createFilterPicker(picker, onChange, {
     selected,
     reset() {
       selected.clear();
-      saveSelection(storageName, selected);
+      defaults.forEach(name => selected.add(name));
+      saveSelection(storageName, []);
     },
     update(values) {
       const language = document.documentElement.lang;
-      const available = new Set([...selected, ...values.filter(Boolean)]);
+      const available = new Set([...values.filter(Boolean), ...selected]);
       picker.hidden = available.size === 0;
       if (picker.hidden) picker.open = false;
       clear.disabled = selected.size === 0;
@@ -106,22 +112,50 @@ export function createFilterPicker(picker, onChange, {
         : t(allLabel);
 
       const compare = new Intl.Collator(language, { numeric }).compare;
-      const names = [...available].sort(compare);
+      const groups = new Map();
+      for (const name of available) {
+        const group = optionGroup(name);
+        if (!groups.has(group)) groups.set(group, []);
+        groups.get(group).push(name);
+      }
+      for (const names of groups.values()) names.sort(compare);
+      const names = [...groups.values()].flat();
       const inputs = [...options.querySelectorAll("input")];
       if (inputs.length === names.length && inputs.every((input, index) => input.value === names[index])) {
-        for (const input of inputs) input.checked = selected.has(input.value);
+        for (const legend of options.querySelectorAll("legend")) {
+          const label = t(legend.dataset.i18n);
+          if (legend.textContent !== label) legend.textContent = label;
+        }
+        for (const input of inputs) {
+          input.checked = selected.has(input.value);
+          const text = optionLabel(input.value);
+          if (input.nextSibling.textContent !== text) input.nextSibling.textContent = text;
+        }
         return;
       }
 
-      options.replaceChildren(...names.map(name => {
-        const label = document.createElement("label");
-        const input = document.createElement("input");
-        input.type = "checkbox";
-        input.value = name;
-        input.checked = selected.has(name);
-        label.append(input, name);
-        return label;
-      }));
+      const contents = document.createDocumentFragment();
+      for (const [group, names] of groups) {
+        let container = contents;
+        if (group) {
+          container = document.createElement("fieldset");
+          const legend = document.createElement("legend");
+          legend.dataset.i18n = group;
+          legend.textContent = t(group);
+          container.append(legend);
+          contents.append(container);
+        }
+        for (const name of names) {
+          const label = document.createElement("label");
+          const input = document.createElement("input");
+          input.type = "checkbox";
+          input.value = name;
+          input.checked = selected.has(name);
+          label.append(input, document.createTextNode(optionLabel(name)));
+          container.append(label);
+        }
+      }
+      options.replaceChildren(contents);
     },
   };
 }

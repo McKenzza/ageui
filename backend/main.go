@@ -52,6 +52,8 @@ type application struct {
 	metrics         *metricsStore
 	shares          *jobShareStore
 	events          eventFeed
+
+	nodeExtraComplexes []string
 }
 
 func (a *application) cookie(value string, maxAge int) *http.Cookie {
@@ -186,7 +188,9 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if nodeStatus {
-			writeJSON(w, http.StatusOK, a.nodeStatus.current(a.nodes))
+			snapshot := a.nodeStatus.current(a.nodes)
+			snapshot.ExtraComplexes = a.nodeExtraComplexes
+			writeJSON(w, http.StatusOK, snapshot)
 			return
 		}
 		if nodeTopology {
@@ -337,7 +341,7 @@ func main() {
 	go cache.refreshInBackground(ctx)
 	app := &application{authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails,
 		liveJobs: engine.jobsFor, changeJob: engine.changeJob, queues: queues, queueCatalogOK: queueCatalogOK, nodes: nodes,
-		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL}
+		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL, nodeExtraComplexes: cfg.nodeExtraComplexes}
 	app.historyArchive, err = openHistoryArchive(ctx, cfg.metrics, cfg.historyArchiveDir)
 	if err != nil {
 		logger.Error("history_archive_open_failed", "error", err)

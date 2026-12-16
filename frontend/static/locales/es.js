@@ -42,6 +42,8 @@ export default {
   "nodeRAMTotal": "RAM total",
   "nodeRAMUtilization": "Uso de RAM",
   "nodeProcessors": "Procesadores lógicos",
+  "nodeCardMetrics": "Métricas de tarjetas",
+  "nodeCardMetricsSelected": "Métricas ({count})",
   "nodeLoad": "Carga media",
   "nodeRAM": "RAM",
   "nodeSchedulerMemory": "Memoria del planificador (m_mem_free)",

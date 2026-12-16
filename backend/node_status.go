@@ -159,13 +159,13 @@ func parseNodeStatus(output []byte, extraComplexes []string) ([]nodeStatus, erro
 				}
 			default:
 				node.addComplex(resource.Name, value)
-				if slices.Contains(extraComplexes, resource.Name) && value != "" && value != "-" && !strings.EqualFold(value, "-NA-") {
-					if node.ExtraResources == nil {
-						node.ExtraResources = make(map[string]nodeResource)
-					}
-					if _, exists := node.ExtraResources[resource.Name]; !exists {
-						node.ExtraResources[resource.Name] = nodeResource{Value: value, Scope: strings.TrimSpace(resource.Scope)}
-					}
+			}
+			if slices.Contains(extraComplexes, resource.Name) && value != "" && value != "-" && !strings.EqualFold(value, "-NA-") {
+				if node.ExtraResources == nil {
+					node.ExtraResources = make(map[string]nodeResource)
+				}
+				if _, exists := node.ExtraResources[resource.Name]; !exists {
+					node.ExtraResources[resource.Name] = nodeResource{Value: value, Scope: strings.TrimSpace(resource.Scope)}
 				}
 			}
 		}
@@ -213,9 +213,10 @@ func (g *gridEngine) nodeStatus(ctx context.Context, extraComplexes []string) ([
 }
 
 type nodeStatusSnapshot struct {
-	Nodes     []nodeStatus `json:"nodes"`
-	UpdatedAt *time.Time   `json:"updated_at"`
-	Stale     bool         `json:"stale"`
+	Nodes          []nodeStatus `json:"nodes"`
+	UpdatedAt      *time.Time   `json:"updated_at"`
+	Stale          bool         `json:"stale"`
+	ExtraComplexes []string     `json:"extra_complexes,omitempty"`
 }
 
 type nodeStatusCache struct {
