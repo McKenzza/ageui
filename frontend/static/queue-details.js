@@ -1,6 +1,7 @@
+import { shortNode } from "./host-name.js";
 import { complexLabel } from "./complex-help.js";
 import { t } from "./i18n.js";
-import { countOwnQueueJobs, shortNode, showOwnQueueJobs } from "./jobs.js";
+import { countOwnQueueJobs, showOwnQueueJobs } from "./jobs.js";
 import {
   availabilityRank, cpuText, nodeAvailability, nodeMemoryText, queueName, queueStatus, showNodeDetails,
 } from "./node-cards.js";

@@ -340,7 +340,6 @@ export default {
   "eventHistoryImportFailed": "历史导入失败",
   "eventHistoryImportRecovered": "历史导入已恢复",
   "nodeQueueSuspendAlarm": "超过挂起阈值",
-  "eventOpenDetails": "打开详情",
   "eventNodeAdded": "节点出现在快照中",
   "eventQueueChanged": "队列状态发生变化",
   "eventsLoadFailed": "无法加载集群事件。",

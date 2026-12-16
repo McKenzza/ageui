@@ -340,7 +340,6 @@ export default {
   "eventHistoryImportFailed": "Falló la importación del historial",
   "eventHistoryImportRecovered": "Se recuperó la importación del historial",
   "nodeQueueSuspendAlarm": "Se superó el umbral de suspensión",
-  "eventOpenDetails": "Abrir detalles",
   "eventNodeAdded": "El nodo apareció en la captura",
   "eventQueueChanged": "Cambió el estado de la cola",
   "eventsLoadFailed": "No se pudieron cargar los eventos del clúster.",

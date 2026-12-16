@@ -1,6 +1,6 @@
 import "./vendor/chart.js/chart.umd.min.js";
 import { t } from "./i18n.js";
-import { shortNode } from "./jobs.js";
+import { shortNode } from "./host-name.js";
 import { formatMemory } from "./memory-size.js";
 
 const minute = 60;

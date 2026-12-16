@@ -340,7 +340,6 @@ export default {
   "eventHistoryImportFailed": "Сбой импорта истории",
   "eventHistoryImportRecovered": "Импорт истории восстановлен",
   "nodeQueueSuspendAlarm": "Превышен порог приостановки",
-  "eventOpenDetails": "Открыть карточку",
   "eventNodeAdded": "Узел появился в снимке",
   "eventQueueChanged": "Состояние очереди изменилось",
   "eventsLoadFailed": "Не удалось загрузить события кластера.",

@@ -4,7 +4,7 @@ import { t } from "./i18n.js";
 import { memoryBytes } from "./memory-size.js";
 import { renderNodeUtilization } from "./node-utilization.js";
 import { createNodeTopologyView } from "./node-topology.js";
-import { shortNode } from "./jobs.js";
+import { shortNode } from "./host-name.js";
 import { dismissTooltipWithin, tooltipLabel } from "./tooltip.js";
 import { usageMeter } from "./usage-meter.js";
 

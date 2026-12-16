@@ -340,7 +340,6 @@ export default {
   "eventHistoryImportFailed": "Accounting import failed",
   "eventHistoryImportRecovered": "Accounting import recovered",
   "nodeQueueSuspendAlarm": "Suspend threshold exceeded",
-  "eventOpenDetails": "Open details",
   "eventNodeAdded": "Node appeared in the snapshot",
   "eventQueueChanged": "Queue state changed",
   "eventsLoadFailed": "Could not load cluster events.",

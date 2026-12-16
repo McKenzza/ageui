@@ -340,7 +340,6 @@ export default {
   "eventHistoryImportFailed": "Uvoz istorije nije uspeo",
   "eventHistoryImportRecovered": "Uvoz istorije je obnovljen",
   "nodeQueueSuspendAlarm": "Prekoračen je prag za obustavu",
-  "eventOpenDetails": "Otvori detalje",
   "eventNodeAdded": "Čvor se pojavio u snimku",
   "eventQueueChanged": "Promenjeno je stanje reda",
   "eventsLoadFailed": "Učitavanje događaja klastera nije uspelo.",

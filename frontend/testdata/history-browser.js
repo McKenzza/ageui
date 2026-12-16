@@ -1178,6 +1178,9 @@ window.addEventListener("load", async () => {
     const bindingHost = get("#job-binding-host");
     assert(!topologyDetails.hidden && topologyDetails.open && bindingHost.value === "node1",
       "the running job did not expand CPU binding for its execution node");
+    assert(detailValues("#job-details-fields").includes("node1") &&
+      [...bindingHost.options].some(option => option.value === "node2.example.org" && option.textContent === "node2"),
+      "job details did not shorten host labels while preserving the topology lookup key");
     await waitFor(() => topologyDetails.querySelector(".cpu-topology-sockets")?.children.length === 2, "job CPU topology did not load automatically");
     assert([...topologyDetails.querySelectorAll(".cpu-topology-sockets h4")].map(title => title.textContent).join() ===
       "NUMA 0 · Socket 0,NUMA 1 · Socket 1", "the topology lost its NUMA groups");

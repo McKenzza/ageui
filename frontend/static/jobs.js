@@ -1,3 +1,4 @@
+import { shortNode } from "./host-name.js";
 import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 import { formatDuration } from "./duration.js";
 import { t } from "./i18n.js";
@@ -198,11 +199,6 @@ export function jobCell(row, field, value) {
   content.className = "job-cell-value";
   content.append(value);
   cell.append(label, content);
-}
-
-export function shortNode(node) {
-  if (!node || node.includes(":") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(node)) return node;
-  return node.split(".", 1)[0];
 }
 
 function updateJobDuration(value, now) {

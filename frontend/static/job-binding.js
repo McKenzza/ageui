@@ -1,3 +1,4 @@
+import { shortNode } from "./host-name.js";
 import { parseCPUTopology, renderCPUTopology } from "./cpu-topology.js";
 import { t } from "./i18n.js";
 
@@ -98,7 +99,7 @@ export function renderJobBinding(fields, node) {
   section.hidden = !assignments.size;
   hostLabel.hidden = assignments.size < 2;
   const hosts = [...assignments.keys()];
-  hostSelect.replaceChildren(...hosts.map(host => new Option(host, host)));
+  hostSelect.replaceChildren(...hosts.map(host => new Option(shortNode(host), host)));
   const primary = node?.toLowerCase();
   const matching = primary && !primary.includes(":") && !/^\d+(?:\.\d+){3}$/.test(primary)
     ? hosts.filter(host => {

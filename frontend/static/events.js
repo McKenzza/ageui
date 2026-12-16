@@ -1,3 +1,4 @@
+import { shortNode } from "./host-name.js";
 import { queueStatus } from "./node-cards.js";
 import { dateKey, mountDateRangeCalendar } from "./date-range-calendar.js";
 import { t } from "./i18n.js";
@@ -36,6 +37,27 @@ const capacityEvents = new Set(["slots_changed", "queue_slots_changed", "queue_a
 
 function slotChange(event) {
   return `${event.before ?? "—"} → ${event.after ?? "—"}`;
+}
+
+function eventObjectLabel(kind, name) {
+  if (kind === "node") return shortNode(name);
+  if (kind === "queue") {
+    const [queue, host] = name.split("@", 2);
+    return host ? `${queue}@${shortNode(host)}` : queue;
+  }
+  return name;
+}
+
+function eventObjectLink(kind, name) {
+  const label = eventObjectLabel(kind, name);
+  if (kind !== "node" && kind !== "queue") return document.createTextNode(label);
+
+  const link = document.createElement("a");
+  const target = kind === "queue" ? name.split("@", 1)[0] : name;
+  link.href = `/?${new URLSearchParams({ [kind]: target })}`;
+  link.className = "job-details-trigger";
+  link.textContent = label;
+  return link;
 }
 
 function queueChangesByNode() {
@@ -89,7 +111,7 @@ function renderEvents() {
     time.dateTime = event.at;
     time.textContent = timeFormat.format(at);
     const object = document.createElement("code");
-    object.textContent = event.object;
+    object.append(eventObjectLink(type[0], event.object));
     const details = document.createElement("details");
     details.dataset.eventKey = JSON.stringify([event.at, event.object, event.kind]);
     details.open = expanded.has(details.dataset.eventKey);
@@ -114,17 +136,10 @@ function renderEvents() {
       const breakdown = document.createElement("ul");
       for (const change of changes) {
         const item = document.createElement("li");
-        item.textContent = `${change.object} · ${slotChange(change)}`;
+        item.append(eventObjectLink("queue", change.object), ` · ${slotChange(change)}`);
         breakdown.append(item);
       }
       details.append(breakdown);
-    }
-    if (type[0] === "queue" || type[0] === "node") {
-      const name = type[0] === "queue" ? event.object.split("@")[0] : event.object;
-      const link = document.createElement("a");
-      link.href = `/?${new URLSearchParams({ [type[0]]: name })}`;
-      link.textContent = t("eventOpenDetails");
-      details.append(link);
     }
     row.append(time, object, details);
     list.append(row);

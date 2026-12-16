@@ -340,7 +340,6 @@ export default {
   "eventHistoryImportFailed": "इतिहास आयात विफल",
   "eventHistoryImportRecovered": "इतिहास आयात फिर से चालू हुआ",
   "nodeQueueSuspendAlarm": "निलंबन सीमा पार हुई",
-  "eventOpenDetails": "विवरण खोलें",
   "eventNodeAdded": "नोड स्नैपशॉट में दिखाई दिया",
   "eventQueueChanged": "कतार की स्थिति बदली",
   "eventsLoadFailed": "क्लस्टर इवेंट लोड नहीं हो सके।",

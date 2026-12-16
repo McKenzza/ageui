@@ -1,3 +1,4 @@
+import { shortNode } from "./host-name.js";
 import { t } from "./i18n.js";
 import { formatDuration } from "./duration.js";
 import { formatJobTimestamp } from "./job-timestamp.js";
@@ -25,7 +26,7 @@ function clusterDetailsLink(kind, name) {
   link.target = "_blank";
   link.rel = "noopener";
   link.className = "job-details-trigger";
-  link.textContent = kind === "node" ? name.split(".")[0] : name;
+  link.textContent = kind === "node" ? shortNode(name) : name;
   return link;
 }
 

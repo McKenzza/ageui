@@ -1,3 +1,4 @@
+import { shortNode } from "./host-name.js";
 import { complexLabel, knownComplex } from "./complex-help.js";
 import { formatDuration } from "./duration.js";
 import { t } from "./i18n.js";
@@ -56,6 +57,9 @@ function visibleRows(list, rows, showMissing = false) {
     const definition = document.createElement("dd");
     if (typeof value === "string" && (field === "hard resource_list" || field === "soft resource_list")) {
       definition.append(jobResourceValues(value));
+    } else if (typeof value === "string" && /^(?:binding|exec_binding_list)(?: \d+)?$/.test(field)) {
+      definition.textContent = value.replace(/(^|,\s*)([\w.:%-]+)(?==)/g,
+        (_, separator, host) => separator + shortNode(host));
     } else {
       definition.textContent = present(value) ? value : "—";
     }
@@ -139,8 +143,8 @@ export function renderJobContext(job, fields, owner) {
   renderSection(submission, [
     takeRow("owner", owner),
     takeRow("uid"),
-    takeRow("sge_o_host"),
-    takeRow("submit_host"),
+    ["sge_o_host", take("sge_o_host").map(shortNode).join("\n")],
+    ["submit_host", take("submit_host").map(shortNode).join("\n")],
     takeRow("submit_cmd"),
     ["job_class", take("job_class", "job class").join(", ")],
     ["arid", take("arid", "ar_id", "ar", "advance reservation")
@@ -153,7 +157,7 @@ export function renderJobContext(job, fields, owner) {
     ["job_name", job.name],
     ["status", job.on_hold && job.status !== "held" ? `${t(job.status)} · ${t("held")}` : t(job.status)],
     ["qname", job.queue],
-    ["hostname", job.node],
+    ["hostname", shortNode(job.node)],
     ["slots", parallelSlots || slots || job.slots],
   ], true);
 

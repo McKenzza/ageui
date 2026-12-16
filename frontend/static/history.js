@@ -1,3 +1,4 @@
+import { shortNode } from "./host-name.js";
 import { dateKey, mountDateRangeCalendar } from "./date-range-calendar.js";
 import { readFilter, saveFilter } from "./filter-state.js";
 import { bindFilterReset } from "./filter-picker.js";
@@ -5,7 +6,7 @@ import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 import { exitCodeBadge, schedulerCodeBadge } from "./history-codes.js";
 import { formatDuration } from "./duration.js";
 import { t } from "./i18n.js";
-import { formatRefreshAge, historyRecordLabel, jobCell, jobDetailsButton, setHistoryRefreshState, shortNode } from "./jobs.js";
+import { formatRefreshAge, historyRecordLabel, jobCell, jobDetailsButton, setHistoryRefreshState } from "./jobs.js";
 
 const active = document.querySelector("#active-jobs-view");
 const history = document.querySelector("#job-history");
