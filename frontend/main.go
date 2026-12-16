@@ -70,6 +70,7 @@ func main() {
 	proxy.ModifyResponse = func(response *http.Response) error {
 		// The frontend already sets the same ID on the client response.
 		response.Header.Del(logging.RequestIDHeader)
+		response.Header.Set("Cache-Control", "no-store")
 		// The frontend owns browser-facing security policy.
 		for name := range browserHeaders {
 			response.Header.Del(name)

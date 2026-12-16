@@ -54,3 +54,20 @@ func TestErrorPages(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionPagesNotStored(t *testing.T) {
+	files, err := fs.Sub(assets, "static")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := pageHandler(files, template.Must(template.ParseFS(assets, "templates/error.html")))
+	for _, path := range []string{"/", "/login", "/s", "/login.html", "/shared-job.html", "/index.html", "/style.css"} {
+		for _, method := range []string{"GET", "HEAD"} {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+			if rec.Code >= 400 || (rec.Result().Header.Get("Cache-Control") == "no-store") != (path != "/style.css") {
+				t.Errorf("%s %s: status %d, cache policy %q", method, path, rec.Code, rec.Header().Get("Cache-Control"))
+			}
+		}
+	}
+}

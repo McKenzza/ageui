@@ -74,7 +74,6 @@ func pageHandler(files fs.FS, view *template.Template) http.HandlerFunc {
 		case "/login":
 			page = "login.html"
 		case "/s":
-			w.Header().Set("Cache-Control", "no-store")
 			page = "shared-job.html"
 		case "/docs/api":
 			page = "api-docs.html"
@@ -83,6 +82,10 @@ func pageHandler(files fs.FS, view *template.Template) http.HandlerFunc {
 		}
 		if page != "" {
 			name = page
+		}
+		switch name {
+		case "index.html", "login.html", "shared-job.html":
+			w.Header().Set("Cache-Control", "no-store")
 		}
 		info, err := fs.Stat(files, name)
 		switch {

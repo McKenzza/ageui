@@ -4,6 +4,8 @@ For troubleshooting, use the `X-Request-ID` response header to find the correspo
 
 API throttling or exhausted history capacity returns `429 api_rate_limited` with `Retry-After` in seconds. History and report timeouts return `504 history_timeout`.
 
+API responses, the dashboard, login page and shared job page use `Cache-Control: no-store`. The session cookie is host-only with `HttpOnly`, `SameSite=Lax` and `Path=/`. The backend sets `Secure` when the public `AGEUI_ACCESS_URL` uses HTTPS. Signing in again replaces the current session. Logout revokes it and sends an expired cookie.
+
 - `POST /api/login` accepts `username` and `password` as `application/x-www-form-urlencoded` fields. On success it returns `204` and sets a session cookie. Set `remember_me=false` for a browser-session cookie. Set it to `true` or omit the field for a cookie that persists for `AGEUI_SESSION_TTL`. When throttled, the server returns `429` with code `login_rate_limited` and a `Retry-After` header in seconds.
 - `POST /api/logout` ends the session, clears the cookie, and returns `204`.
 - `GET /api/jobs` returns a JSON array containing only jobs whose Grid Engine owner matches the LDAP username in the session. An empty list is returned as `[]`. If a snapshot refresh fails, the response contains the last available list and the `X-AgeUI-Jobs-Stale: true` header. Requests without a valid session receive `401`. `started_at` contains the job start time in Unix seconds when Grid Engine reports it. A waiting job with a hold has `status: "held"`. The `on_hold` flag can also appear on running jobs, which keep `status: "running"`. The separate `user_hold` flag identifies holds that the user can release.

@@ -161,3 +161,53 @@ func TestRememberMeControlsCookiePersistence(t *testing.T) {
 		})
 	}
 }
+
+func TestSessionRotationAndLogout(t *testing.T) {
+	const origin = "https://ageui.example.org"
+	app := &application{origin: origin, secure: true, sessionTTL: time.Hour, authenticate: func(string, string) (bool, error) { return true, nil }}
+	request := func(method, path, source string, cookie *http.Cookie, status int) []*http.Cookie {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader("username=alice&password=test"))
+		r.Header.Set("Origin", source)
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, r)
+		resp := rec.Result()
+		defer resp.Body.Close()
+		if resp.StatusCode != status || resp.Header.Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s: status %d, cache policy %q", path, resp.StatusCode, resp.Header.Get("Cache-Control"))
+		}
+		return resp.Cookies()
+	}
+	sessionCookie := func(cookies []*http.Cookie) *http.Cookie {
+		t.Helper()
+		if len(cookies) != 1 {
+			t.Fatalf("expected one cookie, got %d", len(cookies))
+		}
+		c := cookies[0]
+		if c.Name != cookieName || c.Path != "/" || c.Domain != "" || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode {
+			t.Fatal("unexpected session cookie attributes")
+		}
+		return c
+	}
+	first := sessionCookie(request("POST", "/api/login", origin, nil, 204))
+	current := sessionCookie(request("POST", "/api/login", origin, first, 204))
+	if current.Value == "" || current.Value == first.Value {
+		t.Fatal("session was not rotated")
+	}
+	request("GET", "/api/jobs", origin, first, 401)
+	if len(request("POST", "/api/logout", "https://other.example.org", current, 403)) != 0 {
+		t.Fatal("rejected logout modified cookie")
+	}
+	if _, ok := app.sessions.owner(current.Value); !ok {
+		t.Fatal("rejected logout invalidated session")
+	}
+	expired := sessionCookie(request("POST", "/api/logout", origin, current, 204))
+	if expired.Value != "" || expired.MaxAge >= 0 || expired.Expires.IsZero() || !expired.Expires.Before(time.Now()) {
+		t.Fatal("logout did not expire cookie")
+	}
+	request("GET", "/api/jobs", origin, current, 401)
+}

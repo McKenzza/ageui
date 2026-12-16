@@ -252,7 +252,9 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if r.URL.Path == "/api/logout" {
 			a.sessions.delete(token)
-			http.SetCookie(w, a.cookie("", -1))
+			expired := a.cookie("", -1)
+			expired.Expires = time.Unix(1, 0).UTC()
+			http.SetCookie(w, expired)
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}

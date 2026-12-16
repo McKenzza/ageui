@@ -395,6 +395,9 @@ test "$#" = 1 && test "$1" = 42
 			body, _ := io.ReadAll(resp.Body)
 			t.Fatalf("login from %s returned %d, want %d: %s", requestOrigin, resp.StatusCode, want, body)
 		}
+		if resp.Header.Get("Cache-Control") != "no-store" {
+			t.Fatal("login response missing no-store")
+		}
 		return resp.Cookies()
 	}
 	// The same server must reject a directory whose certificate is not trusted.
@@ -436,6 +439,9 @@ test "$#" = 1 && test "$1" = 42
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
+	if resp.Header.Get("Cache-Control") != "no-store" {
+		t.Fatal("jobs response missing no-store")
+	}
 	if resp.Header.Get("Strict-Transport-Security") != "max-age=31536000" || len(resp.Header.Values("X-Content-Type-Options")) != 1 || resp.Header.Get("Referrer-Policy") != "no-referrer" {
 		t.Fatalf("unexpected HTTPS API security headers: %v", resp.Header)
 	}
