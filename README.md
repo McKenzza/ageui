@@ -95,7 +95,11 @@ The backend can optionally store minute-by-minute queue and node metrics in SQLi
 
 ## Tests
 
-[Security checks](.github/workflows/security.yml) run on pull requests, pushes to `main`, every Monday at 04:17 UTC and on manual dispatch. Run `make security-test` for `go vet`, unit tests with the race detector and integration tests. These cover HTTP headers, cookies, session revocation, Origin checks and security logging. The race detector requires CGO and a C compiler. Run `make govulncheck` separately to check the current vulnerability database.
+[Security checks](.github/workflows/security.yml) run on pull requests, pushes to `main`, every Monday at 04:17 UTC and on manual dispatch.
+
+[GitLab CI](.gitlab-ci.yml) runs the same checks for merge requests, pushes to the default branch, manual pipelines and scheduled pipelines. Use a runner with Docker or Kubernetes support and access to Go modules and the vulnerability database. To match the GitHub schedule, [create a GitLab pipeline schedule](https://docs.gitlab.com/ci/pipelines/schedules/) on the default branch with cron `17 4 * * 1` and timezone UTC.
+
+Run `make security-test` for `go vet`, unit tests with the race detector and integration tests. These cover HTTP headers, cookies, session revocation, Origin checks and security logging. The race detector requires CGO and a C compiler. Run `make govulncheck` separately to check the current vulnerability database.
 
 ```sh
 go test ./...
