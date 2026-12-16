@@ -95,6 +95,8 @@ The backend can optionally store minute-by-minute queue and node metrics in SQLi
 
 ## Tests
 
+[Security checks](.github/workflows/security.yml) run on pull requests, pushes to `main`, every Monday at 04:17 UTC and on manual dispatch. Run `make security-test` for `go vet`, unit tests with the race detector and integration tests. These cover HTTP headers, cookies, session revocation, Origin checks and security logging. The race detector requires CGO and a C compiler. Run `make govulncheck` separately to check the current vulnerability database.
+
 ```sh
 go test ./...
 go test -tags=integration ./tests

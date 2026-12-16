@@ -6,7 +6,7 @@ VERSION ?=
 
 export AGEUI_BUILD_VERSION := $(VERSION)
 
-.PHONY: all backend frontend check-go govulncheck
+.PHONY: all backend frontend check-go govulncheck security-test
 
 all: backend frontend
 
@@ -24,6 +24,11 @@ check-go:
 		echo "Go $(MIN_GO_VERSION) or newer (stable) required, found $$version" >&2; exit 1; \
 	fi; \
 	echo "Using $$version"
+
+security-test: check-go
+	$(GO) vet ./...
+	$(GO) test -race -count=1 ./...
+	$(GO) test -count=1 -tags=integration ./tests
 
 # Ensure govulncheck resolves the same Go toolchain and build tags as the binaries.
 govulncheck: check-go

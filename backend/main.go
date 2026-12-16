@@ -77,6 +77,11 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 	writeJSON(w, status, map[string]string{"code": code, "error": message})
 }
 
+func (a *application) validOrigin(r *http.Request) bool {
+	origins := r.Header.Values("Origin")
+	return len(origins) == 1 && origins[0] != "" && origins[0] == a.origin
+}
+
 func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -118,7 +123,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	shareResolve := r.URL.Path == "/api/job-shares/resolve" && r.Method == http.MethodPost
 	switch {
 	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || jobHistory || historyImport || historyReport || jobHistoryDetails || jobDetailsRoute || jobActionRoute || metricsHistory || shareManagement || shareResolve || events:
-		if r.Method != http.MethodGet && r.Header.Get("Origin") != a.origin {
+		if r.Method != http.MethodGet && !a.validOrigin(r) {
 			a.rejectOrigin(w, r)
 			return
 		}
@@ -246,7 +251,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, jobs)
 	case r.Method == http.MethodPost && (r.URL.Path == "/api/login" || r.URL.Path == "/api/logout"):
-		if r.Header.Get("Origin") != a.origin {
+		if !a.validOrigin(r) {
 			a.rejectOrigin(w, r)
 			return
 		}
