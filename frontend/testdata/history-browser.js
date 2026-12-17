@@ -362,6 +362,10 @@ window.addEventListener("load", async () => {
       archivedJob.focus();
       archivedJob.click();
       await waitFor(() => !get("#job-executions").hidden, "archive summary did not load");
+      const jobReport = get("#job-report button");
+      assert(jobReport?.checkVisibility() && !jobReport.closest(".job-details-content") &&
+        jobReport.textContent.includes("Generate report") && jobReport.textContent.includes("PDF"),
+        "completed job report action missing from the fixed header");
       assert(!get("#job-execution-list").children.length, "closed execution list loaded eagerly");
       get("#job-executions summary").click();
       await waitFor(() => get("#job-execution-list").children.length > 0, "archive execution records did not load");

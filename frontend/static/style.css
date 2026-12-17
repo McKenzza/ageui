@@ -1758,3 +1758,16 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .execution-download { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .6rem; }
 .execution-download button { background: var(--selected); color: var(--text); font-size: .875rem; }
 .execution-download [role="status"] { color: var(--muted); font-size: .875rem; }
+
+#job-report:empty { display: none; }
+#job-report {
+  flex: none;
+  padding: .65rem 1rem;
+  border-bottom: 1px solid var(--divider);
+}
+#job-report .execution-download { margin: 0; }
+#job-report button { background: var(--job-tab-active); color: white; }
+#job-report button:disabled { opacity: .65; cursor: progress; }
+@media (max-width: 40rem) {
+  #job-report button { inline-size: 100%; min-block-size: 2.75rem; }
+}

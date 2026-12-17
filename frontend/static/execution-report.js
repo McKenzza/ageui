@@ -166,7 +166,15 @@ export function executionDownload(job, record, signal) {
   box.className = "execution-download";
   const button = document.createElement("button");
   button.type = "button";
-  button.textContent = t("executionPDF");
+  if (record.record_number == null) {
+    const icon = document.createElement("span");
+    icon.className = "semantic-icon icon-report";
+    icon.setAttribute("aria-hidden", "true");
+    button.append(icon, " ", t("reportCreate"), " · PDF");
+    button.title = t("executionPDF");
+  } else {
+    button.textContent = t("executionPDF");
+  }
   const status = document.createElement("span");
   status.setAttribute("role", "status");
   box.append(button, status);
