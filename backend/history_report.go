@@ -10,20 +10,41 @@ import (
 )
 
 type monthlyUsage struct {
-	Month string `json:"month"`
-	Jobs  int64  `json:"jobs"`
+	Month  string       `json:"month,omitempty"`
+	Period string       `json:"period"`
+	Stats  *reportStats `json:"stats,omitempty"`
+	Jobs   int64        `json:"jobs"`
 	historyReportRow
 }
 
-type usageKey struct{ month, queue string }
-type usageBuckets map[usageKey]*monthlyUsage
+type usageKey struct{ period, queue string }
+type usageBuckets struct {
+	rows     map[usageKey]*monthlyUsage
+	group    string
+	analysis *reportAnalysis
+}
 
 func (b usageBuckets) bucket(timestamp int64, queue string) *monthlyUsage {
-	k := usageKey{time.Unix(timestamp, 0).UTC().Format("2006-01"), queue}
-	if b[k] == nil {
-		b[k] = &monthlyUsage{Month: k.month, historyReportRow: historyReportRow{Queue: queue}}
+	date := time.Unix(timestamp, 0).UTC()
+	period := date.Format("2006-01")
+	switch b.group {
+	case "week":
+		period = date.AddDate(0, 0, -(int(date.Weekday())+6)%7).Format(time.DateOnly)
+	case "day":
+		period = date.Format(time.DateOnly)
 	}
-	return b[k]
+	k := usageKey{period, queue}
+	if b.rows[k] == nil {
+		row := &monthlyUsage{Period: period, historyReportRow: historyReportRow{Queue: queue}}
+		if b.group == "month" {
+			row.Month = period
+		}
+		if b.analysis != nil {
+			row.Stats = &reportStats{}
+		}
+		b.rows[k] = row
+	}
+	return b.rows[k]
 }
 
 func (row *monthlyUsage) add(count int64, runtime, cpu *float64) {
@@ -44,7 +65,7 @@ func (row *monthlyUsage) add(count int64, runtime, cpu *float64) {
 
 // Jobs are attributed once, by their latest completion. Usage is attributed
 // to the actual completion day and queue of each execution, including retries.
-func (a *historyArchive) monthlyReport(ctx context.Context, owner string, f historyFilters) (result []monthlyUsage, err error) {
+func (a *historyArchive) periodReport(ctx context.Context, owner string, f historyFilters, group string, analysis *reportAnalysis) (result []monthlyUsage, err error) {
 	if a.monitor != nil {
 		defer a.monitor.observeDB("history_report", time.Now(), &err)
 	}
@@ -53,7 +74,7 @@ func (a *historyArchive) monthlyReport(ctx context.Context, owner string, f hist
 		return nil, err
 	}
 	defer tx.Rollback()
-	buckets := usageBuckets{}
+	buckets := usageBuckets{make(map[usageKey]*monthlyUsage), group, analysis}
 	queueExpr := "json_extract(payload,'$.queue')"
 	if a.postgres {
 		queueExpr = "payload::json->>'queue'"
@@ -75,7 +96,7 @@ func (a *historyArchive) monthlyReport(ctx context.Context, owner string, f hist
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if f.query == "" && f.node == "" && f.result == "" {
+	if analysis == nil && f.query == "" && f.node == "" && f.result == "" {
 		err = buckets.daily(ctx, tx, a.cluster, owner, f)
 	} else {
 		err = a.filteredUsage(ctx, tx, buckets, owner, f)
@@ -83,15 +104,18 @@ func (a *historyArchive) monthlyReport(ctx context.Context, owner string, f hist
 	if err != nil {
 		return nil, err
 	}
-	result = make([]monthlyUsage, 0, len(buckets))
-	for _, r := range buckets {
+	result = make([]monthlyUsage, 0, len(buckets.rows))
+	for _, r := range buckets.rows {
+		if r.Stats != nil {
+			r.Stats.finish()
+		}
 		result = append(result, *r)
 	}
 	sort.Slice(result, func(i, j int) bool {
-		if result[i].Month == result[j].Month {
+		if result[i].Period == result[j].Period {
 			return result[i].Queue < result[j].Queue
 		}
-		return result[i].Month > result[j].Month
+		return result[i].Period > result[j].Period
 	})
 	return result, nil
 }
@@ -125,7 +149,7 @@ func (a *historyArchive) filteredUsage(ctx context.Context, tx *sql.Tx, b usageB
 	filters.from = 0
 	where, args := applyHistoryFilters(" FROM ageui_history_job WHERE cluster=$1 AND owner_name=$2 AND valid_until IS NULL AND ended>=$3", []any{a.cluster, owner, f.from}, filters)
 	args = append(args, f.until)
-	rows, err := tx.QueryContext(ctx, `SELECT e.job_id,e.submitted,e.block_path,e.record_offset,e.record_length
+	rows, err := tx.QueryContext(ctx, `SELECT e.position,e.job_id,e.submitted,e.block_path,e.record_offset,e.record_length
  FROM ageui_history_execution e JOIN (SELECT cluster,owner_name,job_id,submitted`+where+`) j
  USING(cluster,owner_name,job_id,submitted)
  WHERE e.cluster=$1 AND e.owner_name=$2 AND e.ended>=$3 AND e.ended<$`+strconv.Itoa(len(args))+`
@@ -140,9 +164,10 @@ func (a *historyArchive) filteredUsage(ctx context.Context, tx *sql.Tx, b usageB
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		var position int64
 		var k historyJobKey
 		var ref archiveRecordRef
-		if err := rows.Scan(&k.id, &k.submitted, &ref.block, &ref.offset, &ref.length); err != nil {
+		if err := rows.Scan(&position, &k.id, &k.submitted, &ref.block, &ref.offset, &ref.length); err != nil {
 			return err
 		}
 		if data == nil || block != ref.block {
@@ -160,7 +185,15 @@ func (a *historyArchive) filteredUsage(ctx context.Context, tx *sql.Tx, b usageB
 			continue
 		}
 		cols := strings.SplitN(line, ":", 38)
-		b.bucket(job.Ended, job.Queue).add(1, accountingRuntime(cols, job), accountingCPU(cols))
+		row := b.bucket(job.Ended, job.Queue)
+		runtime, cpu := accountingRuntime(cols, job), accountingCPU(cols)
+		row.add(1, runtime, cpu)
+		if b.analysis != nil {
+			if b.analysis.Totals.Success+b.analysis.Totals.Errors >= maxAnalysedExecutions {
+				return errAnalysisTooLarge
+			}
+			b.analysis.observe(row, job, position, cols, runtime, cpu)
+		}
 	}
 	return rows.Err()
 }

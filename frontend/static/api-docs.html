@@ -67,7 +67,7 @@
         <dt><code>GET /api/jobs/history/report?from=2026-01-01&amp;until=2026-02-01</code></dt>
         <dd>Returns execution counts, runtime and CPU seconds grouped by queue for the signed-in owner. Dates form a half-open UTC period and records are attributed by completion day.</dd>
         <dt><code>GET /api/jobs/history/report?group=month&amp;from=2026-01-01&amp;until=2026-03-01</code></dt>
-        <dd>Returns jobs, executions, runtime and CPU seconds grouped by UTC month and queue. Jobs count once by latest completion. Each execution contributes usage in its own month and queue. Optional filters are <code>q</code>, <code>queue</code>, <code>node</code> and <code>result</code> (success or error).</dd>
+        <dd>Returns jobs, executions, runtime and CPU seconds grouped by UTC period and queue. Use <code>group=day|week|month</code> (weeks start Monday). Add <code>analytics=1</code> for <code>{rows, totals}</code> with slot hours, CPU efficiency, waits, outcomes and repeat counts for up to 250,000 executions. Jobs count once by latest completion. Each execution contributes usage in its own period and queue. Optional filters are <code>q</code>, <code>queue</code>, <code>node</code> and <code>result</code> (success or error).</dd>
         <dt><code>GET /api/queues</code></dt>
         <dd>Returns <code>200</code> and an array of queue names, or <code>[]</code> when queue information is unavailable.</dd>
         <dt><code>GET /api/queues/usage</code></dt>

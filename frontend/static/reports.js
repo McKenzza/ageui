@@ -1,13 +1,15 @@
 import { t } from "./i18n.js";
 import { jobCell } from "./jobs.js";
-import { downloadReport } from "./report-pdf.js";
+import { statistics, reportCSV, usageCharts } from "./report-series.js";
+import { downloadReport, saveFile } from "./report-pdf.js";
 
 const tab = document.querySelector('[aria-controls="reports-view"]');
 const form = document.querySelector("#report-form");
 const status = document.querySelector("#report-status");
 const results = document.querySelector("#report-results");
 const download = document.querySelector("#report-download");
-const columns = ["eventsMonth", "queue", "jobsTab", "historyReportExecutions", "reportHours", "historyReportCPU"];
+const periods = { day: "reportDay", week: "reportWeek", month: "eventsMonth" };
+const columns = ["queue", "jobsTab", "historyReportExecutions", "reportHours", "historyReportCPU"];
 const filterNames = { q: "historySearch", queue: "queue", node: "node", result: "historyResult" };
 const today = new Date().toISOString().slice(0, 10);
 form.elements.from.defaultValue = today.slice(0, 8) + "01";
@@ -37,7 +39,8 @@ function invalidate() {
   render();
 }
 
-function presentation({ rows, filters }) {
+function presentation({ rows, filters, stats }) {
+  const fields = [periods[filters.group], ...columns];
   const language = document.documentElement.lang;
   const number = new Intl.NumberFormat(language, { maximumFractionDigits: 3 });
   const month = new Intl.DateTimeFormat(language, { month: "short", year: "numeric", timeZone: "UTC" });
@@ -49,7 +52,7 @@ function presentation({ rows, filters }) {
       if (row[key] != null) totals[key] = (totals[key] ?? 0) + row[key];
     }
   }
-  const labels = [];
+  const labels = [t(periods[filters.group])];
   for (const [name, key] of Object.entries(filterNames)) {
     const value = filters[name];
     if (!value) continue;
@@ -60,9 +63,13 @@ function presentation({ rows, filters }) {
     title: t("historyUsageReport"),
     period: `${filters.from} — ${filters.through} UTC`,
     filters: labels,
-    headers: columns.map(key => t(key)),
+    fields,
+    headers: fields.map(key => t(key)),
+    charts: usageCharts(rows, number),
+    extra: stats ? Object.entries(statistics).map(([field, key]) =>
+      [t(key), stats[field] == null ? "—" : number.format(stats[field])]) : [],
     totals: metrics(totals),
-    rows: rows.map(row => [month.format(new Date(row.month + "-01T00:00:00Z")), row.queue || "—", ...metrics(row)]),
+    rows: rows.map(row => [row.month ? month.format(new Date(row.month + "-01T00:00:00Z")) : row.period, row.queue || "—", ...metrics(row)]),
     note: t("reportNote"),
     filename: `AgeUI-${filters.from}-${filters.through}.pdf`,
   };
@@ -75,10 +82,12 @@ function render() {
   if (!report) return;
   const data = presentation(report);
   document.querySelector("#report-period").textContent = [data.period, ...data.filters].join("  •  ");
-  document.querySelector("#report-totals").replaceChildren(...data.totals.map((value, i) => {
+  document.querySelector("#report-charts").replaceChildren(...data.charts);
+  const items = data.totals.map((value, i) => [data.headers[i + 2], value]);
+  document.querySelector("#report-totals").replaceChildren(...items.concat(data.extra).map(([name, value]) => {
     const item = document.createElement("div");
     const label = document.createElement("dt");
-    label.textContent = data.headers[i + 2];
+    label.textContent = name;
     const count = document.createElement("dd");
     count.textContent = value;
     item.append(label, count);
@@ -94,7 +103,7 @@ function render() {
   for (const values of data.rows) {
     const tr = document.createElement("tr");
     tr.setAttribute("role", "row");
-    values.forEach((value, i) => jobCell(tr, columns[i], value));
+    values.forEach((value, i) => jobCell(tr, data.fields[i], value));
     body.append(tr);
   }
   results.querySelector("tbody").replaceChildren(body);
@@ -128,11 +137,13 @@ async function generate() {
     if (controller.signal.aborted) return;
     if (!response.ok) {
       message = data.code === "history_archive_disabled" ? "reportDisabled"
+        : data.code === "history_analysis_too_large" ? "reportTooLarge"
         : data.code === "history_archive_importing" ? "reportImporting"
         : response.status === 429 ? "historyRateLimited" : response.status === 504 ? "historyTimedOut" : "historyError";
     } else {
-      message = data.length ? "" : "reportEmpty";
-      if (data.length) report = { rows: data, filters };
+      const rows = data.rows ?? data;
+      message = rows.length ? "" : "reportEmpty";
+      if (rows.length) report = { rows, filters, stats: data.totals };
     }
   } catch (error) {
     if (controller.signal.aborted) return;
@@ -152,6 +163,11 @@ form.addEventListener("submit", event => {
 });
 tab.addEventListener("click", () => {
   if (!report && !request) form.requestSubmit();
+});
+document.querySelector("#report-csv").addEventListener("click", () => {
+  if (!report) return;
+  const { from, through, group } = report.filters;
+  saveFile(new Blob([reportCSV(report.rows)], { type: "text/csv;charset=utf-8" }), `AgeUI-${group}-${from}-${through}.csv`);
 });
 download.addEventListener("click", async () => {
   if (!report) return;

@@ -481,7 +481,7 @@
     <section id="reports-view" class="cluster-view" aria-labelledby="reports-heading" hidden>
       <div class="cluster-intro">
         <h1 id="reports-heading" data-i18n="reportsTab">Reports</h1>
-        <p class="intro" data-i18n="reportScope">Your jobs and resource usage by month and queue.</p>
+        <p class="intro" data-i18n="reportScope">Your jobs and resource usage by period and queue.</p>
       </div>
       <div class="cluster-content">
         <form id="report-form" class="panel history-filters mobile-filter-grid">
@@ -497,6 +497,14 @@
               <option value="success" data-i18n="historyNoErrors">Without errors</option>
             </select>
           </label>
+          <label><span data-i18n="reportGroup">Group by</span>
+            <select name="group">
+              <option value="month" data-i18n="eventsMonth">Month</option>
+              <option value="week" data-i18n="reportWeek">Week (Monday)</option>
+              <option value="day" data-i18n="reportDay">Day</option>
+            </select>
+          </label>
+          <label class="report-advanced"><input type="checkbox" name="analytics" value="1"><span data-i18n="reportAdvanced">Detailed statistics (reads archive)</span></label>
           <div class="history-filter-actions mobile-filter-wide">
             <button type="submit" data-i18n="historyReportShow">Show report</button>
             <button type="reset" data-i18n="resetFilters">Reset filters</button>
@@ -506,10 +514,11 @@
         <section id="report-results" hidden>
           <div class="report-heading">
             <h2 data-i18n="historyUsageReport">Usage report</h2>
-            <button type="button" id="report-download"><span class="semantic-icon icon-download" aria-hidden="true"></span> <span data-i18n="reportPDF">Download PDF</span></button>
+            <div><button type="button" id="report-csv">CSV</button> <button type="button" id="report-download"><span class="semantic-icon icon-download" aria-hidden="true"></span> <span data-i18n="reportPDF">Download PDF</span></button></div>
           </div>
           <p class="history-note" id="report-period"></p>
           <dl id="report-totals"></dl>
+          <div id="report-charts"></div>
           <div class="panel table-wrap" tabindex="0">
             <table class="jobs-table" role="table">
               <thead><tr></tr></thead>

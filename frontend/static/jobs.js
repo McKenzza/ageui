@@ -181,7 +181,7 @@ async function showJobDetails(job, trigger, endpoint) {
       enableExecutionList(endpoint, request.signal, job);
       const cpu = details.find(field => field.name === "cpu")?.value;
       jobReport.replaceChildren(executionDownload(job, {
-        ...job, cpu_seconds: cpu ? Number(cpu) : null,
+        ...job, accounting: details, cpu_seconds: cpu ? Number(cpu) : null,
       }, request.signal));
     } else {
       renderWaiting(job, details);

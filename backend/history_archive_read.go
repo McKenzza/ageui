@@ -488,22 +488,38 @@ func (a *application) serveHistoryReport(w http.ResponseWriter, r *http.Request,
 	}
 	var rows any
 	var err error
+	if query.Has("analytics") && (query.Get("analytics") != "1" || query.Get("group") == "") {
+		writeError(w, http.StatusBadRequest, "invalid_history_filters", "Некорректные фильтры отчёта.")
+		return
+	}
 	switch query.Get("group") {
 	case "":
 		rows, err = a.historyArchive.report(r.Context(), owner, from.Unix(), until.Unix())
-	case "month":
+	case "month", "week", "day":
 		filters, parseErr := parseHistoryFilters(query)
 		if parseErr != nil || query.Has("ended_from") || query.Has("ended_before") {
 			writeError(w, http.StatusBadRequest, "invalid_history_filters", "Некорректные фильтры отчёта.")
 			return
 		}
 		filters.from, filters.until = from.Unix(), until.Unix()
-		rows, err = a.historyArchive.monthlyReport(r.Context(), owner, filters)
+		var analysis *reportAnalysis
+		if query.Has("analytics") {
+			analysis = &reportAnalysis{first: make(map[attemptKey]firstAttempt)}
+		}
+		rows, err = a.historyArchive.periodReport(r.Context(), owner, filters, query.Get("group"), analysis)
+		if analysis != nil && err == nil {
+			analysis.Totals.finish()
+			rows = map[string]any{"rows": rows, "totals": analysis.Totals}
+		}
 	default:
 		writeError(w, http.StatusBadRequest, "invalid_history_group", "Некорректная группировка отчёта.")
 		return
 	}
 	if historyTimedOut(w, r) {
+		return
+	}
+	if errors.Is(err, errAnalysisTooLarge) {
+		writeError(w, http.StatusUnprocessableEntity, "history_analysis_too_large", "Сократите период расширенного отчёта.")
 		return
 	}
 	if err != nil {

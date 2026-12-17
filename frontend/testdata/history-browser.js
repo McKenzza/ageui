@@ -190,6 +190,10 @@ window.fetch = async (input, options) => {
     case "/api/jobs/history/import":
       return archiveFixture ? Response.json({ state: "importing", percent: 62 }) : new Response(null, { status: 404 });
     case "/api/jobs/history/report":
+      if (archiveFixture && searchParams.get("from") === "2026-01-01" && searchParams.get("group") === "week" && searchParams.get("analytics") === "1") {
+        const totals = { slot_hours: 4, cpu_efficiency_pct: 50, wait_p95_seconds: 91 };
+        return Response.json({ totals, rows: [{ period: "2025-12-29", jobs: 1, queue: "compute.q", executions: 2, runtime_seconds: 3600, cpu_seconds: 7200, stats: totals }] });
+      }
       if (archiveFixture && searchParams.get("from") === "2026-01-02") return new Response(null, { status: 429 });
       if (archiveFixture && searchParams.get("from") === "2026-01-03") return new Response(null, { status: 504 });
       if (archiveFixture && searchParams.get("group") === "month" && searchParams.get("queue") === "compute" && searchParams.get("from") === "2026-01-01" && searchParams.get("until") === "2026-02-01") {
@@ -378,7 +382,7 @@ window.addEventListener("load", async () => {
       const query = executionQueries[0];
       assert(query.get("name") === record.node && Number(query.get("from")) <= record.start_time - 300 &&
         Number(query.get("to")) === record.end_time + 301 && !taskPDF.error &&
-        (await taskPDF.blob.text()).startsWith("%PDF-"), "execution graph used the wrong host or interval");
+        (await taskPDF.blob.text()).includes("/Count 2 "), "execution graph used the wrong host or interval");
       const missing = await executionPDF(job, { ...record, node: "missing" }, signal);
       assert(missing.error === "utilizationHistoryEmpty" && missing.blob.type === "application/pdf",
         "missing metrics prevented execution export");
@@ -420,6 +424,15 @@ window.addEventListener("load", async () => {
       assert(get("#report-results tbody td:last-child .job-cell-value").textContent === "2", "CPU seconds were not shown as hours");
       assert([...get("#report-totals").querySelectorAll("dd")].map(el => el.textContent).join() === "1,2,1,2",
         "report confused jobs, executions or hours");
+      form.elements.group.value = "week";
+      form.elements.analytics.checked = true;
+      form.requestSubmit();
+      await waitFor(() => get("#report-results tbody").textContent.includes("2025-12-29"), "weekly report missing");
+      assert(get("#report-totals").textContent.includes("91") && document.querySelectorAll("#report-charts canvas").length === 3,
+        "detailed statistics or charts missing");
+      const { reportCSV } = await import("/report-series.js");
+      const csv = reportCSV([{ queue: '=cmd,"x"', period: "2026-01", stats: { wait_p95_seconds: 91 } }]);
+      assert(csv.includes(`"'=cmd,""x"""`) && csv.includes("wait_p95_seconds") && csv.includes(",91,"), "invalid report CSV");
       const { reportPDF } = await import("/report-pdf.js");
       const pdf = await reportPDF({
         title: "Отчёт", period: "January 2026", filters: ["compute"], note: "test",

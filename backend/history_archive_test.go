@@ -45,6 +45,7 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 		fields := []string{"compute.q", "node", "group", owner, name, "912", "acct", "0",
 			fmt.Sprint(submitted), fmt.Sprint(submitted), fmt.Sprint(ended), "0", "0", "12"}
 		fields = append(fields, make([]string, 21)...)
+		fields[34] = "4"
 		fields = append(fields, fmt.Sprint(task), "42")
 		return strings.Join(fields, ":") + "\n"
 	}
@@ -149,7 +150,15 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 		t.Fatalf("wrong execution records: %q, %v", lines, err)
 	}
 	app.historyArchive = a
-	// A retry in January and an array task in February belong to one job.
+	var detailed struct {
+		Rows   []monthlyUsage
+		Totals reportStats
+	}
+	request("/api/jobs/history/report?group=week&analytics=1&from=2026-01-01&until=2026-03-01", 200, &detailed)
+	if len(detailed.Rows) != 1 || detailed.Rows[0].Period != "2026-01-26" || detailed.Rows[0].Stats.Success != 3 || detailed.Totals.Repeats != 0 || *detailed.Totals.Efficiency != 87.5 || *detailed.Totals.P95 != 0 {
+		t.Fatalf("unexpected weekly stats: %+v", detailed)
+	}
+	// Three array tasks belong to one job.
 	for _, filters := range []string{"", "&queue=COMPUTE", "&q=912&node=NODE&queue=compute&result=success", "&q=new_"} {
 		var monthly []monthlyUsage
 		request("/api/jobs/history/report?group=month&from=2026-01-01&until=2026-03-01"+filters, 200, &monthly)

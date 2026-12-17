@@ -1,6 +1,7 @@
+import { completionText } from "./history-codes.js";
 import { t } from "./i18n.js";
 import { shortNode } from "./host-name.js";
-import { pdfPage, savePDF } from "./report-pdf.js";
+import { pdfPage, saveFile } from "./report-pdf.js";
 
 const margin = 300;
 const maxRange = 31 * 86400;
@@ -107,6 +108,55 @@ function chart(page, top, range, points, field, title, color, number) {
   }
 }
 
+async function accountingPages(page, job, record, duration, number) {
+  const { text, rect } = page;
+  const fields = Object.fromEntries((record.accounting ?? []).map(f => [f.name, f.value]));
+  const wait = job.submission_time > 0 && record.start_time <= record.end_time
+    ? record.start_time - job.submission_time : null;
+  const capacity = Number(fields.slots) * record.runtime_seconds;
+  const [exit, failed] = completionText(record.exit_status, record.failed);
+  const items = [
+    [t("historyExit"), record.exit_status == null ? "—" : record.exit_status + " · " + exit],
+    [t("historyFailedCode"), record.failed == null ? "—" : record.failed + " · " + failed],
+    [t("reportWait"), duration(wait)],
+    [t("slots"), fields.slots ?? "—"],
+    [t("reportSlotHours"), capacity >= 0 && fields.slots > 0 && record.runtime_seconds != null ? number.format(capacity / 3600) : "—"],
+    [t("reportEfficiency"), capacity > 0 && record.cpu_seconds != null ? number.format(100 * record.cpu_seconds / capacity) : "—"],
+    ["granted_pe", fields.granted_pe],
+    ...["ram", "h_vmem", "binding"].map(key => [t("reportRequested") + " · " + key, fields["requested_" + key]]),
+    [t("jobFieldBinding"), fields.binding],
+    ...["maxvmem", "ru_maxrss", "io", "iow", "ru_inblock", "ru_oublock"].map(key => [key, fields[key]]),
+    [t("jobFieldDirectory"), fields.cwd],
+    [t("jobFieldSubmitCommand"), fields.submit_cmd],
+  ];
+  let y;
+  function header() {
+    rect(0, 0, 595, 842, "#fff");
+    rect(0, 0, 595, 6, "#2154c5");
+    text("AgeUI", 30, 39, 78, 19, "#2154c5", true);
+    text(`#${job.id}   ${job.name}   /   accounting`, 108, 39, 455, 15, "#14233d", true);
+    text([shortNode(record.node), record.queue, stamp(record.end_time) + " UTC"].join("   ·   "), 30, 61, 535, 10);
+    y = 90;
+  }
+  header();
+  for (const [label, value] of items) {
+    if (!value) continue;
+    const lines = String(value).match(/.{1,60}/gu) ?? [];
+    for (const [i, line] of lines.entries()) {
+      if (y > 800) {
+        await page.savePage();
+        header();
+      }
+      if (!i || y === 90) text(label, 30, y, 156, 10, "#2154c5", true);
+      text(line, 196, y, 369, 10);
+      y += 15;
+    }
+    rect(30, y - 5, 535, .5, "#dce4ef");
+    y += 12;
+  }
+  await page.savePage();
+}
+
 export async function executionPDF(job, record, signal) {
   const range = timeWindow(record);
   const metrics = await measurements(record, range, AbortSignal.any([signal, AbortSignal.timeout(20000)]))
@@ -158,6 +208,7 @@ export async function executionPDF(job, record, signal) {
   rect(30, 803, 535, 0.6, "#c8d3e2");
   text("AgeUI   /   " + t("reportsTab") + "   /   UTC", 30, 821, 535, 9, "#475569");
   await page.savePage();
+  await accountingPages(page, job, record, duration, number);
   return { blob: page.finish(), error: metrics.error };
 }
 
@@ -185,7 +236,7 @@ export function executionDownload(job, record, signal) {
       const result = await executionPDF(job, record, signal);
       if (!result || signal.aborted) return;
       const suffix = [job.id, record.task_number, record.record_number, record.end_time].filter(v => v != null).join("-");
-      savePDF(result.blob, `AgeUI-job-${suffix}.pdf`);
+      saveFile(result.blob, `AgeUI-job-${suffix}.pdf`);
       status.textContent = result.error ? t(result.error) : "";
     } catch {
       if (!signal.aborted) status.textContent = t("reportPDFError");

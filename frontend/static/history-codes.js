@@ -61,8 +61,8 @@ function badge(code, tone, explanation, label) {
   return element;
 }
 
-export function exitCodeBadge(code, failed) {
-  const exitBadge = (tone, explanation) => badge(code, tone, explanation, "historyExit");
+function exitInfo(code, failed) {
+  const exitBadge = (tone, explanation) => [tone, explanation];
   if (failed === 48) return exitBadge("neutral", t("exitCodeUndefined"));
   if (code === 0) return exitBadge(failed === 0 ? "success" : "neutral", t(failed === 0 ? "exitCodeSuccess" : "exitCodeZeroWithFailure"));
 
@@ -70,6 +70,14 @@ export function exitCodeBadge(code, failed) {
   if (signal) return exitBadge(signal[0], t("exitCodeSignal", { signal: signal[1] }));
   const [tone, key] = exitCodes.get(code) ?? ["neutral", "exitCodeUnknown"];
   return exitBadge(tone, t(key));
+}
+
+export function exitCodeBadge(code, failed) {
+  return badge(code, ...exitInfo(code, failed), "historyExit");
+}
+
+export function completionText(code, failed) {
+  return [exitInfo(code, failed)[1], t(schedulerCodes.get(failed)?.[1] ?? "schedulerUnknown")];
 }
 
 export function schedulerCodeBadge(code) {

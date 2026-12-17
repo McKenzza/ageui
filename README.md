@@ -7,7 +7,11 @@ A web interface for Grid Engine users with OpenLDAP sign-in.
 - **Jobs** shows the signed-in user's active jobs and completed job history with search, filters, and execution details.
 - **Queues** shows used and configured slots, as well as slot utilization, for each cluster queue.
 - **Nodes** lists the execution hosts configured in Grid Engine.
-- **Reports** shows jobs, execution records, run hours and CPU hours by month and queue. With history archiving enabled, select **Generate report** in History or open **Reports**. **Download PDF** saves the current results, period and filters.
+- **Reports** shows jobs, execution records, run hours and CPU hours by period and queue. With history archiving enabled, select **Generate report** in History or open **Reports**. **Download PDF** saves the current results, period and filters.
+
+Select day, week (Monday UTC) or month to plot jobs, runtime and CPU hours across queues. CSV contains one row per period and queue with times in seconds and optional statistics. Detailed statistics reads matching archive records and supports up to 250,000 executions per request. Narrow the date range if a large report times out. CPU efficiency is total CPU time divided by total slot time for executions with both values. Wait is measured from submission to each start, including prior attempts.
+
+The execution PDF includes recorded memory, I/O, requested resources, CPU binding and completion codes when available. Check the submission command and working directory for sensitive information before sharing the PDF.
 
 In a completed job card, select **Generate report · PDF** for the latest run or choose an individual retry or array task under **Execution records**. The report includes UTC timestamps, job CPU time from accounting and charts covering the run plus five minutes on either side. CPU, RAM and load average reflect the entire node. Used slots refer to the job queue on that node. Charts require retained node measurements for the period (`--metrics-write`). Gaps indicate missing observations.
 

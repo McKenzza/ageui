@@ -69,7 +69,7 @@ export function pdfPage() {
 }
 
 export async function reportPDF(data) {
-  const { text, rect, savePage, finish } = pdfPage();
+  const { ctx, text, rect, savePage, finish } = pdfPage();
   const ink = "#14233d";
   const blue = "#2154c5";
   let y;
@@ -85,7 +85,7 @@ export async function reportPDF(data) {
     });
     y += 23;
   }
-  function startPage() {
+  function startPage(summary = false) {
     page++;
     rect(0, 0, 595, 842, "#ffffff");
     rect(0, 0, 595, 6, blue);
@@ -104,8 +104,10 @@ export async function reportPDF(data) {
       text(value, x + 8, y + 39, 114, 15, blue, true);
     });
     y += 72;
-    rect(30, y, 535, 23, ink);
-    cells(data.headers, true);
+    if (!summary) {
+      rect(30, y, 535, 23, ink);
+      cells(data.headers, true);
+    }
     rect(30, 787, 535, 1, "#dce4ef");
     text(data.note, 30, 805, 500, 9);
     text(String(page), 565, 805, 28, 10, blue, true, "right");
@@ -120,14 +122,29 @@ export async function reportPDF(data) {
     cells(row, false);
   }
   await savePage();
+  if (data.charts?.length) {
+    startPage(true);
+    data.extra.forEach(([label, value], i) => {
+      const x = 30 + i % 3 * 180;
+      const top = y + Math.floor(i / 3) * 40;
+      text(label, x, top, 168, 9);
+      text(value, x, top + 16, 168, 12, blue, true);
+    });
+    y += Math.ceil(data.extra.length / 3) * 40;
+    for (const chart of data.charts) {
+      ctx.drawImage(chart, 122, y, 351, 131);
+      y += 137;
+    }
+    await savePage();
+  }
   return finish();
 }
 
 export async function downloadReport(data) {
-  savePDF(await reportPDF(data), data.filename);
+  saveFile(await reportPDF(data), data.filename);
 }
 
-export function savePDF(blob, filename) {
+export function saveFile(blob, filename) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;

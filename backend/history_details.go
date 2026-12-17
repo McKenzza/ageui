@@ -17,16 +17,17 @@ type historyDetails struct {
 }
 
 type historyExecution struct {
-	Node           string   `json:"node"`
-	Queue          string   `json:"queue"`
-	CPUSeconds     *float64 `json:"cpu_seconds"`
-	TaskNumber     *int64   `json:"task_number"`
-	RecordNumber   int      `json:"record_number"`
-	Started        int64    `json:"start_time"`
-	Ended          int64    `json:"end_time"`
-	RuntimeSeconds *float64 `json:"runtime_seconds"`
-	Failed         int64    `json:"failed"`
-	ExitStatus     int64    `json:"exit_status"`
+	Accounting     []jobDetailField `json:"accounting,omitempty"`
+	Node           string           `json:"node"`
+	Queue          string           `json:"queue"`
+	CPUSeconds     *float64         `json:"cpu_seconds"`
+	TaskNumber     *int64           `json:"task_number"`
+	RecordNumber   int              `json:"record_number"`
+	Started        int64            `json:"start_time"`
+	Ended          int64            `json:"end_time"`
+	RuntimeSeconds *float64         `json:"runtime_seconds"`
+	Failed         int64            `json:"failed"`
+	ExitStatus     int64            `json:"exit_status"`
 }
 
 func accountingTask(columns []string) *int64 {
@@ -83,7 +84,7 @@ func historyDetailFields(record, owner string, job historyJob) []jobDetailField 
 		name  string
 	}{
 		{2, "group"}, {6, "account"}, {7, "priority"}, {13, "ru_wallclock"},
-		{14, "ru_utime"}, {15, "ru_stime"}, {16, "ru_maxrss"}, {31, "project"},
+		{14, "ru_utime"}, {15, "ru_stime"}, {16, "ru_maxrss"}, {25, "ru_inblock"}, {26, "ru_oublock"}, {31, "project"},
 		{32, "department"}, {33, "granted_pe"}, {34, "slots"}, {35, "task_number"},
 		{36, "cpu"}, {37, "mem"}, {38, "io"},
 	} {
@@ -97,7 +98,7 @@ func historyDetailFields(record, owner string, job historyJob) []jobDetailField 
 	// Older accounting formats end before some of these columns.
 	extended := extendedAccountingFields(record)
 	if len(extended) > 39 {
-		fields = appendAccountingCategory(fields, extended[39])
+		fields = appendAccountingCategory(fields, extendedAccountingValue(extended, 39))
 	}
 	if len(extended) > 43 {
 		value := strings.TrimSpace(extended[43])
@@ -110,18 +111,21 @@ func historyDetailFields(record, owner string, job historyJob) []jobDetailField 
 		index int
 		name  string
 	}{
-		{49, "submit_host"}, {50, "cwd"}, {51, "submit_cmd"},
+		{40, "iow"}, {42, "maxvmem"}, {49, "submit_host"}, {50, "cwd"}, {51, "submit_cmd"},
 	} {
 		value := extendedAccountingValue(extended, column.index)
 		if value != "" {
 			fields = append(fields, jobDetailField{Name: column.name, Value: value})
 		}
 	}
+	if binding := extendedAccountingValue(extended, 54); binding != "" && len(extended) > 51 && extended[51] != "" {
+		fields = append(fields, jobDetailField{Name: "binding", Value: binding})
+	}
 	return fields
 }
 
 func extendedAccountingFields(record string) []string {
-	return strings.SplitN(record, ":", 53)
+	return strings.SplitN(record, ":", 56)
 }
 
 func extendedAccountingValue(fields []string, index int) string {
@@ -132,7 +136,7 @@ func extendedAccountingValue(fields []string, index int) string {
 	if value == "NONE" {
 		return ""
 	}
-	if index == 50 || index == 51 {
+	if index == 39 || index == 50 || index == 51 {
 		value = strings.ReplaceAll(value, "\xff", ":")
 	}
 	return value
@@ -145,6 +149,19 @@ func appendAccountingCategory(fields []jobDetailField, category string) []jobDet
 			continue
 		}
 		switch option {
+		case "-l":
+			for _, pair := range strings.Split(options[i+1], ",") {
+				name, value, ok := strings.Cut(pair, "=")
+				if ok && (name == "ram" || name == "h_vmem") && value != "" {
+					fields = append(fields, jobDetailField{Name: "requested_" + name, Value: value})
+				}
+			}
+		case "-binding":
+			end := i + 1
+			for end < len(options) && !strings.HasPrefix(options[end], "-") {
+				end++
+			}
+			fields = append(fields, jobDetailField{Name: "requested_binding", Value: strings.Join(options[i+1:end], " ")})
 		case "-pe":
 			if i+2 < len(options) && !strings.HasPrefix(options[i+2], "-") {
 				fields = append(fields, jobDetailField{Name: "parallel environment", Value: options[i+1] + " range: " + options[i+2]})
@@ -258,8 +275,16 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 
 func (details *historyDetails) appendExecution(line string, job historyJob) {
 	columns := strings.SplitN(line, ":", 38)
+	var accounting []jobDetailField
+	for _, field := range historyDetailFields(line, "", job) {
+		switch field.Name {
+		case "slots", "granted_pe", "requested_ram", "requested_h_vmem", "requested_binding", "binding", "ru_maxrss", "maxvmem", "io", "iow", "ru_inblock", "ru_oublock", "submit_cmd", "cwd":
+			accounting = append(accounting, field)
+		}
+	}
 	details.Records = append(details.Records, historyExecution{
-		Node: job.Node, Queue: job.Queue, CPUSeconds: accountingCPU(columns),
+		Accounting: accounting,
+		Node:       job.Node, Queue: job.Queue, CPUSeconds: accountingCPU(columns),
 		TaskNumber: accountingTask(columns), Started: job.Started, Ended: job.Ended,
 		RuntimeSeconds: accountingRuntime(columns, job), Failed: job.Failed, ExitStatus: job.ExitStatus,
 	})
