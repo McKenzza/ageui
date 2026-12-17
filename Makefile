@@ -50,3 +50,11 @@ backend frontend: check-go
 		set -- -ldflags "-X ageui/internal/buildinfo.Version=$$version"; \
 	fi; \
 	CGO_ENABLED=$(CGO_ENABLED) $(GO) build -mod=readonly "$$@" -o "bin/ageui-$@$${version:+-$$version}" "./$@"
+
+PROMTOOL ?= promtool
+
+.PHONY: monitoring-test
+monitoring-test:
+	$(PROMTOOL) check config monitoring/prometheus.yml
+	$(PROMTOOL) test rules monitoring/ageui.test.yml
+	python3 monitoring/check_dashboard.py "$(PROMTOOL)"

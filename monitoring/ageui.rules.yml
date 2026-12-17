@@ -1,0 +1,102 @@
+groups:
+  - name: ageui
+    rules:
+      - alert: AgeUIInstanceDown
+        expr: up{job=~"ageui-(backend|frontend)"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: 'Prometheus cannot scrape {{ $labels.job }} on {{ $labels.instance }}'
+
+      - alert: AgeUINotReady
+        expr: ageui_ready == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: 'AgeUI is not ready on {{ $labels.instance }}'
+
+      - alert: AgeUIHTTPFailures
+        expr: |
+          sum by (job, instance) (increase(ageui_http_requests_total{status=~"5.."}[5m])) >= 5
+          and
+          sum by (job, instance) (rate(ageui_http_requests_total{status=~"5.."}[5m]))
+            > 0.05 * sum by (job, instance) (rate(ageui_http_requests_total[5m]))
+        for: 3m
+        labels: {severity: warning}
+        annotations:
+          summary: 'More than 5% of responses are HTTP 5xx on {{ $labels.instance }}'
+
+      - alert: AgeUIInvalidLeaderCount
+        expr: sum by (job, cluster) (ageui_ha_leader and on (job, instance, cluster) (ageui_ha_enabled == 1)) != 1
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: 'Expected one AgeUI leader for {{ $labels.cluster }}, found {{ $value }}'
+
+      - alert: AgeUIStaleReplica
+        expr: time() - ageui_ha_last_sync_timestamp_seconds > 30
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: 'HA snapshot synchronization is stale on {{ $labels.instance }}'
+
+      - alert: AgeUIFencedWrites
+        expr: increase(ageui_ha_fenced_writes_total[5m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: 'AgeUI rejected writes from an obsolete leader on {{ $labels.instance }}'
+
+      - alert: AgeUIDatabaseUnavailable
+        expr: ageui_db_up == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: 'Database pool {{ $labels.pool }} is unavailable on {{ $labels.instance }}'
+
+      - alert: AgeUILDAPFailures
+        expr: sum by (job, instance, cluster) (increase(ageui_ldap_errors_total[5m])) >= 3
+        labels: {severity: warning}
+        annotations:
+          summary: 'Repeated LDAP errors on {{ $labels.instance }}'
+
+      - alert: AgeUIGridSnapshotStale
+        expr: (ageui_grid_engine_snapshot_stale == 1) or (time() - ageui_grid_engine_snapshot_timestamp_seconds > 180)
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Grid Engine {{ $labels.source }} snapshot is stale on {{ $labels.instance }}'
+
+      - alert: AgeUIHistoryImportFailed
+        expr: increase(ageui_history_import_errors_total[5m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: 'Accounting import failed on {{ $labels.instance }}'
+
+      - alert: AgeUIHistoryImportStalled
+        expr: |
+          (ageui_accounting_lag_bytes > 1048576)
+          and (changes(ageui_accounting_committed_bytes[10m]) == 0)
+          and (ageui_accounting_lag_bytes offset 10m > 1048576)
+          and on (job, instance, cluster) ((ageui_ha_enabled == 0) or (ageui_ha_leader == 1))
+        labels: {severity: warning}
+        annotations:
+          summary: 'Accounting backlog exceeds 1 MiB without import progress on {{ $labels.instance }}'
+
+      - alert: AgeUIHistoryRecordsSkipped
+        expr: increase(ageui_history_import_skipped_total[15m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: 'Accounting parser rejected records on {{ $labels.instance }}'
+
+      - alert: AgeUICertificateExpiring
+        expr: ageui_tls_certificate_expiry_timestamp_seconds - time() < 14 * 86400
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: 'HTTPS certificate expires in less than 14 days or has expired on {{ $labels.instance }}'
+
+      - alert: AgeUISecurityRejections
+        expr: sum by (job, instance, cluster) (increase(ageui_csrf_rejected_total[5m])) >= 20 or sum by (job, instance, cluster) (increase(ageui_auth_attempts_total{result="rate_limited"}[5m])) >= 20
+        labels: {severity: warning}
+        annotations:
+          summary: 'Repeated origin rejections or login throttling on {{ $labels.instance }}'

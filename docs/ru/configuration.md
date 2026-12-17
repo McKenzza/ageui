@@ -229,6 +229,8 @@ export AGEUI_TLS_KEY_FILE='/path/to/privkey.pem'
 
 ## Prometheus
 
+[Дашборд Grafana и оповещения](monitoring.md)
+
 Экспорт выключен по умолчанию. Добавьте к команде запуска каждого компонента `--prometheus-enable` или задайте `AGEUI_PROMETHEUS_ENABLE=true`. Адрес меняется через `--prometheus-listen` или `AGEUI_PROMETHEUS_LISTEN`. Отдельный HTTP-сервер отдаёт `GET /metrics` без авторизации и TLS. Ограничьте доступ сетью мониторинга. Для локального Prometheus подойдёт такая конфигурация.
 
 ```yaml

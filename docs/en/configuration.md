@@ -229,6 +229,8 @@ The backend refreshes one shared `qstat -g c` snapshot per minute. Queue utiliza
 
 ## Prometheus
 
+[Grafana dashboard and alerts](monitoring.md)
+
 Export is disabled by default. Add `--prometheus-enable` to each service command or set `AGEUI_PROMETHEUS_ENABLE=true`. Override the address with `--prometheus-listen` or `AGEUI_PROMETHEUS_LISTEN`. The dedicated HTTP listener exposes `GET /metrics` without authentication or TLS. Restrict access to the monitoring network. A local Prometheus configuration follows.
 
 ```yaml

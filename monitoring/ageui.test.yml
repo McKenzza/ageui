@@ -1,0 +1,180 @@
+rule_files:
+  - ageui.rules.yml
+evaluation_interval: 15s
+tests:
+  - name: Failover recovers before the alert delay, prolonged loss and split leadership fire
+    interval: 15s
+    input_series:
+      - series: 'ageui_ha_enabled{job="ageui-backend",cluster="c",instance="a"}'
+        values: '1x24'
+      - series: 'ageui_ha_enabled{job="ageui-backend",cluster="c",instance="b"}'
+        values: '1x24'
+      - series: 'ageui_ha_leader{job="ageui-backend",cluster="c",instance="a"}'
+        values: '1 0x14 1x9'
+      - series: 'ageui_ha_leader{job="ageui-backend",cluster="c",instance="b"}'
+        values: '0x2 1x3 0x8 1x9'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: AgeUIInvalidLeaderCount
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: AgeUIInvalidLeaderCount
+        exp_alerts:
+          - exp_labels: {job: ageui-backend, cluster: c, severity: critical}
+            exp_annotations: {summary: 'Expected one AgeUI leader for c, found 0'}
+      - eval_time: 5m
+        alertname: AgeUIInvalidLeaderCount
+        exp_alerts:
+          - exp_labels: {job: ageui-backend, cluster: c, severity: critical}
+            exp_annotations: {summary: 'Expected one AgeUI leader for c, found 2'}
+
+  - name: Only a blocked active importer with a significant backlog alerts
+    interval: 1m
+    input_series:
+      - series: 'ageui_ha_enabled{instance="blocked"}'
+        values: '0x12'
+      - series: 'ageui_accounting_lag_bytes{instance="blocked"}'
+        values: '2000000x12'
+      - series: 'ageui_accounting_committed_bytes{instance="blocked"}'
+        values: '100x12'
+      - series: 'ageui_ha_enabled{instance="standby"}'
+        values: '1x12'
+      - series: 'ageui_ha_leader{instance="standby"}'
+        values: '0x12'
+      - series: 'ageui_accounting_lag_bytes{instance="standby"}'
+        values: '2000000x12'
+      - series: 'ageui_accounting_committed_bytes{instance="standby"}'
+        values: '100x12'
+      - series: 'ageui_ha_enabled{instance="busy"}'
+        values: '1x12'
+      - series: 'ageui_ha_leader{instance="busy"}'
+        values: '1x12'
+      - series: 'ageui_accounting_lag_bytes{instance="busy"}'
+        values: '2000000x12'
+      - series: 'ageui_accounting_committed_bytes{instance="busy"}'
+        values: '100+50x12'
+      - series: 'ageui_ha_enabled{instance="tail"}'
+        values: '0x12'
+      - series: 'ageui_accounting_lag_bytes{instance="tail"}'
+        values: '42x12'
+      - series: 'ageui_accounting_committed_bytes{instance="tail"}'
+        values: '100x12'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: AgeUIHistoryImportStalled
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: AgeUIHistoryImportStalled
+        exp_alerts:
+          - exp_labels: {instance: blocked, severity: warning}
+            exp_annotations: {summary: 'Accounting backlog exceeds 1 MiB without import progress on blocked'}
+
+  - name: Availability and certificate expiry
+    interval: 1m
+    input_series:
+      - series: 'up{job="ageui-frontend",instance="web"}'
+        values: '0x6'
+      - series: 'up{job="unrelated",instance="other"}'
+        values: '0x6'
+      - series: 'ageui_tls_certificate_expiry_timestamp_seconds{instance="web"}'
+        values: '86400x6'
+      - series: 'ageui_tls_certificate_expiry_timestamp_seconds{instance="api"}'
+        values: '2592000x6'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: AgeUIInstanceDown
+        exp_alerts:
+          - exp_labels: {job: ageui-frontend, instance: web, severity: critical}
+            exp_annotations: {summary: 'Prometheus cannot scrape ageui-frontend on web'}
+      - eval_time: 6m
+        alertname: AgeUICertificateExpiring
+        exp_alerts:
+          - exp_labels: {instance: web, severity: warning}
+            exp_annotations: {summary: 'HTTPS certificate expires in less than 14 days or has expired on web'}
+
+  - name: Backend failure signals and HTTP error threshold
+    interval: 15s
+    input_series:
+      - series: 'ageui_ready{instance="api"}'
+        values: '0x24'
+      - series: 'ageui_http_requests_total{instance="api",status="503"}'
+        values: '0+2x24'
+      - series: 'ageui_http_requests_total{instance="api",status="200"}'
+        values: '0+18x24'
+      - series: 'ageui_http_requests_total{instance="low-rate",status="500"}'
+        values: '0+1x24'
+      - series: 'ageui_http_requests_total{instance="low-rate",status="200"}'
+        values: '0+99x24'
+      - series: 'ageui_http_requests_total{instance="low-volume",status="500"}'
+        values: '0x10 1x13'
+      - series: 'ageui_ha_last_sync_timestamp_seconds{instance="api"}'
+        values: '5x24'
+      - series: 'ageui_ha_fenced_writes_total{instance="api"}'
+        values: '0x10 1x13'
+      - series: 'ageui_db_up{instance="api",pool="history"}'
+        values: '0x24'
+      - series: 'ageui_ldap_errors_total{instance="api",reason="timeout"}'
+        values: '0+1x24'
+      - series: 'ageui_grid_engine_snapshot_timestamp_seconds{instance="api",source="jobs"}'
+        values: '5x24'
+      - series: 'ageui_history_import_errors_total{instance="api"}'
+        values: '0x10 1x13'
+      - series: 'ageui_history_import_skipped_total{instance="api"}'
+        values: '0x10 1x13'
+      - series: 'ageui_csrf_rejected_total{instance="api",reason="missing_origin"}'
+        values: '0+2x24'
+      - series: 'ageui_auth_attempts_total{instance="web",result="rate_limited"}'
+        values: '0+2x24'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: AgeUINotReady
+        exp_alerts:
+          - exp_labels: {instance: api, severity: critical}
+            exp_annotations: {summary: 'AgeUI is not ready on api'}
+      - eval_time: 6m
+        alertname: AgeUIHTTPFailures
+        exp_alerts:
+          - exp_labels: {instance: api, severity: warning}
+            exp_annotations: {summary: 'More than 5% of responses are HTTP 5xx on api'}
+      - eval_time: 6m
+        alertname: AgeUIStaleReplica
+        exp_alerts:
+          - exp_labels: {instance: api, severity: warning}
+            exp_annotations: {summary: 'HA snapshot synchronization is stale on api'}
+      - eval_time: 6m
+        alertname: AgeUIFencedWrites
+        exp_alerts:
+          - exp_labels: {instance: api, severity: warning}
+            exp_annotations: {summary: 'AgeUI rejected writes from an obsolete leader on api'}
+      - eval_time: 6m
+        alertname: AgeUIDatabaseUnavailable
+        exp_alerts:
+          - exp_labels: {instance: api, pool: history, severity: critical}
+            exp_annotations: {summary: 'Database pool history is unavailable on api'}
+      - eval_time: 6m
+        alertname: AgeUILDAPFailures
+        exp_alerts:
+          - exp_labels: {instance: api, severity: warning}
+            exp_annotations: {summary: 'Repeated LDAP errors on api'}
+      - eval_time: 6m
+        alertname: AgeUIGridSnapshotStale
+        exp_alerts:
+          - exp_labels: {instance: api, source: jobs, severity: warning}
+            exp_annotations: {summary: 'Grid Engine jobs snapshot is stale on api'}
+      - eval_time: 6m
+        alertname: AgeUIHistoryImportFailed
+        exp_alerts:
+          - exp_labels: {instance: api, severity: warning}
+            exp_annotations: {summary: 'Accounting import failed on api'}
+      - eval_time: 6m
+        alertname: AgeUIHistoryRecordsSkipped
+        exp_alerts:
+          - exp_labels: {instance: api, severity: warning}
+            exp_annotations: {summary: 'Accounting parser rejected records on api'}
+      - eval_time: 6m
+        alertname: AgeUISecurityRejections
+        exp_alerts:
+          - exp_labels: {instance: api, severity: warning}
+            exp_annotations: {summary: 'Repeated origin rejections or login throttling on api'}
+          - exp_labels: {instance: web, severity: warning}
+            exp_annotations: {summary: 'Repeated origin rejections or login throttling on web'}

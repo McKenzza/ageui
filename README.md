@@ -12,7 +12,7 @@ The interface supports English, Russian, Serbian, Hindi, Spanish, and Simplified
 
 [Architecture and deployment options](docs/en/architecture.md) · [Single server](docs/architecture/01-single.svg) · [Local history](docs/architecture/02-local-history.svg) · [Two replicas](docs/architecture/03-ha-pairs.svg) · [Independent scaling](docs/architecture/04-scale.svg)
 
-[Prometheus monitoring](docs/en/configuration.md#prometheus) · [Мониторинг Prometheus](docs/ru/configuration.md#prometheus)
+[Prometheus monitoring](docs/en/monitoring.md) · [Мониторинг Prometheus](docs/ru/monitoring.md)
 
 ## Screenshots
 
