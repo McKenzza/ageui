@@ -10,6 +10,8 @@ A web interface for Grid Engine users with OpenLDAP sign-in.
 
 The interface supports English, Russian, Serbian, Hindi, Spanish, and Simplified Chinese, with light and dark themes and a mobile layout.
 
+[Architecture and deployment options](docs/en/architecture.md) · [Single server](docs/architecture/01-single.svg) · [Local history](docs/architecture/02-local-history.svg) · [Two replicas](docs/architecture/03-ha-pairs.svg) · [Independent scaling](docs/architecture/04-scale.svg)
+
 ## Screenshots
 
 The screenshots show fictional workloads on a sample Grid Engine cluster with 1,502 hosts (`cn1000`–`cn2000` and `gn1000`–`gn1500`).

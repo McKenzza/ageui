@@ -1,0 +1,88 @@
+<svg xml:lang="en" xmlns="http://www.w3.org/2000/svg" width="1200" height="660" viewBox="0 0 1200 660" font-family="Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title id="title">Independent scaling and high availability</title><desc id="desc">Two load balancing layers route requests to independent frontend and backend pools backed by redundant services.</desc>
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#627e96"/></marker></defs>
+<rect x="0" y="0" width="1200" height="660" rx="0" fill="#f5f8fc" stroke="none" stroke-width="1.5"/>
+<rect x="0" y="0" width="1200" height="119" rx="0" fill="#112c47" stroke="none" stroke-width="1.5"/>
+<text x="36" y="37" text-anchor="start" font-size="16" fill="#7be0cd" font-weight="700">AgeUI   /   ARCHITECTURE</text>
+<text x="36" y="90" text-anchor="start" font-size="34" fill="white" font-weight="700">Independent scaling and high availability</text>
+<text x="1160" y="79" text-anchor="end" font-size="23" fill="#b1c9df" font-weight="700">04  /  04</text>
+<rect x="215" y="152" width="196" height="370" rx="14" fill="#e7eef6" stroke="#cedbeb" stroke-width="1.5"/>
+<text x="232" y="179" text-anchor="start" font-size="15" fill="#455f75" font-weight="700">FRONTEND × N</text>
+<rect x="648" y="152" width="218" height="370" rx="14" fill="#e7eef6" stroke="#cedbeb" stroke-width="1.5"/>
+<text x="665" y="179" text-anchor="start" font-size="15" fill="#455f75" font-weight="700">BACKEND × N</text>
+<rect x="24" y="196" width="158" height="76" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="25" y="209" width="5" height="50" rx="2" fill="#455f75" stroke="none" stroke-width="1.5"/>
+<text x="103.0" y="231.0" text-anchor="middle" font-size="20" fill="#455f75" font-weight="700">Browser</text>
+<text x="103.0" y="255.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">HTTPS</text>
+<path d="M103 272 V304" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="24" y="307" width="158" height="86" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="25" y="320" width="5" height="60" rx="2" fill="#145abd" stroke="none" stroke-width="1.5"/>
+<text x="103.0" y="347.0" text-anchor="middle" font-size="18" fill="#145abd" font-weight="700">Public LB</text>
+<text x="103.0" y="371.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">Redundant</text>
+<rect x="452" y="307" width="155" height="86" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="453" y="320" width="5" height="60" rx="2" fill="#145abd" stroke="none" stroke-width="1.5"/>
+<text x="529.5" y="347.0" text-anchor="middle" font-size="20" fill="#145abd" font-weight="700">API LB</text>
+<text x="529.5" y="371.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">/api/readyz</text>
+<rect x="230" y="201" width="166" height="74" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="231" y="214" width="5" height="48" rx="2" fill="#145abd" stroke="none" stroke-width="1.5"/>
+<text x="313.0" y="235.0" text-anchor="middle" font-size="18" fill="#145abd" font-weight="700">Frontend A</text>
+<text x="313.0" y="259.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">Active</text>
+<rect x="663" y="201" width="188" height="74" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="664" y="214" width="5" height="48" rx="2" fill="#00786d" stroke="none" stroke-width="1.5"/>
+<text x="757.0" y="235.0" text-anchor="middle" font-size="18" fill="#00786d" font-weight="700">Backend A</text>
+<text x="757.0" y="259.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">API + leader</text>
+<path d="M182 350 H199 V238 H227" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M396 238 H431 V350" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round"/>
+<path d="M607 350 H628 V238 H660" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M851 238 H900" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round"/>
+<rect x="230" y="313" width="166" height="74" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="231" y="326" width="5" height="48" rx="2" fill="#145abd" stroke="none" stroke-width="1.5"/>
+<text x="313.0" y="347.0" text-anchor="middle" font-size="18" fill="#145abd" font-weight="700">Frontend B</text>
+<text x="313.0" y="371.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">Active</text>
+<rect x="663" y="313" width="188" height="74" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="664" y="326" width="5" height="48" rx="2" fill="#00786d" stroke="none" stroke-width="1.5"/>
+<text x="757.0" y="347.0" text-anchor="middle" font-size="18" fill="#00786d" font-weight="700">Backend B</text>
+<text x="757.0" y="371.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">API + standby</text>
+<path d="M182 350 H199 V350 H227" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M396 350 H431 V350" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round"/>
+<path d="M607 350 H628 V350 H660" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M851 350 H900" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round"/>
+<rect x="230" y="425" width="166" height="74" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="231" y="438" width="5" height="48" rx="2" fill="#145abd" stroke="none" stroke-width="1.5"/>
+<text x="313.0" y="459.0" text-anchor="middle" font-size="18" fill="#145abd" font-weight="700">Frontend N</text>
+<text x="313.0" y="483.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">Active</text>
+<rect x="663" y="425" width="188" height="74" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="664" y="438" width="5" height="48" rx="2" fill="#00786d" stroke="none" stroke-width="1.5"/>
+<text x="757.0" y="459.0" text-anchor="middle" font-size="18" fill="#00786d" font-weight="700">Backend N</text>
+<text x="757.0" y="483.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">API + standby</text>
+<path d="M182 350 H199 V462 H227" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M396 462 H431 V350" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round"/>
+<path d="M607 350 H628 V462 H660" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M851 462 H900" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round"/>
+<path d="M431 350 H449" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M900 185 V486" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round"/>
+<path d="M900 185 H923" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="926" y="147" width="248" height="76" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="927" y="160" width="5" height="50" rx="2" fill="#a9560d" stroke="none" stroke-width="1.5"/>
+<text x="1050.0" y="182.0" text-anchor="middle" font-size="20" fill="#a9560d" font-weight="700">PostgreSQL HA</text>
+<text x="1050.0" y="206.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">Single writer</text>
+<path d="M900 285 H923" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="926" y="247" width="248" height="76" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="927" y="260" width="5" height="50" rx="2" fill="#a9560d" stroke="none" stroke-width="1.5"/>
+<text x="1050.0" y="282.0" text-anchor="middle" font-size="20" fill="#a9560d" font-weight="700">Shared HA volume</text>
+<text x="1050.0" y="306.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">History blocks · gzip</text>
+<path d="M900 385 H923" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="926" y="347" width="248" height="76" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="927" y="360" width="5" height="50" rx="2" fill="#6843af" stroke="none" stroke-width="1.5"/>
+<text x="1050.0" y="382.0" text-anchor="middle" font-size="20" fill="#6843af" font-weight="700">LDAP</text>
+<text x="1050.0" y="406.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">Redundant endpoint</text>
+<path d="M900 485 H923" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="926" y="447" width="248" height="76" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="927" y="460" width="5" height="50" rx="2" fill="#6843af" stroke="none" stroke-width="1.5"/>
+<text x="1050.0" y="482.0" text-anchor="middle" font-size="20" fill="#6843af" font-weight="700">Grid Engine</text>
+<text x="1050.0" y="506.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">qmaster and accounting</text>
+<text x="529" y="422" text-anchor="middle" font-size="15" fill="#455f75" font-weight="600">Redundant</text>
+<rect x="30" y="556" width="1140" height="80" rx="14" fill="#e0f3f0" stroke="none" stroke-width="1.5"/>
+<text x="51" y="587" text-anchor="start" font-size="18" fill="#00786d" font-weight="700">Scale the frontend and backend pools independently. One backend polls the cluster.</text>
+<text x="51" y="615" text-anchor="start" font-size="17" fill="#112c47" font-weight="500">Configure redundancy for load balancers, PostgreSQL, storage, LDAP and Grid Engine outside AgeUI.</text>
+</svg>

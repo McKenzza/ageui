@@ -1,0 +1,70 @@
+<svg xml:lang="en" xmlns="http://www.w3.org/2000/svg" width="1200" height="660" viewBox="0 0 1200 660" font-family="Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title id="title">Two replicas with shared state</title><desc id="desc">A load balancer routes requests to two frontend and backend pairs. Both APIs serve requests. Only the leader runs background tasks.</desc>
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#627e96"/></marker></defs>
+<rect x="0" y="0" width="1200" height="660" rx="0" fill="#f5f8fc" stroke="none" stroke-width="1.5"/>
+<rect x="0" y="0" width="1200" height="119" rx="0" fill="#112c47" stroke="none" stroke-width="1.5"/>
+<text x="36" y="37" text-anchor="start" font-size="16" fill="#7be0cd" font-weight="700">AgeUI   /   ARCHITECTURE</text>
+<text x="36" y="90" text-anchor="start" font-size="34" fill="white" font-weight="700">Two replicas with shared state</text>
+<text x="1160" y="79" text-anchor="end" font-size="23" fill="#b1c9df" font-weight="700">03  /  04</text>
+<rect x="407" y="143" width="467" height="182" rx="14" fill="#e7eef6" stroke="#cedbeb" stroke-width="1.5"/>
+<text x="424" y="170" text-anchor="start" font-size="15" fill="#455f75" font-weight="700">SERVER A</text>
+<rect x="407" y="350" width="467" height="182" rx="14" fill="#e7eef6" stroke="#cedbeb" stroke-width="1.5"/>
+<text x="424" y="377" text-anchor="start" font-size="15" fill="#455f75" font-weight="700">SERVER B</text>
+<rect x="26" y="295" width="142" height="84" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="27" y="308" width="5" height="58" rx="2" fill="#455f75" stroke="none" stroke-width="1.5"/>
+<text x="97.0" y="334.0" text-anchor="middle" font-size="20" fill="#455f75" font-weight="700">Browser</text>
+<text x="97.0" y="358.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">HTTPS</text>
+<rect x="205" y="295" width="164" height="84" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="206" y="308" width="5" height="58" rx="2" fill="#145abd" stroke="none" stroke-width="1.5"/>
+<text x="287.0" y="334.0" text-anchor="middle" font-size="15" fill="#145abd" font-weight="700">Load balancer</text>
+<text x="287.0" y="358.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">/api/readyz</text>
+<path d="M168 337 H202" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="424" y="196" width="166" height="84" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="425" y="209" width="5" height="58" rx="2" fill="#145abd" stroke="none" stroke-width="1.5"/>
+<text x="507.0" y="235.0" text-anchor="middle" font-size="18" fill="#145abd" font-weight="700">Frontend A</text>
+<text x="507.0" y="259.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">API proxy</text>
+<rect x="639" y="196" width="218" height="84" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="640" y="209" width="5" height="58" rx="2" fill="#00786d" stroke="none" stroke-width="1.5"/>
+<text x="748.0" y="235.0" text-anchor="middle" font-size="20" fill="#00786d" font-weight="700">Backend A</text>
+<text x="748.0" y="259.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">Active API</text>
+<path d="M590 238 H636" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M369 337 H388 V238 H421" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="748" y="307" text-anchor="middle" font-size="15" fill="#00786d" font-weight="700">Background tasks · Leader</text>
+<path d="M857 238 H901" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round"/>
+<rect x="424" y="403" width="166" height="84" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="425" y="416" width="5" height="58" rx="2" fill="#145abd" stroke="none" stroke-width="1.5"/>
+<text x="507.0" y="442.0" text-anchor="middle" font-size="18" fill="#145abd" font-weight="700">Frontend B</text>
+<text x="507.0" y="466.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">API proxy</text>
+<rect x="639" y="403" width="218" height="84" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="640" y="416" width="5" height="58" rx="2" fill="#00786d" stroke="none" stroke-width="1.5"/>
+<text x="748.0" y="442.0" text-anchor="middle" font-size="20" fill="#00786d" font-weight="700">Backend B</text>
+<text x="748.0" y="466.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">Active API</text>
+<path d="M590 445 H636" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M369 337 H388 V445 H421" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="748" y="514" text-anchor="middle" font-size="15" fill="#00786d" font-weight="700">Background tasks · Standby</text>
+<path d="M857 445 H901" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round"/>
+<path d="M901 185 V486" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round"/>
+<path d="M901 185 H927" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="930" y="147" width="244" height="76" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="931" y="160" width="5" height="50" rx="2" fill="#a9560d" stroke="none" stroke-width="1.5"/>
+<text x="1052.0" y="182.0" text-anchor="middle" font-size="20" fill="#a9560d" font-weight="700">PostgreSQL</text>
+<text x="1052.0" y="206.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">Sessions, index, election</text>
+<path d="M901 285 H927" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="930" y="247" width="244" height="76" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="931" y="260" width="5" height="50" rx="2" fill="#a9560d" stroke="none" stroke-width="1.5"/>
+<text x="1052.0" y="282.0" text-anchor="middle" font-size="20" fill="#a9560d" font-weight="700">Shared archive</text>
+<text x="1052.0" y="306.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">Gzip blocks</text>
+<path d="M901 385 H927" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="930" y="347" width="244" height="76" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="931" y="360" width="5" height="50" rx="2" fill="#6843af" stroke="none" stroke-width="1.5"/>
+<text x="1052.0" y="382.0" text-anchor="middle" font-size="20" fill="#6843af" font-weight="700">OpenLDAP</text>
+<text x="1052.0" y="406.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">Sign-in on both replicas</text>
+<path d="M901 485 H927" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="930" y="447" width="244" height="76" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="931" y="460" width="5" height="50" rx="2" fill="#6843af" stroke="none" stroke-width="1.5"/>
+<text x="1052.0" y="482.0" text-anchor="middle" font-size="20" fill="#6843af" font-weight="700">Grid Engine</text>
+<text x="1052.0" y="506.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">Commands and accounting</text>
+<rect x="30" y="556" width="1140" height="80" rx="14" fill="#e0f3f0" stroke="none" stroke-width="1.5"/>
+<text x="51" y="587" text-anchor="start" font-size="18" fill="#00786d" font-weight="700">If A fails, B takes over background tasks. Users stay signed in.</text>
+<text x="51" y="615" text-anchor="start" font-size="17" fill="#112c47" font-weight="500">The load balancer, PostgreSQL and shared storage each need separate redundancy.</text>
+</svg>

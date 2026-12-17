@@ -1,0 +1,57 @@
+<svg xml:lang="en" xmlns="http://www.w3.org/2000/svg" width="1200" height="660" viewBox="0 0 1200 660" font-family="Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title id="title">Two servers with local job history</title><desc id="desc">The frontend connects to the API over HTTPS. The backend stores metrics and job history on local disk.</desc>
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#627e96"/></marker></defs>
+<rect x="0" y="0" width="1200" height="660" rx="0" fill="#f5f8fc" stroke="none" stroke-width="1.5"/>
+<rect x="0" y="0" width="1200" height="119" rx="0" fill="#112c47" stroke="none" stroke-width="1.5"/>
+<text x="36" y="37" text-anchor="start" font-size="16" fill="#7be0cd" font-weight="700">AgeUI   /   ARCHITECTURE</text>
+<text x="36" y="90" text-anchor="start" font-size="34" fill="white" font-weight="700">Two servers with local job history</text>
+<text x="1160" y="79" text-anchor="end" font-size="23" fill="#b1c9df" font-weight="700">02  /  04</text>
+<rect x="223" y="160" width="222" height="200" rx="14" fill="#e7eef6" stroke="#cedbeb" stroke-width="1.5"/>
+<text x="240" y="187" text-anchor="start" font-size="15" fill="#455f75" font-weight="700">WEB SERVER</text>
+<rect x="540" y="160" width="293" height="366" rx="14" fill="#e7eef6" stroke="#cedbeb" stroke-width="1.5"/>
+<text x="557" y="187" text-anchor="start" font-size="15" fill="#455f75" font-weight="700">API SERVER</text>
+<rect x="30" y="231" width="154" height="84" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="31" y="244" width="5" height="58" rx="2" fill="#455f75" stroke="none" stroke-width="1.5"/>
+<text x="107.0" y="270.0" text-anchor="middle" font-size="20" fill="#455f75" font-weight="700">Browser</text>
+<text x="107.0" y="294.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">HTTPS</text>
+<rect x="242" y="231" width="184" height="84" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="243" y="244" width="5" height="58" rx="2" fill="#145abd" stroke="none" stroke-width="1.5"/>
+<text x="334.0" y="270.0" text-anchor="middle" font-size="20" fill="#145abd" font-weight="700">Frontend</text>
+<text x="334.0" y="294.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">Public URL</text>
+<rect x="561" y="231" width="251" height="84" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="562" y="244" width="5" height="58" rx="2" fill="#00786d" stroke="none" stroke-width="1.5"/>
+<text x="686.5" y="270.0" text-anchor="middle" font-size="20" fill="#00786d" font-weight="700">Backend</text>
+<text x="686.5" y="294.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">API and data collection</text>
+<path d="M184 273 H239" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M426 273 H558" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="493" y="261" text-anchor="middle" font-size="15" fill="#455f75" font-weight="600">HTTPS</text>
+<rect x="910" y="158" width="260" height="84" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="911" y="171" width="5" height="58" rx="2" fill="#6843af" stroke="none" stroke-width="1.5"/>
+<text x="1040.0" y="197.0" text-anchor="middle" font-size="20" fill="#6843af" font-weight="700">OpenLDAP</text>
+<text x="1040.0" y="221.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">Sign-in over TLS</text>
+<rect x="910" y="287" width="260" height="84" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="911" y="300" width="5" height="58" rx="2" fill="#6843af" stroke="none" stroke-width="1.5"/>
+<text x="1040.0" y="326.0" text-anchor="middle" font-size="20" fill="#6843af" font-weight="700">Grid Engine</text>
+<text x="1040.0" y="350.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">Polling and job actions</text>
+<rect x="910" y="416" width="260" height="84" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="911" y="429" width="5" height="58" rx="2" fill="#6843af" stroke="none" stroke-width="1.5"/>
+<text x="1040.0" y="455.0" text-anchor="middle" font-size="20" fill="#6843af" font-weight="700">accounting</text>
+<text x="1040.0" y="479.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">Read only</text>
+<path d="M812 273 H875 V200 M875 200 V458" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round"/>
+<path d="M875 200 H907" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M875 329 H907" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M875 458 H907" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M687 315 V352" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="561" y="355" width="251" height="68" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="562" y="368" width="5" height="42" rx="2" fill="#a9560d" stroke="none" stroke-width="1.5"/>
+<text x="686.5" y="386.0" text-anchor="middle" font-size="20" fill="#a9560d" font-weight="700">SQLite</text>
+<text x="686.5" y="410.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">Metrics and shared links</text>
+<path d="M812 294 H822 V470 H815" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="561" y="436" width="251" height="68" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
+<rect x="562" y="449" width="5" height="42" rx="2" fill="#a9560d" stroke="none" stroke-width="1.5"/>
+<text x="686.5" y="467.0" text-anchor="middle" font-size="20" fill="#a9560d" font-weight="700">History archive</text>
+<text x="686.5" y="491.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">history.sqlite + gzip</text>
+<rect x="30" y="556" width="1140" height="80" rx="14" fill="#e0f3f0" stroke="none" stroke-width="1.5"/>
+<text x="51" y="587" text-anchor="start" font-size="18" fill="#00786d" font-weight="700">Enable history import and metrics collection to retain both across restarts.</text>
+<text x="51" y="615" text-anchor="start" font-size="17" fill="#112c47" font-weight="500">Sessions stay in memory. An outage on either server interrupts access to AgeUI.</text>
+</svg>
