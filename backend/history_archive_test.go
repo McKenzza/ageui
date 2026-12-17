@@ -148,6 +148,23 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	if err != nil || len(lines) != 3 || lines[0] != strings.TrimSuffix(feb, "\n") || lines[1] != strings.TrimSuffix(jan, "\n") {
 		t.Fatalf("wrong execution records: %q, %v", lines, err)
 	}
+	app.historyArchive = a
+	// A retry in January and an array task in February belong to one job.
+	for _, filters := range []string{"", "&queue=COMPUTE", "&q=912&node=NODE&queue=compute&result=success", "&q=new_"} {
+		var monthly []monthlyUsage
+		request("/api/jobs/history/report?group=month&from=2026-01-01&until=2026-03-01"+filters, 200, &monthly)
+		if len(monthly) != 2 || monthly[0].Month != "2026-02" || monthly[0].Jobs != 1 || monthly[0].Executions != 1 || monthly[1].Jobs != 0 || monthly[1].Executions != 2 || *monthly[1].CPUSeconds != 84 || *monthly[0].RuntimeSeconds != 12 {
+			t.Fatalf("unexpected monthly report %s: %+v", filters, monthly)
+		}
+	}
+	for _, filters := range []string{"&queue=%25", "&q=private", "&node=other", "&result=error"} {
+		var monthly []monthlyUsage
+		request("/api/jobs/history/report?group=month&from=2026-01-01&until=2026-03-01"+filters, 200, &monthly)
+		if len(monthly) != 0 {
+			t.Fatalf("unexpected filtered report %s: %+v", filters, monthly)
+		}
+	}
+	request("/api/jobs/history/report?group=month&from=2026-01-01&until=2026-03-01&result=invalid", 400, nil)
 	if private, err := collectArchiveRecords(ctx, a, "carol", historyJobKey{912, submitted}, got.SnapshotCursor, true); err != nil || len(private) != 0 {
 		t.Fatalf("unowned execution exposed: %q, %v", private, err)
 	}

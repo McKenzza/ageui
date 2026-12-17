@@ -98,6 +98,41 @@ func archiveSeekCursor(end int64, direction string, job historyJob) string {
 	return fmt.Sprintf("%s%d:%s:%d:%d:%d", archiveCursorPrefix, end, direction, job.Ended, job.ID, job.Submitted)
 }
 
+func historyCondition(where string, args []any, condition string, values ...any) (string, []any) {
+	params := make([]any, len(values))
+	for i, value := range values {
+		args = append(args, value)
+		params[i] = fmt.Sprintf("$%d", len(args))
+	}
+	return where + fmt.Sprintf(condition, params...), args
+}
+
+func applyHistoryFilters(where string, args []any, filters historyFilters) (string, []any) {
+	contains := func(s string) string {
+		return "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(s) + "%"
+	}
+	if filters.query != "" {
+		pattern := contains(filters.query)
+		where, args = historyCondition(where, args, ` AND (CAST(job_id AS TEXT) LIKE %s ESCAPE '!' OR name_search LIKE %s ESCAPE '!')`, pattern, pattern)
+	}
+	if filters.queue != "" {
+		where, args = historyCondition(where, args, ` AND queue_search LIKE %s ESCAPE '!'`, contains(filters.queue))
+	}
+	if filters.node != "" {
+		where, args = historyCondition(where, args, ` AND node_search LIKE %s ESCAPE '!'`, contains(filters.node))
+	}
+	if filters.from != 0 {
+		where, args = historyCondition(where, args, ` AND ended>=%s`, filters.from)
+	}
+	if filters.until != 0 {
+		where, args = historyCondition(where, args, ` AND ended<%s`, filters.until)
+	}
+	if filters.result != "" {
+		where, args = historyCondition(where, args, ` AND failed=%s`, filters.result == "error")
+	}
+	return where, args
+}
+
 func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit int, filters historyFilters,
 	pageNumber int, cursorPagination bool) (pageResult historyPage, opErr error) {
 	if a.monitor != nil {
@@ -123,36 +158,7 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 	where := ` FROM ageui_history_job WHERE cluster=$1 AND owner_name=$2 AND version_at<=$3
 	  AND (valid_until IS NULL OR valid_until>$3)`
 	args := []any{a.cluster, owner, end}
-	add := func(condition string, values ...any) {
-		params := make([]any, len(values))
-		for i, value := range values {
-			args = append(args, value)
-			params[i] = fmt.Sprintf("$%d", len(args))
-		}
-		where += fmt.Sprintf(condition, params...)
-	}
-	contains := func(s string) string {
-		return "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(s) + "%"
-	}
-	if filters.query != "" {
-		pattern := contains(filters.query)
-		add(` AND (CAST(job_id AS TEXT) LIKE %s ESCAPE '!' OR name_search LIKE %s ESCAPE '!')`, pattern, pattern)
-	}
-	if filters.queue != "" {
-		add(` AND queue_search LIKE %s ESCAPE '!'`, contains(filters.queue))
-	}
-	if filters.node != "" {
-		add(` AND node_search LIKE %s ESCAPE '!'`, contains(filters.node))
-	}
-	if filters.from != 0 {
-		add(` AND ended>=%s`, filters.from)
-	}
-	if filters.until != 0 {
-		add(` AND ended<%s`, filters.until)
-	}
-	if filters.result != "" {
-		add(` AND failed=%s`, filters.result == "error")
-	}
+	where, args = applyHistoryFilters(where, args, filters)
 	result := historyPage{Jobs: []historyJob{}, BlockBytes: defaultHistoryBytes,
 		SnapshotCursor: archiveCursor(end, 0), PageCursor: archiveCursor(end, offset), CursorPagination: cursorPagination}
 	if !cursorPagination {
@@ -176,10 +182,10 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 		result.PageCursor = cursor
 		reverse = seek.reverse
 		if reverse {
-			add(` AND (ended,job_id,submitted)>(%s,%s,%s)`, seek.key.Ended, seek.key.ID, seek.key.Submitted)
+			where, args = historyCondition(where, args, ` AND (ended,job_id,submitted)>(%s,%s,%s)`, seek.key.Ended, seek.key.ID, seek.key.Submitted)
 			order = " ORDER BY ended ASC,job_id ASC,submitted ASC"
 		} else {
-			add(` AND (ended,job_id,submitted)<(%s,%s,%s)`, seek.key.Ended, seek.key.ID, seek.key.Submitted)
+			where, args = historyCondition(where, args, ` AND (ended,job_id,submitted)<(%s,%s,%s)`, seek.key.Ended, seek.key.ID, seek.key.Submitted)
 		}
 	} else if snapshot.lastSize > 0 {
 		result.PageCursor = cursor
@@ -321,14 +327,9 @@ func (a *historyArchive) visitRecords(ctx context.Context, owner string, key his
 				}
 				blocks[ref.block] = data
 			}
-			if ref.offset < 0 || ref.length <= 0 || ref.offset > int64(len(data)) || ref.length >= int64(len(data))-ref.offset ||
-				data[ref.offset+ref.length] != '\n' {
-				return errors.New("invalid execution reference in history archive")
-			}
-			line := string(data[ref.offset : ref.offset+ref.length])
-			job, recordOwner, ok := parseAccountingRecord(line)
-			if !ok || recordOwner != owner || job.key() != key {
-				return errors.New("history archive execution does not match the requested job")
+			line, job, err := ref.decode(data, owner, key)
+			if err != nil {
+				return err
 			}
 			visit(line, job)
 		}
@@ -337,6 +338,19 @@ func (a *historyArchive) visitRecords(ctx context.Context, owner string, key his
 		}
 		before = &refs[len(refs)-1]
 	}
+}
+
+func (ref archiveRecordRef) decode(data []byte, owner string, key historyJobKey) (string, historyJob, error) {
+	if ref.offset < 0 || ref.length <= 0 || ref.offset > int64(len(data)) || ref.length >= int64(len(data))-ref.offset ||
+		data[ref.offset+ref.length] != '\n' {
+		return "", historyJob{}, errors.New("invalid execution reference in history archive")
+	}
+	line := string(data[ref.offset : ref.offset+ref.length])
+	job, recordOwner, ok := parseAccountingRecord(line)
+	if !ok || recordOwner != owner || job.key() != key {
+		return "", historyJob{}, errors.New("history archive execution does not match the requested job")
+	}
+	return line, job, nil
 }
 
 func (a *historyArchive) readBlock(path string, single *archiveRecordRef) ([]byte, error) {
@@ -472,7 +486,23 @@ func (a *application) serveHistoryReport(w http.ResponseWriter, r *http.Request,
 		writeError(w, http.StatusServiceUnavailable, "history_archive_importing", "Первичный импорт истории ещё не завершён.")
 		return
 	}
-	rows, err := a.historyArchive.report(r.Context(), owner, from.Unix(), until.Unix())
+	var rows any
+	var err error
+	switch query.Get("group") {
+	case "":
+		rows, err = a.historyArchive.report(r.Context(), owner, from.Unix(), until.Unix())
+	case "month":
+		filters, parseErr := parseHistoryFilters(query)
+		if parseErr != nil || query.Has("ended_from") || query.Has("ended_before") {
+			writeError(w, http.StatusBadRequest, "invalid_history_filters", "Некорректные фильтры отчёта.")
+			return
+		}
+		filters.from, filters.until = from.Unix(), until.Unix()
+		rows, err = a.historyArchive.monthlyReport(r.Context(), owner, filters)
+	default:
+		writeError(w, http.StatusBadRequest, "invalid_history_group", "Некорректная группировка отчёта.")
+		return
+	}
 	if historyTimedOut(w, r) {
 		return
 	}

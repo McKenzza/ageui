@@ -7,6 +7,7 @@ A web interface for Grid Engine users with OpenLDAP sign-in.
 - **Jobs** shows the signed-in user's active jobs and completed job history with search, filters, and execution details.
 - **Queues** shows used and configured slots, as well as slot utilization, for each cluster queue.
 - **Nodes** lists the execution hosts configured in Grid Engine.
+- **Reports** shows jobs, execution records, run hours and CPU hours by month and queue. With history archiving enabled, select **Generate report** in History or open **Reports**. **Download PDF** saves the current results, period and filters.
 
 The interface supports English, Russian, Serbian, Hindi, Spanish, and Simplified Chinese, with light and dark themes and a mobile layout.
 

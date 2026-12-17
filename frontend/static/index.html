@@ -37,6 +37,10 @@
           <span class="semantic-icon icon-clock" aria-hidden="true"></span>
           <span data-i18n="eventsTab">Events</span>
         </button>
+        <button type="button" aria-controls="reports-view" aria-pressed="false">
+          <span class="semantic-icon icon-report" aria-hidden="true"></span>
+          <span data-i18n="reportsTab">Reports</span>
+        </button>
       </nav>
       <div class="account">
         <details id="settings" class="settings" hidden>
@@ -238,7 +242,10 @@
               </button>
             </div>
           </form>
-          <p class="calendar-range-status" id="history-calendar-status" role="status"></p>
+          <div class="history-period">
+            <p class="calendar-range-status" id="history-calendar-status" role="status"></p>
+            <button type="button" id="history-report" data-i18n="reportCreate">Generate report</button>
+          </div>
           <p class="history-note" id="history-status" role="status"></p>
           <div class="table-wrap" tabindex="0" role="region" aria-label="Job history" data-i18n-aria="historyTitle">
             <table class="jobs-table history-table" role="table">
@@ -287,28 +294,6 @@
               </select>
             </div>
           </div>
-          <details id="history-report" class="history-filter-panel" hidden>
-            <summary data-i18n="historyUsageReport">Usage report</summary>
-            <form id="history-report-form" class="history-filters mobile-filter-grid">
-              <label><span data-i18n="historyReportFrom">From (UTC)</span><input type="date" name="from" required></label>
-              <label><span data-i18n="historyReportThrough">Through (UTC)</span><input type="date" name="through" required></label>
-              <div class="history-filter-actions mobile-filter-wide">
-                <button type="submit" data-i18n="historyReportShow">Show report</button>
-              </div>
-            </form>
-            <p id="history-report-status" class="history-note" role="status"></p>
-            <div class="table-wrap" id="history-report-results" hidden>
-              <table class="jobs-table" role="table">
-                <thead><tr>
-                  <th scope="col" data-i18n="queue">Queue</th>
-                  <th scope="col" data-i18n="historyReportExecutions">Execution records</th>
-                  <th scope="col" data-i18n="historyRuntime">Run time</th>
-                  <th scope="col" data-i18n="historyReportCPU">CPU hours</th>
-                </tr></thead>
-                <tbody></tbody>
-              </table>
-            </div>
-          </details>
         </section>
       </div>
     </section>
@@ -491,6 +476,48 @@
         <p class="catalog-status" role="status"></p>
         <p class="node-filter-empty" role="status" hidden data-i18n="nodeNoMatches">No nodes match the filters.</p>
         <ul class="cluster-list node-cards" hidden></ul>
+      </div>
+    </section>
+    <section id="reports-view" class="cluster-view" aria-labelledby="reports-heading" hidden>
+      <div class="cluster-intro">
+        <h1 id="reports-heading" data-i18n="reportsTab">Reports</h1>
+        <p class="intro" data-i18n="reportScope">Your jobs and resource usage by month and queue.</p>
+      </div>
+      <div class="cluster-content">
+        <form id="report-form" class="panel history-filters mobile-filter-grid">
+          <label><span data-i18n="historyReportFrom">From (UTC)</span><input type="date" name="from" min="1970-01-01" max="9999-12-30" required></label>
+          <label><span data-i18n="historyReportThrough">Through (UTC)</span><input type="date" name="through" min="1970-01-01" max="9999-12-30" required></label>
+          <label class="mobile-filter-wide"><span data-i18n="historySearch">Job ID or name</span><input type="search" name="q" maxlength="64"></label>
+          <label><span data-i18n="queue">Queue</span><input type="search" name="queue" maxlength="64"></label>
+          <label><span data-i18n="node">Compute node</span><input type="search" name="node" maxlength="64"></label>
+          <label class="mobile-filter-wide"><span data-i18n="historyResult">Record result</span>
+            <select name="result">
+              <option value="" data-i18n="historyAnyResult">Any result</option>
+              <option value="error" data-i18n="historyOnlyErrors">Only errors</option>
+              <option value="success" data-i18n="historyNoErrors">Without errors</option>
+            </select>
+          </label>
+          <div class="history-filter-actions mobile-filter-wide">
+            <button type="submit" data-i18n="historyReportShow">Show report</button>
+            <button type="reset" data-i18n="resetFilters">Reset filters</button>
+          </div>
+        </form>
+        <p id="report-status" class="history-note" role="status"></p>
+        <section id="report-results" hidden>
+          <div class="report-heading">
+            <h2 data-i18n="historyUsageReport">Usage report</h2>
+            <button type="button" id="report-download"><span class="semantic-icon icon-download" aria-hidden="true"></span> <span data-i18n="reportPDF">Download PDF</span></button>
+          </div>
+          <p class="history-note" id="report-period"></p>
+          <dl id="report-totals"></dl>
+          <div class="panel table-wrap" tabindex="0">
+            <table class="jobs-table" role="table">
+              <thead><tr></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p class="history-note" data-i18n="reportNote">Jobs count once at their latest completion. Usage includes each execution on its completion date.</p>
+        </section>
       </div>
     </section>
     <section id="events-view" class="cluster-view" aria-labelledby="events-heading" hidden>

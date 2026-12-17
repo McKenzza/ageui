@@ -28,6 +28,7 @@ type historyArchive struct {
 	monitor      *backendMetrics
 	db           *sql.DB
 	dir, cluster string
+	postgres     bool
 	mu           sync.RWMutex
 	status       archiveStatus
 }
@@ -82,7 +83,7 @@ func openHistoryArchive(ctx context.Context, cfg metricsConfig, directory string
 		}
 		db.SetMaxOpenConns(2)
 	}
-	a := &historyArchive{db: db, dir: dir, cluster: cfg.clusterID, status: archiveStatus{State: "importing"}}
+	a := &historyArchive{db: db, dir: dir, cluster: cfg.clusterID, postgres: cfg.driver == "postgres", status: archiveStatus{State: "importing"}}
 	if err := a.init(ctx); err != nil {
 		db.Close()
 		return nil, err
@@ -293,6 +294,17 @@ func validArchiveRecord(line []byte) bool {
 	}
 }
 
+func accountingCPU(columns []string) *float64 {
+	var cpu *float64
+	if len(columns) > 36 {
+		value, err := strconv.ParseFloat(strings.TrimSpace(columns[36]), 64)
+		if err == nil && value >= 0 && !math.IsInf(value, 0) {
+			cpu = &value
+		}
+	}
+	return cpu
+}
+
 func (a *historyArchive) readBatch(ctx context.Context, file *os.File, cp archiveCheckpoint, size int64) (int64, []archivedExecution, error) {
 	end := min(cp.offset+archiveBatchBytes, size)
 	// Give a record crossing the batch boundary room to finish.
@@ -325,13 +337,7 @@ func (a *historyArchive) readBatch(ctx context.Context, file *os.File, cp archiv
 		columns := strings.SplitN(text, ":", 38)
 		job.TaskNumber = accountingTask(columns)
 		job.RuntimeSeconds = accountingRuntime(columns, job)
-		var cpu *float64
-		if len(columns) > 36 {
-			value, err := strconv.ParseFloat(strings.TrimSpace(columns[36]), 64)
-			if err == nil && value >= 0 && !math.IsInf(value, 0) {
-				cpu = &value
-			}
-		}
+		cpu := accountingCPU(columns)
 		month := time.Unix(job.Ended, 0).UTC().Format("2006-01")
 		block := months[month]
 		if block == nil {

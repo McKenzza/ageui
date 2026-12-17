@@ -182,8 +182,8 @@ window.fetch = async (input, options) => {
     case "/api/jobs/history/report":
       if (archiveFixture && searchParams.get("from") === "2026-01-02") return new Response(null, { status: 429 });
       if (archiveFixture && searchParams.get("from") === "2026-01-03") return new Response(null, { status: 504 });
-      if (archiveFixture && searchParams.get("from") === "2026-01-01" && searchParams.get("until") === "2026-02-01") {
-        return Response.json([{ queue: "compute.q", executions: 2, runtime_seconds: 3600, cpu_seconds: 7200 }]);
+      if (archiveFixture && searchParams.get("group") === "month" && searchParams.get("queue") === "compute" && searchParams.get("from") === "2026-01-01" && searchParams.get("until") === "2026-02-01") {
+        return Response.json([{ month: "2026-01", jobs: 1, queue: "compute.q", executions: 2, runtime_seconds: 3600, cpu_seconds: 7200 }]);
       }
       return new Response(null, { status: 400 });
     case "/api/jobs/history": {
@@ -231,13 +231,16 @@ window.fetch = async (input, options) => {
       }
       shareExpires = Math.floor(Date.now() / 1000) + 86400;
       return Response.json({ token: "A".repeat(22), expires_at: shareExpires, link_id: "fixture-link" }, { status: 201 });
-    case "/api/jobs/history/42":
-      return Response.json({ fields: [
+    case "/api/jobs/history/42": {
+      const fields = [
         { name: "cwd", value: "/work/alice/" + gridText }, { name: "project", value: "simulation" }, { name: "department", value: "NONE" },
         { name: "granted_pe", value: "mpi" }, { name: "slots", value: "16" }, { name: "arid", value: "19" },
         { name: "start_time", value: "2026-12-08T10:00:00Z" },
-      ], records: [{ record_number: 1, start_time: 1700000100, end_time: 1700000200, failed: 0, exit_status: 0, runtime_seconds: 100 }] },
-      { headers: { "X-AgeUI-Job-Sharing": "true" } });
+      ];
+      const records = [{ record_number: 1, start_time: 1700000100, end_time: 1700000200, failed: 0, exit_status: 0, runtime_seconds: 100 }];
+      return Response.json(searchParams.get("records") === "1" ? { fields, records } : fields,
+        { headers: { "X-AgeUI-Job-Sharing": "true" } });
+    }
     default:
       return new Response(null, { status: 404 });
   }
@@ -348,6 +351,9 @@ window.addEventListener("load", async () => {
       const archivedJob = trigger();
       archivedJob.focus();
       archivedJob.click();
+      await waitFor(() => !get("#job-executions").hidden, "archive summary did not load");
+      assert(!get("#job-execution-list").children.length, "closed execution list loaded eagerly");
+      get("#job-executions summary").click();
       await waitFor(() => get("#job-execution-list").children.length > 0, "archive execution records did not load");
       const archiveDetails = get("#job-details");
       archiveDetails.close();
@@ -375,17 +381,33 @@ window.addEventListener("load", async () => {
       archivePageInput.dispatchEvent(new Event("change"));
       await waitFor(() => page() === "Page 2/2" && get("#history-next").disabled, "direct archive page navigation failed");
       assert(historyRequests.at(-1)?.get("page") === "2", "direct archive page navigation lost the page number");
-      report.open = true;
-      const form = get("#history-report-form");
+      get("#history-filters").elements.queue.value = "compute";
+      report.click();
+      const form = get("#report-form");
+      assert(!get("#reports-view").hidden && form.elements.queue.value === "compute" &&
+        document.title === "Reports · AgeUI", "history did not open a filtered report");
       form.elements.from.value = "2026-01-01";
       form.elements.through.value = "2026-01-31";
       form.requestSubmit();
-      await waitFor(() => get("#history-report-results tbody").textContent.includes("compute.q"), "archive report did not render");
-      assert(get("#history-report-results tbody td:last-child .job-cell-value").textContent === "2", "CPU seconds were not shown as hours");
+      await waitFor(() => get("#report-results tbody").textContent.includes("compute.q"), "archive report did not render");
+      assert(get("#report-results tbody td:last-child .job-cell-value").textContent === "2", "CPU seconds were not shown as hours");
+      assert([...get("#report-totals").querySelectorAll("dd")].map(el => el.textContent).join() === "1,2,1,2",
+        "report confused jobs, executions or hours");
+      const { reportPDF } = await import("/report-pdf.js");
+      const pdf = await reportPDF({
+        title: "Отчёт", period: "January 2026", filters: ["compute"], note: "test",
+        totals: ["1", "2", "1", "2"], headers: ["Month", "Queue", "Jobs", "Records", "Hours", "CPU"],
+        rows: Array(32).fill(["Jan", "compute.q", "1", "2", "1", "2"]),
+      });
+      const pdfText = await pdf.text();
+      assert(pdf.type === "application/pdf" && pdfText.startsWith("%PDF-") &&
+        pdfText.includes("/Count 2 ") && pdfText.endsWith("%%EOF\n"), "invalid multipage PDF");
+      form.elements.queue.dispatchEvent(new Event("input", { bubbles: true }));
+      assert(get("#report-results").hidden, "stale PDF available after changing filters");
       for (const [date, text] of [["2026-01-02", "Too many requests"], ["2026-01-03", "Request timed out"]]) {
         form.elements.from.value = date;
         form.requestSubmit();
-        await waitFor(() => get("#history-report-status").textContent.includes(text), "report failure not explained");
+        await waitFor(() => get("#report-status").textContent.includes(text), "report failure not explained");
       }
       document.body.dataset.browserResult = "passed";
       return;
@@ -832,6 +854,7 @@ window.addEventListener("load", async () => {
     await waitFor(() => get("#job-share-link").hidden && get("#job-share-expiry").hidden, "revoked link stayed visible");
     get("#job-share .job-details-header button").click();
     get("#job-executions summary").click();
+    await waitFor(() => get("#job-execution-list").children.length, "execution list not loaded");
     assert(get("#job-executions").open, "execution records could not be expanded");
     const timing = get("#job-timing");
     assert(!timing.hidden && timing.tagName === "SECTION" && get("#job-submission").open,

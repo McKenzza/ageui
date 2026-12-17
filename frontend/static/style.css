@@ -959,7 +959,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .cluster-toolbar { display: contents; }
 .cluster-nav {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 7.5rem));
+  grid-template-columns: repeat(5, minmax(0, 7.5rem));
   gap: .3rem;
 }
 .cluster-nav button {
@@ -1027,7 +1027,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
     inset-inline: 0;
     inset-block-end: 0;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     block-size: var(--mobile-nav-height);
     padding: .25rem max(.25rem, env(safe-area-inset-right))
              calc(.25rem + env(safe-area-inset-bottom)) max(.25rem, env(safe-area-inset-left));
@@ -1035,8 +1035,8 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
     border-block-start: 1px solid #7889ad66;
   }
   .cluster-nav {
-    grid-column: span 4;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-column: span 5;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0;
   }
   .cluster-toolbar .account { display: block; min-inline-size: 0; margin-inline-start: 0; }
@@ -1715,4 +1715,43 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   padding: 0;
   font-size: .8125rem;
   font-weight: 600;
+}
+
+.icon-report::before { content: "\f080"; }
+.icon-download::before { content: "\f019"; }
+.history-period, .report-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .6rem;
+  padding: .5rem .65rem;
+}
+.history-period #history-calendar-status, .report-heading h2 { margin: 0; }
+#history-report, #report-form button[type="reset"] { background: var(--selected); color: var(--text); }
+#report-form { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 1rem; }
+#report-form .history-filter-actions { grid-column: 1 / -1; }
+#report-results { margin-top: 1rem; }
+.report-heading h2 { font-size: 1.15rem; }
+#report-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .75rem;
+  margin: 1rem 0;
+}
+#report-totals div { background: var(--surface); border: 1px solid var(--border); border-radius: .7rem; padding: 1rem; }
+#report-totals dt { color: var(--muted); font-size: .875rem; }
+#report-totals dd { margin: .35rem 0 0; font-size: 1.35rem; font-weight: 700; overflow-wrap: anywhere; }
+#report-results table { font-variant-numeric: tabular-nums; }
+@media (min-width: 40.01rem) {
+  #report-results :is(td, th):nth-child(n+3) { text-align: end; }
+}
+@media (max-width: 40rem) {
+  #report-form, #report-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cluster-nav button > span:last-child { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .cluster-nav button { font-size: clamp(.6rem, 2.7vw, .75rem); }
+}
+#report-period, #report-form label { overflow-wrap: anywhere; }
+@media (min-width: 40.01rem) {
+  #report-results th:first-child { inline-size: 10rem; }
 }

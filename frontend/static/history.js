@@ -1,3 +1,4 @@
+import { openReport } from "./reports.js";
 import { shortNode } from "./host-name.js";
 import { dateKey, mountDateRangeCalendar } from "./date-range-calendar.js";
 import { readFilter, saveFilter } from "./filter-state.js";
@@ -36,17 +37,10 @@ const updateArchiveTooltip = attachTooltip(archiveUpdated, {
   label: () => t("historyTitle"),
   content: () => archiveUpdated.getAttribute("aria-label"),
 });
-const report = document.querySelector("#history-report");
-const reportForm = document.querySelector("#history-report-form");
-const reportStatus = document.querySelector("#history-report-status");
-const reportResults = document.querySelector("#history-report-results");
 
 let archiveStatus;
 let archiveDisabled = false;
 let archiveStatusPending = false;
-let reportRows;
-let reportMessage = "";
-let reportRequest;
 
 let dateRange;
 let historyFilterTimer;
@@ -363,7 +357,6 @@ pageNumber.addEventListener("submit", event => {
 });
 function renderArchiveStatus() {
   archiveFooter.hidden = !archiveStatus;
-  report.hidden = archiveStatus?.percent !== 100;
   if (!archiveStatus) return;
   const locale = document.documentElement.lang;
   const updatedAt = Date.parse(archiveStatus.updated_at);
@@ -401,64 +394,8 @@ async function refreshArchiveStatus() {
   }
 }
 
-function renderReport() {
-  reportStatus.textContent = reportMessage ? t(reportMessage) : "";
-  reportStatus.toggleAttribute("data-loading", reportMessage === "historyLoading");
-  reportResults.hidden = !reportRows?.length;
-  const number = new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 2 });
-  reportResults.querySelector("tbody").replaceChildren(...(reportRows ?? []).map(item => {
-    const row = document.createElement("tr");
-    jobCell(row, "queue", item.queue || "—");
-    jobCell(row, "historyReportExecutions", number.format(item.executions));
-    jobCell(row, "historyRuntime", formatDuration(item.runtime_seconds));
-    jobCell(row, "historyReportCPU", item.cpu_seconds == null ? "—" : number.format(item.cpu_seconds / 3600));
-    return row;
-  }));
-}
-
-const todayUTC = new Date().toISOString().slice(0, 10);
-reportForm.elements.from.value = todayUTC.slice(0, 8) + "01";
-reportForm.elements.through.value = todayUTC;
-reportForm.addEventListener("submit", async event => {
-  event.preventDefault();
-  reportRequest?.abort();
-  const values = new FormData(reportForm);
-  const from = values.get("from");
-  const through = values.get("through");
-  reportRows = undefined;
-  if (from > through) {
-    reportMessage = "historyInvalidDates";
-    renderReport();
-    return;
-  }
-  const until = new Date(Date.parse(through + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
-  const controller = new AbortController();
-  reportRequest = controller;
-  reportMessage = "historyLoading";
-  renderReport();
-  try {
-    const response = await fetch(`/api/jobs/history/report?${new URLSearchParams({ from, until })}`, {
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]),
-    });
-    if (response.status === 401) {
-      location.replace("/login");
-      return;
-    }
-    if (reportRequest !== controller || controller.signal.aborted) return;
-    if (!response.ok) {
-      reportMessage = historyFailure(response.status);
-      renderReport();
-      return;
-    }
-    const rows = await response.json();
-    if (reportRequest !== controller || controller.signal.aborted) return;
-    reportRows = rows;
-    reportMessage = rows.length ? "" : "historyEmpty";
-  } catch (error) {
-    if (reportRequest !== controller || controller.signal.aborted) return;
-    reportMessage = error.name === "TimeoutError" ? "historyTimedOut" : "historyError";
-  }
-  renderReport();
+document.querySelector("#history-report").addEventListener("click", () => {
+  openReport(dateRange, new FormData(filtersForm));
 });
 
 void refreshArchiveStatus();
@@ -469,7 +406,6 @@ setInterval(() => {
 document.addEventListener("languagechange", () => {
   render();
   renderArchiveStatus();
-  renderReport();
 });
 
 const storedRange = readFilter("history-date-range");
