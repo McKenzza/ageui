@@ -1,3 +1,4 @@
+import { executionDownload } from "./execution-report.js";
 import { shortNode } from "./host-name.js";
 import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 import { formatDuration } from "./duration.js";
@@ -52,6 +53,7 @@ export function historyRecordLabel(record) {
   return record.task_number > 0 ? t("historyArrayTask", { number: record.task_number }) : t("historyRunRecord");
 }
 
+const jobReport = document.querySelector("#job-report");
 const executionSection = document.querySelector("#job-executions");
 const executionList = document.querySelector("#job-execution-list");
 const executionStatus = document.querySelector("#job-executions-status");
@@ -72,7 +74,7 @@ async function fetchJobDetails(endpoint, signal, status) {
   return { data, sharing: response.headers.get("X-AgeUI-Job-Sharing") === "true" };
 }
 
-function enableExecutionList(endpoint, signal) {
+function enableExecutionList(endpoint, signal, job) {
   const url = new URL(endpoint, location.href);
   url.searchParams.set("records", "1");
   executionSection.hidden = false;
@@ -86,7 +88,7 @@ function enableExecutionList(endpoint, signal) {
     try {
       const result = await fetchJobDetails(url, signal, executionStatus);
       if (!result || signal.aborted) return;
-      renderExecutions(result.data.records);
+      renderExecutions(result.data.records, job, signal);
       executionSection.removeEventListener("toggle", load);
     } catch {
       if (!signal.aborted && jobDetails.open) executionStatus.textContent = t("jobDetailsFailed");
@@ -97,7 +99,7 @@ function enableExecutionList(endpoint, signal) {
   executionSection.addEventListener("toggle", load, { signal });
 }
 
-function renderExecutions(records) {
+function renderExecutions(records, job, signal) {
   executionStatus.hidden = true;
   dismissTooltipWithin(executionList);
   executionSection.hidden = records.length === 0;
@@ -123,7 +125,7 @@ function renderExecutions(records) {
       description.textContent = value;
       details.append(term, description);
     }
-    item.append(title, details);
+    item.append(title, details, executionDownload(job, record, signal));
     items.append(item);
   }
   executionList.replaceChildren(items);
@@ -163,6 +165,7 @@ async function showJobDetails(job, trigger, endpoint) {
   for (const section of jobDetails.querySelectorAll("details")) {
     section.open = section.hasAttribute("data-open-by-default");
   }
+  jobReport.replaceChildren();
   renderJobContext(job, [], currentUser.textContent);
   renderWaiting(job);
   renderExecutions([]);
@@ -175,7 +178,11 @@ async function showJobDetails(job, trigger, endpoint) {
     const details = result.data;
     renderJobContext(job, details, currentUser.textContent);
     if (job.status === "historyLastRecord") {
-      enableExecutionList(endpoint, request.signal);
+      enableExecutionList(endpoint, request.signal, job);
+      const cpu = details.find(field => field.name === "cpu")?.value;
+      jobReport.replaceChildren(executionDownload(job, {
+        ...job, cpu_seconds: cpu ? Number(cpu) : null,
+      }, request.signal));
     } else {
       renderWaiting(job, details);
       if (job.status === "running" || job.status === "suspended") renderJobBinding(details, job.node);
@@ -201,6 +208,7 @@ jobDetails.addEventListener("close", () => {
   jobDetailsRequest = undefined;
   jobDetailsTrigger = undefined;
   jobDetailsRegion = undefined;
+  jobReport.replaceChildren();
   renderExecutions([]);
   target?.focus();
 });

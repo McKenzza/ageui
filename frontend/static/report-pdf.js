@@ -42,7 +42,7 @@ function pdfDocument() {
   };
 }
 
-export async function reportPDF(data) {
+export function pdfPage() {
   const pdf = pdfDocument();
   const canvas = document.createElement("canvas");
   canvas.width = 1785;
@@ -50,9 +50,6 @@ export async function reportPDF(data) {
   const ctx = canvas.getContext("2d", { alpha: false });
   ctx.scale(3, 3);
   const ink = "#14233d";
-  const blue = "#2154c5";
-  let y;
-  let page = 0;
   function text(value, x, top, width, size = 10, color = ink, bold = false, align = "left") {
     ctx.font = `${bold ? 700 : 400} ${size}px sans-serif`;
     ctx.fillStyle = color;
@@ -63,6 +60,20 @@ export async function reportPDF(data) {
     ctx.fillStyle = color;
     ctx.fillRect(x, top, width, height);
   }
+  async function savePage() {
+    const jpeg = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.94));
+    if (!jpeg) throw new Error("Cannot encode report page");
+    pdf.addPage(canvas, jpeg);
+  }
+  return { ctx, text, rect, savePage, finish: pdf.finish };
+}
+
+export async function reportPDF(data) {
+  const { text, rect, savePage, finish } = pdfPage();
+  const ink = "#14233d";
+  const blue = "#2154c5";
+  let y;
+  let page = 0;
   const widths = [82, 105, 61, 93, 92, 102];
   function cells(values, header) {
     let x = 30;
@@ -99,11 +110,6 @@ export async function reportPDF(data) {
     text(data.note, 30, 805, 500, 9);
     text(String(page), 565, 805, 28, 10, blue, true, "right");
   }
-  async function savePage() {
-    const jpeg = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.94));
-    if (!jpeg) throw new Error("Cannot encode report page");
-    pdf.addPage(canvas, jpeg);
-  }
   startPage();
   for (const [i, row] of data.rows.entries()) {
     if (y + 23 > 775) {
@@ -114,14 +120,18 @@ export async function reportPDF(data) {
     cells(row, false);
   }
   await savePage();
-  return pdf.finish();
+  return finish();
 }
 
 export async function downloadReport(data) {
-  const url = URL.createObjectURL(await reportPDF(data));
+  savePDF(await reportPDF(data), data.filename);
+}
+
+export function savePDF(blob, filename) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = data.filename;
+  link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }

@@ -1755,3 +1755,6 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 @media (min-width: 40.01rem) {
   #report-results th:first-child { inline-size: 10rem; }
 }
+.execution-download { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .6rem; }
+.execution-download button { background: var(--selected); color: var(--text); font-size: .875rem; }
+.execution-download [role="status"] { color: var(--muted); font-size: .875rem; }

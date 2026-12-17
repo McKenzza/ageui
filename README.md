@@ -9,6 +9,8 @@ A web interface for Grid Engine users with OpenLDAP sign-in.
 - **Nodes** lists the execution hosts configured in Grid Engine.
 - **Reports** shows jobs, execution records, run hours and CPU hours by month and queue. With history archiving enabled, select **Generate report** in History or open **Reports**. **Download PDF** saves the current results, period and filters.
 
+In a completed job card, select **Download PDF with node metrics** for the latest run or choose an individual retry or array task under **Execution records**. The report includes UTC timestamps, job CPU time from accounting and charts covering the run plus five minutes on either side. CPU, RAM and load average reflect the entire node. Used slots refer to the job queue on that node. Charts require retained node measurements for the period (`--metrics-write`). Gaps indicate missing observations.
+
 The interface supports English, Russian, Serbian, Hindi, Spanish, and Simplified Chinese, with light and dark themes and a mobile layout.
 
 [Architecture and deployment options](docs/en/architecture.md) · [Single server](docs/architecture/01-single.svg) · [Local history](docs/architecture/02-local-history.svg) · [Two replicas](docs/architecture/03-ha-pairs.svg) · [Independent scaling](docs/architecture/04-scale.svg)

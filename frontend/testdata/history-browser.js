@@ -7,6 +7,7 @@ let shareExpires = 0;
 let lastJobCancelled = false;
 let queueHostConfigUnavailable = false;
 const queueHistoryRequests = [];
+const executionQueries = [];
 // Harmless markup must remain literal Grid Engine text, even without CSP.
 const gridText = '<b title="a&b">GE</b>';
 const job = {
@@ -125,6 +126,15 @@ window.fetch = async (input, options) => {
       return new Response(null, { status: 404 });
     case "/api/metrics/history": {
       const query = new URLSearchParams(options?.body ?? searchParams);
+      if (query.get("kind") === "node" && !query.has("view")) {
+        executionQueries.push(query);
+        if (query.get("name") === "missing") return Response.json({ samples: [] });
+        return Response.json({ samples: [0, 60, 120].map((offset, i) => ({
+          sampled_at: 1700000100 + offset,
+          data: { cpu_percent: 5 + i * 30, load: 2 + i, memory_used_bytes: 4096, memory_total_bytes: 8192,
+            queues: [{name:"compute.q", used_slots: i + 1}] },
+        })) });
+      }
       queueHistoryRequests.push(query);
       const step = 60;
       const latest = Math.floor(Number(query.get("to")) / step) * step - step;
@@ -237,7 +247,7 @@ window.fetch = async (input, options) => {
         { name: "granted_pe", value: "mpi" }, { name: "slots", value: "16" }, { name: "arid", value: "19" },
         { name: "start_time", value: "2026-12-08T10:00:00Z" },
       ];
-      const records = [{ record_number: 1, start_time: 1700000100, end_time: 1700000200, failed: 0, exit_status: 0, runtime_seconds: 100 }];
+      const records = [{ node: "node2.example.org", queue: "compute.q", cpu_seconds: 24, record_number: 1, start_time: 1700000100, end_time: 1700000200, failed: 0, exit_status: 0, runtime_seconds: 100 }];
       return Response.json(searchParams.get("records") === "1" ? { fields, records } : fields,
         { headers: { "X-AgeUI-Job-Sharing": "true" } });
     }
@@ -355,6 +365,19 @@ window.addEventListener("load", async () => {
       assert(!get("#job-execution-list").children.length, "closed execution list loaded eagerly");
       get("#job-executions summary").click();
       await waitFor(() => get("#job-execution-list").children.length > 0, "archive execution records did not load");
+      assert(!executionQueries.length && get("#job-report button") && get("#job-execution-list button[type=button]"),
+        "node history must only load on explicit export");
+      const { executionPDF } = await import("/execution-report.js");
+      const record = { node: "node2.example.org", queue: "compute.q", start_time: 1700000100, end_time: 1700000200 };
+      const signal = new AbortController().signal;
+      const taskPDF = await executionPDF(job, record, signal);
+      const query = executionQueries[0];
+      assert(query.get("name") === record.node && Number(query.get("from")) <= record.start_time - 300 &&
+        Number(query.get("to")) === record.end_time + 301 && !taskPDF.error &&
+        (await taskPDF.blob.text()).startsWith("%PDF-"), "execution graph used the wrong host or interval");
+      const missing = await executionPDF(job, { ...record, node: "missing" }, signal);
+      assert(missing.error === "utilizationHistoryEmpty" && missing.blob.type === "application/pdf",
+        "missing metrics prevented execution export");
       const archiveDetails = get("#job-details");
       archiveDetails.close();
       // The native close event is queued for a rendering frame, which the

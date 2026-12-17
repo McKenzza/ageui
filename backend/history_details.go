@@ -17,6 +17,9 @@ type historyDetails struct {
 }
 
 type historyExecution struct {
+	Node           string   `json:"node"`
+	Queue          string   `json:"queue"`
+	CPUSeconds     *float64 `json:"cpu_seconds"`
 	TaskNumber     *int64   `json:"task_number"`
 	RecordNumber   int      `json:"record_number"`
 	Started        int64    `json:"start_time"`
@@ -254,8 +257,9 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 }
 
 func (details *historyDetails) appendExecution(line string, job historyJob) {
-	columns := strings.SplitN(line, ":", 37)
+	columns := strings.SplitN(line, ":", 38)
 	details.Records = append(details.Records, historyExecution{
+		Node: job.Node, Queue: job.Queue, CPUSeconds: accountingCPU(columns),
 		TaskNumber: accountingTask(columns), Started: job.Started, Ended: job.Ended,
 		RuntimeSeconds: accountingRuntime(columns, job), Failed: job.Failed, ExitStatus: job.ExitStatus,
 	})

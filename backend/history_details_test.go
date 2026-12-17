@@ -99,6 +99,10 @@ func TestHistoryExecutionRecordsKeepArrayFailuresAndRetriesInSnapshot(t *testing
 		fields := make([]string, 40)
 		copy(fields, []string{"compute.q", "node01", "group", owner, "array", "42", "acct", "0", "100", "110", "120", failed, exit, duration})
 		fields[35] = task
+		fields[36] = "4.25"
+		if task == "2" {
+			fields[0], fields[1] = "batch.q", "node02.example.org"
+		}
 		return strings.Join(fields, ":") + "\n"
 	}
 	initial := record("alice", "1", "37", "1", "0") + record("alice", "2", "0", "5", "10.5") +
@@ -137,6 +141,13 @@ func TestHistoryExecutionRecordsKeepArrayFailuresAndRetriesInSnapshot(t *testing
 		runtime float64
 	}{{1, 2, 0, 0, 12}, {2, 1, 0, 5, 10.5}, {1, 1, 37, 1, 0}} {
 		got := details.Records[i]
+		queue, node := "compute.q", "node01"
+		if want.task == 2 {
+			queue, node = "batch.q", "node02.example.org"
+		}
+		if got.Queue != queue || got.Node != node || got.CPUSeconds == nil || *got.CPUSeconds != 4.25 {
+			t.Errorf("incorrect execution metadata: %+v", got)
+		}
 		if got.TaskNumber == nil || *got.TaskNumber != want.task || got.RecordNumber != want.number ||
 			got.Failed != want.failed || got.ExitStatus != want.exit || got.RuntimeSeconds == nil || *got.RuntimeSeconds != want.runtime {
 			t.Errorf("record %d: %+v, want %+v", i, got, want)
