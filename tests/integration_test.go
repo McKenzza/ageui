@@ -73,6 +73,15 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		return resp.Header, body
 	}
 
+	t.Run("health probes", func(t *testing.T) {
+		for _, path := range []string{"/healthz", "/api/healthz"} {
+			header, body := do(t, http.MethodGet, path, "", nil, 200)
+			if string(body) != `{"status":"ok"}` || header.Get("Cache-Control") != "no-store" || header.Get("Set-Cookie") != "" {
+				t.Errorf("unexpected health response for %s", path)
+			}
+			do(t, http.MethodHead, path, "", nil, 200)
+		}
+	})
 	t.Run("pages and errors", func(t *testing.T) {
 		for _, page := range []struct {
 			path, marker string
@@ -326,6 +335,8 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 	})
 	t.Run("backend unavailable", func(t *testing.T) {
 		stopBackend()
+		do(t, http.MethodGet, "/healthz", "", nil, 200)
+		do(t, http.MethodGet, "/api/healthz", "", nil, 502)
 		header, body := do(t, http.MethodGet, "/api/jobs", "", nil, 502)
 		var failure map[string]string
 		decode(t, body, &failure)

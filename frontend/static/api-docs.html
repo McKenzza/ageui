@@ -34,6 +34,12 @@
     <section class="panel api-docs-section" aria-labelledby="endpoints">
       <h2 id="endpoints">Endpoints</h2>
       <dl>
+        <dt><code>GET /healthz</code></dt>
+        <dd>Checks the receiving process. Returns <code>200</code> and <code>{"status":"ok"}</code> without authentication or dependency checks.</dd>
+        <dt><code>GET /api/healthz</code></dt>
+        <dd>Checks backend liveness through the API proxy. Returns <code>502</code> if the frontend cannot connect. Both health routes support <code>HEAD</code> and bypass API quotas.</dd>
+        <dt><code>GET /api/readyz</code></dt>
+        <dd>HA only. Use this for load balancing. Both roles serve requests on <code>200</code>. Remove a replica from rotation on <code>503</code>.</dd>
         <dt><code>POST /api/login</code></dt>
         <dd>Send <code>username</code> and <code>password</code> as <code>application/x-www-form-urlencoded</code>. Returns <code>204</code> and sets the session cookie. When throttled, returns <code>429</code> with <code>Retry-After</code> in seconds.</dd>
         <dt><code>POST /api/logout</code></dt>

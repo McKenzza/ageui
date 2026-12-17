@@ -1,5 +1,11 @@
 # API
 
+Probes require no authentication. `GET` and `HEAD` on either `healthz` route bypass API quotas and do not query LDAP, the database or Grid Engine.
+
+- `GET /healthz` checks the process receiving the request. Both services return `200` and `{"status":"ok"}`. `HEAD` returns no body.
+- `GET /api/healthz` checks the backend. Through the frontend it follows the API proxy path and returns `502` if the backend connection fails.
+- `GET /api/readyz` checks readiness in HA mode. Use this endpoint for load balancing. Route to both roles on `200` and remove replicas on `503`.
+
 For troubleshooting, use the `X-Request-ID` response header to find the corresponding `request_id` in the logs. The frontend generates the ID and passes it to the backend.
 
 API throttling or exhausted history capacity returns `429 api_rate_limited` with `Retry-After` in seconds. History and report timeouts return `504 history_timeout`.

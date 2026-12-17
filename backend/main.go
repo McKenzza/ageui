@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"ageui/internal/buildinfo"
+	"ageui/internal/health"
 	"ageui/internal/logging"
 	"ageui/internal/weborigin"
 )
@@ -88,6 +89,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 
+	if r.URL.Path == "/healthz" || r.URL.Path == "/api/healthz" {
+		health.ServeHTTP(w, r)
+		return
+	}
 	if a.ha != nil && r.URL.Path == "/api/readyz" && r.Method == http.MethodGet {
 		a.ha.readiness(w, r)
 		return

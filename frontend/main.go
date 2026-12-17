@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"ageui/internal/buildinfo"
+	"ageui/internal/health"
 	"ageui/internal/logging"
 )
 
@@ -87,6 +88,7 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("/healthz", health.ServeHTTP)
 	mux.Handle("/api/", proxy)
 	mux.Handle("/", pageHandler(files, errorView))
 	server := &http.Server{
