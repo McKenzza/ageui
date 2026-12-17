@@ -25,6 +25,7 @@ import (
 const archiveBatchBytes = 4 << 20
 
 type historyArchive struct {
+	monitor      *backendMetrics
 	db           *sql.DB
 	dir, cluster string
 	mu           sync.RWMutex
@@ -353,7 +354,10 @@ func (a *historyArchive) readBatch(ctx context.Context, file *os.File, cp archiv
 	return next, records, nil
 }
 
-func (a *historyArchive) saveBatch(ctx context.Context, cp archiveCheckpoint, next int64, boundary string, ready bool, records []archivedExecution) error {
+func (a *historyArchive) saveBatch(ctx context.Context, cp archiveCheckpoint, next int64, boundary string, ready bool, records []archivedExecution) (opErr error) {
+	if a.monitor != nil {
+		defer a.monitor.observeDB("history_batch", time.Now(), &opErr)
+	}
 	tx, err := workerTx(ctx, a.db)
 	if err != nil {
 		return err

@@ -101,6 +101,14 @@ func (w *responseStatus) Write(body []byte) (int, error) {
 }
 
 func Access(logger *slog.Logger, next http.Handler, acceptUpstreamID bool) http.Handler {
+	return AccessObserved(logger, next, acceptUpstreamID, nil)
+}
+
+type Observer interface {
+	Begin(*http.Request) func(status, bytes int, duration time.Duration)
+}
+
+func AccessObserved(logger *slog.Logger, next http.Handler, acceptUpstreamID bool, observer Observer) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		started := time.Now()
 		id, err := requestID(r, acceptUpstreamID)
@@ -114,6 +122,16 @@ func Access(logger *slog.Logger, next http.Handler, acceptUpstreamID bool) http.
 		r.Header.Set(RequestIDHeader, id)
 		w.Header().Set(RequestIDHeader, id)
 		response := &responseStatus{ResponseWriter: w}
+		if observer != nil {
+			finish := observer.Begin(r)
+			defer func() {
+				status := response.status
+				if status == 0 {
+					status = http.StatusOK
+				}
+				finish(status, response.bytes, time.Since(started))
+			}()
+		}
 		next.ServeHTTP(response, r)
 
 		status := response.status

@@ -99,7 +99,10 @@ func archiveSeekCursor(end int64, direction string, job historyJob) string {
 }
 
 func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit int, filters historyFilters,
-	pageNumber int, cursorPagination bool) (historyPage, error) {
+	pageNumber int, cursorPagination bool) (pageResult historyPage, opErr error) {
+	if a.monitor != nil {
+		defer a.monitor.observeDB("history_page", time.Now(), &opErr)
+	}
 	snapshot, err := a.snapshot(ctx, cursor)
 	if err != nil {
 		return historyPage{}, err
@@ -249,7 +252,10 @@ type archiveRecordRef struct {
 }
 
 func (a *historyArchive) recordRefs(ctx context.Context, owner string, key historyJobKey, end int64,
-	limit int, before *archiveRecordRef) ([]archiveRecordRef, error) {
+	limit int, before *archiveRecordRef) (references []archiveRecordRef, opErr error) {
+	if a.monitor != nil {
+		defer a.monitor.observeDB("history_details", time.Now(), &opErr)
+	}
 	query := `SELECT block_path,record_offset,record_length,ended,position FROM ageui_history_execution
 	  WHERE cluster=$1 AND owner_name=$2 AND job_id=$3 AND submitted=$4 AND position<$5`
 	args := []any{a.cluster, owner, key.id, key.submitted, end, limit}
@@ -356,7 +362,10 @@ type historyReportRow struct {
 	CPUSeconds     *float64 `json:"cpu_seconds"`
 }
 
-func (a *historyArchive) report(ctx context.Context, owner string, from, until int64) ([]historyReportRow, error) {
+func (a *historyArchive) report(ctx context.Context, owner string, from, until int64) (reportRows []historyReportRow, opErr error) {
+	if a.monitor != nil {
+		defer a.monitor.observeDB("history_report", time.Now(), &opErr)
+	}
 	rows, err := a.db.QueryContext(ctx, `SELECT queue_name,SUM(executions),SUM(runtime_seconds),SUM(cpu_seconds)
 	  FROM ageui_history_daily WHERE cluster=$1 AND owner_name=$2 AND day_start>=$3 AND day_start<$4
 	  GROUP BY queue_name ORDER BY queue_name`, a.cluster, owner, from, until)
@@ -375,7 +384,10 @@ func (a *historyArchive) report(ctx context.Context, owner string, from, until i
 	return result, rows.Err()
 }
 
-func (a *historyArchive) saveActive(ctx context.Context, jobs map[string][]job, observed time.Time) error {
+func (a *historyArchive) saveActive(ctx context.Context, jobs map[string][]job, observed time.Time) (opErr error) {
+	if a.monitor != nil {
+		defer a.monitor.observeDB("history_active", time.Now(), &opErr)
+	}
 	tx, err := workerTx(ctx, a.db)
 	if err != nil {
 		return err

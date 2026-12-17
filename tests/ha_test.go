@@ -65,9 +65,12 @@ exec "$0.orig" "$@"
 `, 0755)
 	client := &http.Client{Timeout: 4 * time.Second}
 	defer client.CloseIdleConnections()
+	metrics := map[string]string{}
 	replica := func() (string, func()) {
 		addr := serviceAddress(t)
-		stop, _ := start(t, backend, "--listen", addr, "--access-url", allowedOrigin,
+		monitor := serviceAddress(t)
+		metrics["http://"+addr] = monitor
+		stop, _ := start(t, backend, "--prometheus-enable", "--prometheus-listen", monitor, "--listen", addr, "--access-url", allowedOrigin,
 			"--ldap-uri", ldap, "--ldap-user-dn", "uid={username},ou=people,dc=example,dc=org", "--use-tls=false",
 			"--sge-root", root, "--sge-cell", "default", "--db-driver=postgres", "--ha-enable",
 			"--reports-per-user=1", "--metrics-write", "--history-archive-dir", archive, "--metrics-cluster-id", schema)
@@ -141,6 +144,8 @@ exec "$0.orig" "$@"
 	if !leader(a) || leader(b) {
 		t.Fatal("expected exactly one leader")
 	}
+	checkMetrics(t, metrics[a], `ageui_ha_leader{cluster="`+schema+`"} 1`, "ageui_ha_snapshot_bytes", "ageui_ha_sync_duration_seconds_count")
+	checkMetrics(t, metrics[b], `ageui_ha_leader{cluster="`+schema+`"} 0`, "ageui_ha_snapshot_revision", "ageui_ha_last_sync_timestamp_seconds")
 	call(a, "POST", "/api/login", 204)
 	for _, base := range []string{a, b} {
 		for path, marker := range map[string]string{"/api/jobs": "initial", "/api/nodes/status": "node1", "/api/queues/usage": "compute.q", "/api/jobs/history/111?submission_time=1796510000": "ru_wallclock", "/api/jobs/history/import": "ready"} {
@@ -198,6 +203,7 @@ exec "$0.orig" "$@"
 	call(b, "GET", "/api/jobs", 200)
 	wait("standby promotion", func() bool { return leader(b) })
 	t.Logf("promotion after %v; same cookie accepted", time.Since(before))
+	checkMetrics(t, metrics[b], `ageui_ha_leader{cluster="`+schema+`"} 1`, `ageui_ha_epoch{cluster="`+schema+`"} 2`)
 	wait("jobs refreshed", func() bool { return strings.Contains(call(b, "GET", "/api/jobs", 200), "updated") })
 	wait("history advanced", func() bool {
 		return strings.Contains(call(b, "GET", "/api/jobs/history?limit=20", 200), "after-failover")

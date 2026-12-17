@@ -24,6 +24,7 @@ type jobShareKey struct {
 }
 
 type jobShareStore struct {
+	monitor *backendMetrics
 	db      *sql.DB
 	cluster string
 	mu      sync.Mutex
@@ -88,7 +89,10 @@ func jobShareHash(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (s *jobShareStore) create(ctx context.Context, job jobShareKey, snapshot *sharedJob, now time.Time) (string, int64, error) {
+func (s *jobShareStore) create(ctx context.Context, job jobShareKey, snapshot *sharedJob, now time.Time) (link string, expiry int64, opErr error) {
+	if s.monitor != nil {
+		defer s.monitor.observeDB("share_create", time.Now(), &opErr)
+	}
 	if err := s.ensureSchema(ctx); err != nil {
 		return "", 0, err
 	}
@@ -117,7 +121,10 @@ type savedJobShare struct {
 	expires int64
 }
 
-func (s *jobShareStore) find(ctx context.Context, hash string, now time.Time) (savedJobShare, error) {
+func (s *jobShareStore) find(ctx context.Context, hash string, now time.Time) (saved savedJobShare, opErr error) {
+	if s.monitor != nil {
+		defer s.monitor.observeDB("share_find", time.Now(), &opErr)
+	}
 	var share savedJobShare
 	var snapshot string
 	if err := s.ensureSchema(ctx); err != nil {
@@ -132,7 +139,10 @@ func (s *jobShareStore) find(ctx context.Context, hash string, now time.Time) (s
 	return share, json.Unmarshal([]byte(snapshot), &share.job)
 }
 
-func (s *jobShareStore) valid(ctx context.Context, hash string, now time.Time) error {
+func (s *jobShareStore) valid(ctx context.Context, hash string, now time.Time) (opErr error) {
+	if s.monitor != nil {
+		defer s.monitor.observeDB("share_valid", time.Now(), &opErr)
+	}
 	var found int
 	return s.db.QueryRowContext(ctx, `SELECT 1 FROM ageui_job_shares
 		WHERE cluster_id = $1 AND token_hash = $2 AND expires_at > $3`, s.cluster, hash, now.Unix()).Scan(&found)
@@ -143,7 +153,10 @@ type jobShareStatus struct {
 	LinkID  string `json:"link_id"`
 }
 
-func (s *jobShareStore) status(ctx context.Context, job jobShareKey, now time.Time) (jobShareStatus, error) {
+func (s *jobShareStore) status(ctx context.Context, job jobShareKey, now time.Time) (state jobShareStatus, opErr error) {
+	if s.monitor != nil {
+		defer s.monitor.observeDB("share_status", time.Now(), &opErr)
+	}
 	var status jobShareStatus
 	if err := s.ensureSchema(ctx); err != nil {
 		return status, err
@@ -154,7 +167,10 @@ func (s *jobShareStore) status(ctx context.Context, job jobShareKey, now time.Ti
 	return status, err
 }
 
-func (s *jobShareStore) revoke(ctx context.Context, job jobShareKey) (bool, error) {
+func (s *jobShareStore) revoke(ctx context.Context, job jobShareKey) (removed bool, opErr error) {
+	if s.monitor != nil {
+		defer s.monitor.observeDB("share_revoke", time.Now(), &opErr)
+	}
 	if err := s.ensureSchema(ctx); err != nil {
 		return false, err
 	}
@@ -168,7 +184,10 @@ func (s *jobShareStore) revoke(ctx context.Context, job jobShareKey) (bool, erro
 	return count > 0, err
 }
 
-func (s *jobShareStore) expire(ctx context.Context, now time.Time) error {
+func (s *jobShareStore) expire(ctx context.Context, now time.Time) (opErr error) {
+	if s.monitor != nil {
+		defer s.monitor.observeDB("share_expire", time.Now(), &opErr)
+	}
 	if err := s.ensureSchema(ctx); err != nil {
 		return err
 	}

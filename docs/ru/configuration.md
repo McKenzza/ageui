@@ -227,6 +227,35 @@ export AGEUI_TLS_KEY_FILE='/path/to/privkey.pem'
 
 Бэкенд отдельно обновляет общий снимок `qstat -g c` раз в минуту. Очереди показывают отношение занятых слотов к общему настроенному числу слотов, включая слоты, которые могут быть недоступны для новых задач. Для очередей без показателей или с нулевым числом слотов процент не отображается. Браузер опрашивает снимок примерно раз в минуту только при открытой вкладке «Очереди».
 
+## Prometheus
+
+Экспорт выключен по умолчанию. Добавьте к команде запуска каждого компонента `--prometheus-enable` или задайте `AGEUI_PROMETHEUS_ENABLE=true`. Адрес меняется через `--prometheus-listen` или `AGEUI_PROMETHEUS_LISTEN`. Отдельный HTTP-сервер отдаёт `GET /metrics` без авторизации и TLS. Ограничьте доступ сетью мониторинга. Для локального Prometheus подойдёт такая конфигурация.
+
+```yaml
+scrape_configs:
+  - job_name: ageui-backend
+    static_configs:
+      - targets: ["127.0.0.1:9091"]
+  - job_name: ageui-frontend
+    static_configs:
+      - targets: ["127.0.0.1:9092"]
+```
+
+Опрашивайте каждую реплику напрямую. Оба компонента отдают метрики Go и процесса, версию, готовность и статистику HTTP по шаблонам маршрутов. Ошибки прокси учитывает фронтенд. Бэкенд добавляет метку `cluster` к метрикам HA, БД и авторизации. В HA для числа сессий используйте `max by (cluster) (ageui_auth_sessions_active)`, поскольку реплики видят одни и те же сессии.
+
+Раз в 15 секунд бэкенд проверяет пулы БД, размеры SQLite и WAL и число сессий. Чтение метрик не запускает SQL и команды Grid Engine. Длительность операций хранилища включает ожидание соединения и обработку данных. Для HA сумма `ageui_ha_leader` по кластеру в штатном режиме равна 1.
+
+| Группа | Метрики с префиксом `ageui_` |
+| --- | --- |
+| AgeUI | `build_info`, `start_time_seconds`, `ready` |
+| HTTP | `http_requests_total`, `http_request_duration_seconds`, `http_requests_in_flight`, `http_response_bytes_total`, `http_rate_limited_total`, `proxy_errors_total` |
+| HA | `ha_enabled`, `ha_leader`, `ha_epoch`, `ha_leader_changes_total`, `ha_election_errors_total`, `ha_fenced_writes_total` |
+| HA snapshots | `ha_last_sync_timestamp_seconds`, `ha_snapshot_bytes`, `ha_snapshot_revision`, `ha_sync_duration_seconds`, `ha_sync_errors_total` |
+| DB | `db_up`, `db_connections_open`, `db_connections_in_use`, `db_connections_idle`, `db_connection_wait_seconds_total`, `db_query_duration_seconds`, `db_errors_total`, `db_timeouts_total` |
+| SQLite | `db_sqlite_size_bytes`, `db_sqlite_wal_bytes` |
+| Auth | `auth_attempts_total`, `auth_sessions_active`, `auth_logout_total` |
+| LDAP | `ldap_request_duration_seconds`, `ldap_requests_in_flight`, `ldap_errors_total` |
+
 ## Несколько реплик
 
 По умолчанию каждая реплика хранит сессии в памяти, самостоятельно опрашивает кластер и ведёт локальные счётчики. Для такой схемы нужна привязка сессии к бэкенду. После его перезапуска потребуется войти заново.

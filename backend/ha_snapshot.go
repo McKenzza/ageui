@@ -103,13 +103,14 @@ func (a *application) publishSnapshots(ctx context.Context) {
 					s.Topology[node.Name] = node.topology
 				}
 			}
+			start := time.Now()
 			data, err := json.Marshal(s)
 			if err == nil {
 				write, cancel := context.WithTimeout(ctx, 5*time.Second)
-				_, err = workerExec(write, a.ha.db, `INSERT INTO ageui_ha_snapshot(cluster,revision,payload,updated)
- VALUES($1,1,$2,now()) ON CONFLICT(cluster) DO UPDATE SET revision=ageui_ha_snapshot.revision+1,payload=excluded.payload,updated=now()`, a.ha.cluster, data)
+				err = a.ha.saveSnapshot(write, data)
 				cancel()
 			}
+			a.monitor.observeSync(start, err)
 			if err != nil {
 				slog.Warn("ha_snapshot_write_failed")
 				continue
@@ -120,17 +121,47 @@ func (a *application) publishSnapshots(ctx context.Context) {
 	}
 }
 
-func (a *application) pullSnapshot(ctx context.Context) error {
+func (h *haCluster) saveSnapshot(ctx context.Context, data []byte) (err error) {
+	if h.monitor != nil {
+		defer h.monitor.observeDB("snapshot_write", time.Now(), &err)
+	}
+	tx, err := workerTx(ctx, h.db)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var revision int64
+	err = tx.QueryRowContext(ctx, `INSERT INTO ageui_ha_snapshot(cluster,revision,payload,updated)
+ VALUES($1,1,$2,now()) ON CONFLICT(cluster) DO UPDATE SET revision=ageui_ha_snapshot.revision+1,payload=excluded.payload,updated=now()
+ RETURNING revision`, h.cluster, data).Scan(&revision)
+	if err != nil {
+		return err
+	}
+	if err = tx.Commit(); err == nil && h.monitor != nil {
+		h.monitor.snapshot(revision, len(data))
+	}
+	return err
+}
+
+func (a *application) pullSnapshot(ctx context.Context) (opErr error) {
+	if a.monitor != nil {
+		start := time.Now()
+		defer func() { a.monitor.observeSync(start, opErr) }()
+		defer a.monitor.observeDB("snapshot_read", start, &opErr)
+	}
 	h := a.ha
 	var data []byte
-	var revision int64
-	err := h.db.QueryRowContext(ctx, `SELECT revision, CASE WHEN revision<>$2 THEN payload END FROM ageui_ha_snapshot
- WHERE cluster=$1 AND updated>now()-interval '90 seconds'`, h.cluster, h.revision).Scan(&revision, &data)
+	var revision, epoch int64
+	err := h.db.QueryRowContext(ctx, `SELECT epoch,revision, CASE WHEN revision<>$2 THEN payload END FROM ageui_ha_snapshot JOIN ageui_ha_cluster USING (cluster)
+ WHERE cluster=$1 AND updated>now()-interval '90 seconds'`, h.cluster, h.revision).Scan(&epoch, &revision, &data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
+	}
+	if h.monitor != nil {
+		h.monitor.epoch.Set(float64(epoch))
 	}
 	if revision != h.revision {
 		var s clusterSnapshot
@@ -139,6 +170,9 @@ func (a *application) pullSnapshot(ctx context.Context) error {
 		}
 		a.installSnapshot(s)
 		h.revision = revision
+		if h.monitor != nil {
+			h.monitor.snapshot(revision, len(data))
+		}
 	}
 	h.markSynced()
 	return nil

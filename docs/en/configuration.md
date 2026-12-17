@@ -227,6 +227,35 @@ At startup the backend runs `qconf -sc` once to select supported resources for n
 
 The backend refreshes one shared `qstat -g c` snapshot per minute. Queue utilization divides the used slots by the configured total, which can include slots unavailable for new jobs. Queues without counters or with zero total slots show no percentage. The browser polls roughly once per minute while the Queues view is visible.
 
+## Prometheus
+
+Export is disabled by default. Add `--prometheus-enable` to each service command or set `AGEUI_PROMETHEUS_ENABLE=true`. Override the address with `--prometheus-listen` or `AGEUI_PROMETHEUS_LISTEN`. The dedicated HTTP listener exposes `GET /metrics` without authentication or TLS. Restrict access to the monitoring network. A local Prometheus configuration follows.
+
+```yaml
+scrape_configs:
+  - job_name: ageui-backend
+    static_configs:
+      - targets: ["127.0.0.1:9091"]
+  - job_name: ageui-frontend
+    static_configs:
+      - targets: ["127.0.0.1:9092"]
+```
+
+Scrape each replica directly. Both components expose Go and process metrics, build information, readiness and HTTP statistics by route template. The frontend tracks proxy errors. Backend HA, database and authentication metrics include a `cluster` label. In HA use `max by (cluster) (ageui_auth_sessions_active)` because replicas share sessions.
+
+The backend checks database pools, SQLite and WAL sizes and session counts every 15 seconds. Scrapes run no SQL or Grid Engine commands. Storage operation durations include connection waits and data processing. In healthy HA deployments the sum of `ageui_ha_leader` per cluster is 1.
+
+| Group | Metrics prefixed with `ageui_` |
+| --- | --- |
+| AgeUI | `build_info`, `start_time_seconds`, `ready` |
+| HTTP | `http_requests_total`, `http_request_duration_seconds`, `http_requests_in_flight`, `http_response_bytes_total`, `http_rate_limited_total`, `proxy_errors_total` |
+| HA | `ha_enabled`, `ha_leader`, `ha_epoch`, `ha_leader_changes_total`, `ha_election_errors_total`, `ha_fenced_writes_total` |
+| HA snapshots | `ha_last_sync_timestamp_seconds`, `ha_snapshot_bytes`, `ha_snapshot_revision`, `ha_sync_duration_seconds`, `ha_sync_errors_total` |
+| DB | `db_up`, `db_connections_open`, `db_connections_in_use`, `db_connections_idle`, `db_connection_wait_seconds_total`, `db_query_duration_seconds`, `db_errors_total`, `db_timeouts_total` |
+| SQLite | `db_sqlite_size_bytes`, `db_sqlite_wal_bytes` |
+| Auth | `auth_attempts_total`, `auth_sessions_active`, `auth_logout_total` |
+| LDAP | `ldap_request_duration_seconds`, `ldap_requests_in_flight`, `ldap_errors_total` |
+
 ## Multiple replicas
 
 By default each backend keeps sessions and counters in memory and polls the cluster independently. Use session affinity in this mode. Restarting a backend requires signing in again.

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"ageui/internal/logging"
+	"ageui/internal/monitoring"
 )
 
 type positiveOption struct {
@@ -42,6 +43,7 @@ func registerLimits(flags *flag.FlagSet, options ...positiveOption) func(map[str
 }
 
 type backendConfig struct {
+	prometheus                      monitoring.Config
 	login                           loginConfig
 	api                             apiConfig
 	tlsCert, tlsKey                 string
@@ -76,6 +78,7 @@ func parseNodeExtraComplexes(value string) ([]string, error) {
 
 func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, error) {
 	var cfg backendConfig
+	cfg.prometheus.Register(flags, "127.0.0.1:9091")
 	flags.StringVar(&cfg.ldapURI, "ldap-uri", os.Getenv("AGEUI_LDAP_URI"), "LDAP server URL")
 	flags.StringVar(&cfg.ldapUserDN, "ldap-user-dn", os.Getenv("AGEUI_LDAP_USER_DN"), "LDAP DN template containing {username}")
 	flags.StringVar(&cfg.ldapCAFile, "ldap-ca-file", os.Getenv("AGEUI_LDAP_CA_FILE"), "PEM file for LDAP TLS verification")
@@ -97,6 +100,9 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	resolveLogin := cfg.login.register(flags)
 	cfg.metrics.registerFlags(flags)
 	if err := flags.Parse(args); err != nil {
+		return cfg, err
+	}
+	if err := cfg.prometheus.Resolve(flags); err != nil {
 		return cfg, err
 	}
 	if flags.NArg() != 0 {

@@ -29,13 +29,14 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 	frontendAddr := serviceAddress(t)
 	backend := build(t, "backend")
 	frontend := build(t, "frontend")
-	stopBackend, backendLog := start(t, backend, "--listen", backendAddr, "--access-url", allowedOrigin,
+	backMetrics, frontMetrics := serviceAddress(t), serviceAddress(t)
+	stopBackend, backendLog := start(t, backend, "--prometheus-enable", "--prometheus-listen", backMetrics, "--listen", backendAddr, "--access-url", allowedOrigin,
 		"--ldap-uri", ldapURL, "--ldap-user-dn", "uid={username},ou=people,dc=example,dc=org",
 		"--sge-root", root, "--sge-cell", "default", "--use-tls=false",
 		"--node-extra-complexes=gpu,license_eda", "--login-attempts-per-ip=2",
 		"--db-driver=sqlite", "--db-sqlite-path="+filepath.Join(t.TempDir(), "metrics.sqlite"),
 		"--metrics-write", "--metrics-cluster-id=integration")
-	_, frontendLog := start(t, frontend, "--listen", frontendAddr, "--backend-url", "http://"+backendAddr,
+	_, frontendLog := start(t, frontend, "--prometheus-enable", "--prometheus-listen", frontMetrics, "--listen", frontendAddr, "--backend-url", "http://"+backendAddr,
 		"--tls-enable=false", "--access-url=")
 	base := "http://" + frontendAddr
 	waitForHTTP(t, base+"/login", http.StatusOK)
@@ -334,9 +335,12 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		do(t, http.MethodGet, "/api/jobs", "", nil, 401)
 	})
 	t.Run("backend unavailable", func(t *testing.T) {
+		checkMetrics(t, backMetrics, "ageui_ldap_request_duration_seconds_count", `ageui_auth_attempts_total{cluster="integration",result="success"} 1`, `ageui_db_up{cluster="integration",pool="metrics"} 1`, "ageui_db_sqlite_size_bytes", "ageui_http_rate_limited_total 1")
 		stopBackend()
 		do(t, http.MethodGet, "/healthz", "", nil, 200)
 		do(t, http.MethodGet, "/api/healthz", "", nil, 502)
+		checkMetrics(t, frontMetrics, "ageui_proxy_errors_total", "ageui_http_request_duration_seconds_count")
+		do(t, http.MethodGet, "/metrics", "", nil, 404)
 		header, body := do(t, http.MethodGet, "/api/jobs", "", nil, 502)
 		var failure map[string]string
 		decode(t, body, &failure)
@@ -570,4 +574,29 @@ func waitForHTTPWithClient(t *testing.T, client *http.Client, endpoint string, s
 		time.Sleep(25 * time.Millisecond)
 	}
 	t.Fatalf("%s did not become ready", endpoint)
+}
+
+func checkMetrics(t *testing.T, addr string, expected ...string) {
+	t.Helper()
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Get("http://" + addr + "/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("metrics: HTTP %d: %v", resp.StatusCode, err)
+	}
+	text := string(data)
+	for _, want := range expected {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing metric %q", want)
+		}
+	}
+	for _, secret := range []string{"fixture-password", "log-query-marker", "alice", "/api/jobs/42"} {
+		if strings.Contains(text, secret) {
+			t.Error("metrics contain private request information")
+		}
+	}
 }

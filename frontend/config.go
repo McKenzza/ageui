@@ -10,10 +10,12 @@ import (
 	"strconv"
 
 	"ageui/internal/logging"
+	"ageui/internal/monitoring"
 	"ageui/internal/weborigin"
 )
 
 type frontendConfig struct {
+	prometheus              monitoring.Config
 	listen, accessURL       string
 	tlsCertFile, tlsKeyFile string
 	tlsEnabled, hstsEnabled bool
@@ -24,6 +26,7 @@ type frontendConfig struct {
 
 func parseFrontendConfig(flags *flag.FlagSet, args []string) (frontendConfig, error) {
 	var cfg frontendConfig
+	cfg.prometheus.Register(flags, "127.0.0.1:9092")
 	flags.StringVar(&cfg.listen, "listen", cmp.Or(os.Getenv("AGEUI_FRONTEND_LISTEN"), "127.0.0.1:8000"), "HTTP listen address")
 	flags.StringVar(&cfg.backendCAFile, "backend-ca-file", os.Getenv("AGEUI_BACKEND_CA_FILE"), "PEM trust anchors for HTTPS connections to the backend")
 	backend := flags.String("backend-url", cmp.Or(os.Getenv("AGEUI_BACKEND_URL"), "http://127.0.0.1:8001"), "Backend HTTP(S) origin")
@@ -35,6 +38,9 @@ func parseFrontendConfig(flags *flag.FlagSet, args []string) (frontendConfig, er
 	flags.StringVar(&cfg.tlsKeyFile, "tls-key-file", os.Getenv("AGEUI_TLS_KEY_FILE"), "PEM file containing the HTTPS private key")
 	flags.StringVar(&cfg.accessURL, "access-url", os.Getenv("AGEUI_ACCESS_URL"), "Public HTTP(S) origin of the web UI")
 	if err := flags.Parse(args); err != nil {
+		return cfg, err
+	}
+	if err := cfg.prometheus.Resolve(flags); err != nil {
 		return cfg, err
 	}
 	if flags.NArg() != 0 {

@@ -32,6 +32,7 @@ type observedNode struct {
 }
 
 type eventFeed struct {
+	monitor     *backendMetrics
 	mu          sync.Mutex
 	nodes       map[string]observedNode
 	failures    map[string]time.Time
@@ -223,7 +224,10 @@ func (f *eventFeed) ensureSchema(ctx context.Context) error {
 	return err
 }
 
-func (f *eventFeed) save(ctx context.Context, events []clusterEvent) error {
+func (f *eventFeed) save(ctx context.Context, events []clusterEvent) (opErr error) {
+	if f.monitor != nil {
+		defer f.monitor.observeDB("events_write", time.Now(), &opErr)
+	}
 	if err := f.ensureSchema(ctx); err != nil {
 		return err
 	}
@@ -244,7 +248,10 @@ func (f *eventFeed) save(ctx context.Context, events []clusterEvent) error {
 	return tx.Commit()
 }
 
-func (f *eventFeed) list(ctx context.Context) ([]clusterEvent, error) {
+func (f *eventFeed) list(ctx context.Context) (entries []clusterEvent, opErr error) {
+	if f.monitor != nil {
+		defer f.monitor.observeDB("events_read", time.Now(), &opErr)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	events := make([]clusterEvent, 0)

@@ -32,6 +32,7 @@ const (
 )
 
 type application struct {
+	monitor         *backendMetrics
 	ha              *haCluster
 	limits          *apiLimits
 	logins          loginLimiter
@@ -281,6 +282,9 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				haUnavailable(w)
 				return
 			}
+			if a.monitor != nil {
+				a.monitor.logout.Inc()
+			}
 			a.limits.securityLog(r).InfoContext(r.Context(), "session_logout", "active", signedIn)
 			expired := a.cookie("", -1)
 			expired.Expires = time.Unix(1, 0).UTC()
@@ -296,6 +300,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken string) {
 	invalidForm := func() {
+		a.monitor.login("invalid_form")
 		a.limits.securityLog(r).InfoContext(r.Context(), "ldap_login", "result", "invalid_form")
 		writeError(w, http.StatusBadRequest, "invalid_form", "Некорректная форма входа.")
 	}
@@ -321,6 +326,7 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 	}
 	user, password := r.PostForm["username"], r.PostForm["password"]
 	if len(r.PostForm) != allowedFields || len(user) != 1 || len(password) != 1 || user[0] == "" || password[0] == "" {
+		a.monitor.login("missing_credentials")
 		a.limits.securityLog(r).InfoContext(r.Context(), "ldap_login", "result", "missing_credentials")
 		writeError(w, http.StatusBadRequest, "missing_credentials", "Введите имя пользователя и пароль.")
 		return
@@ -329,17 +335,20 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 	if retry > 0 {
 		seconds := int((retry + time.Second - 1) / time.Second)
 		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		a.monitor.login("rate_limited")
 		a.limits.securityLog(r).InfoContext(r.Context(), "ldap_login", "result", "rate_limited", "scope", scope, "retry_after", seconds)
 		writeError(w, http.StatusTooManyRequests, "login_rate_limited", "Слишком много попыток входа. Повторите позже.")
 		return
 	}
 	if err != nil {
+		a.monitor.login("directory_unavailable")
 		attrs := append([]any{"result", "directory_unavailable"}, ldapFailureAttrs(err)...)
 		a.limits.securityLog(r).WarnContext(r.Context(), "ldap_login", attrs...)
 		writeError(w, http.StatusServiceUnavailable, "ldap_unavailable", "Каталог LDAP временно недоступен.")
 		return
 	}
 	if !ok {
+		a.monitor.login("invalid_credentials")
 		a.limits.securityLog(r).InfoContext(r.Context(), "ldap_login", "result", "invalid_credentials")
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "Неверное имя пользователя или пароль.")
 		return
@@ -364,6 +373,7 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 	}
 	http.SetCookie(w, cookie)
 	logging.SetAuthenticatedUser(r.Context(), user[0])
+	a.monitor.login("success")
 	a.limits.securityLog(r).InfoContext(r.Context(), "ldap_login", "result", "success")
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -439,13 +449,23 @@ func main() {
 		logger.Error("storage_init_failed", "error_type", fmt.Sprintf("%T", err))
 		os.Exit(1)
 	}
+	var observer logging.Observer
+	if cfg.prometheus.Enabled {
+		m := app.initMonitoring(cfg)
+		if err := m.Start(cfg.prometheus.Listen, logger); err != nil {
+			logger.Error("prometheus_start_failed", "error", err)
+			os.Exit(1)
+		}
+		observer = m.Metrics
+		go app.sampleMonitoring(ctx)
+	}
 	if app.ha == nil {
 		go app.runWorkers(ctx, cfg, engine)
 	} else {
 		go app.coordinate(ctx, cfg, engine)
 	}
 	server := &http.Server{
-		Addr: cfg.listen, Handler: logging.Access(logger, app, true),
+		Addr: cfg.listen, Handler: logging.AccessObserved(logger, app, true, observer),
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second,
 	}

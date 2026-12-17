@@ -15,6 +15,7 @@ import (
 const haInterval = 2 * time.Second
 
 type haCluster struct {
+	monitor  *backendMetrics
 	db       *sql.DB
 	actions  *sql.DB
 	cluster  string
@@ -187,6 +188,9 @@ func (a *application) coordinate(ctx context.Context, cfg backendConfig, engine 
 	db.SetMaxOpenConns(1)
 	for ctx.Err() == nil {
 		if err := a.elect(ctx, db, cfg, engine); err != nil && ctx.Err() == nil {
+			if a.monitor != nil {
+				a.monitor.elections.Inc()
+			}
 			slog.Warn("ha_coordination_failed")
 		}
 		select {
@@ -199,6 +203,7 @@ func (a *application) coordinate(ctx context.Context, cfg backendConfig, engine 
 
 type termKey struct{}
 type term struct {
+	monitor *backendMetrics
 	cluster string
 	epoch   int64
 }
@@ -214,6 +219,9 @@ func workerTx(ctx context.Context, db *sql.DB) (*sql.Tx, error) {
 		var current int64
 		err = tx.QueryRowContext(ctx, "SELECT epoch FROM ageui_ha_cluster WHERE cluster=$1 FOR SHARE", t.cluster).Scan(&current)
 		if err == nil && current != t.epoch {
+			if t.monitor != nil {
+				t.monitor.fenced.Inc()
+			}
 			err = errors.New("background leadership changed")
 		}
 		if err != nil {
@@ -245,9 +253,12 @@ func (a *application) elect(parent context.Context, db *sql.DB, cfg backendConfi
 	}
 	if !won {
 		discard = false
-		return a.pullSnapshot(ctx)
+		if err := a.pullSnapshot(ctx); err != nil {
+			slog.Warn("ha_snapshot_read_failed")
+		}
+		return nil
 	}
-	t := term{cluster: h.cluster}
+	t := term{cluster: h.cluster, monitor: h.monitor}
 	if err = conn.QueryRowContext(ctx, "UPDATE ageui_ha_cluster SET epoch=epoch+1 WHERE cluster=$1 RETURNING epoch", h.cluster).Scan(&t.epoch); err != nil {
 		return err
 	}
@@ -268,10 +279,17 @@ func (a *application) elect(parent context.Context, db *sql.DB, cfg backendConfi
 	}
 	a.nodeStatus.mu.RUnlock()
 	a.events.mu.Unlock()
+	if h.monitor != nil {
+		h.monitor.epoch.Set(float64(t.epoch))
+		h.monitor.changes.Inc()
+	}
 	h.leader.Store(true)
 	slog.Info("ha_leader_acquired", "cluster", t.cluster, "epoch", t.epoch)
 	go func() { defer close(done); a.runWorkers(work, cfg, engine) }()
 	defer func() {
+		if h.monitor != nil {
+			h.monitor.changes.Inc()
+		}
 		h.leader.Store(false)
 		stop()
 		<-done

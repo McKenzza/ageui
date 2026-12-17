@@ -23,8 +23,9 @@ const (
 )
 
 type metricsStore struct {
-	db  *sql.DB
-	cfg metricsConfig
+	monitor *backendMetrics
+	db      *sql.DB
+	cfg     metricsConfig
 
 	schemaMu    sync.Mutex
 	schemaReady bool
@@ -129,7 +130,10 @@ type metricRow[T any] struct {
 	data T
 }
 
-func writeMetrics[T any](ctx context.Context, store *metricsStore, kind string, at time.Time, rows []metricRow[T]) error {
+func writeMetrics[T any](ctx context.Context, store *metricsStore, kind string, at time.Time, rows []metricRow[T]) (opErr error) {
+	if store.monitor != nil {
+		defer store.monitor.observeDB("metrics_write", time.Now(), &opErr)
+	}
 	if len(rows) == 0 {
 		return nil
 	}
@@ -160,7 +164,10 @@ func writeMetrics[T any](ctx context.Context, store *metricsStore, kind string, 
 	return tx.Commit()
 }
 
-func (store *metricsStore) expire(ctx context.Context, now time.Time) error {
+func (store *metricsStore) expire(ctx context.Context, now time.Time) (opErr error) {
+	if store.monitor != nil {
+		defer store.monitor.observeDB("metrics_retention", time.Now(), &opErr)
+	}
 	if err := store.ensureSchema(ctx); err != nil {
 		return err
 	}
@@ -239,7 +246,10 @@ type metricSample struct {
 	Peaks             map[string]float64 `json:"peak_percent,omitempty"`
 }
 
-func (store *metricsStore) history(ctx context.Context, kind, name string, from, to int64) ([]metricSample, error) {
+func (store *metricsStore) history(ctx context.Context, kind, name string, from, to int64) (history []metricSample, opErr error) {
+	if store.monitor != nil {
+		defer store.monitor.observeDB("metrics_read", time.Now(), &opErr)
+	}
 	rows, err := store.db.QueryContext(ctx, `SELECT sampled_at, data, 0, '' FROM ageui_metric_samples
 		WHERE cluster_id = $1 AND kind = $2 AND name = $3 AND sampled_at >= $4 AND sampled_at < $5
 		UNION ALL

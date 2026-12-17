@@ -23,7 +23,7 @@ func TestHAWorkerFencing(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := func(epoch int64) context.Context {
-		return context.WithValue(context.Background(), termKey{}, term{"test", epoch})
+		return context.WithValue(context.Background(), termKey{}, term{cluster: "test", epoch: epoch})
 	}
 	const update = "UPDATE ageui_ha_cluster SET epoch=3"
 	if _, err = workerExec(ctx(1), db, update); err == nil {

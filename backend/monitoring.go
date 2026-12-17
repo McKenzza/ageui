@@ -1,0 +1,229 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"time"
+
+	"ageui/internal/monitoring"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
+)
+
+type backendMetrics struct {
+	*monitoring.Metrics
+	dbReady                                        atomic.Bool
+	auth, ldapErrors                               *prometheus.CounterVec
+	logout, changes, elections, syncErrors, fenced prometheus.Counter
+	ldapActive, sessions, epoch, revision, size    prometheus.Gauge
+	ldapDuration, syncDuration                     prometheus.Histogram
+	queries                                        *prometheus.HistogramVec
+	failures, timeouts                             *prometheus.CounterVec
+	up, sqliteSize, walSize                        *prometheus.GaugeVec
+	pools                                          map[string]*sql.DB
+	files                                          map[string]string
+}
+
+func number(b bool) float64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func (a *application) initMonitoring(cfg backendConfig) *backendMetrics {
+	m := &backendMetrics{pools: make(map[string]*sql.DB), files: make(map[string]string)}
+	m.Metrics = monitoring.New("backend", buildID, func() bool { return a.ha == nil || a.ha.ready() && m.dbReady.Load() })
+	f := promauto.With(prometheus.WrapRegistererWith(prometheus.Labels{"cluster": cfg.metrics.clusterID}, m.Registry))
+	counter := func(name, help string) prometheus.Counter {
+		return f.NewCounter(prometheus.CounterOpts{Name: "ageui_" + name, Help: help})
+	}
+	gauge := func(name, help string) prometheus.Gauge {
+		return f.NewGauge(prometheus.GaugeOpts{Name: "ageui_" + name, Help: help})
+	}
+	hist := func(name, help string) prometheus.Histogram {
+		return f.NewHistogram(prometheus.HistogramOpts{Name: "ageui_" + name, Help: help})
+	}
+	m.auth = f.NewCounterVec(prometheus.CounterOpts{Name: "ageui_auth_attempts_total", Help: "Login attempts by outcome."}, []string{"result"})
+	m.logout = counter("auth_logout_total", "Completed logout requests.")
+	m.sessions = gauge("auth_sessions_active", "Unexpired sessions. HA replicas report the same cluster total.")
+	m.ldapErrors = f.NewCounterVec(prometheus.CounterOpts{Name: "ageui_ldap_errors_total", Help: "Directory failures by category."}, []string{"reason"})
+	m.ldapActive = gauge("ldap_requests_in_flight", "LDAP authentication calls in progress.")
+	m.ldapDuration = hist("ldap_request_duration_seconds", "Duration of LDAP authentication calls.")
+	authenticate := a.authenticate
+	a.authenticate = func(user, password string) (bool, error) {
+		start := time.Now()
+		m.ldapActive.Inc()
+		defer m.ldapActive.Dec()
+		ok, err := authenticate(user, password)
+		m.ldapDuration.Observe(time.Since(start).Seconds())
+		if err != nil {
+			reason := "unknown"
+			var failure *ldapFailure
+			if errors.As(err, &failure) {
+				reason = ldapFailureReason(failure)
+			}
+			m.ldapErrors.WithLabelValues(reason).Inc()
+		}
+		return ok, err
+	}
+	gauge("ha_enabled", "Whether shared state and leader election are enabled.").Set(number(a.ha != nil))
+	if h := a.ha; h != nil {
+		h.monitor = m
+		f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_ha_leader", Help: "Whether this replica runs background workers."}, func() float64 { return number(h.leader.Load()) })
+		f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_ha_last_sync_timestamp_seconds", Help: "Last successful snapshot synchronization check as Unix time."}, func() float64 {
+			if t := h.synced.Load(); t != nil {
+				return float64(t.Unix())
+			}
+			return 0
+		})
+		m.epoch = gauge("ha_epoch", "Latest observed leadership term.")
+		m.revision = gauge("ha_snapshot_revision", "Latest observed snapshot revision.")
+		m.size = gauge("ha_snapshot_bytes", "Serialized snapshot size in bytes.")
+		m.changes = counter("ha_leader_changes_total", "Local transitions into or out of leadership.")
+		m.elections = counter("ha_election_errors_total", "Coordination failures during election or leadership checks.")
+		m.syncErrors = counter("ha_sync_errors_total", "Failed snapshot transfers.")
+		m.fenced = counter("ha_fenced_writes_total", "Transactions rejected due to an obsolete leadership term.")
+		m.syncDuration = hist("ha_sync_duration_seconds", "Duration of snapshot publication and standby synchronization attempts.")
+		m.pools["ha"] = h.db
+		m.pools["actions"] = h.actions
+	}
+	if a.metrics != nil {
+		m.pools["metrics"] = a.metrics.db
+		a.metrics.monitor = m
+		if cfg.metrics.driver == "sqlite" {
+			m.files["main"] = cfg.metrics.sqlitePath
+		}
+	}
+	if a.events.db != nil {
+		m.pools["events"] = a.events.db
+		a.events.monitor = m
+	}
+	if a.shares != nil {
+		m.pools["shares"] = a.shares.db
+		a.shares.monitor = m
+	}
+	if ar := a.historyArchive; ar != nil {
+		m.pools["history"] = ar.db
+		ar.monitor = m
+		if cfg.metrics.driver != "postgres" {
+			m.files["history"] = filepath.Join(ar.dir, "history.sqlite")
+		}
+	}
+	m.up = f.NewGaugeVec(prometheus.GaugeOpts{Name: "ageui_db_up", Help: "Last background database connection check."}, []string{"pool"})
+	m.sqliteSize = f.NewGaugeVec(prometheus.GaugeOpts{Name: "ageui_db_sqlite_size_bytes", Help: "SQLite database file size."}, []string{"database"})
+	m.walSize = f.NewGaugeVec(prometheus.GaugeOpts{Name: "ageui_db_sqlite_wal_bytes", Help: "SQLite WAL file size."}, []string{"database"})
+	m.queries = f.NewHistogramVec(prometheus.HistogramOpts{Name: "ageui_db_query_duration_seconds", Help: "Elapsed time of instrumented storage operations, including pool wait and decoding.", Buckets: []float64{.0001, .001, .005, .01, .05, .1, .25, .5, 1, 2, 5, 10, 15, 30}}, []string{"operation"})
+	m.failures = f.NewCounterVec(prometheus.CounterOpts{Name: "ageui_db_errors_total", Help: "Failed storage operations."}, []string{"operation"})
+	m.timeouts = f.NewCounterVec(prometheus.CounterOpts{Name: "ageui_db_timeouts_total", Help: "Storage operations that timed out."}, []string{"operation"})
+	for pool, db := range m.pools {
+		labels := prometheus.Labels{"pool": pool}
+		f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_db_connections_open", Help: "Open database connections.", ConstLabels: labels}, func() float64 { return float64(db.Stats().OpenConnections) })
+		f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_db_connections_in_use", Help: "Busy database connections.", ConstLabels: labels}, func() float64 { return float64(db.Stats().InUse) })
+		f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_db_connections_idle", Help: "Idle database connections.", ConstLabels: labels}, func() float64 { return float64(db.Stats().Idle) })
+		f.NewCounterFunc(prometheus.CounterOpts{Name: "ageui_db_connection_wait_seconds_total", Help: "Total time waiting for a connection.", ConstLabels: labels}, func() float64 { return db.Stats().WaitDuration.Seconds() })
+	}
+	a.monitor = m
+	return m
+}
+
+func (m *backendMetrics) login(result string) {
+	if m != nil {
+		m.auth.WithLabelValues(result).Inc()
+	}
+}
+
+func (m *backendMetrics) observeDB(op string, start time.Time, err *error) {
+	if m == nil {
+		return
+	}
+	m.queries.WithLabelValues(op).Observe(time.Since(start).Seconds())
+	if *err == nil || errors.Is(*err, sql.ErrNoRows) || errors.Is(*err, context.Canceled) || errors.Is(*err, errHistoryCursor) || errors.Is(*err, errHistoryPage) {
+		return
+	}
+	m.failures.WithLabelValues(op).Inc()
+	var failure net.Error
+	if errors.Is(*err, context.DeadlineExceeded) || errors.As(*err, &failure) && failure.Timeout() {
+		m.timeouts.WithLabelValues(op).Inc()
+	}
+}
+
+// Scrapes read cached measurements. Never run cluster commands or scan accounting.
+func (a *application) sampleMonitoring(ctx context.Context) {
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	for {
+		a.sampleState(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (a *application) sampleState(parent context.Context) {
+	m := a.monitor
+	for pool, db := range m.pools {
+		ctx, cancel := context.WithTimeout(parent, 2*time.Second)
+		start := time.Now()
+		err := db.PingContext(ctx)
+		cancel()
+		m.observeDB("ping_"+pool, start, &err)
+		m.up.WithLabelValues(pool).Set(number(err == nil))
+		if pool == "ha" {
+			m.dbReady.Store(err == nil)
+		}
+	}
+	for name, path := range m.files {
+		for suffix, metric := range map[string]*prometheus.GaugeVec{"": m.sqliteSize, "-wal": m.walSize} {
+			info, err := os.Stat(path + suffix)
+			if err == nil {
+				metric.WithLabelValues(name).Set(float64(info.Size()))
+			} else if errors.Is(err, os.ErrNotExist) {
+				metric.WithLabelValues(name).Set(0)
+			}
+		}
+	}
+	var sessions int
+	if h := a.ha; h != nil {
+		ctx, cancel := context.WithTimeout(parent, 2*time.Second)
+		defer cancel()
+		start := time.Now()
+		err := h.db.QueryRowContext(ctx, "SELECT count(*) FROM ageui_ha_session WHERE cluster=$1 AND expires>now()", h.cluster).Scan(&sessions)
+		m.observeDB("session_count", start, &err)
+		if err != nil {
+			return
+		}
+	} else {
+		now := time.Now()
+		a.sessions.entries.Range(func(_, v any) bool {
+			if now.Before(v.(session).expiresAt) {
+				sessions++
+			}
+			return true
+		})
+	}
+	m.sessions.Set(float64(sessions))
+}
+
+func (m *backendMetrics) observeSync(start time.Time, err error) {
+	if m == nil {
+		return
+	}
+	m.syncDuration.Observe(time.Since(start).Seconds())
+	if err != nil {
+		m.syncErrors.Inc()
+	}
+}
+
+func (m *backendMetrics) snapshot(revision int64, size int) {
+	m.revision.Set(float64(revision))
+	m.size.Set(float64(size))
+}

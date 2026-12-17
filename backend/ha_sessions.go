@@ -10,7 +10,10 @@ import (
 	"time"
 )
 
-func (a *application) lookupSession(ctx context.Context, token string) (string, bool, error) {
+func (a *application) lookupSession(ctx context.Context, token string) (username string, authenticated bool, opErr error) {
+	if a.ha != nil && a.monitor != nil {
+		defer a.monitor.observeDB("session_read", time.Now(), &opErr)
+	}
 	if token == "" {
 		return "", false, nil
 	}
@@ -41,7 +44,10 @@ func (a *application) sessionValid(w http.ResponseWriter, r *http.Request, token
 	return ok
 }
 
-func (a *application) rotateSession(ctx context.Context, old, next, owner string, expires time.Time) error {
+func (a *application) rotateSession(ctx context.Context, old, next, owner string, expires time.Time) (opErr error) {
+	if a.ha != nil && a.monitor != nil {
+		defer a.monitor.observeDB("session_write", time.Now(), &opErr)
+	}
 	if a.ha == nil {
 		a.sessions.delete(old)
 		if next != "" {

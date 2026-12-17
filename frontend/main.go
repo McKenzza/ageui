@@ -19,6 +19,7 @@ import (
 	"ageui/internal/buildinfo"
 	"ageui/internal/health"
 	"ageui/internal/logging"
+	"ageui/internal/monitoring"
 )
 
 //go:embed static templates/error.html
@@ -46,6 +47,12 @@ func main() {
 	if err != nil {
 		logger.Error("error_template_unavailable", "error", err)
 		os.Exit(1)
+	}
+	var metrics *monitoring.Metrics
+	var observer logging.Observer
+	if cfg.prometheus.Enabled {
+		metrics = monitoring.New("frontend", buildinfo.ID(""), nil)
+		observer = metrics
 	}
 	proxy := &httputil.ReverseProxy{Rewrite: func(request *httputil.ProxyRequest) {
 		request.SetURL(cfg.backendURL)
@@ -80,6 +87,7 @@ func main() {
 		return nil
 	}
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
+		metrics.ProxyError()
 		logging.RequestLogger(r.Context()).ErrorContext(r.Context(), "api_proxy_failed", "error_type", fmt.Sprintf("%T", err))
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -92,7 +100,7 @@ func main() {
 	mux.Handle("/api/", proxy)
 	mux.Handle("/", pageHandler(files, errorView))
 	server := &http.Server{
-		Addr: cfg.listen, Handler: logging.Access(logger, securityHeaders(mux, cfg.hstsEnabled), false),
+		Addr: cfg.listen, Handler: logging.AccessObserved(logger, securityHeaders(mux, cfg.hstsEnabled), false, observer),
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		ReadTimeout: 10 * time.Second, WriteTimeout: 25 * time.Second, IdleTimeout: 60 * time.Second,
 	}
@@ -111,6 +119,12 @@ func main() {
 	if err != nil {
 		logger.Error("server_listen_failed", "address", server.Addr, "error", err)
 		os.Exit(1)
+	}
+	if metrics != nil {
+		if err := metrics.Start(cfg.prometheus.Listen, logger); err != nil {
+			logger.Error("prometheus_start_failed", "error", err)
+			os.Exit(1)
+		}
 	}
 	logger.Info("server_listening", "address", listener.Addr().String(), "tls", cfg.tlsEnabled, "access_url", cfg.accessURL, "log_level", cfg.logLevel.String())
 	if cfg.tlsEnabled {

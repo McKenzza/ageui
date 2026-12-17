@@ -31,7 +31,10 @@ type metricRollup struct {
 	samples      int
 }
 
-func (store *metricsStore) compactMetrics(ctx context.Context, now time.Time) error {
+func (store *metricsStore) compactMetrics(ctx context.Context, now time.Time) (opErr error) {
+	if store.monitor != nil {
+		defer store.monitor.observeDB("metrics_rollup", time.Now(), &opErr)
+	}
 	if store.cfg.retention <= metricsRawWindow {
 		return nil
 	}
