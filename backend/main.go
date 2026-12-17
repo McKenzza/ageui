@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -30,6 +31,7 @@ const (
 )
 
 type application struct {
+	ha              *haCluster
 	limits          *apiLimits
 	logins          loginLimiter
 	authenticate    func(username, password string) (bool, error)
@@ -86,16 +88,31 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 
-	logout := r.Method == http.MethodPost && r.URL.Path == "/api/logout"
-	if l := a.limits; l != nil && !logout && l.rateLimited(w, r, "ip", l.ips.take(clientIP(r, l.proxies), l.cfg.perIP, time.Now())) {
+	if a.ha != nil && r.URL.Path == "/api/readyz" && r.Method == http.MethodGet {
+		a.ha.readiness(w, r)
 		return
+	}
+	logout := r.Method == http.MethodPost && r.URL.Path == "/api/logout"
+	if a.ha != nil && !logout && !a.ha.ready() {
+		haUnavailable(w)
+		return
+	}
+	if l := a.limits; l != nil && !logout {
+		ip := clientIP(r, l.proxies)
+		if l.rateLimited(w, r, "ip", l.ips.take(ip, l.cfg.perIP, time.Now())) || l.sharedLimited(w, r, "ip", ip.String(), l.cfg.perIP) {
+			return
+		}
 	}
 	var token string
 	if cookie, err := r.Cookie(cookieName); err == nil {
 		token = cookie.Value
 	}
 
-	owner, signedIn := a.sessions.owner(token)
+	owner, signedIn, err := a.lookupSession(r.Context(), token)
+	if err != nil {
+		haUnavailable(w)
+		return
+	}
 	if signedIn {
 		logging.SetAuthenticatedUser(r.Context(), owner)
 	}
@@ -132,7 +149,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if l := a.limits; l != nil {
-			if l.rateLimited(w, r, "user", l.users.take(owner, l.cfg.perUser, time.Now())) {
+			if l.rateLimited(w, r, "user", l.users.take(owner, l.cfg.perUser, time.Now())) || l.sharedLimited(w, r, "user", owner, l.cfg.perUser) {
 				return
 			}
 			if !historyImport && (jobHistory || jobHistoryDetails || historyReport) {
@@ -235,8 +252,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if !a.jobs.waitForRefresh(r.Context()) {
 				return
 			}
-			if _, signedIn := a.sessions.owner(token); !signedIn {
-				writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
+			if !a.sessionValid(w, r, token) {
 				return
 			}
 		}
@@ -256,7 +272,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.URL.Path == "/api/logout" {
-			a.sessions.delete(token)
+			if err := a.rotateSession(r.Context(), token, "", "", time.Time{}); err != nil {
+				haUnavailable(w)
+				return
+			}
 			a.limits.securityLog(r).InfoContext(r.Context(), "session_logout", "active", signedIn)
 			expired := a.cookie("", -1)
 			expired.Expires = time.Unix(1, 0).UTC()
@@ -327,9 +346,12 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 		return
 	}
 	token := base64.RawURLEncoding.EncodeToString(raw[:])
-	a.sessions.delete(oldToken)
+
 	expiresAt := time.Now().Add(a.sessionTTL)
-	a.sessions.start(token, user[0], expiresAt)
+	if err := a.rotateSession(r.Context(), oldToken, token, user[0], expiresAt); err != nil {
+		haUnavailable(w)
+		return
+	}
 	cookie := a.cookie(token, 0)
 	if remember {
 		cookie.MaxAge = int(a.sessionTTL / time.Second)
@@ -369,7 +391,7 @@ func main() {
 	startupCtx, cancel := context.WithTimeout(ctx, gridEngineTimeout)
 	engine, err := newGridEngine(startupCtx, cfg.sgeRoot, cfg.sgeCell, cfg.api.gridMax)
 	var initialJobs map[string][]job
-	if err == nil {
+	if err == nil && !cfg.haEnabled {
 		initialJobs, err = engine.jobs(startupCtx)
 	}
 	timedOut := startupCtx.Err() == context.DeadlineExceeded
@@ -392,50 +414,31 @@ func main() {
 	}
 	updatedAt := time.Now()
 	cache := &jobCache{byOwner: initialJobs, byQueue: summarizeQueueJobs(initialJobs), query: engine.jobs, lastRefresh: updatedAt, updatedAt: updatedAt}
-	go cache.refreshInBackground(ctx)
+	if cfg.haEnabled {
+		cache.updatedAt = time.Time{}
+		cache.lastRefresh = time.Time{}
+		cache.stale = true
+	}
 	app := &application{limits: newAPILimits(cfg.api, cfg.login.proxies),
 		logins: loginLimiter{config: cfg.login}, authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails,
 		liveJobs: engine.jobsFor, changeJob: engine.changeJob, queues: queues, queueCatalogOK: queueCatalogOK, nodes: nodes,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL, nodeExtraComplexes: cfg.nodeExtraComplexes}
-	app.historyArchive, err = openHistoryArchive(ctx, cfg.metrics, cfg.historyArchiveDir)
-	if err != nil {
-		logger.Error("history_archive_open_failed", "error", err)
+	if cfg.haEnabled {
+		app.ha, err = newHA(cfg.metrics)
+		if err != nil {
+			logger.Error("ha_configuration_failed")
+			os.Exit(1)
+		}
+	}
+	if err := app.openStores(ctx, cfg); err != nil {
+		logger.Error("storage_init_failed", "error_type", fmt.Sprintf("%T", err))
 		os.Exit(1)
 	}
-	app.metricsEnabled = cfg.metrics.driver != "none"
-	app.metrics, err = openMetrics(cfg.metrics)
-	if err != nil {
-		logMetricsFailure(ctx, cfg.metrics.driver, "open", err)
+	if app.ha == nil {
+		go app.runWorkers(ctx, cfg, engine)
+	} else {
+		go app.coordinate(ctx, cfg, engine)
 	}
-	app.shares, err = openJobShares(cfg.metrics)
-	if err != nil {
-		logJobShareFailure(ctx, "open", err)
-	}
-	if app.shares != nil {
-		go app.shares.maintain(ctx)
-	}
-	var queueCollector func(context.Context, time.Time, map[string]queueSlots)
-	var nodeCollector func(context.Context, time.Time, []nodeStatus)
-	if app.metrics.canWrite() {
-		queueCollector, nodeCollector = app.collectQueueMetrics, app.collectNodeMetrics
-		go app.metrics.maintain(ctx)
-	}
-	app.events.cluster = cfg.metrics.clusterID
-	app.events.db, err = openDatabase(cfg.metrics, true)
-	if err != nil {
-		logger.Warn("cluster_events_database_open_failed")
-	}
-	if app.events.db != nil {
-		defer app.events.db.Close()
-	}
-	if app.historyArchive != nil {
-		go app.historyArchive.maintain(ctx, app.accountingFile, &app.accounting, &app.events)
-		go app.historyArchive.maintainActive(ctx, cache)
-	}
-	go app.sessions.cleanup(ctx)
-	go app.queueUsage.refresh(ctx, engine, queueCollector, &app.events)
-	go app.queueHosts.refresh(ctx, cfg.sgeRoot, cfg.sgeCell)
-	go app.nodeStatus.refresh(ctx, engine, cfg.nodeExtraComplexes, nodeCollector, &app.events)
 	server := &http.Server{
 		Addr: cfg.listen, Handler: logging.Access(logger, app, true),
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),

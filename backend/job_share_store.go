@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-
 	"sync"
 	"time"
 
@@ -173,7 +172,7 @@ func (s *jobShareStore) expire(ctx context.Context, now time.Time) error {
 	if err := s.ensureSchema(ctx); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `DELETE FROM ageui_job_shares
+	_, err := workerExec(ctx, s.db, `DELETE FROM ageui_job_shares
 		WHERE cluster_id = $1 AND expires_at <= $2`, s.cluster, now.Unix())
 	return err
 }

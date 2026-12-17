@@ -127,3 +127,30 @@ func TestValidateBrowserOrigin(t *testing.T) {
 		})
 	}
 }
+
+func TestHAConfiguration(t *testing.T) {
+	parse := func(args ...string) (backendConfig, error) {
+		return parseBackendConfig(flag.NewFlagSet("backend", flag.ContinueOnError), args)
+	}
+	t.Setenv("AGEUI_DB_DRIVER", "none")
+	t.Setenv("AGEUI_METRICS_WRITE", "false")
+	t.Setenv("AGEUI_DB_POSTGRES_DSN", "host=localhost dbname=test")
+	t.Setenv("AGEUI_DB_POSTGRES_DSN_FILE", "")
+	t.Setenv("AGEUI_HA_ENABLE", "true")
+	if _, err := parse(); err == nil {
+		t.Fatal("HA without PostgreSQL")
+	}
+	if _, err := parse("--db-driver=sqlite", "--db-sqlite-path=test.sqlite"); err == nil {
+		t.Fatal("HA with SQLite")
+	}
+	if cfg, err := parse("--db-driver=postgres"); err != nil || !cfg.haEnabled {
+		t.Fatal("HA with Postgres", err)
+	}
+	t.Setenv("AGEUI_HA_ENABLE", "bad")
+	if _, err := parse(); err == nil {
+		t.Fatal("invalid HA environment accepted")
+	}
+	if cfg, err := parse("--ha-enable=false"); err != nil || cfg.haEnabled {
+		t.Fatal("flag override", err)
+	}
+}

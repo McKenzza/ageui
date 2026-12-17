@@ -55,6 +55,7 @@ The backend can store queue and node metrics in SQLite or PostgreSQL. Storage is
 
 | Variable | Flag | Required | Example | Purpose |
 | --- | --- | --- | --- | --- |
+| `AGEUI_HA_ENABLE` | `--ha-enable` | No | `false` | Shared sessions and leader election with PostgreSQL 14+. |
 | `AGEUI_DB_DRIVER` | `--db-driver` | No | `sqlite` | Database for metrics and job sharing. Accepts `none` (default), `sqlite`, or `postgres`. |
 | `AGEUI_METRICS_WRITE` | `--metrics-write` | No | `true` | Enables schema creation, collection and retention cleanup on this replica. Defaults to `false`. |
 | `AGEUI_METRICS_RETENTION` | `--metrics-retention` | No | `720h` | Retention period on the writer. Defaults to 30 days. Minimum `1m`. |
@@ -74,7 +75,7 @@ For one backend replica, use a persistent local volume with a directory writable
 
 #### PostgreSQL
 
-For several replicas, point all backends for the same cluster to a shared PostgreSQL database and set the same cluster ID. Enable writes on one backend. The writer creates the tables and indexes. Reader roles need `SELECT` on both `ageui_metric_samples` and `ageui_metric_rollups`. Start the upgraded writer before upgrading the readers so it can create the new table. The other replicas continue their own live polls.
+**With HA disabled.** For several replicas, point all backends for the same cluster to a shared PostgreSQL database and set the same cluster ID. Enable writes on one backend. The writer creates the tables and indexes. Reader roles need `SELECT` on both `ageui_metric_samples` and `ageui_metric_rollups`. Start the upgraded writer before upgrading the readers so it can create the new table. The other replicas continue their own live polls.
 
 The backend checks for a DSN flag first, then a DSN environment variable, then the individual connection variables. Use either a direct DSN or a DSN file at a given precedence level. For deployments that mount credentials as secrets, pass the path to the DSN file.
 
@@ -214,7 +215,7 @@ Use HTTPS for access over untrusted networks. Direct HTTP sends login credential
 
 The backend detects the architecture with `$SGE_ROOT/util/arch` and runs `qstat -xml -u '*'` using the same system account as the backend process. That account needs access to the Grid Engine job list. Source `settings.sh` if needed to configure the qmaster port and Grid Engine libraries.
 
-The initial snapshot loads at startup. On failure or a 10-second timeout, the backend logs `grid_engine_check_failed` and exits. Each replica then refreshes one shared snapshot every 30 seconds. On transient failures, the API serves the last available result with a warning.
+**With HA disabled.** The initial snapshot loads at startup. On failure or a 10-second timeout, the backend logs `grid_engine_check_failed` and exits. Each replica then refreshes one shared snapshot every 30 seconds. On transient failures, the API serves the last available result with a warning.
 
 On desktop, the footer button refreshes active jobs or history. In History it fetches the latest records and returns to the first page with the selected page size. The settings menu contains the theme, language, and 1-, 2-, or 5-minute API polling interval. The browser remembers the setting, adds jitter, and pauses polling in hidden tabs. Manual refresh requests a new snapshot. The backend coalesces concurrent requests and runs `qstat` at least five seconds apart. The browser allows one manual click every 10 seconds.
 
@@ -228,11 +229,34 @@ The backend refreshes one shared `qstat -g c` snapshot per minute. Queue utiliza
 
 ## Multiple replicas
 
-Sessions, the history index, and cursor boundaries are local to each backend process. Load balancing must route requests from a session to the same backend replica. Restarting that replica requires signing in again and refreshing history.
+By default each backend keeps sessions and counters in memory and polls the cluster independently. Use session affinity in this mode. Restarting a backend requires signing in again.
+
+### Active-active API and active-standby background workers
+
+Enable `--ha-enable` on every backend for the cluster. Add the same settings to each backend's LDAP and Grid Engine configuration.
+
+```sh
+export AGEUI_HA_ENABLE=true
+export AGEUI_DB_DRIVER=postgres
+export AGEUI_DB_POSTGRES_DSN_FILE=/run/secrets/ageui-postgres
+export AGEUI_METRICS_CLUSTER_ID=production-ge
+export AGEUI_METRICS_WRITE=true
+export AGEUI_HISTORY_ARCHIVE_DIR=/mnt/ageui/accounting
+export AGEUI_ACCESS_URL=https://ageui.example.org
+```
+
+1. Use one writable PostgreSQL 14+ primary with permission to create tables and indexes. Advisory locks require session affinity to PostgreSQL. Avoid transaction pooling. Set `connect_timeout` in the DSN. Use a unique cluster ID per cluster and authentication domain.
+2. For archived history, mount the same `accounting` source at the same path and share a writable archive directory supporting hard links and `fsync`. Startup checks the archive identity. Back up files and database together. When moving from SQLite, stop the old importer, back up existing data and use a separate empty directory for a fresh import. SQLite data is not automatically migrated to PostgreSQL.
+3. Balance multiple frontend/backend pairs behind one public origin or point `AGEUI_BACKEND_URL` at an API load balancer. Route to both `200` responses from `GET /api/readyz` (`{"leader":true}` and `{"leader":false}`). Remove replicas returning `503`. Avoid automatic retries of mutations. Configure trusted proxies according to the source addresses visible to the frontend.
+4. Match limits, session TTL, resource settings and metrics configuration on all replicas. API and login quotas are shared across replicas. Concurrency caps remain per process. PostgreSQL stores token digests, expiration times, usernames and snapshots. Sign in again when switching from standalone mode.
+
+The leader polls Grid Engine, imports history, records metrics and events and runs cleanup. All replicas serve API requests including manual refresh and job actions. Election and snapshot synchronization run at two-second intervals, so data may differ briefly. PostgreSQL outages affect API availability. Failover time depends on connection loss detection and load balancer settings. Look for `ha_leader_acquired` and `ha_leader_released` in the logs. Provide redundancy for the load balancer, database and shared storage separately.
+
+Set `AGEUI_TEST_HA_DSN` to a disposable database and run `go test -tags=integration ./tests -run TestPostgresHA -count=1 -v`. This creates a temporary schema, kills the test leader, interrupts the election connection and drops the schema.
 
 ## API limits and backend HTTPS
 
-Each backend process maintains independent one-minute counters. Logout remains available when throttled. Import status uses only the general limits. Use positive query timeouts and leave headroom below the 20-second HTTP write timeout.
+**With HA disabled.** Each backend process maintains independent one-minute counters. Logout remains available when throttled. Import status uses only the general limits. Use positive query timeouts and leave headroom below the 20-second HTTP write timeout.
 
 For two hosts, add these variables to the existing settings and restart both services. Use the same public `AGEUI_ACCESS_URL` on both. Trust only the frontend source address for `X-Forwarded-For`. The backend hostname must match the certificate SAN. Omitting both certificate and key keeps HTTP enabled.
 

@@ -102,6 +102,24 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 	defer a.jobActions.Delete(id)
 	ctx, cancel := context.WithTimeout(r.Context(), gridEngineTimeout)
 	defer cancel()
+	if a.ha != nil {
+		// The single bigint key space is separate from the two-key election locks.
+		tx, err := a.ha.actions.BeginTx(ctx, nil)
+		if err != nil {
+			haUnavailable(w)
+			return
+		}
+		defer tx.Rollback()
+		var acquired bool
+		if err := tx.QueryRowContext(ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended($1,$2))", a.ha.cluster, id).Scan(&acquired); err != nil {
+			haUnavailable(w)
+			return
+		}
+		if !acquired {
+			writeError(w, http.StatusConflict, "job_action_conflict", "Другое действие над задачей ещё выполняется.")
+			return
+		}
+	}
 	live, err := a.liveJobs(ctx, owner)
 	if err != nil {
 		logger.WarnContext(r.Context(), "grid_engine_job_action", "result", "lookup_failed", "timeout", ctx.Err() == context.DeadlineExceeded)
@@ -118,8 +136,7 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 		writeError(w, http.StatusConflict, "job_action_conflict", "Состояние задачи изменилось. Обновите список.")
 		return
 	}
-	if _, signedIn := a.sessions.owner(token); !signedIn {
-		writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
+	if !a.sessionValid(w, r, token) {
 		return
 	}
 	if err := a.changeJob(ctx, request.Action, id); err != nil {

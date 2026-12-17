@@ -227,7 +227,7 @@ func (f *eventFeed) save(ctx context.Context, events []clusterEvent) error {
 	if err := f.ensureSchema(ctx); err != nil {
 		return err
 	}
-	tx, err := f.db.BeginTx(ctx, nil)
+	tx, err := workerTx(ctx, f.db)
 	if err != nil {
 		return err
 	}

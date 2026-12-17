@@ -135,6 +135,7 @@ func resolveQueueHosts(hostlist []string, groups map[string]gridEngineHostlist, 
 }
 
 type queueHostCache struct {
+	revision   uint64
 	mu         sync.RWMutex
 	membership map[string]queueHostMembership
 	stale      bool
@@ -146,6 +147,7 @@ func (cache *queueHostCache) refresh(ctx context.Context, root, cell string) {
 	for {
 		membership, err := readQueueHostMembership(root, cell)
 		cache.mu.Lock()
+		cache.revision++
 		cache.stale = err != nil
 		if err == nil {
 			cache.membership = membership

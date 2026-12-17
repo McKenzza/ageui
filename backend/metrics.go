@@ -82,7 +82,7 @@ func (store *metricsStore) ensureSchema(ctx context.Context) error {
 	if store.schemaReady {
 		return nil
 	}
-	tx, err := store.db.BeginTx(ctx, nil)
+	tx, err := workerTx(ctx, store.db)
 	if err != nil {
 		return err
 	}
@@ -136,7 +136,7 @@ func writeMetrics[T any](ctx context.Context, store *metricsStore, kind string, 
 	if err := store.ensureSchema(ctx); err != nil {
 		return err
 	}
-	tx, err := store.db.BeginTx(ctx, nil)
+	tx, err := workerTx(ctx, store.db)
 	if err != nil {
 		return err
 	}
@@ -174,7 +174,7 @@ func (store *metricsStore) expire(ctx context.Context, now time.Time) error {
 func (store *metricsStore) expireTable(ctx context.Context, table string, cutoff int64) error {
 	const batchSize = 5000
 	for {
-		result, err := store.db.ExecContext(ctx, `DELETE FROM `+table+`
+		result, err := workerExec(ctx, store.db, `DELETE FROM `+table+`
 			WHERE cluster_id = $1 AND (kind, name, sampled_at) IN (
 				SELECT kind, name, sampled_at FROM `+table+`
 				WHERE cluster_id = $2 AND sampled_at < $3 ORDER BY sampled_at LIMIT $4

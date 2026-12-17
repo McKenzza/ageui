@@ -109,8 +109,7 @@ func (a *application) serveJobDetails(w http.ResponseWriter, r *http.Request, to
 		writeError(w, http.StatusNotFound, "job_not_found", "Задание не найдено.")
 		return
 	}
-	if _, signedIn := a.sessions.owner(token); !signedIn {
-		writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
+	if !a.sessionValid(w, r, token) {
 		return
 	}
 	fields = slices.DeleteFunc(fields, func(field jobDetailField) bool {

@@ -96,7 +96,7 @@ func openHistoryArchive(ctx context.Context, cfg metricsConfig, directory string
 }
 
 func (a *historyArchive) init(ctx context.Context) error {
-	tx, err := a.db.BeginTx(ctx, nil)
+	tx, err := workerTx(ctx, a.db)
 	if err != nil {
 		return err
 	}
@@ -213,7 +213,7 @@ func (a *historyArchive) loadCheckpoint(ctx context.Context, source, id string) 
 }
 
 func (a *historyArchive) initCheckpoint(ctx context.Context, source, id string, size int64) (archiveCheckpoint, error) {
-	_, err := a.db.ExecContext(ctx, `INSERT INTO ageui_history_checkpoint
+	_, err := workerExec(ctx, a.db, `INSERT INTO ageui_history_checkpoint
 	  (cluster,source_path,archive_id,committed,target,boundary,ready,updated)
 	  VALUES ($1,$2,$3,0,$4,'',FALSE,0) ON CONFLICT(cluster) DO NOTHING`, a.cluster, source, id, size)
 	if err != nil {
@@ -354,7 +354,7 @@ func (a *historyArchive) readBatch(ctx context.Context, file *os.File, cp archiv
 }
 
 func (a *historyArchive) saveBatch(ctx context.Context, cp archiveCheckpoint, next int64, boundary string, ready bool, records []archivedExecution) error {
-	tx, err := a.db.BeginTx(ctx, nil)
+	tx, err := workerTx(ctx, a.db)
 	if err != nil {
 		return err
 	}

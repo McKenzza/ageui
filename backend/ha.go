@@ -1,0 +1,342 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"log/slog"
+	"net/http"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+const haInterval = 2 * time.Second
+
+type haCluster struct {
+	db       *sql.DB
+	actions  *sql.DB
+	cluster  string
+	leader   atomic.Bool
+	synced   atomic.Pointer[time.Time]
+	revision int64 // owned by the coordinator
+}
+
+func newHA(cfg metricsConfig) (*haCluster, error) {
+	db, err := openDatabase(cfg, true)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(16)
+	// Do not exhaust the session pool while holding per-job locks during qstat.
+	actions, err := openDatabase(cfg, true)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &haCluster{db: db, actions: actions, cluster: cfg.clusterID}, nil
+}
+
+func (a *application) openStores(ctx context.Context, cfg backendConfig) error {
+	var err error
+	var setup *sql.Tx
+	if a.ha != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		a.limits.ha = a.ha
+		setup, err = a.ha.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer setup.Rollback()
+		var supported bool
+		if err := setup.QueryRowContext(ctx, "SELECT current_setting('server_version_num')::int >= 140000").Scan(&supported); err != nil {
+			return err
+		}
+		if !supported {
+			slog.Error("ha_requires_postgres_14")
+			return errors.New("unsupported PostgreSQL version")
+		}
+		// Serialize first-start schema creation across clusters in the same DB.
+		if _, err = setup.ExecContext(ctx, "SELECT pg_advisory_xact_lock(1741926042, 0)"); err != nil {
+			return err
+		}
+		for _, stmt := range []string{
+			`CREATE TABLE IF NOT EXISTS ageui_ha_cluster(cluster TEXT PRIMARY KEY,epoch BIGINT NOT NULL DEFAULT 0,archive TEXT NOT NULL)`,
+			`CREATE TABLE IF NOT EXISTS ageui_ha_snapshot(cluster TEXT PRIMARY KEY,revision BIGINT NOT NULL,payload BYTEA NOT NULL,updated TIMESTAMPTZ NOT NULL)`,
+			`CREATE TABLE IF NOT EXISTS ageui_ha_limit(cluster TEXT NOT NULL,scope TEXT NOT NULL,digest BYTEA NOT NULL,used BIGINT NOT NULL,expires TIMESTAMPTZ NOT NULL,PRIMARY KEY(cluster,scope,digest))`,
+			`CREATE TABLE IF NOT EXISTS ageui_ha_session(cluster TEXT NOT NULL,digest BYTEA NOT NULL,username TEXT NOT NULL,expires TIMESTAMPTZ NOT NULL,PRIMARY KEY(cluster,digest))`,
+			`CREATE INDEX IF NOT EXISTS ageui_ha_expiry ON ageui_ha_session(cluster,expires)`,
+		} {
+			if _, err = setup.ExecContext(ctx, stmt); err != nil {
+				return err
+			}
+		}
+	}
+	a.historyArchive, err = openHistoryArchive(ctx, cfg.metrics, cfg.historyArchiveDir)
+	if err != nil {
+		slog.Error("history_archive_open_failed", "error", err)
+		return err
+	}
+	a.metricsEnabled = cfg.metrics.driver != "none"
+	a.metrics, err = openMetrics(cfg.metrics)
+	if err != nil {
+		logMetricsFailure(ctx, cfg.metrics.driver, "open", err)
+		if a.ha != nil {
+			return err
+		}
+	}
+	a.shares, err = openJobShares(cfg.metrics)
+	if err != nil {
+		logJobShareFailure(ctx, "open", err)
+		if a.ha != nil {
+			return err
+		}
+	}
+	a.events.cluster = cfg.metrics.clusterID
+	a.events.db, err = openDatabase(cfg.metrics, true)
+	if err != nil {
+		slog.Warn("cluster_events_database_open_failed")
+		if a.ha != nil {
+			return err
+		}
+	}
+	if a.ha == nil {
+		return nil
+	}
+	archive := ""
+	if a.historyArchive != nil {
+		archive, err = a.historyArchive.archiveID()
+		if err != nil {
+			return err
+		}
+		if _, err = a.historyArchive.loadCheckpoint(ctx, a.accountingFile, archive); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		archive += ":" + a.accountingFile
+	}
+	var stored string
+	if _, err = setup.ExecContext(ctx, `INSERT INTO ageui_ha_cluster(cluster,archive) VALUES($1,$2)
+ ON CONFLICT(cluster) DO NOTHING`, a.ha.cluster, archive); err != nil {
+		return err
+	}
+	err = setup.QueryRowContext(ctx, "SELECT archive FROM ageui_ha_cluster WHERE cluster=$1", a.ha.cluster).Scan(&stored)
+	if err != nil {
+		return err
+	}
+	if stored != archive {
+		slog.Error("ha_archive_mismatch")
+		return errors.New("shared archive mismatch")
+	}
+	for _, init := range []func(context.Context) error{a.metrics.ensureSchema, a.shares.ensureSchema, a.events.ensureSchema} {
+		if err := init(ctx); err != nil {
+			return err
+		}
+	}
+	return setup.Commit()
+}
+
+func (a *application) runWorkers(ctx context.Context, cfg backendConfig, engine *gridEngine) {
+	var group sync.WaitGroup
+	run := func(fn func()) {
+		group.Add(1)
+		go func() { defer group.Done(); fn() }()
+	}
+	if a.ha != nil {
+		run(func() { a.publishSnapshots(ctx) })
+		run(func() { a.ha.expireSessions(ctx) })
+	} else {
+		run(func() { a.sessions.cleanup(ctx) })
+	}
+	run(func() {
+		if a.ha != nil {
+			a.jobs.waitForRefresh(ctx)
+		}
+		a.jobs.refreshInBackground(ctx)
+	})
+	if a.shares != nil {
+		run(func() { a.shares.maintain(ctx) })
+	}
+	var queues func(context.Context, time.Time, map[string]queueSlots)
+	var nodes func(context.Context, time.Time, []nodeStatus)
+	if a.metrics.canWrite() {
+		queues, nodes = a.collectQueueMetrics, a.collectNodeMetrics
+		run(func() { a.metrics.maintain(ctx) })
+	}
+	if a.historyArchive != nil {
+		run(func() { a.historyArchive.maintain(ctx, a.accountingFile, &a.accounting, &a.events) })
+		run(func() { a.historyArchive.maintainActive(ctx, a.jobs) })
+	}
+	run(func() { a.queueUsage.refresh(ctx, engine, queues, &a.events) })
+	run(func() { a.queueHosts.refresh(ctx, cfg.sgeRoot, cfg.sgeCell) })
+	run(func() { a.nodeStatus.refresh(ctx, engine, cfg.nodeExtraComplexes, nodes, &a.events) })
+	group.Wait()
+}
+
+// Only one dedicated physical connection can hold the lock. Never return it
+// to the application pool, even after a timeout with an ambiguous lock result.
+func (a *application) coordinate(ctx context.Context, cfg backendConfig, engine *gridEngine) {
+	db, err := openDatabase(cfg.metrics, true)
+	if err != nil {
+		slog.Error("ha_election_init_failed")
+		return
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	for ctx.Err() == nil {
+		if err := a.elect(ctx, db, cfg, engine); err != nil && ctx.Err() == nil {
+			slog.Warn("ha_coordination_failed")
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(haInterval):
+		}
+	}
+}
+
+type termKey struct{}
+type term struct {
+	cluster string
+	epoch   int64
+}
+
+// New leadership increments the epoch before any workers start. A write from
+// an old term either finishes first or fails its check, even after a pause.
+func workerTx(ctx context.Context, db *sql.DB) (*sql.Tx, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	if t, ok := ctx.Value(termKey{}).(term); ok {
+		var current int64
+		err = tx.QueryRowContext(ctx, "SELECT epoch FROM ageui_ha_cluster WHERE cluster=$1 FOR SHARE", t.cluster).Scan(&current)
+		if err == nil && current != t.epoch {
+			err = errors.New("background leadership changed")
+		}
+		if err != nil {
+			tx.Rollback()
+			return nil, err
+		}
+	}
+	return tx, nil
+}
+
+func (a *application) elect(parent context.Context, db *sql.DB, cfg backendConfig, engine *gridEngine) error {
+	h := a.ha
+	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
+	defer cancel()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	discard := true
+	defer func() {
+		if discard {
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+		}
+		conn.Close()
+	}()
+	var won bool
+	if err = conn.QueryRowContext(ctx, "SELECT pg_try_advisory_lock(1741926043,hashtext($1))", h.cluster).Scan(&won); err != nil {
+		return err
+	}
+	if !won {
+		discard = false
+		return a.pullSnapshot(ctx)
+	}
+	t := term{cluster: h.cluster}
+	if err = conn.QueryRowContext(ctx, "UPDATE ageui_ha_cluster SET epoch=epoch+1 WHERE cluster=$1 RETURNING epoch", h.cluster).Scan(&t.epoch); err != nil {
+		return err
+	}
+	// A stopped process must not retain the lock indefinitely.
+	if _, err = conn.ExecContext(ctx, "SET idle_session_timeout = '15s'"); err != nil {
+		return err
+	}
+	cancel()
+	work, stop := context.WithCancel(context.WithValue(parent, termKey{}, t))
+	done := make(chan struct{})
+	a.events.mu.Lock()
+	a.events.nodes = nil
+	a.events.failures = nil
+	a.events.recent = nil
+	a.nodeStatus.mu.RLock()
+	if snapshot := a.nodeStatus.snapshot; snapshot.UpdatedAt != nil {
+		a.events.compareNodes(*snapshot.UpdatedAt, snapshot.Nodes, func(string, string, string, string) {})
+	}
+	a.nodeStatus.mu.RUnlock()
+	a.events.mu.Unlock()
+	h.leader.Store(true)
+	slog.Info("ha_leader_acquired", "cluster", t.cluster, "epoch", t.epoch)
+	go func() { defer close(done); a.runWorkers(work, cfg, engine) }()
+	defer func() {
+		h.leader.Store(false)
+		stop()
+		<-done
+		h.revision = 0
+		slog.Warn("ha_leader_released", "cluster", t.cluster, "epoch", t.epoch)
+	}()
+	ticker := time.NewTicker(haInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-parent.Done():
+			return parent.Err()
+		case <-ticker.C:
+		}
+		ping, finish := context.WithTimeout(parent, haInterval)
+		var epoch int64
+		err = conn.QueryRowContext(ping, "SELECT epoch FROM ageui_ha_cluster WHERE cluster=$1", h.cluster).Scan(&epoch)
+		if err == nil && epoch != t.epoch {
+			err = errors.New("lost leadership")
+		}
+		finish()
+		if err != nil {
+			return err
+		}
+	}
+}
+
+func haUnavailable(w http.ResponseWriter) {
+	writeError(w, 503, "ha_unavailable", "Сервис временно недоступен.")
+}
+
+// Retain the monotonic component so a wall-clock adjustment cannot evict
+// every healthy replica from the pool.
+func (h *haCluster) markSynced() {
+	now := time.Now()
+	h.synced.Store(&now)
+}
+
+func (h *haCluster) ready() bool {
+	last := h.synced.Load()
+	return last != nil && time.Since(*last) <= 15*time.Second
+}
+
+func (h *haCluster) readiness(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+	defer cancel()
+	if !h.ready() || h.db.PingContext(ctx) != nil {
+		haUnavailable(w)
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"leader": h.leader.Load()})
+}
+
+func workerExec(ctx context.Context, db *sql.DB, query string, args ...any) (sql.Result, error) {
+	if ctx.Value(termKey{}) == nil {
+		return db.ExecContext(ctx, query, args...)
+	}
+	tx, err := workerTx(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	return result, tx.Commit()
+}

@@ -132,7 +132,7 @@ func TestFailedJobsRefreshKeepsSnapshotTime(t *testing.T) {
 			return nil, errors.New("qstat unavailable")
 		},
 	}
-	cache.refresh(done)
+	cache.refreshWithContext(context.Background(), done)
 	jobs, stale, gotTime := cache.forOwner("alice")
 	if !stale || len(jobs) != 1 || jobs[0].ID != 1 || !gotTime.Equal(updatedAt) {
 		t.Fatalf("failed refresh changed snapshot: jobs=%v, stale=%t, time=%v", jobs, stale, gotTime)

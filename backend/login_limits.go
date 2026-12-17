@@ -174,6 +174,22 @@ func (a *application) limitedLogin(r *http.Request, username, password string) (
 	}
 	failed := false
 	defer func() { l.finish(user, failed, time.Now()) }()
+	if a.ha != nil {
+		ip := clientIP(r, l.config.proxies)
+		_, delay, reserveErr := a.ha.reserve(r.Context(), "login_ip", ip.String(), l.config.perIP)
+		if reserveErr != nil || delay > 0 {
+			return false, reserveErr, delay, "ip"
+		}
+		expires, delay, reserveErr := a.ha.reserve(r.Context(), "login_account", string(user[:]), l.config.failures)
+		if reserveErr != nil || delay > 0 {
+			return false, reserveErr, delay, "account"
+		}
+		defer func() {
+			if !failed {
+				a.ha.releaseLogin(user, expires)
+			}
+		}()
+	}
 	ok, err = a.authenticate(username, password)
 	failed = err == nil && !ok
 	return ok, err, 0, ""

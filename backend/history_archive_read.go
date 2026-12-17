@@ -376,7 +376,7 @@ func (a *historyArchive) report(ctx context.Context, owner string, from, until i
 }
 
 func (a *historyArchive) saveActive(ctx context.Context, jobs map[string][]job, observed time.Time) error {
-	tx, err := a.db.BeginTx(ctx, nil)
+	tx, err := workerTx(ctx, a.db)
 	if err != nil {
 		return err
 	}

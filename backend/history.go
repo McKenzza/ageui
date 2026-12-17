@@ -404,8 +404,7 @@ func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, to
 		logHistoryFailure(r.Context(), "list", err)
 		writeError(w, http.StatusServiceUnavailable, "history_unavailable", "История заданий временно недоступна.")
 	default:
-		if _, signedIn := a.sessions.owner(token); !signedIn {
-			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
+		if !a.sessionValid(w, r, token) {
 			return
 		}
 		writeJSON(w, http.StatusOK, page)

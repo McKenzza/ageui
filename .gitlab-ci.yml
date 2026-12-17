@@ -8,6 +8,12 @@ workflow:
 security:
   stage: test
   image: golang:1-trixie
+  services:
+    - name: postgres:16
+      alias: postgres
+  variables:
+    POSTGRES_PASSWORD: ageui-ci
+    AGEUI_TEST_HA_DSN: postgres://postgres:ageui-ci@postgres:5432/postgres?sslmode=disable
   interruptible: true
   timeout: 20 minutes
   script:

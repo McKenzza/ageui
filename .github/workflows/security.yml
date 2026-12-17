@@ -19,6 +19,18 @@ jobs:
   security:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ageui-ci
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -27,6 +39,8 @@ jobs:
         with:
           go-version: stable
       - name: Run security regression tests
+        env:
+          AGEUI_TEST_HA_DSN: postgres://postgres:ageui-ci@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres?sslmode=disable
         run: make security-test
       - name: Check for reachable Go vulnerabilities
         run: make govulncheck

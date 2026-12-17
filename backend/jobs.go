@@ -94,7 +94,13 @@ func (c *jobCache) waitForRefresh(ctx context.Context) bool {
 		done = make(chan struct{})
 		c.refreshDone = done
 		delay := time.Until(c.lastRefresh.Add(minGridEngineRefreshInterval))
-		time.AfterFunc(delay, func() { c.refresh(done) })
+		// Manual refresh survives browser disconnects, but periodic work
+		// must stop with the leadership term.
+		parent := context.Background()
+		if ctx.Value(termKey{}) != nil {
+			parent = ctx
+		}
+		time.AfterFunc(delay, func() { c.refreshWithContext(parent, done) })
 	}
 	c.mu.Unlock()
 
@@ -106,13 +112,13 @@ func (c *jobCache) waitForRefresh(ctx context.Context) bool {
 	}
 }
 
-func (c *jobCache) refresh(done chan struct{}) {
+func (c *jobCache) refreshWithContext(parent context.Context, done chan struct{}) {
 	c.mu.Lock()
 	started := time.Now()
 	c.lastRefresh = started
 	c.mu.Unlock()
 
-	ctx, cancel := context.WithTimeout(context.Background(), gridEngineTimeout)
+	ctx, cancel := context.WithTimeout(parent, gridEngineTimeout)
 	jobs, err := c.query(ctx)
 	timedOut := ctx.Err() == context.DeadlineExceeded
 	cancel()
@@ -122,10 +128,16 @@ func (c *jobCache) refresh(done chan struct{}) {
 		queues = summarizeQueueJobs(jobs)
 	}
 	c.mu.Lock()
+	if parent.Err() != nil {
+		c.refreshDone = nil
+		close(done)
+		c.mu.Unlock()
+		return
+	}
 	if started.Before(c.changedAt) {
 		// A mutation completed while this query was in flight. Keep callers
 		// waiting for a snapshot taken after that mutation.
-		time.AfterFunc(time.Until(started.Add(minGridEngineRefreshInterval)), func() { c.refresh(done) })
+		time.AfterFunc(time.Until(started.Add(minGridEngineRefreshInterval)), func() { c.refreshWithContext(parent, done) })
 		c.mu.Unlock()
 		return
 	}

@@ -227,8 +227,7 @@ func (a *application) serveJobShare(w http.ResponseWriter, r *http.Request, sess
 			writeError(w, http.StatusNotFound, "job_not_found", "Задача не найдена.")
 			return
 		}
-		if _, signedIn := a.sessions.owner(session); !signedIn {
-			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
+		if !a.sessionValid(w, r, session) {
 			return
 		}
 		job.Owner = owner
@@ -286,8 +285,7 @@ func (a *application) resolveJobShare(w http.ResponseWriter, r *http.Request, ct
 	if share.job.SubmitCommand == nil || job.SubmitCommand == nil || *job.SubmitCommand == "" {
 		job.SubmitCommand = share.job.SubmitCommand
 	}
-	if _, signedIn := a.sessions.owner(session); !signedIn {
-		writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
+	if !a.sessionValid(w, r, session) {
 		return
 	}
 	// The link may have expired or been revoked while looking up the job.

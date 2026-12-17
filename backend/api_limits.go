@@ -104,6 +104,7 @@ func (c *requestCounter[K]) take(key K, limit int, now time.Time) time.Duration 
 }
 
 type apiLimits struct {
+	ha                      *haCluster
 	cfg                     apiConfig
 	proxies                 []netip.Addr
 	ips                     requestCounter[netip.Addr]
@@ -134,7 +135,7 @@ func (l *apiLimits) historyRequest(w http.ResponseWriter, r *http.Request, owner
 		scope = "reports"
 		counter, limit, timeout = &l.reports, l.cfg.reports, l.cfg.reportTimeout
 	}
-	if l.rateLimited(w, r, scope, counter.take(owner, limit, now)) {
+	if l.rateLimited(w, r, scope, counter.take(owner, limit, now)) || l.sharedLimited(w, r, scope, owner, limit) {
 		return nil, nil
 	}
 	select {

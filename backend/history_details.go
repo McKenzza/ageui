@@ -239,8 +239,7 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 		a.jobNotVisible(r, id, "history")
 		writeError(w, http.StatusNotFound, "job_not_found", "Задание не найдено.")
 	default:
-		if _, signedIn := a.sessions.owner(token); !signedIn {
-			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
+		if !a.sessionValid(w, r, token) {
 			return
 		}
 		if a.shares != nil {

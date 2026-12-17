@@ -48,7 +48,7 @@ type backendConfig struct {
 	ldapURI, ldapUserDN, ldapCAFile string
 	accessURL, listen               string
 	sgeRoot, sgeCell                string
-	useTLS                          bool
+	useTLS, haEnabled               bool
 	accountingBytes                 int64
 	historyArchiveDir               string
 	sessionTTL                      time.Duration
@@ -79,6 +79,7 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	flags.StringVar(&cfg.ldapURI, "ldap-uri", os.Getenv("AGEUI_LDAP_URI"), "LDAP server URL")
 	flags.StringVar(&cfg.ldapUserDN, "ldap-user-dn", os.Getenv("AGEUI_LDAP_USER_DN"), "LDAP DN template containing {username}")
 	flags.StringVar(&cfg.ldapCAFile, "ldap-ca-file", os.Getenv("AGEUI_LDAP_CA_FILE"), "PEM file for LDAP TLS verification")
+	flags.BoolVar(&cfg.haEnabled, "ha-enable", false, "Share API state and elect background workers via PostgreSQL")
 	flags.BoolVar(&cfg.useTLS, "use-tls", true, "Enable StartTLS for ldap:// or implicit TLS for ldaps://")
 	flags.StringVar(&cfg.accessURL, "access-url", cmp.Or(os.Getenv("AGEUI_ACCESS_URL"), localOrigin), "Public HTTP(S) origin of the web UI")
 	flags.StringVar(&cfg.listen, "listen", cmp.Or(os.Getenv("AGEUI_BACKEND_LISTEN"), "127.0.0.1:8001"), "Backend listen address")
@@ -149,6 +150,15 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	}
 	if err := cfg.metrics.resolve(flags, cfg.sgeCell); err != nil {
 		return cfg, err
+	}
+	if value := os.Getenv("AGEUI_HA_ENABLE"); !explicit["ha-enable"] && value != "" {
+		cfg.haEnabled, err = strconv.ParseBool(value)
+		if err != nil {
+			return cfg, fmt.Errorf("AGEUI_HA_ENABLE must be a boolean")
+		}
+	}
+	if cfg.haEnabled && cfg.metrics.driver != "postgres" {
+		return cfg, fmt.Errorf("--ha-enable requires --db-driver=postgres")
 	}
 	return cfg, nil
 }

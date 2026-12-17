@@ -58,7 +58,7 @@ func (store *metricsStore) compactMetrics(ctx context.Context, now time.Time) er
 }
 
 func (store *metricsStore) compactRange(ctx context.Context, from, to int64) error {
-	tx, err := store.db.BeginTx(ctx, nil)
+	tx, err := workerTx(ctx, store.db)
 	if err != nil {
 		return err
 	}
