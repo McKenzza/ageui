@@ -39,6 +39,7 @@ func (a *application) sessionValid(w http.ResponseWriter, r *http.Request, token
 		return false
 	}
 	if !ok {
+		a.monitor.deny("session")
 		writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
 	}
 	return ok

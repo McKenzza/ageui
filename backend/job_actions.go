@@ -61,7 +61,7 @@ func (g *gridEngine) changeJob(ctx context.Context, action string, id int) error
 	args = append(args, strconv.Itoa(id))
 	command := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), name), args...)
 	command.Env = g.env
-	return g.execute(ctx, command.Run)
+	return g.runCommand(ctx, command.Path, command.Run)
 }
 
 func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, token, owner, rawID string) {
@@ -85,12 +85,14 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 	}
 	logger := a.limits.securityLog(r).With("job_id", id, "action", request.Action)
 	if !jobActionOwner.MatchString(owner) {
+		a.monitor.deny("action")
 		logger.WarnContext(r.Context(), "grid_engine_job_action", "result", "invalid_owner")
 		writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
 		return
 	}
 	jobs, _, _ := a.jobs.forOwner(owner)
 	if !slices.ContainsFunc(jobs, func(job job) bool { return job.ID == id }) {
+		a.monitor.deny("action")
 		logger.InfoContext(r.Context(), "grid_engine_job_action", "result", "not_visible")
 		writeError(w, http.StatusNotFound, "job_not_found", "Задача не найдена.")
 		return

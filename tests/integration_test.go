@@ -4,6 +4,7 @@ package tests
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -335,6 +337,7 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		do(t, http.MethodGet, "/api/jobs", "", nil, 401)
 	})
 	t.Run("backend unavailable", func(t *testing.T) {
+		checkMetrics(t, backMetrics, "ageui_tls_enabled 0", `ageui_grid_engine_commands_total{cluster="integration",command="qstat"}`, `ageui_csrf_rejected_total{cluster="integration",reason="missing_origin"}`, `ageui_access_denied_total{cluster="integration",operation="session"}`)
 		checkMetrics(t, backMetrics, "ageui_ldap_request_duration_seconds_count", `ageui_auth_attempts_total{cluster="integration",result="success"} 1`, `ageui_db_up{cluster="integration",pool="metrics"} 1`, "ageui_db_sqlite_size_bytes", "ageui_http_rate_limited_total 1")
 		stopBackend()
 		do(t, http.MethodGet, "/healthz", "", nil, 200)
@@ -378,7 +381,8 @@ func testHTTPS(t *testing.T, backend, frontend, mode string) {
 	writeFixture(t, root, "bin/lx-amd64/qdel", `#!/bin/sh
 test "$#" = 1 && test "$1" = 42
 `, 0o700)
-	_, backendLog := start(t, backend, "--listen", backendAddr,
+	backMetrics, frontMetrics := serviceAddress(t), serviceAddress(t)
+	_, backendLog := start(t, backend, "--prometheus-enable", "--prometheus-listen", backMetrics, "--listen", backendAddr,
 		"--ldap-uri", ldapURL, "--ldap-user-dn", "uid={username},ou=people,dc=example,dc=org",
 		"--sge-root", root, "--sge-cell", "default", "--use-tls=true", "--db-driver=none",
 		"--ldap-ca-file", filepath.Join(dir, "ca.pem"), "--tls-cert-file", filepath.Join(dir, "cert.pem"), "--tls-key-file", filepath.Join(dir, "key.pem"))
@@ -387,7 +391,7 @@ test "$#" = 1 && test "$1" = 42
 	t.Setenv("AGEUI_TLS_ADDRESS", frontendAddr)
 	t.Setenv("AGEUI_TLS_CERT_FILE", filepath.Join(dir, "cert.pem"))
 	t.Setenv("AGEUI_TLS_KEY_FILE", filepath.Join(dir, "key.pem"))
-	start(t, frontend, "--backend-url", "https://"+backendAddr, "--backend-ca-file", filepath.Join(dir, "ca.pem"))
+	start(t, frontend, "--prometheus-enable", "--prometheus-listen", frontMetrics, "--backend-url", "https://"+backendAddr, "--backend-ca-file", filepath.Join(dir, "ca.pem"))
 	client.Timeout = 2 * time.Second
 	client.Jar, err = cookiejar.New(nil)
 	if err != nil {
@@ -450,6 +454,14 @@ test "$#" = 1 && test "$1" = 42
 	stop()
 	login("http://"+frontendAddr, http.StatusForbidden)
 	cookies := login(origin, http.StatusNoContent)
+	leaf, err := x509.ParseCertificate(certificate.Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	expiry := strconv.FormatFloat(float64(leaf.NotAfter.Unix()), 'g', -1, 64)
+	for _, addr := range []string{backMetrics, frontMetrics} {
+		checkMetrics(t, addr, "ageui_tls_enabled 1", "ageui_tls_certificate_expiry_timestamp_seconds "+expiry+"\n")
+	}
 	if len(cookies) != 1 || cookies[0].Name != "ageui_session" || !cookies[0].Secure || !cookies[0].HttpOnly {
 		t.Fatal("HTTPS sign-in did not set a Secure, HttpOnly session cookie")
 	}

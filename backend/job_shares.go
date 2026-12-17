@@ -214,6 +214,9 @@ func (a *application) serveJobShare(w http.ResponseWriter, r *http.Request, sess
 			writeJobShareFailure(w, ctx, "revoke", err)
 			return
 		}
+		if removed {
+			a.monitor.share("revoke")
+		}
 		a.limits.securityLog(r).InfoContext(ctx, "job_share", "operation", "revoke", "job_id", key.id, "removed", removed)
 		w.WriteHeader(http.StatusNoContent)
 	case http.MethodPost:
@@ -239,6 +242,7 @@ func (a *application) serveJobShare(w http.ResponseWriter, r *http.Request, sess
 			writeJobShareFailure(w, ctx, "create", err)
 			return
 		}
+		a.monitor.share("create")
 		a.limits.securityLog(r).InfoContext(ctx, "job_share", "operation", "create", "job_id", key.id, "includes_submit_command", job.SubmitCommand != nil)
 		writeJSON(w, http.StatusCreated, struct {
 			Token string `json:"token"`
@@ -256,12 +260,14 @@ func (a *application) resolveJobShare(w http.ResponseWriter, r *http.Request, ct
 	}
 	raw, err := base64.RawURLEncoding.Strict().DecodeString(request.Token)
 	if len(request.Token) != 22 || err != nil || len(raw) != 16 {
+		a.monitor.share("unavailable")
 		writeError(w, http.StatusNotFound, "job_share_not_found", "Ссылка недоступна.")
 		return
 	}
 	hash := jobShareHash(request.Token)
 	share, err := a.shares.find(ctx, hash, time.Now())
 	if errors.Is(err, sql.ErrNoRows) {
+		a.monitor.share("unavailable")
 		writeError(w, http.StatusNotFound, "job_share_not_found", "Ссылка недоступна.")
 		return
 	}
@@ -292,10 +298,12 @@ func (a *application) resolveJobShare(w http.ResponseWriter, r *http.Request, ct
 	err = a.shares.valid(ctx, hash, time.Now())
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
+		a.monitor.share("unavailable")
 		writeError(w, http.StatusNotFound, "job_share_not_found", "Ссылка недоступна.")
 	case err != nil:
 		writeJobShareFailure(w, ctx, "resolve", err)
 	default:
+		a.monitor.share("resolve")
 		writeJSON(w, http.StatusOK, struct {
 			Job     *sharedJob `json:"job"`
 			Expires int64      `json:"expires_at"`

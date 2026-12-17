@@ -11,6 +11,7 @@ import (
 )
 
 type gridEngine struct {
+	monitor  *backendMetrics
 	commands chan struct{}
 	qstat    string
 	env      []string
@@ -55,7 +56,7 @@ func (g *gridEngine) execute(ctx context.Context, run func() error) error {
 
 func (g *gridEngine) output(ctx context.Context, cmd *exec.Cmd) ([]byte, error) {
 	var data []byte
-	err := g.execute(ctx, func() error {
+	err := g.runCommand(ctx, cmd.Path, func() error {
 		var err error
 		data, err = cmd.Output()
 		return err

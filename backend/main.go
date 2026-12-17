@@ -151,6 +151,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !signedIn {
+			a.monitor.deny("session")
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
 			return
 		}
@@ -449,9 +450,20 @@ func main() {
 		logger.Error("storage_init_failed", "error_type", fmt.Sprintf("%T", err))
 		os.Exit(1)
 	}
+	var certificate *tls.Certificate
+	if cfg.tlsCert != "" {
+		pair, err := tls.LoadX509KeyPair(cfg.tlsCert, cfg.tlsKey)
+		if err != nil {
+			logger.Error("tls_config_invalid", "error", err)
+			os.Exit(1)
+		}
+		certificate = &pair
+	}
 	var observer logging.Observer
 	if cfg.prometheus.Enabled {
 		m := app.initMonitoring(cfg)
+		engine.monitor = m
+		m.ObserveTLS(certificate)
 		if err := m.Start(cfg.prometheus.Listen, logger); err != nil {
 			logger.Error("prometheus_start_failed", "error", err)
 			os.Exit(1)
@@ -470,9 +482,9 @@ func main() {
 		ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second,
 	}
 	serve := server.ListenAndServe
-	if cfg.tlsCert != "" {
-		server.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
-		serve = func() error { return server.ListenAndServeTLS(cfg.tlsCert, cfg.tlsKey) }
+	if certificate != nil {
+		server.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{*certificate}}
+		serve = func() error { return server.ListenAndServeTLS("", "") }
 	}
 	logger.Info("server_listening", "address", server.Addr, "tls", cfg.tlsCert != "", "ldap_tls", cfg.useTLS, "log_level", cfg.logLevel.String(),
 		"metrics_driver", cfg.metrics.driver, "metrics_write", app.metrics.canWrite())

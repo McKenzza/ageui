@@ -255,6 +255,22 @@ The backend checks database pools, SQLite and WAL sizes and session counts every
 | SQLite | `db_sqlite_size_bytes`, `db_sqlite_wal_bytes` |
 | Auth | `auth_attempts_total`, `auth_sessions_active`, `auth_logout_total` |
 | LDAP | `ldap_request_duration_seconds`, `ldap_requests_in_flight`, `ldap_errors_total` |
+| Grid Engine | `grid_engine_commands_total`, `grid_engine_command_errors_total`, `grid_engine_command_timeouts_total`, `grid_engine_command_duration_seconds`, `grid_engine_commands_in_flight`, `grid_engine_commands_waiting` |
+| Grid Engine snapshots | `grid_engine_snapshot_timestamp_seconds`, `grid_engine_snapshot_stale`, `grid_engine_jobs`, `grid_engine_nodes`, `grid_engine_queues`, `grid_engine_slots`, `grid_engine_slots_used` |
+| Accounting | `accounting_size_bytes`, `accounting_committed_bytes`, `accounting_lag_bytes` |
+| History | `history_import_progress_percent`, `history_import_ready`, `history_import_last_update_timestamp_seconds`, `history_import_records_total`, `history_import_skipped_total`, `history_import_errors_total`, `history_import_duration_seconds` |
+| Access | `csrf_rejected_total`, `access_denied_total`, `job_shares_total`, `job_shares_active` |
+| TLS | `tls_enabled`, `tls_certificate_expiry_timestamp_seconds` |
+
+Job, queue and node snapshots are sampled every 15 seconds. The `source` label is one of `jobs`, `queues` or `nodes`. A value of `snapshot_stale=1` means the snapshot is missing or marked stale. Slots are summed across queues, which can share hosts. Command durations include time waiting for execution capacity.
+
+With archiving enabled, `ageui_accounting_lag_bytes` measures the gap between the last observed file size and the committed import offset, including any incomplete trailing line. Progress of 100% refers to the initial import. The `history_import_skipped_total` counter includes parser rejections on retries. In HA read file gauges from the current leader and avoid summing replica snapshots.
+
+Access denials include missing sessions, invisible jobs and unavailable links. Origin rejections are counted separately. Labels omit users, host names, job IDs and tokens. Certificate expiry covers the HTTPS certificate loaded by the component at startup. To check remaining days use
+
+```promql
+(ageui_tls_certificate_expiry_timestamp_seconds - time()) / 86400
+```
 
 ## Multiple replicas
 

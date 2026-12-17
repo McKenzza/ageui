@@ -17,6 +17,7 @@ import (
 )
 
 type backendMetrics struct {
+	clusterMetrics
 	*monitoring.Metrics
 	dbReady                                        atomic.Bool
 	auth, ldapErrors                               *prometheus.CounterVec
@@ -50,6 +51,7 @@ func (a *application) initMonitoring(cfg backendConfig) *backendMetrics {
 	hist := func(name, help string) prometheus.Histogram {
 		return f.NewHistogram(prometheus.HistogramOpts{Name: "ageui_" + name, Help: help})
 	}
+	m.initCluster(f, a.historyArchive != nil, a.shares != nil)
 	m.auth = f.NewCounterVec(prometheus.CounterOpts{Name: "ageui_auth_attempts_total", Help: "Login attempts by outcome."}, []string{"result"})
 	m.logout = counter("auth_logout_total", "Completed logout requests.")
 	m.sessions = gauge("auth_sessions_active", "Unexpired sessions. HA replicas report the same cluster total.")
@@ -170,6 +172,7 @@ func (a *application) sampleMonitoring(ctx context.Context) {
 
 func (a *application) sampleState(parent context.Context) {
 	m := a.monitor
+	a.sampleCluster(parent)
 	for pool, db := range m.pools {
 		ctx, cancel := context.WithTimeout(parent, 2*time.Second)
 		start := time.Now()

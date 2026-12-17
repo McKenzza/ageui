@@ -255,6 +255,22 @@ scrape_configs:
 | SQLite | `db_sqlite_size_bytes`, `db_sqlite_wal_bytes` |
 | Auth | `auth_attempts_total`, `auth_sessions_active`, `auth_logout_total` |
 | LDAP | `ldap_request_duration_seconds`, `ldap_requests_in_flight`, `ldap_errors_total` |
+| Grid Engine | `grid_engine_commands_total`, `grid_engine_command_errors_total`, `grid_engine_command_timeouts_total`, `grid_engine_command_duration_seconds`, `grid_engine_commands_in_flight`, `grid_engine_commands_waiting` |
+| Grid Engine snapshots | `grid_engine_snapshot_timestamp_seconds`, `grid_engine_snapshot_stale`, `grid_engine_jobs`, `grid_engine_nodes`, `grid_engine_queues`, `grid_engine_slots`, `grid_engine_slots_used` |
+| Accounting | `accounting_size_bytes`, `accounting_committed_bytes`, `accounting_lag_bytes` |
+| History | `history_import_progress_percent`, `history_import_ready`, `history_import_last_update_timestamp_seconds`, `history_import_records_total`, `history_import_skipped_total`, `history_import_errors_total`, `history_import_duration_seconds` |
+| Access | `csrf_rejected_total`, `access_denied_total`, `job_shares_total`, `job_shares_active` |
+| TLS | `tls_enabled`, `tls_certificate_expiry_timestamp_seconds` |
+
+Снимки задач, очередей и узлов проверяются раз в 15 секунд. Метка `source` принимает значения `jobs`, `queues`, `nodes`. Значение `snapshot_stale=1` означает, что снимок ещё не получен или помечен устаревшим. Слоты суммируются по очередям. Один узел может входить в несколько очередей. Длительность команд включает ожидание свободного места в лимите параллельных запусков.
+
+При включённом архиве `ageui_accounting_lag_bytes` показывает разницу между последним известным размером файла и подтверждённой позицией импорта. В неё входит незавершённая последняя строка. Прогресс 100% относится к первичной загрузке. Счётчик `history_import_skipped_total` учитывает отклонения парсером, включая повторные попытки. В HA используйте показатели файла с текущего лидера и не суммируйте снимки реплик.
+
+Отказы доступа включают отсутствие сессии, невидимые задачи и недоступные ссылки. Проверки Origin учитываются отдельно. Метрики не содержат имён пользователей, узлов, ID задач и токенов. Срок действия доступен для сертификата HTTPS, загруженного самим компонентом при запуске. Для проверки оставшихся дней используйте
+
+```promql
+(ageui_tls_certificate_expiry_timestamp_seconds - time()) / 86400
+```
 
 ## Несколько реплик
 

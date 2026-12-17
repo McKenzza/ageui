@@ -121,6 +121,11 @@ func main() {
 		os.Exit(1)
 	}
 	if metrics != nil {
+		var cert *tls.Certificate
+		if server.TLSConfig != nil {
+			cert = &server.TLSConfig.Certificates[0]
+		}
+		metrics.ObserveTLS(cert)
 		if err := metrics.Start(cfg.prometheus.Listen, logger); err != nil {
 			logger.Error("prometheus_start_failed", "error", err)
 			os.Exit(1)

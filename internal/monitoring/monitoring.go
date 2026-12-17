@@ -3,6 +3,8 @@ package monitoring
 
 import (
 	"cmp"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"flag"
 	"fmt"
@@ -157,4 +159,21 @@ func (m *Metrics) Start(addr string, logger *slog.Logger) error {
 		}
 	}()
 	return nil
+}
+
+// ObserveTLS records the certificate actually served, even if the files change later.
+func (m *Metrics) ObserveTLS(cert *tls.Certificate) {
+	f := promauto.With(m.Registry)
+	enabled := f.NewGauge(prometheus.GaugeOpts{Name: "ageui_tls_enabled", Help: "Whether the main HTTP listener uses TLS."})
+	if cert == nil {
+		return
+	}
+	enabled.Set(1)
+	leaf := cert.Leaf
+	if leaf == nil {
+		leaf, _ = x509.ParseCertificate(cert.Certificate[0])
+	}
+	if leaf != nil {
+		f.NewGauge(prometheus.GaugeOpts{Name: "ageui_tls_certificate_expiry_timestamp_seconds", Help: "Expiry of the loaded server leaf certificate as Unix time."}).Set(float64(leaf.NotAfter.Unix()))
+	}
 }

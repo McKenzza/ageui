@@ -99,6 +99,7 @@ func TestJobShareAuthorizationAndAccountingFallback(t *testing.T) {
 		shares: store, origin: localOrigin, accountingFile: file, accountingBytes: defaultHistoryBytes,
 		jobs: &jobCache{byOwner: map[string][]job{"alice": {{ID: 42, Name: "simulation", Status: "pending", Slots: 2}}}},
 	}
+	m := app.initMonitoring(backendConfig{metrics: metricsConfig{clusterID: "compute"}})
 	// Use a server-local qstat wall time that matches the accounting timestamp.
 	submitted := time.Unix(1_796_510_000, 0).Local().Format("1/2/2006 15:04:05.000")
 	app.jobDetails = func(context.Context, int) ([]jobDetailField, error) {
@@ -145,6 +146,8 @@ func TestJobShareAuthorizationAndAccountingFallback(t *testing.T) {
 	request("POST", resolve, "", localOrigin, first, 401)
 	request("POST", resolve, "viewer", "http://other.example", first, 403)
 	second := create()
+	app.sampleCluster(context.Background())
+	requireMetrics(t, m, `ageui_job_shares_active{cluster="compute"} 1`)
 	request("POST", resolve, "viewer", localOrigin, first, 404)
 	request("DELETE", manage, "viewer", localOrigin, target, 204)
 	w := request("POST", resolve, "viewer", localOrigin, second, 200)
@@ -187,6 +190,8 @@ func TestJobShareAuthorizationAndAccountingFallback(t *testing.T) {
 	request("DELETE", manage, "owner", "http://other.example", target, 403)
 	request("DELETE", manage, "owner", localOrigin, target, 204)
 	request("POST", resolve, "viewer", localOrigin, second, 404)
+	app.sampleCluster(context.Background())
+	requireMetrics(t, m, `ageui_job_shares_active{cluster="compute"} 0`, `ageui_job_shares_total{cluster="compute",operation="revoke"} 1`, `ageui_job_shares_total{cluster="compute",operation="unavailable"} 2`, `ageui_job_shares_total{cluster="compute",operation="resolve"} 3`)
 	verifyEvent(t, logs, "job_share", map[string]any{"username": "alice", "operation": "create", "job_id": float64(42), "includes_submit_command": true})
 	verifyEvent(t, logs, "job_share", map[string]any{"username": "alice", "operation": "revoke", "removed": true})
 	verifyEvent(t, logs, "job_share", map[string]any{"username": "bob", "operation": "revoke", "removed": false})

@@ -307,11 +307,19 @@ func (a *historyArchive) readBatch(ctx context.Context, file *os.File, cp archiv
 	var records []archivedExecution
 	next, err := readAccountingRecords(ctx, file, cp.offset, end, func(line []byte, position int64) {
 		if !validArchiveRecord(line) {
+			if a.monitor != nil {
+				a.monitor.archive.skipped.Inc()
+			}
 			return
 		}
 		text := string(line)
 		job, owner, ok := parseAccountingRecord(text)
 		if !ok {
+			if a.monitor != nil {
+				if trimmed := bytes.TrimSpace(line); len(trimmed) > 0 && trimmed[0] != '#' {
+					a.monitor.archive.skipped.Inc()
+				}
+			}
 			return
 		}
 		columns := strings.SplitN(text, ":", 38)
@@ -466,7 +474,16 @@ func (a *historyArchive) saveBatch(ctx context.Context, cp archiveCheckpoint, ne
 	return tx.Commit()
 }
 
-func (a *historyArchive) importAccounting(ctx context.Context, source string) error {
+func (a *historyArchive) importAccounting(ctx context.Context, source string) (result error) {
+	if a.monitor != nil {
+		start := time.Now()
+		defer func() {
+			a.monitor.archive.duration.Observe(time.Since(start).Seconds())
+			if result != nil && !errors.Is(result, context.Canceled) {
+				a.monitor.archive.errors.Inc()
+			}
+		}()
+	}
 	id, err := a.archiveID()
 	if err != nil {
 		return err
@@ -496,6 +513,9 @@ func (a *historyArchive) importAccounting(ctx context.Context, source string) er
 		if err != nil {
 			return err
 		}
+	}
+	if a.monitor != nil {
+		a.monitor.archive.checkpoint(info.Size(), cp.offset)
 	}
 	if !cp.ready && info.Size() < cp.target {
 		return errors.New("accounting shrank before the initial history import completed")
@@ -531,6 +551,10 @@ func (a *historyArchive) importAccounting(ctx context.Context, source string) er
 		}
 		if err := a.saveBatch(ctx, cp, next, boundary, ready, rows); err != nil {
 			return err
+		}
+		if a.monitor != nil {
+			a.monitor.archive.records.Add(float64(len(rows)))
+			a.monitor.archive.checkpoint(current.Size(), next)
 		}
 		cp.offset, cp.boundary, cp.ready, cp.updated = next, boundary, ready, time.Now().Unix()
 	}
