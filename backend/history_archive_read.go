@@ -305,8 +305,14 @@ func (a *historyArchive) visitRecords(ctx context.Context, owner string, key his
 				return err
 			}
 			data, ok := blocks[ref.block]
-			if !ok {
-				data, err = a.readBlock(ref.block)
+			if !all {
+				data, err = a.readBlock(ref.block, &ref)
+				if err != nil {
+					return err
+				}
+				ref.offset = 0
+			} else if !ok {
+				data, err = a.readBlock(ref.block, nil)
 				if err != nil {
 					return err
 				}
@@ -333,7 +339,7 @@ func (a *historyArchive) visitRecords(ctx context.Context, owner string, key his
 	}
 }
 
-func (a *historyArchive) readBlock(path string) ([]byte, error) {
+func (a *historyArchive) readBlock(path string, single *archiveRecordRef) ([]byte, error) {
 	if !filepath.IsLocal(path) || filepath.Ext(path) != ".gz" {
 		return nil, errors.New("invalid history archive path")
 	}
@@ -348,8 +354,25 @@ func (a *historyArchive) readBlock(path string) ([]byte, error) {
 	}
 	defer gz.Close()
 	const maxBlock = archiveBatchBytes + maxAccountingRecord + 1
-	data, err := io.ReadAll(io.LimitReader(gz, maxBlock+1))
-	if err == nil && len(data) > maxBlock {
+	reader := &io.LimitedReader{R: gz, N: maxBlock + 1}
+	var data []byte
+	if single == nil {
+		data, err = io.ReadAll(reader)
+	} else {
+		// Keep just the requested line and its newline. Drain the rest so gzip
+		// still validates the checksum and the block size limit still applies.
+		if single.offset < 0 || single.length <= 0 || single.length > maxAccountingRecord || single.offset >= maxBlock-single.length {
+			return nil, errors.New("invalid execution reference in history archive")
+		}
+		if _, err = io.CopyN(io.Discard, reader, single.offset); err != nil {
+			return nil, err
+		}
+		data = make([]byte, single.length+1)
+		if _, err = io.ReadFull(reader, data); err == nil {
+			_, err = io.Copy(io.Discard, reader)
+		}
+	}
+	if err == nil && reader.N == 0 {
 		err = errors.New("history archive block exceeds the size limit")
 	}
 	return data, err

@@ -54,8 +54,51 @@ export function historyRecordLabel(record) {
 
 const executionSection = document.querySelector("#job-executions");
 const executionList = document.querySelector("#job-execution-list");
+const executionStatus = document.querySelector("#job-executions-status");
+
+async function fetchJobDetails(endpoint, signal, status) {
+  const response = await fetch(endpoint, { signal });
+  if (signal.aborted || !jobDetails.open) return;
+  if (response.status === 401) {
+    location.replace("/login");
+    return;
+  }
+  if (!response.ok) {
+    status.textContent = t(response.status === 409 ? "historyChanged" : response.status === 404 ? "jobDetailsMissing" : "jobDetailsFailed");
+    return;
+  }
+  const data = await response.json();
+  if (signal.aborted || !jobDetails.open) return;
+  return { data, sharing: response.headers.get("X-AgeUI-Job-Sharing") === "true" };
+}
+
+function enableExecutionList(endpoint, signal) {
+  const url = new URL(endpoint, location.href);
+  url.searchParams.set("records", "1");
+  executionSection.hidden = false;
+  executionSection.parentElement.hidden = false;
+  let loading = false;
+  async function load() {
+    if (!executionSection.open || loading) return;
+    loading = true;
+    executionStatus.textContent = t("jobDetailsLoading");
+    executionStatus.hidden = false;
+    try {
+      const result = await fetchJobDetails(url, signal, executionStatus);
+      if (!result || signal.aborted) return;
+      renderExecutions(result.data.records);
+      executionSection.removeEventListener("toggle", load);
+    } catch {
+      if (!signal.aborted && jobDetails.open) executionStatus.textContent = t("jobDetailsFailed");
+    } finally {
+      loading = false;
+    }
+  }
+  executionSection.addEventListener("toggle", load, { signal });
+}
 
 function renderExecutions(records) {
+  executionStatus.hidden = true;
   dismissTooltipWithin(executionList);
   executionSection.hidden = records.length === 0;
   if (records.length) executionSection.parentElement.hidden = false;
@@ -127,29 +170,18 @@ async function showJobDetails(job, trigger, endpoint) {
   jobDetails.showModal();
 
   try {
-    const response = await fetch(endpoint, { signal: request.signal });
-    if (request.signal.aborted || !jobDetails.open) return;
-    if (response.status === 401) {
-      location.replace("/login");
-      return;
-    }
-    if (!response.ok) {
-      jobDetailsStatus.textContent = t(response.status === 409 ? "historyChanged" : response.status === 404 ? "jobDetailsMissing" : "jobDetailsFailed");
-      return;
-    }
-    const details = await response.json();
-    if (request.signal.aborted || !jobDetails.open) return;
-    if (Array.isArray(details)) {
-      renderJobContext(job, details, currentUser.textContent);
+    const result = await fetchJobDetails(endpoint, request.signal, jobDetailsStatus);
+    if (!result || request.signal.aborted) return;
+    const details = result.data;
+    renderJobContext(job, details, currentUser.textContent);
+    if (job.status === "historyLastRecord") {
+      enableExecutionList(endpoint, request.signal);
+    } else {
       renderWaiting(job, details);
       if (job.status === "running" || job.status === "suspended") renderJobBinding(details, job.node);
-    } else {
-      renderJobContext(job, details.fields, currentUser.textContent);
-      renderExecutions(details.records);
     }
-    if (response.headers.get("X-AgeUI-Job-Sharing") === "true") {
-      const fields = Array.isArray(details) ? details : details.fields;
-      const submitted = fields.find(field => field.name === "submission_time")?.value ?? job.submission_time;
+    if (result.sharing) {
+      const submitted = details.find(field => field.name === "submission_time")?.value ?? job.submission_time;
       if (submitted) setShareTarget({ id: job.id, submission_time: String(submitted) });
     }
     jobDetailsStatus.textContent = "";

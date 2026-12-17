@@ -346,3 +346,81 @@ func TestArchiveEscapedBinding(t *testing.T) {
 	}
 	t.Fatalf("missing decoded command: %+v", details.Fields)
 }
+
+func BenchmarkHistoryCard(b *testing.B) {
+	ctx := context.Background()
+	dir := b.TempDir()
+	a, err := openHistoryArchive(ctx, metricsConfig{driver: "none", clusterID: "test"}, filepath.Join(dir, "archive"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer a.db.Close()
+	path := filepath.Join(dir, "accounting")
+	f, err := os.Create(path)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer f.Close()
+	// Each import adds a separate block with one ordinary job and 256 array tasks.
+	padding := strings.Repeat("x", 12<<10)
+	for batch := 0; batch < 12; batch++ {
+		for task := 0; task <= 256; task++ {
+			id := 1
+			if task == 0 {
+				id = 2 + batch
+			}
+			if _, err := fmt.Fprintf(f, "q:host:group:alice:job:%d:acct:0:1700000000:1700000001:%d:0:0:1%s%d:1:0:0:%s\n", id, 1700000002+batch, strings.Repeat(":", 22), batch*256+task, padding); err != nil {
+				b.Fatal(err)
+			}
+		}
+		if err := a.importAccounting(ctx, path); err != nil {
+			b.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		id      int64
+		records int
+	}{
+		{"single/full", 2, 1}, {"single/summary", 2, 0}, {"array/full", 1, 3072}, {"array/summary", 1, 0},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for range b.N {
+				d, err := a.details(ctx, "alice", historyJobKey{tc.id, 1700000000}, "", tc.records > 0)
+				if err != nil || len(d.Fields) == 0 || len(d.Records) != tc.records {
+					b.Fatalf("records=%d err=%v", len(d.Records), err)
+				}
+			}
+		})
+	}
+}
+
+func TestArchiveSingleRecordIntegrity(t *testing.T) {
+	a := historyArchive{dir: t.TempDir()}
+	path, err := a.writeBlock("2026-01", []byte("first\nsecond\nlast\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := archiveRecordRef{offset: 6, length: 6}
+	if data, err := a.readBlock(path, &ref); err != nil || string(data) != "second\n" {
+		t.Fatalf("got %q, %v", data, err)
+	}
+	for _, bad := range []archiveRecordRef{{offset: -1, length: 1}, {length: 1 << 60}, {offset: 1 << 60, length: 5}, {offset: 15, length: 6}} {
+		if _, err := a.readBlock(path, &bad); err == nil {
+			t.Fatalf("accepted invalid reference %+v", bad)
+		}
+	}
+	file := filepath.Join(a.dir, path)
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data[len(data)-8] ^= 1
+	if err := os.WriteFile(file, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.readBlock(path, &ref); err == nil {
+		t.Fatal("ignored gzip checksum failure after selected line")
+	}
+}

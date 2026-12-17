@@ -75,7 +75,7 @@ function render() {
   rows.replaceChildren(...(page?.jobs ?? []).map(job => {
     const row = document.createElement("tr");
     row.setAttribute("role", "row");
-    const params = new URLSearchParams({ submission_time: job.submission_time, cursor: page.snapshot_cursor, records: "1" });
+    const params = new URLSearchParams({ submission_time: job.submission_time, cursor: page.snapshot_cursor });
     const endpoint = `/api/jobs/history/${encodeURIComponent(job.id)}?${params}`;
     const details = jobDetailsButton(row, {
       ...job,
