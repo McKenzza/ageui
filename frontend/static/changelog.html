@@ -15,6 +15,17 @@
   <main class="api-docs" aria-labelledby="changelog-heading">
     <a href="/">Back to jobs</a>
     <h1 id="changelog-heading">Changelog</h1>
+    <section class="panel api-docs-section" aria-labelledby="release-v1.4.0">
+      <h2 id="release-v1.4.0">AgeUI v1.4.0</h2>
+      <p><time datetime="2026-12-17">December 17, 2026</time></p>
+      <ul>
+        <li>Run multiple API replicas with shared sessions and rate limits. PostgreSQL elects one backend to poll Grid Engine, collect metrics and import history. Another replica takes over if the leader fails.</li>
+        <li>Check frontend and backend liveness at /healthz. Use /api/readyz to route traffic to healthy API replicas in HA mode.</li>
+        <li>Enable Prometheus on each service with --prometheus-enable. Monitor HTTP requests, resource usage, LDAP, database pools, HA, Grid Engine snapshots, accounting imports, security events and HTTPS certificate expiry.</li>
+        <li>Import the AgeUI Operations dashboard into Grafana and use 14 Prometheus alert rules. The deployment guides include standalone and replicated configurations.</li>
+        <li>Existing standalone installations keep their defaults. HA and monitoring are opt-in. HA requires PostgreSQL 14 or newer. When history archiving is enabled in HA mode, all replicas need the same accounting source and shared archive directory.</li>
+      </ul>
+    </section>
     <section class="panel api-docs-section" aria-labelledby="release-v1.3.0">
       <h2 id="release-v1.3.0">AgeUI v1.3.0</h2>
       <p><time datetime="2026-12-16">December 16, 2026</time></p>
