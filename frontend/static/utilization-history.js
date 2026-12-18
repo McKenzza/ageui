@@ -475,12 +475,12 @@ export function updateUtilizationSelection(kind, names) {
 function openHistory(event) {
   if (dialog.open) return;
   opener = event.currentTarget;
-  view = opener.dataset.utilizationHistory;
+  view = opener.dataset.compare ?? opener.dataset.utilizationHistory;
   metric = metrics[view];
   jobsMetric.closest("label").hidden = view !== "queue_jobs";
   const saved = periods.get(view);
   period.value = saved?.value ?? day;
-  mode.value = saved?.mode ?? "sum";
+  mode.value = opener.dataset.compare ? "separate" : saved?.mode ?? "sum";
   linePage.replaceChildren();
   range = saved?.range;
   period.closest("label").hidden = false;
@@ -492,7 +492,7 @@ function openHistory(event) {
   loadSelectedRange();
 }
 
-for (const trigger of document.querySelectorAll("[data-utilization-history]")) {
+for (const trigger of document.querySelectorAll("[data-utilization-history], [data-compare]")) {
   trigger.addEventListener("click", openHistory);
 }
 

@@ -358,6 +358,48 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
+    if (new URLSearchParams(location.search).get("test") === "selection") {
+      get('[aria-controls="nodes-view"]').click();
+      await waitFor(() => get(".node-card"), "node selection fixture missing");
+      const cards = () => [...document.querySelectorAll(".node-card-trigger")];
+      const checked = () => document.querySelectorAll(".node-card-select:checked").length;
+      const only = get("#node-only-selected");
+      if (!sessionStorage.getItem("test-node-selection")) {
+        cards()[0].dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
+        cards()[2].dispatchEvent(new MouseEvent("click", { shiftKey: true }));
+        assert(checked() === 3 && !get("#node-details").open, "range selection failed");
+        get("#node-selection [data-clear-nodes]").click();
+        const search = get("#node-name-search");
+        search.value = "node1, node2.example.org";
+        search.dispatchEvent(new Event("input"));
+        assert(cards().length === 2 && !get("#node-name-menu").hidden, "comma search failed");
+        get("#node-select-all").click();
+        assert(checked() === 2 && get("#node-selected-slots").textContent.includes("11 / 48"), "selection summary failed");
+        only.click();
+        assert(!search.value && cards().length === 2, "show only selected failed");
+        sessionStorage.setItem("test-node-selection", "1");
+        location.reload();
+        return;
+      }
+      assert(only.checked && checked() === 2 && cards().length === 2, "node selection lost on reload");
+      get('[data-compare="node_cpu"]').click();
+      await waitFor(() => window.Chart.getChart(get("#utilization-history-plot canvas"))?.data.datasets.length === 2,
+        "comparison did not use both nodes");
+      get("#utilization-history .job-details-header button").click();
+      only.click();
+      get(".node-card-select").click();
+      get("#node-name-toggle").click();
+      assert(checked() === 1 && get("#node-name-menu input:checked").value === "node2.example.org", "node picker out of sync");
+      get("#node-events").click();
+      await waitFor(() => document.querySelector("#events-feed details"), "selected node events missing");
+      assert(!get("#events-node-selection").hidden && get("#events-feed").textContent.includes("node2") &&
+        !get("#events-feed").textContent.includes("node3"), "event node filter failed");
+      get('[aria-controls="nodes-view"]').click();
+      get("#reset-node-filters").click();
+      assert(!checked() && get("#node-selection").hidden, "selection reset failed");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (new URLSearchParams(location.search).get("test") === "zone") {
       get("#settings > summary").click();
       const trigger = get('[data-open-panel="timezone"]');

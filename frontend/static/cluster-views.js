@@ -1,3 +1,4 @@
+import { createNodeSelection } from "./node-selection.js";
 import { dateFormat } from "./time-zone.js";
 import { formatMemory } from "./memory-size.js";
 import { t } from "./i18n.js";
@@ -47,12 +48,14 @@ const savedArchitecture = readFilter(nodeArchitecture.id);
 if (savedArchitecture) nodeArchitecture.add(new Option(savedArchitecture, savedArchitecture, false, true));
 const resetQueueSearch = bindFilterSearch(queueSearch, updateQueueUsage);
 const resetNodeSearch = bindFilterSearch(nodeSearch, updateNodes);
+const nodeSelection = createNodeSelection(nodeSearch, resetNodeSearch, updateNodes);
 const updateQueueReset = bindFilterReset(document.querySelector("#reset-queue-filters"), () => {
   queuePicker.reset();
   resetQueueSearch();
   updateQueueUsage();
 });
 const updateNodeReset = bindFilterReset(document.querySelector("#reset-node-filters"), () => {
+  nodeSelection.reset();
   nodeQueuePicker.reset();
   selectedNodeAvailability.clear();
   saveSelection("node-availability", selectedNodeAvailability);
@@ -363,7 +366,7 @@ function updateQueueUsage() {
 }
 
 function updateNodes() {
-  updateNodeReset(nodeSearch.value !== "" || nodeArchitecture.value !== "" ||
+  updateNodeReset(nodeSelection.selected.size > 0 || nodeSearch.value !== "" || nodeArchitecture.value !== "" ||
     nodeQueuePicker.selected.size > 0 || selectedNodeAvailability.size > 0);
   if (nodeSnapshot !== undefined) {
     const extras = nodeSnapshot.extra_complexes ??
@@ -378,7 +381,7 @@ function updateNodes() {
     }
     nodeSortComplexes.hidden = !extras.length;
     nodeMetricPicker.update([...nodeMetricDefaults, "swap", ...extras.map(name => `extra:${name}`)]);
-    renderNodeCards(nodesPanel, nodeSnapshot, nodeQueuePicker, selectedNodeAvailability, nodeMetricPicker.selected);
+    renderNodeCards(nodesPanel, nodeSnapshot, nodeQueuePicker, selectedNodeAvailability, nodeMetricPicker.selected, nodeSelection);
   }
 }
 

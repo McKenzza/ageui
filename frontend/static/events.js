@@ -8,6 +8,8 @@ import { t } from "./i18n.js";
 
 const panel = document.querySelector("#events-view");
 const grouping = document.querySelector("#events-group");
+const selectedNodes = document.querySelector("#events-node-selection");
+let nodeScope;
 const eventType = document.querySelector("#events-type");
 const eventObject = document.querySelector("#events-object");
 const status = document.querySelector("#events-status");
@@ -147,7 +149,13 @@ function renderEvents() {
       .map((value, i) => units[i].format(value)).join(" ");
   }
   const content = document.createDocumentFragment();
+  if (nodeScope) selectedNodes.textContent = t("nodesSelected", { count: nodeScope.size }) + " ×";
   const visible = events.filter(event => {
+    if (nodeScope) {
+      const kind = eventTypes[event.kind]?.[0];
+      const host = kind === "node" ? event.object : kind === "queue" ? event.object.split("@")[1] : undefined;
+      if (!nodeScope.has(host)) return false;
+    }
     const key = dateKey(calendarDate(Date.parse(event.at)));
     return key >= from && key <= to;
   });
@@ -290,3 +298,15 @@ grouping.addEventListener("change", renderEvents);
 eventType.addEventListener("change", renderEvents);
 eventObject.addEventListener("input", renderEvents);
 updateRefresh();
+
+document.addEventListener("nodeevents", event => {
+  nodeScope = new Set(event.detail);
+  selectedNodes.hidden = false;
+  eventObject.value = eventType.value = "";
+  renderEvents();
+});
+selectedNodes.addEventListener("click", () => {
+  nodeScope = undefined;
+  selectedNodes.hidden = true;
+  renderEvents();
+});

@@ -47,6 +47,9 @@ function filteredNodes(panel, nodes, language, availabilityByName, queuePicker) 
   updateFilterOptions(architectureFilter, nodes.map(node => node.architecture), collator);
 
   const search = panel.querySelector("#node-name-search").value.trim().toLowerCase();
+  const names = search.includes(",") ? new Set(search.split(",").map(name => name.trim()).filter(Boolean)) : null;
+  const matches = name => names ? names.has(name.toLowerCase()) || names.has(shortNode(name).toLowerCase())
+    : name.toLowerCase().includes(search);
   const field = panel.querySelector("#node-sort-by").value;
   const complex = field.startsWith("extra:") ? field.slice(6) : "";
   const compareValues = complex ? new Intl.Collator(language, { numeric: true }).compare : collator.compare;
@@ -85,7 +88,7 @@ function filteredNodes(panel, nodes, language, availabilityByName, queuePicker) 
     }
   };
 
-  return nodes.filter(node => (!search || node.name.toLowerCase().includes(search)) &&
+  return nodes.filter(node => matches(node.name) &&
     (!architecture || node.architecture === architecture))
     .map(node => selectedQueues.size
       ? { ...node, queues: node.queues.filter(item => selectedQueues.has(queueName(item))) }
@@ -356,7 +359,7 @@ details.addEventListener("close", () => {
   nodeTopologyView = undefined;
 });
 
-export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailability, selectedMetrics) {
+export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailability, selectedMetrics, selection) {
   const language = document.documentElement.lang;
   const number = new Intl.NumberFormat(language);
   const loadNumber = new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -365,7 +368,8 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
   const fullNodes = new Map(snapshot.nodes.map(node => [node.name, node]));
   const stale = snapshot.stale || !snapshot.updated_at;
   const availabilityByName = new Map(snapshot.nodes.map(node => [node.name, nodeAvailability(node.queues, stale)]));
-  const matching = filteredNodes(panel, snapshot.nodes, language, availabilityByName, queuePicker);
+  const candidates = filteredNodes(panel, snapshot.nodes, language, availabilityByName, queuePicker);
+  const matching = selection.only() ? candidates.filter(node => selection.selected.has(node.name)) : candidates;
   const nodes = selectedAvailability.size
     ? matching.filter(node => selectedAvailability.has(availabilityByName.get(node.name)))
     : matching;
@@ -379,7 +383,10 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
       button.setAttribute("aria-pressed", String(selectedAvailability.has(state)));
       button.querySelector("strong").textContent = number.format(counts[state]);
     }
-    renderNodeUtilization(overview, nodes);
+    const available = selectedAvailability.size
+      ? candidates.filter(node => selectedAvailability.has(availabilityByName.get(node.name))) : candidates;
+    const selected = selection.update(available, nodes);
+    renderNodeUtilization(overview, selection.selected.size ? selected : nodes);
   }
   panel.querySelector(".node-filter-empty").hidden = !snapshot.nodes.length || nodes.length > 0;
   list.replaceChildren(...nodes.map(node => {
@@ -402,7 +409,16 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
     name.className = "node-card-name";
     name.textContent = shortNode(node.name);
     button.append(dot, name);
-    button.addEventListener("click", () => showNodeDetails(fullNode, snapshot));
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.className = "node-card-select";
+    check.checked = selection.selected.has(node.name);
+    check.setAttribute("aria-label", t("selectNodes") + " · " + node.name);
+    check.addEventListener("click", event => selection.toggle(node.name, event.shiftKey, check.className));
+    button.addEventListener("click", event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey) selection.toggle(node.name, event.shiftKey, button.className);
+      else showNodeDetails(fullNode, snapshot);
+    });
     heading.append(button);
     const header = document.createElement("div");
     header.className = "node-card-header";
@@ -421,7 +437,7 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
       warning.setAttribute("aria-hidden", "true");
       load.prepend(warning);
     }
-    header.append(heading, load);
+    header.append(heading, load, check);
     card.append(header);
 
     const slotsUsed = sumQueueSlots(node.queues, "used_slots");

@@ -435,10 +435,17 @@
           <div class="cluster-search-filter mobile-filter-wide">
             <label for="node-name-search" data-i18n="nodeName">Node name</label>
             <div class="filter-search">
-              <input id="node-name-search" type="search">
+              <input id="node-name-search" type="search" autocomplete="off" aria-controls="node-name-menu">
+              <button type="button" id="node-name-toggle" aria-controls="node-name-menu" aria-expanded="false" data-i18n-aria="selectNodes" aria-label="Select nodes">▾</button>
               <button type="button" class="filter-search-clear" data-i18n-aria="clearSearch" aria-label="Clear search" hidden>
                 <span class="semantic-icon icon-close" aria-hidden="true"></span>
               </button>
+              <div id="node-name-menu" class="queue-picker-menu" hidden>
+                <div class="queue-picker-options" role="group" data-i18n-aria="nodesTab" aria-label="Nodes"></div>
+                <p data-i18n="nodeNoMatches" hidden>No matching nodes.</p>
+                <button type="button" id="node-select-all" class="queue-picker-clear" data-i18n="selectMatchingNodes">Select all matches</button>
+                <button type="button" class="queue-picker-clear" data-clear-nodes data-i18n="clearNodes">Clear selection</button>
+              </div>
             </div>
           </div>
           <details id="node-queue-filter" class="queue-picker mobile-filter-wide" hidden>
@@ -493,6 +500,18 @@
                   data-i18n-aria="resetFilters" aria-label="Reset filters" aria-disabled="true">
             <span class="semantic-icon icon-eraser" aria-hidden="true"></span>
           </button>
+        </div>
+        <div id="node-selection" hidden>
+          <div class="node-selection-actions">
+            <strong id="node-selection-count" role="status"></strong>
+            <label><input type="checkbox" id="node-only-selected"> <span data-i18n="selectedNodesOnly">Show selected only</span></label>
+            <span id="node-selected-slots"></span>
+            <button type="button" data-compare="node_cpu" data-i18n="compareCPU">Compare CPU</button>
+            <button type="button" data-compare="node_ram" data-i18n="compareRAM">Compare RAM</button>
+            <button type="button" id="node-events" data-i18n="eventsTab">Events</button>
+            <button type="button" data-clear-nodes data-i18n="clearNodes">Clear selection</button>
+          </div>
+          <div id="node-chips"></div>
         </div>
         <p class="catalog-status" role="status"></p>
         <p class="node-filter-empty" role="status" hidden data-i18n="nodeNoMatches">No nodes match the filters.</p>
@@ -568,6 +587,7 @@
           </label>
           <label><span data-i18n="eventsObject">Object</span><input id="events-object" type="search"></label>
         </div>
+        <button type="button" id="events-node-selection" hidden></button>
         <div class="events-options">
           <p class="calendar-range-status" id="events-calendar-status" role="status"></p>
           <label><input id="events-group" type="checkbox" checked> <span data-i18n="eventsGroup">Group related events</span></label>
