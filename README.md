@@ -11,6 +11,8 @@ A web interface for Grid Engine users with OpenLDAP sign-in.
 
 In **Nodes** and **Queues**, click ☆ to pin an item at the top or ★ to unpin it. Filters still apply to all items. Pinned and unpinned items follow the selected sort order within each group. Resetting filters preserves favorites. SQLite and PostgreSQL store favorites per cluster and user. Without a database the browser stores favorites per user.
 
+Use the bookmark next to Reset to save the current filters separately for active jobs, history, queues, nodes, events and reports. Click a name to apply it, ☆ to set a default or ⋮ to rename, replace or delete it. Reset keeps saved sets. Relative periods are recalculated on use. Reports still require **Show report**. Defaults apply on a fresh page when no session state has been restored. With a database, sets follow your profile across devices. Otherwise they stay in the current browser for that user and cluster.
+
 In **Nodes**, select hosts from the node name list or use the checkboxes on cards. Paste comma-separated exact names and press Enter to select matches. Ctrl-click (⌘-click on macOS) toggles a host and Shift-click selects a range in the current order. A regular click opens details. Enable **Show selected only** to hide other cards. Resource totals, CPU and RAM comparisons and the Events shortcut use selected hosts matching the active filters. The selection survives a tab reload.
 
 Choose **Time zone** in the user menu. AgeUI defaults to the browser’s time zone. The page reloads after a change. Calendars, details, events, charts and reports use the selected zone. With SQLite or PostgreSQL the preference follows the user across devices on the same cluster. Without a database each browser stores a separate choice for each user.

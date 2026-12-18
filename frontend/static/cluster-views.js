@@ -1,3 +1,4 @@
+import { mountFilterSets, field, selection } from "./filter-sets.js";
 import { favoriteButton, favoriteOrder } from "./favorites.js";
 import { createNodeSelection } from "./node-selection.js";
 import { dateFormat } from "./time-zone.js";
@@ -47,12 +48,12 @@ const selectedNodeAvailability = readSelection("node-availability");
 const nodeArchitecture = nodesPanel.querySelector("#node-architecture-filter");
 const savedArchitecture = readFilter(nodeArchitecture.id);
 if (savedArchitecture) nodeArchitecture.add(new Option(savedArchitecture, savedArchitecture, false, true));
-const resetQueueSearch = bindFilterSearch(queueSearch, updateQueueUsage);
-const resetNodeSearch = bindFilterSearch(nodeSearch, updateNodes);
-const nodeSelection = createNodeSelection(nodeSearch, resetNodeSearch, updateNodes);
+const setQueueSearch = bindFilterSearch(queueSearch, updateQueueUsage);
+const setNodeSearch = bindFilterSearch(nodeSearch, updateNodes);
+const nodeSelection = createNodeSelection(nodeSearch, setNodeSearch, updateNodes);
 const updateQueueReset = bindFilterReset(document.querySelector("#reset-queue-filters"), () => {
   queuePicker.reset();
-  resetQueueSearch();
+  setQueueSearch();
   updateQueueUsage();
 });
 const updateNodeReset = bindFilterReset(document.querySelector("#reset-node-filters"), () => {
@@ -62,7 +63,7 @@ const updateNodeReset = bindFilterReset(document.querySelector("#reset-node-filt
   saveSelection("node-availability", selectedNodeAvailability);
   nodeArchitecture.value = "";
   saveFilter(nodeArchitecture.id, "");
-  resetNodeSearch();
+  setNodeSearch();
   updateNodes();
 });
 const params = new URLSearchParams(location.search);
@@ -423,6 +424,49 @@ document.addEventListener("languagechange", () => {
   refreshQueueDetails();
   for (const panel of catalogs.keys()) renderCatalogStatus(panel);
 });
+
+function sortField(select) {
+  const binding = field(select, true);
+  function write([value]) {
+    // Complexes arrive with the first snapshot, after the profile.
+    if (!nodeSnapshot && select === nodeSortComplexes.parentElement && value?.startsWith("extra:")) {
+      nodeSortComplexes.replaceChildren(new Option(value.slice(6), value));
+    }
+    binding.write([value]);
+  }
+  const saved = readFilter(select.id);
+  if (saved) write([saved]);
+  select.addEventListener("change", () => saveFilter(select.id, select.value));
+  return { read: binding.read, write };
+}
+
+mountFilterSets("queues", document.querySelector("#reset-queue-filters"), {
+  search: { read: () => [queueSearch.value], write: ([value]) => setQueueSearch(value) },
+  queues: selection("queue-list", queuePicker.selected),
+  sort: sortField(queueSortBy),
+  order: sortField(queueSortOrder),
+}, updateQueueUsage);
+
+mountFilterSets("nodes", document.querySelector("#reset-node-filters"), {
+  search: { read: () => [nodeSearch.value], write: ([value]) => setNodeSearch(value) },
+  queues: selection("node-queue", nodeQueuePicker.selected),
+  status: selection("node-availability", selectedNodeAvailability),
+  nodes: selection("selected-nodes", nodeSelection.selected),
+  only: field(document.querySelector("#node-only-selected"), true),
+  architecture: {
+    read: () => [nodeArchitecture.value],
+    write([value = ""]) {
+      if (value && ![...nodeArchitecture.options].some(option => option.value === value)) {
+        nodeArchitecture.add(new Option(value, value));
+      }
+      nodeArchitecture.value = value;
+      saveFilter(nodeArchitecture.id, value);
+    },
+  },
+  sort: sortField(document.querySelector("#node-sort-by")),
+  order: sortField(document.querySelector("#node-sort-order")),
+  metrics: selection("node-card-metrics", nodeMetricPicker.selected, [""]),
+}, updateNodes);
 
 const initialPanel = pendingDetails?.panel.id || readFilter("cluster-view");
 updatePageTitle();

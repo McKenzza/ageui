@@ -1,9 +1,10 @@
+import { mountFilterSets, field } from "./filter-sets.js";
 import { dateFormat, calendarDate } from "./time-zone.js";
 import { attachEventLoad } from "./event-load.js";
 import { eventLevel, eventTypes, groupRecoveries } from "./event-types.js";
 import { shortNode } from "./host-name.js";
 import { queueStatus } from "./node-cards.js";
-import { dateKey, mountDateRangeCalendar } from "./date-range-calendar.js";
+import { dateKey, calendarField, mountDateRangeCalendar } from "./date-range-calendar.js";
 import { t } from "./i18n.js";
 
 const panel = document.querySelector("#events-view");
@@ -15,7 +16,6 @@ const eventObject = document.querySelector("#events-object");
 const status = document.querySelector("#events-status");
 const feed = document.querySelector("#events-feed");
 
-let dateRange = {};
 let events = [];
 let statusKey = "";
 let loading = false;
@@ -134,8 +134,8 @@ function renderEvents() {
   const language = document.documentElement.lang;
   const dayFormat = dateFormat(language, { dateStyle: "long" });
   const timeFormat = dateFormat(language, { timeStyle: "medium" });
-  const from = dateRange.from ? dateKey(dateRange.from) : -Infinity;
-  const to = dateRange.to ? dateKey(dateRange.to) : Infinity;
+  const from = eventCalendar.from ? dateKey(eventCalendar.from) : -Infinity;
+  const to = eventCalendar.to ? dateKey(eventCalendar.to) : Infinity;
   const query = eventObject.value.trim().toLowerCase();
   const expanded = new Set([...feed.querySelectorAll("details[open]")].map(row => row.dataset.eventKey));
   lifetime?.abort();
@@ -289,24 +289,37 @@ new MutationObserver(updateRefresh).observe(panel, { attributes: true, attribute
 document.addEventListener("visibilitychange", updateRefresh);
 document.addEventListener("languagechange", renderEvents);
 document.addEventListener("themechange", renderEvents);
-dateRange = mountDateRangeCalendar(document.querySelector("#events-calendar"),
-  document.querySelector("#events-calendar-status"), "eventsDate", range => {
-    dateRange = range;
-    renderEvents();
-  }, { preset: "week" });
+const eventCalendar = mountDateRangeCalendar(document.querySelector("#events-calendar"),
+  document.querySelector("#events-calendar-status"), "eventsDate", renderEvents, { preset: "week" });
 grouping.addEventListener("change", renderEvents);
 eventType.addEventListener("change", renderEvents);
 eventObject.addEventListener("input", renderEvents);
 updateRefresh();
 
 document.addEventListener("nodeevents", event => {
-  nodeScope = new Set(event.detail);
-  selectedNodes.hidden = false;
+  setScope(event.detail);
   eventObject.value = eventType.value = "";
   renderEvents();
 });
 selectedNodes.addEventListener("click", () => {
-  nodeScope = undefined;
-  selectedNodes.hidden = true;
+  setScope([]);
   renderEvents();
+});
+
+function setScope(nodes) {
+  nodeScope = nodes.length ? new Set(nodes) : undefined;
+  selectedNodes.hidden = !nodeScope;
+}
+
+mountFilterSets("events", panel.querySelector(".history-filters"), {
+  type: field(eventType),
+  object: field(eventObject),
+  grouped: field(grouping),
+  nodes: { read: () => [...(nodeScope ?? [])].sort(), write: setScope },
+  range: calendarField(eventCalendar),
+}, () => {}, () => {
+  setScope([]);
+  eventObject.value = eventType.value = "";
+  grouping.checked = true;
+  eventCalendar.setRange({ preset: "week" });
 });

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -68,6 +69,23 @@ func TestProfileAPI(t *testing.T) {
 				return w.Body.String()
 			}
 			request("GET", "", "", "", 401)
+			defer func() { _, _ = s.db.Exec("DELETE FROM ageui_filter_sets WHERE cluster_id=$1", cfg.clusterID) }()
+			sets := "user=alice&scope=jobs&revision=0&filters=" + url.QueryEscape(`[{"name":"Build","default":true,"values":{"queue":["batch.q","gpu.q"]}}]`)
+			request("POST", "session", "", sets, 403)
+			request("POST", "session", localOrigin, strings.Replace(sets, "alice", "bob", 1), 400)
+			request("POST", "session", localOrigin, strings.Replace(sets, "jobs", "unknown", 1), 400)
+			request("POST", "session", localOrigin, sets, 204)
+			request("POST", "session", localOrigin, sets, 409)
+			if saved := request("GET", "session", "", "", 200); !strings.Contains(saved, `"jobs":{"revision":1`) || !strings.Contains(saved, "batch.q") {
+				t.Fatalf("missing filters: %s", saved)
+			}
+			if other, err := s.filterSets(context.Background(), "bob"); err != nil || len(other) != 0 {
+				t.Fatal("filters leaked")
+			}
+			request("POST", "session", localOrigin, "user=alice&scope=jobs&revision=1&filters=%5B%5D", 204)
+			if strings.Contains(request("GET", "session", "", "", 200), "batch.q") {
+				t.Fatal("filters not removed")
+			}
 			const pin = "user=alice&kind=node&name=node1.example.org&favorite=1"
 			request("POST", "session", "", pin, 403)
 			request("POST", "session", localOrigin, pin, 204)

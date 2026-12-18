@@ -1,7 +1,8 @@
+import { mountFilterSets, formFields, field } from "./filter-sets.js";
 import { dateFormat, dayStart } from "./time-zone.js";
 import { openReport } from "./reports.js";
 import { shortNode } from "./host-name.js";
-import { dateKey, mountDateRangeCalendar } from "./date-range-calendar.js";
+import { dateKey, savedCalendarDate, calendarField, mountDateRangeCalendar } from "./date-range-calendar.js";
 import { readFilter, saveFilter } from "./filter-state.js";
 import { bindFilterReset } from "./filter-picker.js";
 import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
@@ -43,7 +44,6 @@ let archiveStatus;
 let archiveDisabled = false;
 let archiveStatusPending = false;
 
-let dateRange;
 let historyFilterTimer;
 let appliedFilters = new URLSearchParams();
 let page;
@@ -256,15 +256,6 @@ function historyRequestParams() {
   return params;
 }
 
-function savedCalendarDate(value) {
-  if (!/^\d{8}$/.test(value ?? "")) return undefined;
-  const year = Number(value.slice(0, 4));
-  const month = Number(value.slice(4, 6));
-  const day = Number(value.slice(6, 8));
-  const date = new Date(year, month - 1, day);
-  return dateKey(date) === Number(value) ? date : undefined;
-}
-
 const updateHistoryReset = bindFilterReset(document.querySelector("#history-clear-filters"), () => {
   filtersForm.reset();
   applyHistoryFilters();
@@ -283,10 +274,14 @@ function updateHistoryFilters(values) {
   }
 }
 
-function applyHistoryFilters() {
+function storeHistoryFilters() {
   clearTimeout(historyFilterTimer);
   updateHistoryFilters(new FormData(filtersForm));
   saveFilter("history-filters", appliedFilters.toString());
+}
+
+function applyHistoryFilters() {
+  storeHistoryFilters();
   void resetHistory(loadedSnapshot);
 }
 
@@ -417,9 +412,8 @@ const initialRange = savedRange.has("preset")
   ? { preset: savedRange.get("preset") }
   : savedFrom && savedTo && savedFrom <= savedTo ? { from: savedFrom, to: savedTo }
   : storedRange === "all" ? {} : { preset: "days30" };
-dateRange = mountDateRangeCalendar(calendar, document.querySelector("#history-calendar-status"),
+const dateRange = mountDateRangeCalendar(calendar, document.querySelector("#history-calendar-status"),
   "historyCalendarDates", range => {
-    dateRange = range;
     const saved = new URLSearchParams();
     if (range.preset) saved.set("preset", range.preset);
     else if (range.from && range.to) {
@@ -427,7 +421,7 @@ dateRange = mountDateRangeCalendar(calendar, document.querySelector("#history-ca
       saved.set("to", String(dateKey(range.to)));
     }
     saveFilter("history-date-range", saved.toString() || "all");
-    void resetHistory(loadedSnapshot);
+    if (!history.hidden) void resetHistory(loadedSnapshot);
   }, initialRange);
 
 const savedFilters = new URLSearchParams(readFilter("history-filters"));
@@ -435,4 +429,10 @@ for (const control of filtersForm.elements) {
   if (control.name) control.value = savedFilters.get(control.name) ?? "";
 }
 updateHistoryFilters(new FormData(filtersForm));
+mountFilterSets("history", document.querySelector("#history-clear-filters"), {
+  ...formFields(filtersForm),
+  limit: field(limit),
+  range: calendarField(dateRange, storeHistoryFilters),
+});
+
 if (readFilter("jobs-view") === "history") showHistory(true);

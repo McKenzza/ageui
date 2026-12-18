@@ -22,15 +22,21 @@ func profileLocation(name string) (*time.Location, error) {
 
 func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner string) {
 	profile := struct {
-		Favorites  *favorites `json:"favorites,omitempty"`
-		User       string     `json:"user"`
-		Zone       string     `json:"timezone"`
-		Persistent bool       `json:"persistent"`
-	}{User: owner, Persistent: a.shares != nil}
+		FilterSets *map[string]filterCollection `json:"filterSets,omitempty"`
+		Cluster    string                       `json:"cluster"`
+		Favorites  *favorites                   `json:"favorites,omitempty"`
+		User       string                       `json:"user"`
+		Zone       string                       `json:"timezone"`
+		Persistent bool                         `json:"persistent"`
+	}{Cluster: a.clusterID, User: owner, Persistent: a.shares != nil}
 	if r.Method == http.MethodPost {
-		r.Body = http.MaxBytesReader(w, r.Body, 2048)
+		r.Body = http.MaxBytesReader(w, r.Body, 104<<10)
 		if r.ParseForm() != nil || r.PostForm.Get("user") != owner {
 			writeError(w, 400, "invalid_profile", "Некорректный профиль.")
+			return
+		}
+		if r.PostForm.Has("filters") {
+			a.saveFilterSets(w, r, owner)
 			return
 		}
 		if r.PostForm.Has("favorite") {
@@ -57,6 +63,9 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 			return
 		}
 		if r.Method == http.MethodGet {
+			if sets, err := s.filterSets(ctx, owner); err == nil {
+				profile.FilterSets = &sets
+			}
 			// A missing grant for favorites must not disable time zone preferences.
 			if saved, err := s.favorites(ctx, owner); err == nil {
 				profile.Favorites = saved

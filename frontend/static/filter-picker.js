@@ -17,9 +17,9 @@ export function bindFilterSearch(input, onChange) {
     input.toggleAttribute("data-filter-active", input.value.trim() !== "");
   }
 
-  function reset() {
-    input.value = "";
-    saveFilter(input.id, "");
+  function setSearch(value = "") {
+    input.value = value;
+    saveFilter(input.id, value);
     sync();
   }
 
@@ -32,10 +32,10 @@ export function bindFilterSearch(input, onChange) {
   });
   clear.addEventListener("click", () => {
     input.focus();
-    reset();
+    setSearch();
     onChange();
   });
-  return reset;
+  return setSearch;
 }
 
 export function updateFilterOptions(select, values, collator) {

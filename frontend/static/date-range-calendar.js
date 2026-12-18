@@ -158,3 +158,29 @@ export function mountDateRangeCalendar(container, calendarStatus, headingKey, on
     setRange,
   };
 }
+
+export function savedCalendarDate(value) {
+  if (!/^\d{8}$/.test(value ?? "")) return undefined;
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(4, 6));
+  const day = Number(value.slice(6, 8));
+  const date = new Date(year, month - 1, day);
+  return dateKey(date) === Number(value) ? date : undefined;
+}
+
+export function calendarField(calendar, beforeChange = () => {}) {
+  return {
+    read: () => calendar.preset ? [calendar.preset] : calendar.from
+      ? [String(dateKey(calendar.from)), String(dateKey(calendar.to))] : [],
+    write(values) {
+      beforeChange();
+      if (values.length === 1 && presetRange(values[0], calendarDate()).length) {
+        calendar.setRange({ preset: values[0] });
+        return;
+      }
+      const from = savedCalendarDate(values[0]);
+      const to = savedCalendarDate(values[1]);
+      calendar.setRange(from && to && from <= to ? { from, to } : {});
+    },
+  };
+}

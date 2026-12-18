@@ -1,3 +1,4 @@
+import { mountFilterSets, selection } from "./filter-sets.js";
 import { dateFormat } from "./time-zone.js";
 import { executionDownload } from "./execution-report.js";
 import { shortNode } from "./host-name.js";
@@ -29,7 +30,7 @@ const nodeFilter = createFilterPicker(document.querySelector("#node-filter"), re
   storageName: "job-node",
 });
 const jobSearch = document.querySelector("#job-name-search");
-const resetJobSearch = bindFilterSearch(jobSearch, render);
+const setJobSearch = bindFilterSearch(jobSearch, render);
 const slotsFilter = createFilterPicker(document.querySelector("#job-slots-filter"), render, {
   allLabel: "allSlots", selectedLabel: "jobSlotCountsSelected", numeric: true,
   storageName: "job-slots-filter",
@@ -324,7 +325,7 @@ function clearJobFilters() {
   selectedStatuses.clear();
   saveSelection("job-status", selectedStatuses);
   nodeFilter.reset();
-  resetJobSearch();
+  setJobSearch();
   slotsFilter.reset();
 }
 
@@ -604,6 +605,14 @@ logoutForm.addEventListener("submit", async event => {
     cancelLogout.disabled = false;
   }
 });
+
+mountFilterSets("jobs", document.querySelector("#reset-job-filters"), {
+  search: { read: () => [jobSearch.value], write: ([value]) => setJobSearch(value) },
+  status: selection("job-status", selectedStatuses),
+  queue: selection("job-queue", queueFilter.selected),
+  node: selection("job-node", nodeFilter.selected),
+  slots: selection("job-slots-filter", slotsFilter.selected),
+}, render);
 
 updateRefreshClock();
 refreshJobs();

@@ -15,7 +15,8 @@ const job = {
   submission_time: 1700000000, end_time: 1700000200, failed: 0, exit_status: 0,
 };
 
-const localFavorites = location.search.includes("local-favorites");
+const localFavorites = location.search.includes("local-");
+const filterSets = JSON.parse(sessionStorage.getItem("test-sets") || "{}");
 const fixtureFavorites = JSON.parse(sessionStorage.getItem("test-favorites") || '{"node":[],"queue":[]}');
 const fixtureZone = sessionStorage.getItem("profile-fixture") || "";
 const realFetch = window.fetch.bind(window);
@@ -26,6 +27,14 @@ window.fetch = async (input, options) => {
     case "/api/profile":
       if (options?.method === "POST") {
         if (options.body.get("user") !== "alice") return new Response(null, {status:400});
+        if (options.body.has("filters")) {
+          const scope = options.body.get("scope");
+          const revision = filterSets[scope]?.revision ?? 0;
+          if (localFavorites || revision !== Number(options.body.get("revision"))) return new Response(null, {status:409});
+          filterSets[scope] = { revision: revision + 1, items: JSON.parse(options.body.get("filters")) };
+          sessionStorage.setItem("test-sets", JSON.stringify(filterSets));
+          return new Response(null, {status:204});
+        }
         if (options.body.has("favorite")) {
           if (localFavorites) return new Response(null, {status:503});
           const kind = options.body.get("kind");
@@ -39,7 +48,7 @@ window.fetch = async (input, options) => {
         }
         sessionStorage.setItem("profile-fixture", options.body.get("timezone"));
       }
-      return Response.json({ user: "alice", timezone: fixtureZone, persistent: !localFavorites, favorites: fixtureFavorites });
+      return Response.json({ user: "alice", timezone: fixtureZone, persistent: !localFavorites, filterSets, favorites: fixtureFavorites });
     case "/api/events":
       if (searchParams.has("node")) {
         if (searchParams.get("node") === "missing") return new Response(null, {status:503});
@@ -371,6 +380,84 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
+    if (location.search.endsWith("sets")) {
+      const reload = sessionStorage.getItem("test-sets-reload");
+      for (const [scope, selector] of Object.entries({
+        jobs: "#job-name-search", history: "#history-filters [name=q]", nodes: "#node-name-search",
+        queues: "#queue-name-search", events: "#events-object", reports: "#report-form [name=q]",
+      })) {
+        if (scope === "history") get("#show-job-history").click();
+        else get('[aria-controls="' + (scope === "jobs" ? "my-jobs" : scope) + '-view"]').click();
+        const field = get(selector);
+        const menu = get("#" + scope + "-filter-sets");
+        const open = () => get('[aria-controls="' + menu.id + '"]').click();
+        const row = () => menu.querySelector(".filter-set-row");
+        const submit = () => menu.querySelector(":scope > button").click();
+        if (!reload) {
+          if (scope === "nodes") {
+            await waitFor(() => get('#node-sort-by option[value="extra:gpu"]'), "missing node complex");
+            get("#node-sort-by").value = "extra:gpu";
+            get("#node-architecture-filter").value = "lx-arm64";
+          }
+          field.value = scope;
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+          if (scope === "history") get('#history-calendar [data-calendar-preset="week"]').click();
+          open();
+          assert(!row(), "sets not scoped to tab");
+          submit();
+          menu.querySelector("input").value = "<b>demo</b>";
+          submit();
+          await waitFor(row, "filter set save failed " + scope);
+          assert(!row().querySelector("b"), "name rendered as HTML");
+          row().firstChild.click();
+          await waitFor(() => row().firstChild.getAttribute("aria-pressed") === "true", "default not set");
+          menu.hidePopover();
+        } else {
+          assert(field.value === scope, "missing default " + scope);
+          if (scope === "nodes") {
+            assert(get("#node-sort-by").value === "extra:gpu" && get("#node-architecture-filter").value === "lx-arm64",
+              "dynamic options lost on reload");
+          }
+          field.value = "";
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+          if (scope === "history") get('#history-calendar [data-calendar-preset="today"]').click();
+          open();
+          row().children[1].click();
+          assert(field.value === scope, "saved filter not applied " + scope);
+          if (scope === "history") assert(get('#history-calendar [data-calendar-preset="week"]').getAttribute("aria-pressed") === "true", "relative dates lost");
+          open();
+          row().lastChild.click();
+          submit();
+          menu.querySelector("input").value = "renamed";
+          submit();
+          await waitFor(() => row()?.textContent.includes("renamed"), "rename failed");
+          menu.hidePopover();
+          field.value = "updated";
+          open();
+          row().lastChild.click();
+          menu.querySelectorAll("button")[1].click();
+          submit();
+          await waitFor(row, "update failed");
+          field.value = "";
+          row().children[1].click();
+          assert(field.value === "updated", "updated values not restored");
+          open();
+          row().lastChild.click();
+          menu.querySelectorAll("button")[2].click();
+          submit();
+          await waitFor(() => !menu.hasAttribute("aria-busy") && !row(), "delete failed");
+          menu.hidePopover();
+        }
+      }
+      if (!reload) {
+        sessionStorage.removeItem("ageui.filters");
+        sessionStorage.setItem("test-sets-reload", "1");
+        location.reload();
+        return;
+      }
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (location.search.includes("favorites")) {
       const reload = sessionStorage.getItem("test-pins-reload");
       for (const [kind, name] of [["node", "node2.example.org"], ["queue", "unavailable.q"]]) {

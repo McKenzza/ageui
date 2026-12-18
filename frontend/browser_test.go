@@ -44,6 +44,7 @@ func TestHistoryInBrowser(t *testing.T) {
 		width      int
 	}{
 		{"500", "/", 500}, {"1366", "/", 1366}, {"filter reload", "/?test=filter-reload", 1366},
+		{"sets", "/?test=sets", 1366}, {"local sets", "/?test=local-sets", 500},
 		{"favorites", "/?test=favorites", 1366}, {"local favorites", "/?test=local-favorites", 500},
 		{"node selection", "/?test=selection", 1366}, {"profile zone", "/?test=zone", 500}, {"archive report", "/?test=archive", 500}, {"queue link", "/?queue=compute.q&source=events", 1366}, {"node link", "/?node=node1.example.org&source=events", 500},
 	} {

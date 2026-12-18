@@ -1905,3 +1905,37 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .favorite-button[aria-busy="true"] { cursor: progress; }
 .favorite-button:disabled { cursor: default; opacity: .5; }
 .favorite-error { color: var(--error-text); }
+
+.filter-set-actions { display: flex; align-items: center; gap: .35rem; justify-self: end; }
+.filter-bookmark .semantic-icon::before { content: "\f02e"; }
+.filter-bookmark:not([data-filter-active]) .semantic-icon::before { content: "\f097"; }
+.filter-bookmark[data-filter-active] { color: var(--utilization-history-line); background: var(--selected); }
+.filter-sets {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: .55rem;
+  inline-size: min(22rem, 100vw - 1rem);
+  max-block-size: min(24rem, 80dvh);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--field-border);
+  border-radius: .65rem;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 8px 24px #10204026;
+}
+.filter-sets:popover-open { display: grid; gap: .3rem; }
+.filter-sets strong { padding: .35rem .5rem; border-bottom: 1px solid var(--divider); }
+.filter-sets input { min-width: 0; width: 100%; }
+.filter-sets button { padding: .45rem; color: var(--text); background: transparent; text-align: start; border: 0; }
+.filter-sets button:hover, .filter-sets button[aria-pressed=true] { background: var(--selected); }
+.filter-sets > button:first-of-type { color: var(--utilization-history-line); font-weight: 600; }
+.filter-set-row { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr) 2.25rem; }
+.filter-set-row button { white-space: normal; overflow-wrap: anywhere; }
+.filter-set-row button:not(:nth-child(2)) { text-align: center; font-size: 1.2rem; }
+.filter-set-row button:first-child[aria-pressed=true] { color: #b57400; background: transparent; }
+.filter-sets [role=alert] { color: var(--error-text); }
+.filter-sets [role=alert]:empty { display: none; }
+.filter-sets[aria-busy=true] { opacity: .7; pointer-events: none; }
+#report-form .filter-set-actions .icon-button { inline-size: 2.25rem; }

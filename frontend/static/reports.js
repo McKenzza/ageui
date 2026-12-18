@@ -1,5 +1,6 @@
+import { mountFilterSets, formFields } from "./filter-sets.js";
 import { calendarDate, timeZone } from "./time-zone.js";
-import { mountDateRangeCalendar } from "./date-range-calendar.js";
+import { calendarField, mountDateRangeCalendar } from "./date-range-calendar.js";
 import { choosePDF } from "./pdf-options.js";
 import { t } from "./i18n.js";
 import { jobCell } from "./jobs.js";
@@ -191,3 +192,8 @@ download.addEventListener("click", async () => {
   }
 });
 document.addEventListener("languagechange", render);
+
+mountFilterSets("reports", form.querySelector('[type="reset"]'), {
+  ...formFields(form),
+  range: calendarField(calendar),
+});
