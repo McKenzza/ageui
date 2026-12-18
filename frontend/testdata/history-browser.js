@@ -15,6 +15,8 @@ const job = {
   submission_time: 1700000000, end_time: 1700000200, failed: 0, exit_status: 0,
 };
 
+const localFavorites = location.search.includes("local-favorites");
+const fixtureFavorites = JSON.parse(sessionStorage.getItem("test-favorites") || '{"node":[],"queue":[]}');
 const fixtureZone = sessionStorage.getItem("profile-fixture") || "";
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, options) => {
@@ -24,9 +26,20 @@ window.fetch = async (input, options) => {
     case "/api/profile":
       if (options?.method === "POST") {
         if (options.body.get("user") !== "alice") return new Response(null, {status:400});
+        if (options.body.has("favorite")) {
+          if (localFavorites) return new Response(null, {status:503});
+          const kind = options.body.get("kind");
+          const name = options.body.get("name");
+          const saved = new Set(fixtureFavorites[kind]);
+          if (options.body.get("favorite") === "1") saved.add(name);
+          else saved.delete(name);
+          fixtureFavorites[kind] = [...saved];
+          sessionStorage.setItem("test-favorites", JSON.stringify(fixtureFavorites));
+          return new Response(null, {status:204});
+        }
         sessionStorage.setItem("profile-fixture", options.body.get("timezone"));
       }
-      return Response.json({ user: "alice", timezone: fixtureZone, persistent: true });
+      return Response.json({ user: "alice", timezone: fixtureZone, persistent: !localFavorites, favorites: fixtureFavorites });
     case "/api/events":
       if (searchParams.has("node")) {
         if (searchParams.get("node") === "missing") return new Response(null, {status:503});
@@ -358,6 +371,42 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
+    if (location.search.includes("favorites")) {
+      const reload = sessionStorage.getItem("test-pins-reload");
+      for (const [kind, name] of [["node", "node2.example.org"], ["queue", "unavailable.q"]]) {
+        const panel = "#" + kind + "s-view";
+        get('[aria-controls="' + kind + 's-view"]').click();
+        const star = () => document.querySelector(panel + ' [data-favorite="' + name + '"]');
+        const first = () => get(panel + " [data-favorite]").dataset.favorite;
+        await waitFor(star, "missing favorite control");
+        if (!reload) {
+          star().click();
+          await waitFor(() => first() === name && star().getAttribute("aria-pressed") === "true", "favorite not pinned");
+          assert(!get("#" + kind + "-details").open && !get(".node-card-select").checked, "pin opened details or selected card");
+          const sort = get("#" + kind + "-sort-order");
+          sort.value = "desc";
+          sort.dispatchEvent(new Event("change", { bubbles: true }));
+          assert(first() === name, "descending order displaced a favorite");
+        } else {
+          assert(first() === name && star().getAttribute("aria-pressed") === "true", "favorite lost on refresh");
+          const search = get("#" + kind + "-name-search");
+          search.value = "no-matches";
+          search.dispatchEvent(new Event("input"));
+          assert(!star(), "pinned object ignored search");
+          get("#reset-" + kind + "-filters").click();
+          assert(first() === name, "reset cleared favorites");
+          star().click();
+          await waitFor(() => star().getAttribute("aria-pressed") === "false", "could not unpin");
+        }
+      }
+      if (!reload) {
+        sessionStorage.setItem("test-pins-reload", "1");
+        location.reload();
+        return;
+      }
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (new URLSearchParams(location.search).get("test") === "selection") {
       get('[aria-controls="nodes-view"]').click();
       await waitFor(() => get(".node-card"), "node selection fixture missing");

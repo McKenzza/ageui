@@ -9,6 +9,8 @@ A web interface for Grid Engine users with OpenLDAP sign-in.
 - **Nodes** lists the execution hosts configured in Grid Engine.
 - **Reports** shows jobs, execution records, run hours and CPU hours by period and queue. With history archiving enabled, select **Generate report** in History or open **Reports**. **Download PDF** opens the template and section picker.
 
+In **Nodes** and **Queues**, click ☆ to pin an item at the top or ★ to unpin it. Filters still apply to all items. Pinned and unpinned items follow the selected sort order within each group. Resetting filters preserves favorites. SQLite and PostgreSQL store favorites per cluster and user. Without a database the browser stores favorites per user.
+
 In **Nodes**, select hosts from the node name list or use the checkboxes on cards. Paste comma-separated exact names and press Enter to select matches. Ctrl-click (⌘-click on macOS) toggles a host and Shift-click selects a range in the current order. A regular click opens details. Enable **Show selected only** to hide other cards. Resource totals, CPU and RAM comparisons and the Events shortcut use selected hosts matching the active filters. The selection survives a tab reload.
 
 Choose **Time zone** in the user menu. AgeUI defaults to the browser’s time zone. The page reloads after a change. Calendars, details, events, charts and reports use the selected zone. With SQLite or PostgreSQL the preference follows the user across devices on the same cluster. Without a database each browser stores a separate choice for each user.

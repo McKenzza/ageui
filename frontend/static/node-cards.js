@@ -1,3 +1,4 @@
+import { favoriteButton, favoriteOrder } from "./favorites.js";
 import { complexLabel } from "./complex-help.js";
 import { updateFilterOptions } from "./filter-picker.js";
 import { t } from "./i18n.js";
@@ -96,6 +97,8 @@ function filteredNodes(panel, nodes, language, availabilityByName, queuePicker) 
     .filter(node => !selectedQueues.size || node.queues.length)
     .map(node => ({ node, value: valueFor(node) }))
     .sort((a, b) => {
+      const priority = favoriteOrder("node", a.node.name, b.node.name);
+      if (priority) return priority;
       const byName = collator.compare(a.node.name, b.node.name);
       if (a.value === undefined) return b.value === undefined ? byName : 1;
       if (b.value === undefined) return -1;
@@ -437,7 +440,7 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
       warning.setAttribute("aria-hidden", "true");
       load.prepend(warning);
     }
-    header.append(heading, load, check);
+    header.append(favoriteButton("node", node.name), heading, load, check);
     card.append(header);
 
     const slotsUsed = sumQueueSlots(node.queues, "used_slots");

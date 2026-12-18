@@ -1,3 +1,4 @@
+import { favoriteButton, favoriteOrder } from "./favorites.js";
 import { createNodeSelection } from "./node-selection.js";
 import { dateFormat } from "./time-zone.js";
 import { formatMemory } from "./memory-size.js";
@@ -88,6 +89,8 @@ function sortedQueues(queues, key, order, language) {
   const collator = new Intl.Collator(language);
   const direction = order === "desc" ? -1 : 1;
   return [...queues].sort((a, b) => {
+    const priority = favoriteOrder("queue", a.name, b.name);
+    if (priority) return priority;
     const byName = collator.compare(a.name, b.name);
     if (key === "name") return direction * byName;
     const left = queueSortValue(a, key);
@@ -162,7 +165,10 @@ function renderQueueUsage() {
     title.addEventListener("click", () => openQueueDetails(queue));
     const summary = document.createElement("span");
     summary.className = "queue-usage-summary";
-    row.append(title, summary);
+    const heading = document.createElement("div");
+    heading.className = "queue-favorite-heading";
+    heading.append(favoriteButton("queue", name), title);
+    row.append(heading, summary);
     const ratio = slotUsage(slots);
     summary.textContent = slots ? t("queueUsageSummary", {
       percent: ratio === undefined ? "—" : percent.format(ratio),
@@ -360,6 +366,9 @@ for (const control of [queueSortBy, queueSortOrder]) {
     if (queueUsage !== undefined) renderQueueUsage();
   });
 }
+
+queuesPanel.addEventListener("favoriteschange", updateQueueUsage);
+nodesPanel.addEventListener("favoriteschange", updateNodes);
 
 function updateQueueUsage() {
   if (queueUsage !== undefined) renderQueueUsage();

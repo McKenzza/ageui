@@ -51,7 +51,8 @@ func TestProfileAPI(t *testing.T) {
 			}
 			defer s.db.Close()
 			defer func() { _, _ = s.db.Exec("DELETE FROM ageui_profiles WHERE cluster_id=$1", cfg.clusterID) }()
-			app := &application{shares: s, origin: localOrigin}
+			defer func() { _, _ = s.db.Exec("DELETE FROM ageui_favorites WHERE cluster_id=$1", cfg.clusterID) }()
+			app := &application{shares: s, origin: localOrigin, nodes: []string{"node1.example.org"}, queues: []string{"compute.q"}}
 			app.sessions.start("session", "alice", time.Now().Add(time.Hour))
 			request := func(method, token, origin, form string, want int) string {
 				t.Helper()
@@ -67,7 +68,16 @@ func TestProfileAPI(t *testing.T) {
 				return w.Body.String()
 			}
 			request("GET", "", "", "", 401)
-			request("GET", "session", "", "", 200)
+			const pin = "user=alice&kind=node&name=node1.example.org&favorite=1"
+			request("POST", "session", "", pin, 403)
+			request("POST", "session", localOrigin, pin, 204)
+			request("POST", "session", localOrigin, pin, 204)
+			request("POST", "session", localOrigin, "user=alice&kind=queue&name=compute.q&favorite=1", 204)
+			request("POST", "session", localOrigin, "user=alice&kind=node&name=missing&favorite=1", 400)
+			request("POST", "session", localOrigin, "user=bob&kind=node&name=node1.example.org&favorite=1", 400)
+			if other, err := s.favorites(context.Background(), "bob"); err != nil || len(other.Nodes)+len(other.Queues) != 0 {
+				t.Fatal("favorites leaked to another user")
+			}
 			const body = "user=alice&timezone=Europe%2FMoscow"
 			request("POST", "session", "", body, 403)
 			request("POST", "session", localOrigin, "user=bob&timezone=UTC", 400)
@@ -75,6 +85,15 @@ func TestProfileAPI(t *testing.T) {
 			request("POST", "session", localOrigin, body, 200)
 			if !strings.Contains(request("GET", "session", "", "", 200), "Europe/Moscow") {
 				t.Fatal("missing saved time zone")
+			}
+			saved := request("GET", "session", "", "", 200)
+			if !strings.Contains(saved, `"node":["node1.example.org"]`) || !strings.Contains(saved, `"queue":["compute.q"]`) {
+				t.Fatalf("missing favorites: %s", saved)
+			}
+			request("POST", "session", localOrigin, "user=alice&kind=node&name=node1.example.org&favorite=0", 204)
+			saved = request("GET", "session", "", "", 200)
+			if strings.Contains(saved, "node1.example.org") || !strings.Contains(saved, "compute.q") || !strings.Contains(saved, "Europe/Moscow") {
+				t.Fatal("remove affected other settings")
 			}
 			request("POST", "session", localOrigin, "user=alice&timezone=", 200)
 			if strings.Contains(request("GET", "session", "", "", 200), "Europe/Moscow") {

@@ -200,13 +200,14 @@
         <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/profile</code> <span class="description">Read profile preferences</span></summary>
           <div class="operation-body">
-            <p>Returns the session user, IANA time zone and <code>persistent</code> flag.</p>
+            <p>Returns the session user, IANA time zone, <code>persistent</code> flag and, when available, <code>favorites</code> with node and queue lists.</p>
           </div>
         </details>
         <details class="operation" data-method="POST">
-          <summary><span class="verb">POST</span> <code>/api/profile</code> <span class="description">Update the time zone</span></summary>
+          <summary><span class="verb">POST</span> <code>/api/profile</code> <span class="description">Update the time zone or favorites</span></summary>
           <div class="operation-body">
             <p>Send form fields <code>user</code> and <code>timezone</code> with a matching Origin. Use an empty time zone to restore the browser default.</p>
+            <p>To pin or unpin a catalog item, send a separate form with <code>user</code>, <code>kind=node|queue</code>, the full <code>name</code> and <code>favorite=1</code> or <code>favorite=0</code>. Returns <code>204</code>.</p>
           </div>
         </details>
       </section>

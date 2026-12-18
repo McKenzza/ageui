@@ -22,13 +22,22 @@ func profileLocation(name string) (*time.Location, error) {
 
 func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner string) {
 	profile := struct {
-		User       string `json:"user"`
-		Zone       string `json:"timezone"`
-		Persistent bool   `json:"persistent"`
+		Favorites  *favorites `json:"favorites,omitempty"`
+		User       string     `json:"user"`
+		Zone       string     `json:"timezone"`
+		Persistent bool       `json:"persistent"`
 	}{User: owner, Persistent: a.shares != nil}
 	if r.Method == http.MethodPost {
-		r.Body = http.MaxBytesReader(w, r.Body, 512)
-		if r.ParseForm() != nil || len(r.PostForm["timezone"]) != 1 || r.PostForm.Get("user") != owner {
+		r.Body = http.MaxBytesReader(w, r.Body, 2048)
+		if r.ParseForm() != nil || r.PostForm.Get("user") != owner {
+			writeError(w, 400, "invalid_profile", "Некорректный профиль.")
+			return
+		}
+		if r.PostForm.Has("favorite") {
+			a.saveFavorite(w, r, owner)
+			return
+		}
+		if len(r.PostForm["timezone"]) != 1 {
 			writeError(w, 400, "invalid_profile", "Некорректный профиль.")
 			return
 		}
@@ -46,6 +55,12 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 		if err != nil {
 			writeError(w, 503, "profile_unavailable", "Настройки профиля недоступны.")
 			return
+		}
+		if r.Method == http.MethodGet {
+			// A missing grant for favorites must not disable time zone preferences.
+			if saved, err := s.favorites(ctx, owner); err == nil {
+				profile.Favorites = saved
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, profile)
