@@ -310,10 +310,11 @@
               <span id="queue-overview-slot-percent" class="utilization-percent" aria-hidden="true">—</span>
             </button>
             <p id="queue-overview-slot-count" class="utilization-count">—</p>
-            <p class="utilization-count">
+            <button type="button" class="utilization-count" id="queue-jobs-trigger" data-utilization-history="queue_jobs"
+                    aria-haspopup="dialog" aria-controls="utilization-history" data-i18n-title="queueJobsHistory">
               <span data-i18n="queueJobCount">Active jobs</span>
               <strong id="queue-overview-job-count">—</strong>
-            </p>
+            </button>
           </div>
           <p id="queue-overview-slot-coverage" class="queue-overview-note" hidden></p>
         </section>
@@ -745,6 +746,14 @@
     <div class="job-details-content">
       <div class="utilization-history-header">
         <p id="utilization-history-selection" hidden></p>
+        <label hidden>
+          <span data-i18n="queueJobsMetric">Metric</span>
+          <select id="queue-jobs-metric">
+            <option value="jobs" data-i18n="queueJobCount">Active jobs</option>
+            <option value="combined" data-i18n="queueJobsCombined">Jobs and used slots</option>
+            <option value="average_slots" data-i18n="queueAverageSlots">Avg. slots per job</option>
+          </select>
+        </label>
         <label>
           <span data-i18n="utilizationHistoryMode">View</span>
           <select id="utilization-history-mode">
@@ -768,6 +777,7 @@
         <label><span data-i18n="queueHistoryTo">To</span><input name="to" type="datetime-local" required></label>
         <button type="submit" class="settings-action" data-i18n="historyApplyFilters">Apply filters</button>
       </form>
+      <div id="queue-jobs-stats" hidden></div>
       <p id="utilization-history-status" class="queue-overview-note" role="status" hidden></p>
       <div id="utilization-history-plot" hidden>
         <canvas role="img" aria-labelledby="utilization-history-heading"></canvas>

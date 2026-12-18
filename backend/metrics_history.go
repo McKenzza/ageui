@@ -14,6 +14,7 @@ const (
 	maxMetricsRange     = 31 * 24 * time.Hour
 	maxUtilizationRange = 90 * 24 * time.Hour
 	queueSlotsView      = "queue_slots"
+	queueJobsView       = "queue_jobs"
 	nodeCPUView         = "node_cpu"
 	nodeRAMView         = "node_ram"
 )
@@ -38,7 +39,7 @@ func (a *application) serveMetricsHistory(w http.ResponseWriter, r *http.Request
 	to, validTo := metricTime(query["to"], time.Now().Unix()+1)
 	from, validFrom := metricTime(query["from"], max(0, to-int64(defaultMetricsRange/time.Second)))
 	validView := (view == "" && r.Method == http.MethodGet && len(names) == 1) ||
-		(view == queueSlotsView && kind == queueMetricKind) ||
+		((view == queueSlotsView || view == queueJobsView) && kind == queueMetricKind) ||
 		((view == nodeCPUView || view == nodeRAMView) && kind == nodeMetricKind)
 	validMode := mode == "" || (mode == "separate" && view != "" && len(names) <= maxUtilizationSeries)
 	if (kind != queueMetricKind && kind != nodeMetricKind) || len(names) == 0 ||
@@ -59,6 +60,15 @@ func (a *application) serveMetricsHistory(w http.ResponseWriter, r *http.Request
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), metricsTimeout)
 	defer cancel()
+	if view == queueJobsView {
+		history, err := a.metrics.queueJobsHistory(ctx, names, from, to, mode == "separate")
+		if err != nil {
+			a.metricsHistoryError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, history)
+		return
+	}
 	if mode == "separate" {
 		history, err := a.metrics.queryUtilization(ctx, view, kind, names, from, to, true)
 		if err != nil {

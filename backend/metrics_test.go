@@ -249,6 +249,7 @@ func testMetricsStore(t *testing.T, cfg metricsConfig) {
 		}
 	}
 	testMetricsCompaction(t, ctx, writer, reader)
+	testQueueJobs(t, ctx, writer, reader)
 }
 
 func testMetricsCompaction(t *testing.T, ctx context.Context, writer, reader *metricsStore) {
@@ -364,6 +365,8 @@ func TestMetricsHistoryRoute(t *testing.T) {
 	get(history+"&from=10&to=10", true, 400, "invalid_metrics_query")
 	get(history+"&from=10&to=5000000", true, 400, "invalid_metrics_query")
 	get(history+"&view=queue_slots", true, 400, "invalid_metrics_query")
+	get(history+"&view=queue_jobs", true, 400, "invalid_metrics_query")
+	get("/api/metrics/history?kind=queue&name=compute.q&view=queue_jobs", true, 503, "metrics_unavailable")
 	get(history+"&view=node_cpu&name=node02.example.org", true, 503, "metrics_unavailable")
 	get(history+"&view=node_cpu&mode=separate", true, 503, "metrics_unavailable")
 	get(history+"&mode=separate", true, 400, "invalid_metrics_query")
@@ -374,4 +377,49 @@ func TestMetricsHistoryRoute(t *testing.T) {
 	get("/api/metrics/history?kind=queue&name=compute.q&name=gpu.q&view=queue_slots", true, 503, "metrics_unavailable")
 	get("/api/metrics/history?kind=queue&name=compute.q&view=queue_slots&from=0&to=7776001", true, 400, "invalid_metrics_query")
 	get(history, true, 503, "metrics_unavailable")
+}
+
+func testQueueJobs(t *testing.T, ctx context.Context, writer, reader *metricsStore) {
+	t.Helper()
+	now := time.Now().UTC().Truncate(5 * time.Minute)
+	names := []string{"a.q", "b.q", "a.q"}
+	write := func(at time.Time, count int) {
+		avg := 2.0
+		q := queueMetric{queueSlots: queueSlots{Used: count * 2}, Jobs: &queueJobStats{Count: count, AverageSlots: &avg}}
+		other := 4.0
+		r := queueMetric{queueSlots: queueSlots{Used: 4}, Jobs: &queueJobStats{Count: 1, AverageSlots: &other}}
+		if count == 0 {
+			q.Jobs.AverageSlots = nil
+		}
+		if err := writeMetrics(ctx, writer, queueMetricKind, at, []metricRow[queueMetric]{{name: "a.q", data: q}, {name: "b.q", data: r}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(now, 3)
+	write(now.Add(time.Minute), 0)
+	if err := writeMetrics(ctx, writer, queueMetricKind, now.Add(2*time.Minute), []metricRow[queueMetric]{{name: "a.q", data: queueMetric{}}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := reader.queueJobsHistory(ctx, names, now.Unix(), now.Add(24*time.Hour).Unix(), false)
+	if err != nil || len(got.Series) != 1 || len(got.Series[0].Points) != 1 {
+		t.Fatalf("queue jobs %+v: %v", got, err)
+	}
+	p := got.Series[0].Points[0]
+	if p.Jobs != 2.5 || p.Peak != 4 || p.Samples != 2 || p.UsedSlots != 7 || p.AverageSlots == nil || *p.AverageSlots != 2.8 {
+		t.Fatalf("wrong combined jobs %+v", p)
+	}
+	split, err := reader.queueJobsHistory(ctx, names, now.Unix(), now.Add(3*time.Minute).Unix(), true)
+	if err != nil || len(split.Series) != 2 || len(split.Series[0].Points) != 2 || split.Series[0].Points[1].Jobs != 0 || split.Series[0].Points[1].AverageSlots != nil {
+		t.Fatalf("separate queue jobs %+v: %v", split, err)
+	}
+	old := now.Add(-26 * time.Hour)
+	write(old, 3)
+	write(old.Add(time.Minute), 1)
+	if err := writer.compactMetrics(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	archived, err := reader.queueJobsHistory(ctx, names, old.Unix(), old.Add(time.Hour).Unix(), false)
+	if err != nil || !archived.Compacted || len(archived.Series) != 1 || archived.Series[0].Points[0].Jobs != 3 || archived.Series[0].Points[0].Samples != 2 {
+		t.Fatalf("archived jobs %+v: %v", archived, err)
+	}
 }

@@ -156,6 +156,12 @@ window.fetch = async (input, options) => {
       const step = 60;
       const latest = Math.floor(Number(query.get("to")) / step) * step - step;
       const names = query.getAll("name");
+      if (query.get("view") === "queue_jobs") {
+        const selected = query.get("mode") === "separate" ? names : [""];
+        return Response.json({ step_seconds: step, series: selected.map(name => ({ name, points: [
+          { at: latest, jobs: 150, peak_jobs: 155, used_slots: 300, average_slots: 2, samples: 1 },
+        ] })) });
+      }
       if (query.get("mode") === "separate") {
         const ram = query.get("view") === "node_ram";
         const values = {
@@ -1291,6 +1297,22 @@ window.addEventListener("load", async () => {
     picker.querySelector(".queue-picker-clear").click();
     queueSearch.value = "";
     queueSearch.dispatchEvent(new Event("input"));
+    const jobsTrigger = get("#queue-jobs-trigger");
+    jobsTrigger.click();
+    await waitFor(() => plottedLines()[0]?.data[0].y === 150, "queue job history should show counts above 100");
+    assert(queueHistoryRequests.at(-1).get("view") === "queue_jobs" &&
+      get("#queue-jobs-stats").textContent.includes("155"), "queue peak missing");
+    const jobsMetric = get("#queue-jobs-metric");
+    jobsMetric.value = "combined";
+    jobsMetric.dispatchEvent(new Event("change"));
+    assert(plottedLines().length === 2 && plottedLines()[1].data[0].y === 300, "used slots missing");
+    jobsMetric.value = "average_slots";
+    jobsMetric.dispatchEvent(new Event("change"));
+    assert(plottedLines()[0].data[0].y === 2, "wrong average slot count");
+    changeHistoryMode("separate");
+    await waitFor(() => plottedLines().length > 1, "queue job comparison missing");
+    slotHistoryDialog.querySelector(".job-details-header button").click();
+    await waitFor(() => !slotHistoryDialog.open && document.activeElement === jobsTrigger, "queue jobs focus lost");
     const queueTrigger = get('.queue-usage-name[data-queue="compute.q"]');
     const queueDialog = get("#queue-details");
     queueTrigger.focus();

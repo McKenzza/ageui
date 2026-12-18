@@ -96,6 +96,12 @@ Optional `from` (inclusive) and `to` (exclusive) are UTC Unix seconds. By defaul
 
 The response contains `step_seconds` and up to 360 ordered `points`. Each point contains `at` (the start of the interval in Unix seconds), `used_slots`, `total_slots`, and `samples` (the number of minutes with measurements). The API sums the slot counts of the reporting queues for each minute, then averages those sums over the interval. The chart divides the mean used slots by the mean total and displays the result on a 0–100% scale. Intervals without measurements or with zero total capacity appear as gaps.
 
+### Active jobs in queues
+
+`GET /api/metrics/history?kind=queue&view=queue_jobs&name=sandbox&name=compute.q` uses the same filters and time window. By default the API sums simultaneous observations across selected queues. Use `mode=separate` to compare up to 12 queues.
+
+The response contains `step_seconds`, `compacted`, and a `series` array. Each series has a queue `name` (empty for the combined series) and `points`. Each interval includes its start time `at`, sample count `samples`, mean and peak active job counts (`jobs`, `peak_jobs`), mean occupied slots `used_slots`, and mean slots per job `average_slots` (`null` when idle). When `compacted=true`, some intervals use five-minute averages. Peaks for those intervals reflect the highest available average, and slots per job are approximate.
+
 ### Node CPU and RAM utilization
 
 `GET /api/metrics/history?kind=node&view=node_cpu&name=node01.example.org` returns the CPU history. Use `view=node_ram` for RAM and repeat `name` for each included node. Each ring opens its own metric using the nodes that match the filters. Like the queue chart, the default window is 24 hours, with up to 90 days available where retained and at most 360 points.

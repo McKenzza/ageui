@@ -69,20 +69,25 @@ func (store *metricsStore) utilizationHistory(ctx context.Context, view, kind st
 	return history, err
 }
 
-func (store *metricsStore) queryUtilization(ctx context.Context, view, kind string, names []string, from, to int64, separate bool) (separateUtilizationSeries, error) {
+func utilizationBuckets(names []string, from, to int64, separate bool) (start, step int64, nameColumn string) {
 	unit := int64(time.Minute / time.Second)
 	if from < time.Now().Add(-metricsRawWindow).Unix() {
 		unit = int64(metricsRollupInterval / time.Second)
 	}
-	start := from / unit * unit
+	start = from / unit * unit
 	maxPoints := maxUtilizationPoints
-	nameColumn := "''"
+	nameColumn = "''"
 	if separate {
 		maxPoints = max(1, min(maxPoints, maxSeparatePoints/max(1, len(names))))
 		nameColumn = "name"
 	}
 	// Older series align on five-minute boundaries so an archived interval is never split.
-	step := ((to-start-1)/(unit*int64(maxPoints)) + 1) * unit
+	step = ((to-start-1)/(unit*int64(maxPoints)) + 1) * unit
+	return start, step, nameColumn
+}
+
+func (store *metricsStore) queryUtilization(ctx context.Context, view, kind string, names []string, from, to int64, separate bool) (separateUtilizationSeries, error) {
+	start, step, nameColumn := utilizationBuckets(names, from, to, separate)
 	history := separateUtilizationSeries{StepSeconds: step, Series: make([]namedUtilizationSeries, 0)}
 
 	selectionNames, err := json.Marshal(names)

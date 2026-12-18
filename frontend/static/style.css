@@ -1800,3 +1800,10 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 @media (max-width: 600px) {
   .events-feed details[open]:has(.event-load) { grid-column: 1 / -1; }
 }
+
+#queue-jobs-trigger { background: transparent; padding: .4rem .65rem; border: 1px solid var(--border); color: var(--text); font-size: inherit; }
+#queue-jobs-trigger:hover, #queue-jobs-trigger:focus-visible { background: var(--selected); }
+#queue-jobs-trigger strong { margin-inline-start: .25rem; }
+#queue-jobs-stats:not([hidden]) { display: flex; flex-wrap: wrap; gap: .35rem .85rem; margin-block: .75rem; }
+#queue-jobs-stats p { margin: 0; font-size: .875rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#queue-jobs-metric { max-inline-size: min(17rem, 55vw); }

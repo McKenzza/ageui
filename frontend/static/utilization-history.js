@@ -20,6 +20,8 @@ const dialog = document.querySelector("#utilization-history");
 const heading = document.querySelector("#utilization-history-heading");
 const summary = document.querySelector("#utilization-history-selection");
 const period = document.querySelector("#utilization-history-period");
+const jobsMetric = document.querySelector("#queue-jobs-metric");
+const jobsStats = document.querySelector("#queue-jobs-stats");
 const mode = document.querySelector("#utilization-history-mode");
 const linePages = document.querySelector("#utilization-history-line-pages");
 const linePage = document.querySelector("#utilization-history-line-page");
@@ -36,6 +38,7 @@ const options = presets.map(([value, unit, seconds]) => {
 const selections = { queue: [], node: [] };
 const periods = new Map();
 const metrics = {
+  queue_jobs: { kind: "queue", heading: "queueJobsHistory" },
   queue_slots: { kind: "queue", heading: "queueHistoryHeading", counts: "queueOverviewSlotCount", used: "used_slots", total: "total_slots" },
   node_cpu: { kind: "node", heading: "nodeCPUHistoryHeading", counts: "nodeOverviewCPUCount", used: "used", total: "total" },
   node_ram: { kind: "node", heading: "nodeRAMHistoryHeading", counts: "nodeMemoryUsage", used: "used", total: "total" },
@@ -91,6 +94,8 @@ function setStatus(key) {
 }
 
 function clearChart() {
+  jobsStats.hidden = true;
+  jobsStats.replaceChildren();
   chart?.destroy();
   chart = undefined;
   plot.hidden = true;
@@ -124,22 +129,55 @@ function seriesLabels() {
   return new Map(names.map((name, index) => [name, duplicates.has(short[index]) ? name : short[index]]));
 }
 
+function jobLines(series, step, separate, number) {
+  const lines = [];
+  const fields = jobsMetric.value === "combined" ? ["jobs", "used_slots"] : [jobsMetric.value];
+  const titles = { jobs: "queueJobCount", used_slots: "queueDetailsUsedSlots", average_slots: "queueAverageSlots" };
+  for (const { name, points } of series) {
+    if (!points.length) continue;
+    let peak = 0, sum = 0, samples = 0;
+    for (const point of points) {
+      peak = Math.max(peak, point.peak_jobs);
+      sum += point.jobs * point.samples;
+      samples += point.samples;
+    }
+    const row = document.createElement("p");
+    const stats = t("queueJobsStats", { average: number.format(sum / samples), peak: number.format(peak) });
+    row.textContent = separate ? name + " · " + stats : stats;
+    jobsStats.append(row);
+    for (const field of fields) {
+      const data = [];
+      for (const point of points) {
+        const previous = data.at(-1);
+        if (previous && point.at - previous.x > step) data.push({ x: previous.x + step, y: null });
+        data.push({ x: point.at, y: point[field] ?? null, peak: field === "jobs" ? point.peak_jobs : null });
+      }
+      const label = t(titles[field]);
+      lines.push({ name, data, field, title: separate ? (fields.length > 1 ? name + " · " + label : name) : label });
+    }
+  }
+  jobsStats.hidden = !jobsStats.childElementCount;
+  return lines.filter(line => line.data.some(point => point.y != null));
+}
+
 function renderChart() {
   clearChart();
   const step = history.step_seconds;
-  const separate = Array.isArray(history.series);
-  const series = separate ? history.series : [{ points: history.points }];
-  const lines = series.map(({ name, points }) => ({ name, data: chartPoints(points, step, separate) }))
-    .filter(({ data }) => data.some(point => point.y !== null));
+  const jobs = view === "queue_jobs";
+  const separate = mode.value === "separate";
+  const series = history.series ?? [{ points: history.points }];
+  const language = document.documentElement.lang;
+  const counts = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
+  const lines = jobs ? jobLines(series, step, separate, counts)
+    : series.map(({ name, points }) => ({ name, data: chartPoints(points, step, separate) }))
+      .filter(({ data }) => data.some(point => point.y !== null));
   if (!lines.length) {
-    setStatus(series.some(({ points }) => points.length) ? "queueHistoryZeroCapacity" : "utilizationHistoryEmpty");
+    setStatus(!jobs && series.some(({ points }) => points.length) ? "queueHistoryZeroCapacity" : "utilizationHistoryEmpty");
     return;
   }
-  setStatus(step > minute ? "utilizationHistoryAverage" : undefined);
-  const language = document.documentElement.lang;
+  setStatus(history.compacted ? "queueJobsCompacted" : step > minute ? "utilizationHistoryAverage" : undefined);
   const styles = getComputedStyle(canvas);
   const color = name => styles.getPropertyValue(name).trim();
-  const counts = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
   const formatCount = view === "node_ram" ? value => formatMemory(value, counts) : value => counts.format(value);
   const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
   const time = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
@@ -154,16 +192,17 @@ function renderChart() {
   const labels = seriesLabels();
   const colors = document.documentElement.dataset.theme === "dark" ? darkColors : lightColors;
   const names = selections[metric.kind];
-  const datasets = lines.map(({ name, data }) => {
+  const datasets = lines.map(({ name, data, title, field }) => {
     const position = separate ? names.indexOf(name) % linesPerPage : 0;
-    const lineColor = separate ? colors[position % colors.length] : color("--utilization-history-line");
+    const lineColor = separate ? colors[position % colors.length]
+      : field === "used_slots" ? colors[1] : color("--utilization-history-line");
     const visiblePoints = data.filter(point => point.y !== null).length;
     return {
-      label: separate ? labels.get(name) ?? name : t("utilizationHistorySum"),
+      label: title ?? (separate ? labels.get(name) ?? name : t("utilizationHistorySum")),
       data,
       borderColor: lineColor,
       backgroundColor: lineColor,
-      borderDash: separate && position >= colors.length ? [5, 3] : [],
+      borderDash: field === "used_slots" ? [3, 3] : separate && position >= colors.length ? [5, 3] : [],
       borderWidth: 2,
       pointRadius: data.length < 60 || visiblePoints === 1 ? 2 : 0,
       pointHoverRadius: 4,
@@ -192,14 +231,17 @@ function renderChart() {
             },
           },
         },
-        y: {
+        y: jobs ? {
+          min: 0, suggestedMax: 1, grid: { color: gridColor },
+          ticks: { color: tickColor, precision: 2, callback: value => counts.format(value) },
+        } : {
           min: 0, max: 100, grid: { color: gridColor },
           ticks: { color: tickColor, stepSize: 25, callback: value => percent.format(value / 100) },
         },
       },
       plugins: {
         legend: {
-          display: separate,
+          display: separate || jobs,
           position: "bottom",
           labels: {
             color: tickColor,
@@ -216,7 +258,7 @@ function renderChart() {
           },
         },
         tooltip: {
-          displayColors: separate,
+          displayColors: separate || jobs,
           backgroundColor: color("--surface"),
           borderColor: color("--field-border"),
           borderWidth: 1,
@@ -230,6 +272,11 @@ function renderChart() {
               return time.formatRange(start, end);
             },
             label({ raw, dataset }) {
+              if (jobs) {
+                const lines = [dataset.label + " · " + formatCount(raw.y)];
+                if (raw.peak > raw.y) lines.push(t("utilizationHistoryPeak", { value: formatCount(raw.peak) }));
+                return lines;
+              }
               const counts = t(metric.counts, { used: formatCount(raw.used), total: formatCount(raw.total) });
               const lines = [
                 separate ? `${dataset.label} · ${counts}` : counts,
@@ -279,6 +326,7 @@ async function loadHistory(from, to) {
       if (result.code === "metrics_disabled") {
         period.closest("label").hidden = true;
         mode.closest("label").hidden = true;
+        jobsMetric.closest("label").hidden = true;
         linePages.hidden = true;
         dates.hidden = true;
         setStatus("utilizationHistoryDisabled");
@@ -320,6 +368,9 @@ period.addEventListener("change", () => {
   if (dates.hidden) loadPreset();
 });
 
+jobsMetric.addEventListener("change", () => {
+  if (history && view === "queue_jobs") renderChart();
+});
 mode.addEventListener("change", () => {
   updateLinePages();
   void loadHistory(range.from, range.to);
@@ -361,6 +412,7 @@ function openHistory(event) {
   opener = event.currentTarget;
   view = opener.dataset.utilizationHistory;
   metric = metrics[view];
+  jobsMetric.closest("label").hidden = view !== "queue_jobs";
   const saved = periods.get(view);
   period.value = saved?.value ?? day;
   mode.value = saved?.mode ?? "sum";
