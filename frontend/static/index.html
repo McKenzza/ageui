@@ -67,11 +67,13 @@
               </span>
               <span id="current-interval">~1 minute</span>
             </button>
-            <label class="profile-zone">
-              <span data-i18n="timeZone">Time zone</span>
-              <select id="profile-timezone"><option value="">Browser</option></select>
-              <span id="profile-timezone-error" role="alert" data-i18n="zoneError" hidden>Time zone settings unavailable</span>
-            </label>
+            <button type="button" class="settings-option" data-open-panel="timezone" aria-controls="timezone-panel" aria-expanded="false">
+              <span class="settings-option-label">
+                <span class="semantic-icon icon-clock" aria-hidden="true"></span>
+                <span data-i18n="timeZone">Time zone</span>
+              </span>
+              <span id="current-timezone"></span>
+            </button>
             <div class="settings-row">
               <span class="settings-option-label" aria-hidden="true">
                 <span class="semantic-icon icon-adjust" aria-hidden="true"></span>
@@ -109,6 +111,19 @@
               <ul class="language-options"></ul>
               <p class="language-empty" role="status" hidden data-i18n="languageNoMatches">No matching languages.</p>
             </div>
+          </section>
+          <section id="timezone-panel" class="settings-panel settings-submenu" aria-labelledby="timezone-heading" hidden>
+            <div class="settings-panel-header">
+              <h2 id="timezone-heading" data-i18n="timeZone">Time zone</h2>
+              <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
+            </div>
+            <label class="language-search">
+              <span data-i18n="zoneSearch">Search time zones</span>
+              <input type="search" autocomplete="off" spellcheck="false">
+            </label>
+            <p id="profile-timezone-error" role="alert" data-i18n="zoneError" hidden>Time zone settings unavailable</p>
+            <ul id="profile-timezone" class="zone-options"></ul>
+            <p class="language-empty" role="status" hidden data-i18n="zoneNoMatches">No matching time zones.</p>
           </section>
           <section id="interval-panel" class="settings-panel settings-submenu" aria-labelledby="interval-heading" hidden>
             <div class="settings-panel-header">

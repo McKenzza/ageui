@@ -1,5 +1,7 @@
 export default {
   "timeZone": "时区",
+  "zoneSearch": "搜索时区",
+  "zoneNoMatches": "未找到匹配的时区。",
   "browserZone": "浏览器 ({zone})",
   "zoneError": "时区设置不可用",
   "nodeSortGeneral": "常规",

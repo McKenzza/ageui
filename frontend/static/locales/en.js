@@ -1,5 +1,7 @@
 export default {
   "timeZone": "Time zone",
+  "zoneSearch": "Search time zones",
+  "zoneNoMatches": "No matching time zones.",
   "browserZone": "Browser ({zone})",
   "zoneError": "Time zone settings unavailable",
   "nodeSortGeneral": "General",

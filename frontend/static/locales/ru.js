@@ -1,5 +1,7 @@
 export default {
   "timeZone": "Часовой пояс",
+  "zoneSearch": "Поиск часового пояса",
+  "zoneNoMatches": "Часовые пояса не найдены.",
   "browserZone": "Как в браузере ({zone})",
   "zoneError": "Настройки часового пояса недоступны",
   "nodeSortGeneral": "Общие",

@@ -1,5 +1,7 @@
 export default {
   "timeZone": "समय क्षेत्र",
+  "zoneSearch": "समय क्षेत्र खोजें",
+  "zoneNoMatches": "कोई समय क्षेत्र नहीं मिला।",
   "browserZone": "ब्राउज़र ({zone})",
   "zoneError": "समय क्षेत्र सेटिंग उपलब्ध नहीं है",
   "nodeSortGeneral": "सामान्य",

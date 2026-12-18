@@ -73,6 +73,7 @@ function openPanel(button) {
   settings.dataset.submenu = button.dataset.openPanel;
   button.setAttribute("aria-expanded", "true");
   updateModalState();
+  if (activeButton.dataset.openPanel === "timezone") prepareZones();
   const search = activePanel.querySelector(".language-search input");
   if (search) {
     search.value = "";
@@ -139,26 +140,59 @@ showInterval();
 
 const zonePicker = document.querySelector("#profile-timezone");
 const zoneError = document.querySelector("#profile-timezone-error");
-const zones = new Set([browserZone, timeZone, ...(Intl.supportedValuesOf?.("timeZone") ?? [])]);
-zones.delete("UTC");
-zonePicker.add(new Option("UTC", "UTC"));
-for (const zone of [...zones].sort()) zonePicker.add(new Option(zone.replaceAll("_", " "), zone));
-zonePicker.value = profile?.timezone || "";
-zonePicker.disabled = !profile;
-zoneError.hidden = !!profile;
-function showBrowserZone() {
-  zonePicker.options[0].textContent = t("browserZone", { zone: browserZone });
+const zoneSearch = document.querySelector("#timezone-panel input");
+const zoneEmpty = document.querySelector("#timezone-panel .language-empty");
+document.querySelector("#current-timezone").textContent = timeZone.replaceAll("_", " ");
+
+function prepareZones() {
+  if (!zonePicker.childElementCount) {
+    const zones = new Set([browserZone, timeZone, ...(Intl.supportedValuesOf?.("timeZone") ?? [])]);
+    zones.delete("UTC");
+    const selected = profile?.timezone || "";
+    zones.delete(selected);
+    for (const zone of new Set(["", selected, "UTC", ...[...zones].sort()])) {
+      const row = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.value = zone;
+      button.textContent = zone.replaceAll("_", " ");
+      button.setAttribute("aria-current", String(zone === selected));
+      row.append(button);
+      zonePicker.append(row);
+    }
+  }
+  zonePicker.querySelector("button").textContent = t("browserZone", { zone: browserZone });
+  zoneError.hidden = !!profile;
+  zonePicker.inert = !profile || zonePicker.hasAttribute("aria-busy");
 }
-showBrowserZone();
-document.addEventListener("languagechange", showBrowserZone);
-zonePicker.addEventListener("change", async () => {
-  zonePicker.disabled = true;
+
+zoneSearch.addEventListener("input", () => {
+  const query = zoneSearch.value.trim().toLowerCase().replaceAll("_", " ");
+  let matches = 0;
+  for (const row of zonePicker.children) {
+    row.hidden = !row.textContent.toLowerCase().replaceAll("_", " ").includes(query);
+    if (!row.hidden) matches++;
+  }
+  zoneEmpty.hidden = matches > 0;
+  zonePicker.scrollTop = 0;
+});
+
+zonePicker.addEventListener("click", async event => {
+  const button = event.target.closest("button");
+  if (!button || zonePicker.inert) return;
+  if (button.value === profile.timezone) {
+    closePanel();
+    return;
+  }
+  zonePicker.inert = true;
+  zonePicker.setAttribute("aria-busy", "true");
   try {
-    await saveZone(zonePicker.value);
+    await saveZone(button.value);
     location.reload();
   } catch {
-    zonePicker.value = profile.timezone;
-    zonePicker.disabled = false;
+    zonePicker.removeAttribute("aria-busy");
+    zonePicker.inert = false;
     zoneError.hidden = false;
+    button.focus();
   }
 });

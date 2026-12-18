@@ -328,17 +328,29 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
-    assert(!get("#profile-timezone").disabled && get("#profile-timezone").querySelector('[value="Europe/Moscow"]'), "time zone picker missing");
     if (new URLSearchParams(location.search).get("test") === "zone") {
-      const picker = get("#profile-timezone");
+      get("#settings > summary").click();
+      const trigger = get('[data-open-panel="timezone"]');
+      trigger.click();
+      const search = get("#timezone-panel input");
+      assert(document.activeElement === search && get('#profile-timezone [value="Europe/Moscow"]'), "time zone picker missing");
       if (!fixtureZone) {
-        get("#settings > summary").click();
-        picker.value = "America/New_York";
-        picker.dispatchEvent(new Event("change"));
+        search.value = "no-such-zone";
+        search.dispatchEvent(new Event("input"));
+        assert(!get("#timezone-panel .language-empty").hidden, "no empty state");
+        get("#timezone-panel [data-back-settings]").click();
+        assert(document.activeElement === trigger, "time zone back button lost focus");
+        trigger.click();
+        assert(!search.value, "time zone search was not reset");
+        search.value = "new york";
+        search.dispatchEvent(new Event("input"));
+        const matches = document.querySelectorAll("#profile-timezone li:not([hidden]) button");
+        assert(matches.length === 1 && matches[0].value === "America/New_York", "time zone filter failed");
+        matches[0].click();
         return;
       }
-      assert(picker.value === "America/New_York" && get("#report-zone").textContent === picker.value,
-        "profile zone not restored for reports");
+      assert(get('#profile-timezone [aria-current="true"]').value === "America/New_York" &&
+        get("#report-zone").textContent === fixtureZone, "profile zone not restored for reports");
       const clock = await import("/time-zone.js");
       assert(clock.wallTime(Date.UTC(2026, 2, 8, 4)) === "2026-03-07T23:00:00" &&
         clock.dayStart(new Date(2026, 2, 9)) - clock.dayStart(new Date(2026, 2, 8)) === 23 * 3600 &&

@@ -1,5 +1,7 @@
 export default {
   "timeZone": "Временска зона",
+  "zoneSearch": "Претрага временских зона",
+  "zoneNoMatches": "Нема одговарајућих временских зона.",
   "browserZone": "Прегледач ({zone})",
   "zoneError": "Подешавања временске зоне нису доступна",
   "nodeSortGeneral": "Opšte",

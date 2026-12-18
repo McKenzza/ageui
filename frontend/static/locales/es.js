@@ -1,5 +1,7 @@
 export default {
   "timeZone": "Zona horaria",
+  "zoneSearch": "Buscar zonas horarias",
+  "zoneNoMatches": "No se encontraron zonas horarias.",
   "browserZone": "Navegador ({zone})",
   "zoneError": "Configuración de zona horaria no disponible",
   "nodeSortGeneral": "General",

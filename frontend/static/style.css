@@ -199,7 +199,7 @@ details.language-picker > .language-menu {
   background: var(--surface);
   box-shadow: 0 .4rem 1rem #14233d26;
 }
-.language-options { list-style: none; margin: 0; padding: 0; }
+:is(.language-options, .zone-options) { list-style: none; margin: 0; padding: 0; }
 .language-search { display: grid; gap: .3rem; padding: .35rem .45rem .55rem; }
 .language-search input {
   inline-size: 100%;
@@ -212,7 +212,7 @@ details.language-picker > .language-menu {
   font: inherit;
 }
 .language-empty { color: var(--muted); margin: .45rem; }
-.language-options button {
+:is(.language-options, .zone-options) button {
   display: flex;
   align-items: center;
   gap: .65rem;
@@ -222,7 +222,7 @@ details.language-picker > .language-menu {
   color: var(--text);
   text-align: start;
 }
-.language-options button:hover, .language-options button[aria-current="true"] { background: var(--selected); }
+:is(.language-options, .zone-options) button:hover, :is(.language-options, .zone-options) button[aria-current="true"] { background: var(--selected); }
 
 .theme-toggle {
   border-color: #7889ad;
@@ -642,7 +642,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   .settings[data-submenu] > .settings-menu { display: none; }
   .settings-panel-header { margin-bottom: 1rem; }
   .settings-panel-header h2 { font-size: 1.5rem; }
-  .settings-action, .settings-submenu .language-options button { min-block-size: 2.75rem; }
+  .settings-action, .settings-submenu :is(.language-options, .zone-options) button { min-block-size: 2.75rem; }
   .settings-option, .settings-row { min-block-size: 3rem; }
 
   .topbar { gap: .6rem; padding-block: .6rem; }
@@ -1827,6 +1827,10 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   background: var(--queue-color, currentColor);
 }
 .queue-bars-key span:last-child::before { opacity: .5; }
-.profile-zone { display: grid; gap: .4rem; padding: .5rem; }
-.profile-zone select { width: 100%; min-width: 0; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--field-border); border-radius: .4rem; padding: .45rem; }
-.profile-zone [role="alert"] { color: var(--error-text); font-size: .85rem; }
+#current-timezone { min-width: 0; overflow-wrap: anywhere; text-align: end; color: var(--muted); font-size: .875rem; }
+[data-open-panel="timezone"] .settings-option-label { flex-shrink: 0; }
+#timezone-panel:not([hidden]) { display: flex; flex-direction: column; }
+#profile-timezone { overflow-y: auto; overscroll-behavior: contain; }
+#profile-timezone button { overflow-wrap: anywhere; }
+#profile-timezone button[aria-current="true"]::after { content: "✓"; margin-inline-start: auto; }
+#profile-timezone-error { color: var(--error-text); font-size: .85rem; }
