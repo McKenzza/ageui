@@ -7,15 +7,17 @@ import (
 
 // Capture only aggregates. The cluster feed must never include job IDs or owners.
 type eventContext struct {
-	Jobs       *int     `json:"jobs,omitempty"`
-	JobsAt     int64    `json:"jobs_at,omitempty"`
-	Load       *float64 `json:"load,omitempty"`
-	Processors *int     `json:"processors,omitempty"`
-	CPU        *float64 `json:"cpu_percent,omitempty"`
-	RAM        *float64 `json:"ram_percent,omitempty"`
-	Swap       *float64 `json:"swap_percent,omitempty"`
-	Used       *int     `json:"used_slots,omitempty"`
-	Total      *int     `json:"total_slots,omitempty"`
+	QueueBefore *int     `json:"queue_slots_before,omitempty"`
+	QueueAfter  *int     `json:"queue_slots_after,omitempty"`
+	Jobs        *int     `json:"jobs,omitempty"`
+	JobsAt      int64    `json:"jobs_at,omitempty"`
+	Load        *float64 `json:"load,omitempty"`
+	Processors  *int     `json:"processors,omitempty"`
+	CPU         *float64 `json:"cpu_percent,omitempty"`
+	RAM         *float64 `json:"ram_percent,omitempty"`
+	Swap        *float64 `json:"swap_percent,omitempty"`
+	Used        *int     `json:"used_slots,omitempty"`
+	Total       *int     `json:"total_slots,omitempty"`
 }
 
 func eventHost(e clusterEvent) string {
@@ -112,4 +114,43 @@ func (f *eventFeed) attachContext(events []clusterEvent, nodes []nodeStatus, at 
 		count := len(ids[name])
 		c.Jobs, c.JobsAt = &count, updated.Unix()
 	}
+}
+
+// A changed instance alone cannot establish cluster-wide queue capacity.
+// Include unchanged hosts and leave incomplete totals unknown.
+func attachQueueTotals(events []clusterEvent, previous, current map[string]observedNode) {
+	var before, after map[string]*int
+	for i, e := range events {
+		if e.Kind != "queue_slots_changed" {
+			continue
+		}
+		if before == nil {
+			before = queueSlotTotals(previous)
+			after = queueSlotTotals(current)
+		}
+		name, _, _ := strings.Cut(e.Object, "@")
+		events[i].Context = &eventContext{QueueBefore: before[name], QueueAfter: after[name]}
+	}
+}
+
+func queueSlotTotals(nodes map[string]observedNode) map[string]*int {
+	totals := make(map[string]*int)
+	for _, node := range nodes {
+		for _, q := range node.status.Queues {
+			name, _, _ := strings.Cut(q.Name, "@")
+			if node.misses != 0 || q.Total == nil {
+				totals[name] = nil
+				continue
+			}
+			total, seen := totals[name]
+			if !seen {
+				total = new(int)
+				totals[name] = total
+			}
+			if total != nil {
+				*total += *q.Total
+			}
+		}
+	}
+	return totals
 }

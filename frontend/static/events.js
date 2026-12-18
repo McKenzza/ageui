@@ -27,25 +27,30 @@ function slotChange(event) {
   return `${event.before ?? "—"} → ${event.after ?? "—"}`;
 }
 
-function eventObjectLabel(kind, name) {
-  if (kind === "node") return shortNode(name);
-  if (kind === "queue") {
-    const [queue, host] = name.split("@", 2);
-    return host ? `${queue}@${shortNode(host)}` : queue;
+function eventTarget(event, kind) {
+  if (kind !== "queue") return { kind, name: event.object };
+  const [queue, node] = event.object.split("@", 2);
+  if (!node) return { kind, name: queue };
+  // Grid Engine reports load alarms and unreachability on queue instances.
+  // Keep the full instance as the pairing key, even when showing the host.
+  if (event.kind === "queue_changed" && ["a", "A", "u"].some(flag =>
+    (event.before ?? "").includes(flag) !== (event.after ?? "").includes(flag))) {
+    return { kind: "node", name: node, related: { kind: "queue", name: queue } };
   }
-  return name;
+  return { kind, name: queue, related: { kind: "node", name: node } };
 }
 
 function eventObjectLink(kind, name) {
-  const label = eventObjectLabel(kind, name);
-  if (kind !== "node" && kind !== "queue") return document.createTextNode(label);
-
+  if (kind !== "node" && kind !== "queue") return document.createTextNode(name);
   const link = document.createElement("a");
-  const target = kind === "queue" ? name.split("@", 1)[0] : name;
-  link.href = `/?${new URLSearchParams({ [kind]: target })}`;
+  link.href = `/?${new URLSearchParams({ [kind]: name })}`;
   link.className = "job-details-trigger";
-  link.textContent = label;
+  link.textContent = kind === "node" ? shortNode(name) : name;
   return link;
+}
+
+function stateCodes(event) {
+  return `${event.before || "-"} → ${event.after || "-"}`;
 }
 
 function queueChangesByNode() {
@@ -67,6 +72,38 @@ function queueChangesByNode() {
     if (event.kind === "queue_slots_changed") folded.add(event);
   }
   return { changes, folded };
+}
+
+function queueTotal(event) {
+  const before = event.context?.queue_slots_before;
+  const after = event.context?.queue_slots_after;
+  if (before == null && after == null) return "";
+  const delta = before != null && after != null ? after - before : null;
+  const diff = delta == null ? "" : ` (${delta > 0 ? "+" : ""}${delta})`;
+  return `${t("queueDetailsTotalSlots")} · ${slotChange({ before, after })}${diff}`;
+}
+
+// Keep the original queue@host records for reports and host details. The
+// queue view represents one snapshot, even if several hosts changed at once.
+function queueSnapshots(visible, folded) {
+  const snapshots = new Map();
+  const result = [];
+  for (const event of visible) {
+    if (event.kind !== "queue_slots_changed") {
+      result.push(event);
+      continue;
+    }
+    const [queue] = event.object.split("@");
+    const key = JSON.stringify([event.at, event.source, queue]);
+    if (!snapshots.has(key)) {
+      const snapshot = { ...event, object: queue, instances: [] };
+      snapshots.set(key, snapshot);
+      result.push(snapshot);
+    }
+    snapshots.get(key).instances.push(event);
+  }
+  return result.filter(event => !event.instances || eventType.value === "queue" || !grouping.checked ||
+    event.instances.some(instance => !folded.has(instance)));
 }
 
 const indicators = {
@@ -102,22 +139,32 @@ function renderEvents() {
   lifetime?.abort();
   lifetime = new AbortController();
   const { changes: capacityChanges, folded } = queueChangesByNode();
-  const durationFormat = new Intl.NumberFormat(language, { style: "unit", unit: "second" });
+  const units = ["hour", "minute", "second"].map(unit =>
+    new Intl.NumberFormat(language, { style: "unit", unit, unitDisplay: "short" }));
+  function duration(seconds) {
+    if (!Number.isFinite(seconds) || seconds < 0) return "—";
+    return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+      .map((value, i) => units[i].format(value)).join(" ");
+  }
   const content = document.createDocumentFragment();
   const visible = events.filter(event => {
     const key = dateKey(calendarDate(Date.parse(event.at)));
     return key >= from && key <= to;
   });
-  const pairs = grouping.checked ? groupRecoveries(visible) : new Map();
-  for (const problem of pairs.values()) folded.add(problem);
+  const groups = grouping.checked ? groupRecoveries(visible) : new Map();
+  for (const chain of groups.values()) {
+    for (const transition of chain) folded.add(transition);
+  }
   const incidentTime = dateFormat(language, { dateStyle: "medium", timeStyle: "medium" });
   let day;
   let list;
 
-  for (const event of visible) {
+  for (const event of queueSnapshots(visible, folded)) {
     const type = eventTypes[event.kind];
-    if (!type || folded.has(event) || (eventType.value && eventType.value !== type[0])) continue;
-    const changes = event.kind === "slots_changed" ? capacityChanges.get(`${event.at}/${event.object}`) : undefined;
+    if (!type || folded.has(event)) continue;
+    const target = eventTarget(event, type[0]);
+    if (eventType.value && eventType.value !== target.kind) continue;
+    const changes = event.kind === "slots_changed" ? capacityChanges.get(`${event.at}/${event.object}`) : event.instances;
     if (!event.object.toLowerCase().includes(query) &&
         !changes?.some(change => change.object.toLowerCase().includes(query))) continue;
     const at = new Date(event.at);
@@ -137,45 +184,66 @@ function renderEvents() {
     time.dateTime = event.at;
     time.textContent = timeFormat.format(at);
     const object = document.createElement("code");
-    object.append(eventObjectLink(type[0], event.object));
+    object.append(eventObjectLink(target.kind, target.name));
     const details = document.createElement("details");
     details.dataset.eventKey = JSON.stringify([event.at, event.object, event.kind]);
     details.open = expanded.has(details.dataset.eventKey);
     const title = document.createElement("summary");
     title.append(...eventLabel(event));
-    const problem = pairs.get(event);
+    if (event.instances) {
+      const { queue_slots_before: before, queue_slots_after: after } = event.context ?? {};
+      if (before != null || after != null) title.append(" · " + slotChange({ before, after }));
+    }
+    const chain = groups.get(event);
+    const problem = chain?.[0];
     if (problem) {
       const elapsed = Math.floor((at.getTime() - Date.parse(problem.at)) / 1000);
-      title.append(" · " + durationFormat.format(elapsed));
+      title.append(" · " + duration(elapsed));
     }
     const description = document.createElement("p");
     let values = "";
     if (!problem && recoveryEvents.has(event.kind)) {
-      values = durationFormat.format(Number(event.after));
+      values = duration(Number(event.after));
     } else if (event.kind === "queue_changed") {
-      values = `${event.before || "—"} → ${event.after || "—"}`;
+      values = chain
+        ? [problem.before || "-", ...chain.map(step => step.after || "-"), event.after || "-"].join(" → ")
+        : stateCodes(event);
+    } else if (event.instances) {
+      values = queueTotal(event);
     } else if (capacityEvents.has(event.kind) && (event.before != null || event.after != null)) {
       values = slotChange(event);
     }
     description.textContent = [values, event.source].filter(Boolean).join(" · ");
     details.append(title);
-    if (problem) {
+    for (const transition of chain ?? []) {
       const start = document.createElement("p");
       start.className = "event-start";
-      start.append(...eventLabel(problem), " · " + incidentTime.format(Date.parse(problem.at)));
+      start.append(...eventLabel(transition), " · " + incidentTime.format(Date.parse(transition.at)));
+      if (transition.kind === "queue_changed") start.append(" · " + stateCodes(transition));
       details.append(start);
     }
     details.append(description);
+    if (target.related) {
+      const { kind, name } = target.related;
+      const related = document.createElement("p");
+      related.append(t(kind) + " · ", eventObjectLink(kind, name));
+      details.append(related);
+    }
     if (changes?.length) {
       const breakdown = document.createElement("ul");
       for (const change of changes) {
         const item = document.createElement("li");
-        item.append(eventObjectLink("queue", change.object), ` · ${slotChange(change)}`);
+        const link = event.instances
+          ? eventObjectLink("node", change.object.split("@")[1])
+          : eventObjectLink("queue", change.object.split("@")[0]);
+        item.append(link, ` · ${slotChange(change)}`);
+        const total = !event.instances && queueTotal(change);
+        if (total) item.append(" · " + total);
         breakdown.append(item);
       }
       details.append(breakdown);
     }
-    attachEventLoad(details, problem ?? event, events, lifetime.signal);
+    attachEventLoad(details, event, events, lifetime.signal, chain);
     row.append(time, object, details);
     list.append(row);
   }

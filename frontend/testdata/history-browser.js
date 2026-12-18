@@ -32,6 +32,7 @@ window.fetch = async (input, options) => {
         if (searchParams.get("node") === "missing") return new Response(null, {status:503});
         return Response.json([{ at: new Date(1700000120000).toISOString(), kind: "node_unreachable", object: "node2.example.org" }]);
       }
+      const queueCapacity = { queue_slots_before: 100, queue_slots_after: 96 };
       const slotTime = new Date(Date.now() - 120000).toISOString();
       return Response.json([{
         kind: "queue_added", at: new Date().toISOString(), object: gridText + "&node=other#part", source: gridText,
@@ -41,15 +42,27 @@ window.fetch = async (input, options) => {
       }, {
         kind: "node_unreachable", at: new Date().toISOString(), object: "event-host", source: "qhost",
       }, {
-        kind: "queue_slots_changed", at: slotTime, object: "compute.q@node1", before: "12", after: "16",
+        kind: "queue_slots_changed", context: queueCapacity, at: slotTime, object: "compute.q@node1", before: "12", after: "16",
       }, {
         kind: "slots_changed", at: slotTime, object: "node1", before: "20", after: "24",
       }, {
-        kind: "queue_slots_changed", at: slotTime, object: "compute.q@node2", before: "8", after: "4",
+        kind: "queue_slots_changed", context: queueCapacity, at: slotTime, object: "compute.q@node2.example.org", before: "8", after: "4",
+      }, {
+        kind: "queue_changed", at: slotTime, object: "gpu.q@node4", before: "a", source: "qhost",
+      }, {
+        kind: "queue_changed", at: slotTime, object: "gpu.q@node5", after: "au", source: "qhost",
       }, {
         kind: "node_reachable", at: slotTime, object: "node3", source: "qhost", after: "60",
       }, {
         kind: "node_unreachable", at: new Date(Date.parse(slotTime) - 60000).toISOString(), object: "node3", source: "qhost",
+      }, ...[["a", ""], ["au", "a"], ["", "au"]].map(([before, after], i) => ({
+        kind: "queue_changed", object: "batch@node6", source: "qhost", before, after,
+        at: new Date(Date.parse(slotTime) - (i + 2) * 60000).toISOString(),
+      })), {
+        kind: "queue_changed", object: "other@node6", source: "qhost", after: "a",
+        at: new Date(Date.parse(slotTime) - 300000).toISOString(),
+      }, {
+        kind: "poll_recovered", object: "qstat", source: "qstat", at: slotTime, after: "3723",
       }]);
     case "/api/jobs":
     case "/api/jobs/refresh":
@@ -156,6 +169,12 @@ window.fetch = async (input, options) => {
     case "/api/metrics/history": {
       const query = new URLSearchParams(options?.body ?? searchParams);
       if (query.get("kind") === "node" && !query.has("view")) {
+        if (query.get("name") === "node6") {
+          const end = Number(query.get("to")) - 1;
+          return Response.json({ samples: [-180, -120, -60, 0].map(offset => ({
+            sampled_at: end + offset, data: { cpu_percent: 95, memory_used_bytes: 3, memory_total_bytes: 4 },
+          })) });
+        }
         if (query.get("name") === "event-host") {
           const center = Number(query.get("to")) - 901;
           return Response.json({ samples: [-120, -60, 0].map(offset => ({
@@ -394,10 +413,33 @@ window.addEventListener("load", async () => {
       assert(target.origin === location.origin && target.pathname === "/" && !target.hash &&
         target.searchParams.size === 1 && target.searchParams.get("queue") === gridText + "&node=other#part",
         "event queue name changed the link destination or parameters");
-      const objects = [...document.querySelectorAll("#events-feed code a")].map(link => link.textContent);
-      assert(objects.includes("node1") && !objects.includes("compute.q@node1") && objects.includes("compute.q@node2") &&
-        get("#events-feed details ul li").textContent.includes("compute.q@node1 · 12 → 16"),
-        "slot changes should appear once, with queue details under the matching host");
+      const objects = [...document.querySelectorAll("#events-feed code")].map(link => link.textContent);
+      assert(objects.includes("node1") && objects.filter(name => name === "compute.q").length === 1 &&
+        get('#events-feed code a[href="/?node=node1"]').closest("li").querySelector("details ul li").textContent.includes("compute.q · 12 → 16"),
+        "missing queue summary or host details");
+      const typeFilter = get("#events-type");
+      typeFilter.value = "queue";
+      typeFilter.dispatchEvent(new Event("change"));
+      const queueRow = get('#events-feed code a[href="/?queue=compute.q"]').closest("li");
+      assert(queueRow.querySelector("code").textContent === "compute.q" &&
+        queueRow.querySelector("summary").textContent.includes("100 → 96") &&
+        queueRow.querySelector("p").textContent.includes("100 → 96 (-4)") &&
+        queueRow.querySelectorAll("details li").length === 2 &&
+        queueRow.querySelector('a[href="/?node=node2.example.org"]').textContent === "node2",
+        "queue totals or per-node breakdown incorrect");
+      assert(!document.querySelector('#events-feed code a[href="/?node=event-host"]') &&
+        !get("#events-feed").textContent.includes(" @ "), "host alarm in queue filter");
+      typeFilter.value = "node";
+      typeFilter.dispatchEvent(new Event("change"));
+      const hostLink = get('#events-feed code a[href="/?node=event-host"]');
+      assert(hostLink.textContent === "event-host" &&
+        hostLink.closest("li").querySelector('details a[href="/?queue=batch"]') &&
+        !document.querySelector('#events-feed code a[href="/?queue=compute.q"]'), "alarm should link to the host with the queue in details");
+      typeFilter.value = "";
+      typeFilter.dispatchEvent(new Event("change"));
+      const codes = [...document.querySelectorAll("#events-feed details p")].map(p => p.textContent);
+      assert(codes.includes("a → - · qhost") && codes.includes("- → au · qhost"), "missing queue state transitions");
+      assert(codes.includes("1 hr 2 min 3 sec · qstat"), "incorrect ungrouped recovery duration");
       const levels = [...document.querySelectorAll("#events-feed summary .event-indicator")].map(icon => icon.dataset.level);
       assert(["info", "warning", "error", "recovery"].every(level => levels.includes(level)), "missing event levels");
       for (const icon of document.querySelectorAll("#events-feed summary .event-indicator")) {
@@ -405,12 +447,33 @@ window.addEventListener("load", async () => {
         assert(glyph.fontFamily.includes("Semantic UI Icons") && glyph.content !== "none" && icon.title,
           "event indicator missing Semantic UI glyph or label");
       }
-      const recovery = get('#events-feed summary [data-level="recovery"]').closest("details");
+      const chain = get('#events-feed code a[href="/?node=node6"]').closest("li");
+      assert(objects.filter(name => name === "node6").length === 2 &&
+        chain.querySelector("summary").textContent.includes("0 hr 2 min 0 sec") &&
+        chain.querySelectorAll(".event-start").length === 2 &&
+        chain.textContent.includes("- → au → a → -") && chain.querySelector(".event-load"),
+        "intermediate queue state lost or separate queue merged");
+      const grouped = chain.querySelector("details");
+      grouped.open = true;
+      grouped.dispatchEvent(new Event("toggle"));
+      await waitFor(() => grouped.querySelector("canvas") && window.Chart.getChart(grouped.querySelector("canvas")),
+        "grouped event chart missing");
+      const incidentChart = window.Chart.getChart(grouped.querySelector("canvas"));
+      const end = Date.parse(chain.querySelector("time").dateTime) / 1000;
+      const markers = grouped.querySelectorAll(".event-markers span");
+      assert(incidentChart.scales.x.min === end - 120 && incidentChart.scales.x.max === end &&
+        incidentChart.data.datasets[0].data.length === 3 && markers.length === 3 &&
+        markers[0].textContent.includes("- → au") && markers[1].textContent.includes("au → a") &&
+        markers[2].textContent.includes("a → -") && markers[2].classList.contains("recovery"),
+        "incorrect grouped chart limits or transition markers");
+      grouped.open = false;
+      const recovery = get("#events-feed .event-start").closest("details");
       assert(recovery.querySelector('.event-start [data-level="error"]') && recovery.querySelector(".event-load") &&
-        recovery.querySelector("summary").textContent.includes("60") && objects.filter(name => name === "node3").length === 1 &&
+        recovery.querySelector("summary").textContent.includes("0 hr 1 min 0 sec") && objects.filter(name => name === "node3").length === 1 &&
         objects.includes("event-host"), "incorrect incident grouping");
       get("#events-group").click();
       assert(!document.querySelector(".event-start") &&
+        document.querySelectorAll('#events-feed code a[href="/?node=node6"]').length === 4 &&
         [...document.querySelectorAll("#events-feed code a")].filter(link => link.textContent === "node3").length === 2,
         "separate incident entries not restored");
       get("#events-group").click();

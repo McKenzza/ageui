@@ -57,6 +57,9 @@ func TestEventFeedObservesAndStoresChanges(t *testing.T) {
 	var kinds []string
 	for _, event := range events {
 		kinds = append(kinds, event.Kind)
+		if event.Kind == "queue_slots_changed" && (event.Context == nil || *event.Context.QueueBefore != 32 || *event.Context.QueueAfter != 48) {
+			t.Fatalf("missing persisted queue totals: %+v", event.Context)
+		}
 		if event.Kind == "slots_changed" && (event.Before != "32" || event.After != "48") {
 			t.Fatalf("wrong slot change: %+v", event)
 		}
@@ -171,5 +174,39 @@ func TestEventLoadSnapshot(t *testing.T) {
 	}
 	if eventHost(clusterEvent{Kind: "queue_changed", Object: "batch@node1", Before: "a", After: "ad"}) != "" {
 		t.Fatal("unrelated change triggered alarm")
+	}
+}
+
+func TestQueueSlotTotals(t *testing.T) {
+	var feed eventFeed
+	nodes := func(a, b int) []nodeStatus {
+		fixed := 32
+		return []nodeStatus{
+			{Name: "a", Queues: []nodeQueue{{Name: "batch@a", Total: &a}, {Name: "other", Total: &fixed}}},
+			{Name: "b", Queues: []nodeQueue{{Name: "batch", Total: &b}}},
+			{Name: "c", Queues: []nodeQueue{{Name: "batch", Total: &fixed}}},
+		}
+	}
+	at := time.Now()
+	feed.observe(context.Background(), at, "qhost", nodes(8, 16), nil)
+	feed.observe(context.Background(), at.Add(time.Minute), "qhost", nodes(12, 24), nil)
+	count := 0
+	for _, e := range feed.recent {
+		if e.Kind != "queue_slots_changed" {
+			continue
+		}
+		count++
+		if e.Context == nil || *e.Context.QueueBefore != 56 || *e.Context.QueueAfter != 68 {
+			t.Fatalf("unexpected totals: %+v", e.Context)
+		}
+	}
+	if count != 2 {
+		t.Fatalf("got %d instance changes", count)
+	}
+	incomplete := nodes(12, 24)
+	incomplete[2].Queues[0].Total = nil
+	feed.observe(context.Background(), at.Add(2*time.Minute), "qhost", incomplete, nil)
+	if queueSlotTotals(feed.nodes)["batch"] != nil {
+		t.Fatal("reported incomplete total")
 	}
 }

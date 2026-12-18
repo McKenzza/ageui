@@ -71,7 +71,9 @@ func (f *eventFeed) observe(ctx context.Context, at time.Time, source string, no
 			add(recoveryKind, source, "", strconv.FormatInt(int64(at.Sub(failedAt)/time.Second), 10))
 		}
 		if source == "qhost" {
+			previous := f.nodes
 			f.compareNodes(at, nodes, add)
+			attachQueueTotals(events, previous, f.nodes)
 			f.attachContext(events, nodes, at)
 		}
 	}

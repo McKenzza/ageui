@@ -47,25 +47,29 @@ const starts = new Map([
 ]);
 const problems = new Set(starts.values());
 
-// The feed is newest first. Only pair successive transitions of the same
-// kind, source and object within the visible date range.
+// Walk the newest-first feed in chronological order. Keep the whole
+// continuous state history, keyed by the original queue instance.
 export function groupRecoveries(events) {
   const pending = new Map();
-  const pairs = new Map();
+  const groups = new Map();
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i];
     const start = starts.get(event.kind);
     if (!start && !problems.has(event.kind)) continue;
     const key = JSON.stringify([event.source, event.object, start ?? event.kind]);
-    const previous = pending.get(key);
+    const chain = pending.get(key);
+    const previous = chain?.at(-1);
     pending.delete(key);
-    if (eventLevel(event) !== "recovery") {
-      if (problems.has(event.kind)) pending.set(key, event);
-      continue;
+    const continuous = previous && Date.parse(previous.at) < Date.parse(event.at) &&
+      (event.kind !== "queue_changed" || (previous.after ?? "") === (event.before ?? ""));
+    if (eventLevel(event) === "recovery") {
+      if (continuous) groups.set(event, chain);
+    } else if (event.kind === "queue_changed" && continuous) {
+      chain.push(event);
+      pending.set(key, chain);
+    } else if (problems.has(event.kind)) {
+      pending.set(key, [event]);
     }
-    if (!previous || Date.parse(previous.at) >= Date.parse(event.at)) continue;
-    if (event.kind === "queue_changed" && previous.after !== event.before) continue;
-    pairs.set(event, previous);
   }
-  return pairs;
+  return groups;
 }
