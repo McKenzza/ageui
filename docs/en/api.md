@@ -64,6 +64,10 @@ The node status response includes optional `extra_resources` when `--node-extra-
 
 Node metric samples include `swap_used_bytes` and `swap_total_bytes` when reported by Grid Engine.
 
+When a queue enters state `a`, `A` or `u`, or for `node_unreachable` and `node_missing`, `context` contains available node measurements. The `jobs` count includes distinct running and suspended job IDs on this node from the `qstat` snapshot at `jobs_at` (Unix seconds). Array elements with the same ID count once. Missing, failed or older than one minute snapshots omit the count. Older events may lack `context`.
+
+Expanding the event plots CPU and RAM for 15 minutes on either side of the observation using stored measurements (`--metrics-write`). Amber marks a scheduler alarm. Red marks observed unavailability or disappearance. Additional node outage markers come from the loaded feed. Observation time can differ from the actual onset. Missing samples appear as gaps.
+
 ## Metrics history
 
 `GET /api/metrics/history?kind=queue&name=sandbox` requires a valid session. Set `kind` to `queue` or `node` and use the exact queue name or execution hostname from the live API, including its domain if present. The backend uses its configured cluster ID.

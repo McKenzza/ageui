@@ -96,6 +96,7 @@ func (a *application) openStores(ctx context.Context, cfg backendConfig) error {
 			return err
 		}
 	}
+	a.events.jobs = a.jobs
 	a.events.cluster = cfg.metrics.clusterID
 	a.events.db, err = openDatabase(cfg.metrics, true)
 	if err != nil {

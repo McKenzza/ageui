@@ -27,6 +27,11 @@ window.fetch = async (input, options) => {
       }
       return Response.json([{
         kind: "queue_added", at: new Date().toISOString(), object: gridText + "&node=other#part", source: gridText,
+      }, {
+        kind: "queue_changed", at: new Date(Date.now() - 60000).toISOString(), object: "batch@event-host",
+        source: "qhost", after: "a", context: { jobs: 17, used_slots: 24, total_slots: 32, load: 21 },
+      }, {
+        kind: "node_unreachable", at: new Date().toISOString(), object: "event-host", source: "qhost",
       }]);
     case "/api/jobs":
     case "/api/jobs/refresh":
@@ -133,6 +138,12 @@ window.fetch = async (input, options) => {
     case "/api/metrics/history": {
       const query = new URLSearchParams(options?.body ?? searchParams);
       if (query.get("kind") === "node" && !query.has("view")) {
+        if (query.get("name") === "event-host") {
+          const center = Number(query.get("to")) - 901;
+          return Response.json({ samples: [-120, -60, 0].map(offset => ({
+            sampled_at: center + offset, data: { cpu_percent: 91, memory_used_bytes: 8, memory_total_bytes: 10 },
+          })) });
+        }
         executionQueries.push(query);
         if (query.get("name") === "missing") return Response.json({ samples: [] });
         return Response.json({ samples: [0, 60, 120].map((offset, i) => ({
@@ -325,6 +336,18 @@ window.addEventListener("load", async () => {
       assert(target.origin === location.origin && target.pathname === "/" && !target.hash &&
         target.searchParams.size === 1 && target.searchParams.get("queue") === gridText + "&node=other#part",
         "event queue name changed the link destination or parameters");
+      const alarm = get("#events-feed .event-load").closest("details");
+      assert(!alarm.querySelector("canvas"), "event graph loaded before expansion");
+      alarm.open = true;
+      alarm.dispatchEvent(new Event("toggle"));
+      await waitFor(() => alarm.querySelector("canvas") && window.Chart.getChart(alarm.querySelector("canvas")), "event chart not rendered");
+      const graph = window.Chart.getChart(alarm.querySelector("canvas"));
+      assert(graph.data.datasets[0].data[0].y === 91 && graph.data.datasets[1].data[0].y === 80 &&
+        alarm.querySelector("dd").textContent === "17" && alarm.querySelector(".event-markers .outage"),
+        "incorrect node context or missing outage marker");
+      alarm.open = false;
+      alarm.dispatchEvent(new Event("toggle"));
+      assert(!graph.canvas && !alarm.querySelector("canvas"), "event chart was retained after closing");
       const updated = new URLSearchParams(location.search);
       assert(!updated.has("queue") && !updated.has("node") && updated.get("source") === "events",
         "switching tabs did not clear the deep link while preserving other parameters");

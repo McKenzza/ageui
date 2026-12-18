@@ -126,3 +126,50 @@ func TestReportEventWindow(t *testing.T) {
 		}
 	}
 }
+
+func TestEventLoadSnapshot(t *testing.T) {
+	ctx := context.Background()
+	db, err := openDatabase(metricsConfig{driver: "sqlite", sqlitePath: filepath.Join(t.TempDir(), "events.sqlite")}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	at := time.Now().UTC()
+	host, other := "node1.example.org", "node2"
+	jobs := &jobCache{updatedAt: at.Add(-10 * time.Second), byOwner: map[string][]job{
+		"alice": {{ID: 1, Node: &host, Status: "running"}, {ID: 1, Node: &host, Status: "running"}, {ID: 3, Node: &other, Status: "running"}},
+		"bob":   {{ID: 2, Node: &host, Status: "suspended"}, {ID: 4, Node: &host, Status: "pending"}},
+	}}
+	feed := eventFeed{jobs: jobs, db: db, cluster: "test"}
+	poll := func(state string) {
+		total, used := 16, 8
+		cpu := 95.0
+		feed.observe(ctx, at, "qhost", []nodeStatus{{Name: host, Load: "19.2", MemoryUsed: "8G", MemoryTotal: "16G", CPUPercent: &cpu,
+			Queues: []nodeQueue{{Name: "batch", State: &state, Total: &total, Used: &used}}}}, nil)
+	}
+	poll("")
+	poll("a")
+	jobs.stale = true
+	at = at.Add(time.Minute)
+	poll("au")
+	reader := eventFeed{db: db, cluster: "test"}
+	events, err := reader.list(ctx)
+	if err != nil || len(events) != 3 {
+		t.Fatalf("events=%v err=%v", events, err)
+	}
+	for _, e := range events {
+		if e.Context == nil || *e.Context.RAM != 50 || *e.Context.CPU != 95 || *e.Context.Load != 19.2 || *e.Context.Used != 8 || *e.Context.Total != 16 {
+			t.Fatalf("missing load context %+v", e.Context)
+		}
+		if e.After == "a" {
+			if e.Context.Jobs == nil || *e.Context.Jobs != 2 || e.Context.JobsAt != jobs.updatedAt.Unix() {
+				t.Fatalf("wrong jobs: %+v", e.Context)
+			}
+		} else if e.Context.Jobs != nil {
+			t.Fatal("stale job count reported")
+		}
+	}
+	if eventHost(clusterEvent{Kind: "queue_changed", Object: "batch@node1", Before: "a", After: "ad"}) != "" {
+		t.Fatal("unrelated change triggered alarm")
+	}
+}

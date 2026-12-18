@@ -1,3 +1,4 @@
+import { attachEventLoad } from "./event-load.js";
 import { eventTypes } from "./event-types.js";
 import { shortNode } from "./host-name.js";
 import { queueStatus } from "./node-cards.js";
@@ -15,6 +16,7 @@ let events = [];
 let statusKey = "";
 let loading = false;
 let refreshTimer;
+let lifetime;
 
 const recoveryEvents = new Set(["poll_recovered", "node_reachable", "history_import_recovered"]);
 const capacityEvents = new Set(["slots_changed", "queue_slots_changed", "queue_added", "queue_removed"]);
@@ -66,6 +68,8 @@ function renderEvents() {
   const to = dateRange.to ? dateKey(dateRange.to) : Infinity;
   const query = eventObject.value.trim().toLowerCase();
   const expanded = new Set([...feed.querySelectorAll("details[open]")].map(row => row.dataset.eventKey));
+  lifetime?.abort();
+  lifetime = new AbortController();
   const capacityChanges = queueChangesByNode();
   const durationFormat = new Intl.NumberFormat(language, { style: "unit", unit: "second" });
   const content = document.createDocumentFragment();
@@ -125,6 +129,7 @@ function renderEvents() {
       }
       details.append(breakdown);
     }
+    attachEventLoad(details, event, events, lifetime.signal);
     row.append(time, object, details);
     list.append(row);
   }
@@ -151,6 +156,7 @@ async function loadEvents() {
 
 function updateRefresh() {
   clearInterval(refreshTimer);
+  if (panel.hidden || document.hidden) lifetime?.abort();
   if (!panel.hidden && !document.hidden) {
     void loadEvents();
     refreshTimer = setInterval(loadEvents, 30000);
@@ -160,6 +166,7 @@ function updateRefresh() {
 new MutationObserver(updateRefresh).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
 document.addEventListener("visibilitychange", updateRefresh);
 document.addEventListener("languagechange", renderEvents);
+document.addEventListener("themechange", renderEvents);
 dateRange = mountDateRangeCalendar(document.querySelector("#events-calendar"),
   document.querySelector("#events-calendar-status"), "eventsDate", range => {
     dateRange = range;

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -16,12 +17,13 @@ import (
 const eventFeedLimit = 500
 
 type clusterEvent struct {
-	At     time.Time `json:"at"`
-	Object string    `json:"object"`
-	Kind   string    `json:"kind"`
-	Source string    `json:"source"`
-	Before string    `json:"before,omitempty"`
-	After  string    `json:"after,omitempty"`
+	Context *eventContext `json:"context,omitempty"`
+	At      time.Time     `json:"at"`
+	Object  string        `json:"object"`
+	Kind    string        `json:"kind"`
+	Source  string        `json:"source"`
+	Before  string        `json:"before,omitempty"`
+	After   string        `json:"after,omitempty"`
 }
 
 type observedNode struct {
@@ -32,6 +34,7 @@ type observedNode struct {
 }
 
 type eventFeed struct {
+	jobs        *jobCache
 	monitor     *backendMetrics
 	mu          sync.Mutex
 	nodes       map[string]observedNode
@@ -47,7 +50,7 @@ func (f *eventFeed) observe(ctx context.Context, at time.Time, source string, no
 	defer f.mu.Unlock()
 	var events []clusterEvent
 	add := func(kind, object, before, after string) {
-		events = append(events, clusterEvent{at, object, kind, source, before, after})
+		events = append(events, clusterEvent{At: at, Object: object, Kind: kind, Source: source, Before: before, After: after})
 	}
 	failureKind, recoveryKind := "poll_failed", "poll_recovered"
 	if source == "accounting" {
@@ -69,6 +72,7 @@ func (f *eventFeed) observe(ctx context.Context, at time.Time, source string, no
 		}
 		if source == "qhost" {
 			f.compareNodes(at, nodes, add)
+			f.attachContext(events, nodes, at)
 		}
 	}
 	f.recent = append(f.recent, events...)
@@ -220,6 +224,13 @@ func (f *eventFeed) ensureSchema(ctx context.Context) error {
 	}
 	_, err = f.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS ageui_cluster_events_time
 		ON ageui_cluster_events (cluster_id, observed_at)`)
+	if err != nil {
+		return err
+	}
+	_, err = f.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS ageui_event_context (
+ cluster_id TEXT NOT NULL, observed_at BIGINT NOT NULL, object_name TEXT NOT NULL,
+ kind TEXT NOT NULL, snapshot TEXT NOT NULL,
+ PRIMARY KEY (cluster_id, observed_at, object_name, kind))`)
 	f.schemaReady = err == nil
 	return err
 }
@@ -243,6 +254,18 @@ func (f *eventFeed) save(ctx context.Context, events []clusterEvent) (opErr erro
 			event.Kind, event.Source, event.Before, event.After)
 		if err != nil {
 			return err
+		}
+		if event.Context != nil {
+			payload, err := json.Marshal(event.Context)
+			if err != nil {
+				return err
+			}
+			_, err = tx.ExecContext(ctx, `INSERT INTO ageui_event_context
+ (cluster_id, observed_at, object_name, kind, snapshot) VALUES ($1,$2,$3,$4,$5)
+ ON CONFLICT DO NOTHING`, f.cluster, event.At.UnixNano(), event.Object, event.Kind, string(payload))
+			if err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit()
@@ -276,8 +299,9 @@ func (f *eventFeed) listWindow(ctx context.Context, window *eventWindow) (entrie
 	if err := f.ensureSchema(ctx); err != nil {
 		return nil, err
 	}
-	query := `SELECT observed_at, object_name, kind, source, previous_value, current_value
- FROM ageui_cluster_events WHERE cluster_id = $1`
+	query := `SELECT observed_at, object_name, kind, source, previous_value, current_value, snapshot
+ FROM ageui_cluster_events LEFT JOIN ageui_event_context USING (cluster_id, observed_at, object_name, kind)
+ WHERE cluster_id = $1`
 	args := []any{f.cluster}
 	if window != nil {
 		query += ` AND observed_at >= $2 AND observed_at < $3 AND object_name IN ($4,$5)`
@@ -292,8 +316,14 @@ func (f *eventFeed) listWindow(ctx context.Context, window *eventWindow) (entrie
 	for rows.Next() {
 		var event clusterEvent
 		var ns int64
-		if err := rows.Scan(&ns, &event.Object, &event.Kind, &event.Source, &event.Before, &event.After); err != nil {
+		var snapshot sql.NullString
+		if err := rows.Scan(&ns, &event.Object, &event.Kind, &event.Source, &event.Before, &event.After, &snapshot); err != nil {
 			return nil, err
+		}
+		if snapshot.Valid {
+			if err := json.Unmarshal([]byte(snapshot.String), &event.Context); err != nil {
+				return nil, err
+			}
 		}
 		event.At = time.Unix(0, ns).UTC()
 		events = append(events, event)
