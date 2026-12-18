@@ -15,6 +15,18 @@
   <main class="api-docs" aria-labelledby="changelog-heading">
     <a href="/">Back to jobs</a>
     <h1 id="changelog-heading">Changelog</h1>
+    <section class="panel api-docs-section" aria-labelledby="release-v1.5.0">
+      <h2 id="release-v1.5.0">AgeUI v1.5.0</h2>
+      <p><time datetime="2026-12-18">December 18, 2026</time></p>
+      <ul>
+        <li>Open Reports or carry filters over from History. Select a UTC date range and compare jobs, executions, runtime and CPU hours by day, week or month and queue.</li>
+        <li>Enable detailed statistics for up to 250,000 executions per request. Review slot hours, CPU efficiency, wait times, failures and repeat runs. Export the results as CSV or a searchable PDF with vector charts.</li>
+        <li>Generate a PDF for a completed job, retry or array task. Compare accounting details with node load, queue occupancy and cluster events. Diagnostic warnings highlight possible issues without assigning a cause.</li>
+        <li>Choose report sections, remember a template or hide identifiers for sharing. Including the submission command and working directory requires explicit selection for each export.</li>
+        <li>Completed job cards load execution records only when expanded, reducing the initial work for large job arrays.</li>
+        <li>Upgrade both services. Existing history archives need no reimport. Summary reports require --history-archive-dir. Node charts use retained measurements collected with --metrics-write. Swap history starts after the backend upgrade when Grid Engine reports swap usage and capacity.</li>
+      </ul>
+    </section>
     <section class="panel api-docs-section" aria-labelledby="release-v1.4.0">
       <h2 id="release-v1.4.0">AgeUI v1.4.0</h2>
       <p><time datetime="2026-12-17">December 17, 2026</time></p>
