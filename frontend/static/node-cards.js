@@ -411,7 +411,7 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
     const name = document.createElement("span");
     name.className = "node-card-name";
     name.textContent = shortNode(node.name);
-    button.append(dot, name);
+    button.append(name, dot);
     const check = document.createElement("input");
     check.type = "checkbox";
     check.className = "node-card-select";
