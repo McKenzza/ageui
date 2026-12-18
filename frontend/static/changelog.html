@@ -15,6 +15,18 @@
   <main class="api-docs" aria-labelledby="changelog-heading">
     <a href="/">Back to AgeUI</a>
     <h1 id="changelog-heading">Changelog</h1>
+    <section class="panel api-docs-section" aria-labelledby="release-v1.6.0">
+      <h2 id="release-v1.6.0">AgeUI v1.6.0</h2>
+      <p><time datetime="2026-12-18">December 18, 2026</time></p>
+      <ul>
+        <li>Expand a load alarm or outage in Events to compare node CPU and RAM usage, active job counts and the timing of alarms and outages.</li>
+        <li>Select Active jobs in Queues to chart job counts, occupied slots or average slots per job. Compare queues with paired bars, inspect average and peak job counts, or select a queue to isolate it. Older five-minute averages can smooth short peaks.</li>
+        <li>Choose a time zone in the user menu. Calendars, job details, events, charts and reports follow that zone. The browser time zone is the default. Report dates now follow the profile instead of always using UTC. Reports outside UTC may take longer because they read archive records.</li>
+        <li>Search the API reference at /docs/api by method, path or description. Expand a request to see details and examples.</li>
+        <li>Upgrade both services together. Existing history archives need no reimport. Event and queue charts use retained metrics collected with --metrics-write. For scheduler timestamps without an offset, match the backend time zone to Grid Engine.</li>
+        <li>SQLite and PostgreSQL store time zones per user and cluster in ageui_profiles. The first setup requires permission to create the table. API replicas need SELECT, INSERT and UPDATE. Without a database, preferences stay in the current browser per user.</li>
+      </ul>
+    </section>
     <section class="panel api-docs-section" aria-labelledby="release-v1.5.0">
       <h2 id="release-v1.5.0">AgeUI v1.5.0</h2>
       <p><time datetime="2026-12-18">December 18, 2026</time></p>
