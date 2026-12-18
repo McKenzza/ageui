@@ -670,11 +670,15 @@
       <button type="button" data-scope="history" data-i18n="historyTitle">History</button>
       <button type="button" data-scope="nodes" data-i18n="nodesTab">Nodes</button>
       <button type="button" data-scope="queues" data-i18n="queuesTab">Queues</button>
+      <button type="button" data-scope="favorites" data-i18n-aria="searchFavorites"><span class="semantic-icon icon-star" aria-hidden="true"></span><span data-i18n="searchFavorites"></span></button>
+      <button type="button" data-scope="recent" data-i18n-aria="searchRecent"><span class="semantic-icon icon-clock" aria-hidden="true"></span><span data-i18n="searchRecentShort"></span></button>
+      <button type="button" data-scope="filters" data-i18n-aria="savedFilters"><span class="semantic-icon icon-bookmark" aria-hidden="true"></span><span data-i18n="searchFiltersShort"></span></button>
     </div>
     <div id="search-results" role="listbox" data-i18n-aria="globalSearch"></div>
     <div id="search-status" role="status"></div>
     <div class="search-footer">
       <span data-i18n="searchKeys">↑↓ Select · Enter Open</span>
+      <button type="button" id="search-clear-recent" data-i18n="searchClearRecent" hidden>Clear recent views</button>
       <button id="search-range" type="button" hidden></button>
     </div>
   </dialog>

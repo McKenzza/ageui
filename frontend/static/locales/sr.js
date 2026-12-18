@@ -1,6 +1,11 @@
 export default {
   "globalSearch": "Претрага",
-  "searchHint": "ID или назив задатка, чвор, ред",
+  "searchFavorites": "Омиљено",
+  "searchRecent": "Недавно прегледано",
+  "searchClearRecent": "Обриши недавне прегледе",
+  "searchRecentShort": "Недавно",
+  "searchFiltersShort": "Филтери",
+  "searchHint": "Задатак, чвор, ред, филтер",
   "searchAll": "Све",
   "searchEmpty": "Нема резултата",
   "searchMore": "Прикажи још",

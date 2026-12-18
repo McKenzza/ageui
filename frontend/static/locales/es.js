@@ -1,6 +1,11 @@
 export default {
   "globalSearch": "Buscar",
-  "searchHint": "ID o nombre de tarea, nodo, cola",
+  "searchFavorites": "Favoritos",
+  "searchRecent": "Vistos recientemente",
+  "searchClearRecent": "Borrar recientes",
+  "searchRecentShort": "Recientes",
+  "searchFiltersShort": "Filtros",
+  "searchHint": "Tarea, nodo, cola o filtro",
   "searchAll": "Todo",
   "searchEmpty": "Sin resultados",
   "searchMore": "Mostrar más",

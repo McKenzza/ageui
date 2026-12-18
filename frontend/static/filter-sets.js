@@ -42,6 +42,12 @@ function button(label, action, text = label) {
   return control;
 }
 
+const collections = new Map();
+
+export function savedFilters() {
+  return [...collections.values()].flatMap(list => list());
+}
+
 export function mountFilterSets(scope, anchor, fields, refresh = () => {}, reset) {
   const key = "ageui.filterSets." + JSON.stringify([profile?.cluster, profile?.user, scope]);
   const empty = { revision: 0, items: [] };
@@ -113,6 +119,18 @@ export function mountFilterSets(scope, anchor, fields, refresh = () => {}, reset
     refresh();
     sync();
   }
+  // Resolve the live collection on each search, including changes made since login.
+  collections.set(scope, () => collection.items.map(item => ({
+    name: item.name, scope, isDefault: item.default,
+    activate() {
+      apply(item);
+      const tab = document.querySelector(`.cluster-nav [aria-controls="${panel.id}"]`);
+      tab.click();
+      if (scope === "history") document.querySelector("#show-job-history").click();
+      if (scope === "jobs") document.querySelector("#show-active-jobs").click();
+      trigger.focus();
+    },
+  })));
   let busy = false;
   function error(key) {
     menu.querySelector('[role="alert"]').textContent = t(key);

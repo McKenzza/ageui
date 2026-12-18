@@ -1,6 +1,11 @@
 export default {
   "globalSearch": "Поиск",
-  "searchHint": "ID или имя задачи, узел, очередь",
+  "searchFavorites": "Избранное",
+  "searchRecent": "Недавно просмотренные",
+  "searchClearRecent": "Очистить недавние",
+  "searchRecentShort": "Недавние",
+  "searchFiltersShort": "Фильтры",
+  "searchHint": "Задача, узел, очередь, фильтр",
   "searchAll": "Все",
   "searchEmpty": "Ничего не найдено",
   "searchMore": "Показать ещё",

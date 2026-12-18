@@ -1,3 +1,4 @@
+export const recentViewsKey = "ageui.recentViews";
 const storageKey = "ageui.filters";
 
 function readState() {
@@ -34,6 +35,7 @@ export function saveFilter(name, value) {
 
 export function clearFilterState() {
   try {
+    sessionStorage.removeItem(recentViewsKey);
     sessionStorage.removeItem(storageKey);
   } catch {
     // Browser storage is unavailable.

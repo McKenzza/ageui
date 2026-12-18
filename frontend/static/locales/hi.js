@@ -1,6 +1,11 @@
 export default {
   "globalSearch": "खोजें",
-  "searchHint": "कार्य का ID या नाम, नोड, कतार",
+  "searchFavorites": "पसंदीदा",
+  "searchRecent": "हाल ही में देखे गए",
+  "searchClearRecent": "हाल के दृश्य हटाएँ",
+  "searchRecentShort": "हाल के",
+  "searchFiltersShort": "फ़िल्टर",
+  "searchHint": "कार्य, नोड, कतार या फ़िल्टर",
   "searchAll": "सभी",
   "searchEmpty": "कोई परिणाम नहीं मिला",
   "searchMore": "और दिखाएँ",

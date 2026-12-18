@@ -19,6 +19,10 @@ function load(kind) {
 const favorites = { node: load("node"), queue: load("queue") };
 const pending = new Set();
 
+export function isFavorite(kind, name) {
+  return favorites[kind].has(name);
+}
+
 export function favoriteOrder(kind, left, right) {
   return Number(favorites[kind].has(right)) - Number(favorites[kind].has(left));
 }

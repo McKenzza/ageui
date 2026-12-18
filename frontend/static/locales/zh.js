@@ -1,6 +1,11 @@
 export default {
   "globalSearch": "搜索",
-  "searchHint": "作业编号或名称、节点、队列",
+  "searchFavorites": "收藏",
+  "searchRecent": "最近查看",
+  "searchClearRecent": "清空最近查看",
+  "searchRecentShort": "最近",
+  "searchFiltersShort": "筛选方案",
+  "searchHint": "作业、节点、队列或筛选方案",
   "searchAll": "全部",
   "searchEmpty": "未找到匹配项",
   "searchMore": "显示更多",

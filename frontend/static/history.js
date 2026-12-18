@@ -421,6 +421,13 @@ const dateRange = mountDateRangeCalendar(calendar, document.querySelector("#hist
     }
     saveFilter("history-date-range", saved.toString() || "all");
     if (!history.hidden) void resetHistory(loadedSnapshot);
+    else {
+      // A set can be activated from another tab. Discard the old page before
+      // showHistory loads the newly applied range and filters.
+      request?.abort();
+      countRequest?.abort();
+      request = countRequest = page = undefined;
+    }
   }, initialRange);
 
 const savedFilters = new URLSearchParams(readFilter("history-filters"));

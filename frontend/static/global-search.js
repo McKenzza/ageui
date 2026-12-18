@@ -1,3 +1,6 @@
+import { isFavorite } from "./favorites.js";
+import { savedFilters } from "./filter-sets.js";
+import { clearRecentViews, recentViews } from "./recent-views.js";
 import { allJobs, showJobDetails } from "./jobs.js";
 import { historyEndpoint } from "./history.js";
 import { searchCatalog, openCatalogResult } from "./cluster-views.js";
@@ -13,6 +16,8 @@ const scopes = document.querySelectorAll("#search-scopes button");
 const results = document.querySelector("#search-results");
 const status = document.querySelector("#search-status");
 const range = document.querySelector("#search-range");
+const clearRecent = document.querySelector("#search-clear-recent");
+const shortcuts = { favorites: "searchFavorites", recent: "searchRecent", filters: "savedFilters" };
 const labels = { jobs: "activeJobs", nodes: "nodesTab", queues: "queuesTab", history: "historyTitle" };
 const icons = { jobs: "tasks", history: "archive", nodes: "server", queues: "list" };
 const catalogs = new Map();
@@ -20,6 +25,7 @@ let scope, fullRange, timer, request, page, historyMessage, target;
 let options = [];
 let selected = -1;
 let localLimit;
+let moved = false;
 
 function openSearch() {
   if (dialog.open || document.querySelector("dialog[open]")) return;
@@ -58,8 +64,12 @@ function search() {
   historyMessage = "";
   localLimit = 20;
   selected = -1;
+  moved = false;
   results.scrollTop = 0;
-  for (const button of scopes) button.setAttribute("aria-pressed", String(button.dataset.scope === scope));
+  for (const button of scopes) {
+    button.setAttribute("aria-pressed", String(button.dataset.scope === scope));
+    if (button.dataset.i18nAria) button.title = t(button.dataset.i18nAria);
+  }
   const q = input.value.trim();
   if (q && !/^0+$/.test(q) && (scope === "all" || scope === "history")) {
     historyMessage = "historyLoading";
@@ -149,13 +159,16 @@ function select(index, scroll = false) {
   }
   row.setAttribute("aria-selected", "true");
   input.setAttribute("aria-activedescendant", row.id);
-  if (scroll) row.scrollIntoView({ block: "nearest" });
+  if (scroll) {
+    moved = true;
+    row.scrollIntoView({ block: "nearest" });
+  }
 }
 
-function openResult(kind, item) {
+function openResult(kind, item, cursor) {
   dialog.close();
   if (kind === "history") {
-    showJobDetails({ ...item, status: "historyLastRecord" }, target, historyEndpoint(item, page.snapshot_cursor));
+    showJobDetails({ ...item, status: "historyLastRecord" }, target, historyEndpoint(item, cursor));
   } else if (kind === "jobs") {
     showJobDetails(item, target, "/api/jobs/" + encodeURIComponent(item.id));
   } else {
@@ -169,9 +182,97 @@ function changeScope(next) {
   search();
 }
 
+function pinned(kind, item) {
+  return (kind === "nodes" || kind === "queues") && isFavorite(kind === "nodes" ? "node" : "queue", item.name);
+}
+
+function objectRow(group, kind, item, format, cursor) {
+  const history = kind === "history";
+  const jobs = history || kind === "jobs";
+  const key = kind + "/" + (jobs ? [item.id, item.submission_time, item.task_number].join("/") : item.name);
+  const row = option(group, key, () => openResult(kind, item, cursor));
+  const title = jobs ? [item.id, item.name].filter(Boolean).join(" · ") : kind === "nodes" ? shortNode(item.name) : item.name;
+  let info;
+  if (jobs) {
+    info = [item.queue, shortNode(item.node), history ? format.format(item.end_time * 1000) : t(item.status),
+      !history && item.slots ? t("slots") + " " + item.slots : ""].filter(Boolean).join(" · ");
+  } else if (kind === "nodes") {
+    const used = memoryBytes(item.memory_used);
+    const total = memoryBytes(item.memory_total);
+    info = [item.name !== title && item.name, item.cpu_percent != null && "CPU " + Math.round(item.cpu_percent) + "%",
+      total > 0 && used != null && "RAM " + Math.round(100 * used / total) + "%"].filter(Boolean).join(" · ");
+  } else if (item.slots) {
+    info = t("slots") + " " + item.slots.used_slots + " / " + item.slots.total_slots;
+  }
+  const icon = element("span", "", "semantic-icon icon-" + (pinned(kind, item) ? "star" : icons[kind]));
+  icon.setAttribute("aria-hidden", "true");
+  const name = element("span", title);
+  name.title = title;
+  row.append(icon, name, element("small", info ?? ""));
+}
+
+function renderShortcuts(q, format) {
+  const home = !q && scope === "all";
+  clearRecent.hidden = true;
+  if (q && scope === "all") {
+    // Matching objects already have their own groups. Show each object once.
+    renderFilters(q);
+    return;
+  }
+  if (home || scope === "favorites") {
+    const favorites = [];
+    for (const kind of ["nodes", "queues"]) {
+      const items = (catalogs.get(kind) ?? []).filter(item => pinned(kind, item));
+      for (const item of q ? ranked(items, kind, q) : items) favorites.push({ kind, item });
+    }
+    shortcutGroup("favorites", favorites, (group, entry) => objectRow(group, entry.kind, entry.item, format));
+  }
+  if (home || scope === "recent") {
+    const recent = recentViews(allJobs, catalogs);
+    clearRecent.hidden = scope !== "recent" || !recent.length;
+    const visible = recent.filter(({ kind, item }) => {
+      if (home && pinned(kind, item)) return false;
+      if (!q) return true;
+      return ranked([item], kind === "history" ? "jobs" : kind, q).length;
+    });
+    shortcutGroup("recent", visible, (group, entry) => objectRow(group, entry.kind, entry.item, format, entry.cursor));
+  }
+  if (home || scope === "filters") renderFilters(q);
+}
+
+function shortcutGroup(kind, items, append) {
+  if (!items.length) return;
+  const group = element("div", "", "search-group");
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", t(shortcuts[kind]));
+  group.append(element("strong", t(shortcuts[kind])));
+  const limit = scope === "all" ? 5 : items.length;
+  for (const item of items.slice(0, limit)) append(group, item);
+  if (items.length > limit) {
+    const more = option(group, kind + "/more", () => changeScope(kind));
+    more.textContent = t("searchMore");
+    more.classList.add("search-more");
+  }
+  results.append(group);
+}
+
+function renderFilters(q) {
+  const sets = savedFilters().sort((a, b) => Number(!!b.isDefault) - Number(!!a.isDefault));
+  const names = { ...labels, reports: "reportsTab", events: "eventsTab" };
+  shortcutGroup("filters", q ? ranked(sets, "filters", q) : sets, (group, set) => {
+    const row = option(group, "filters/" + set.scope + "/" + set.name, () => {
+      dialog.close();
+      set.activate();
+    });
+    const icon = element("span", "", "semantic-icon icon-bookmark");
+    icon.setAttribute("aria-hidden", "true");
+    row.append(icon, element("span", set.name), element("small", t(names[set.scope])));
+  });
+}
+
 function render() {
   const q = input.value.trim().toLowerCase();
-  const previous = options[selected]?.dataset.key;
+  const previous = moved ? options[selected]?.dataset.key : undefined;
   const scroll = results.scrollTop;
   options = [];
   results.replaceChildren();
@@ -193,28 +294,8 @@ function render() {
     group.setAttribute("aria-label", t(labels[kind]));
     const period = history && !range.hidden ? " · " + t(fullRange ? "searchAllTime" : "eventsLast30Days") : "";
     group.append(element("strong", t(labels[kind]) + period));
-    const jobs = history || kind === "jobs";
     for (const item of history ? matches : matches.slice(0, limit)) {
-      const key = kind + "/" + (jobs ? [item.id, item.submission_time, item.task_number].join("/") : item.name);
-      const row = option(group, key, () => openResult(kind, item));
-      const title = jobs ? [item.id, item.name].filter(Boolean).join(" · ") : kind === "nodes" ? shortNode(item.name) : item.name;
-      let info;
-      if (jobs) {
-        info = [item.queue, shortNode(item.node), history ? format.format(item.end_time * 1000) : t(item.status),
-          !history && item.slots ? t("slots") + " " + item.slots : ""].filter(Boolean).join(" · ");
-      } else if (kind === "nodes") {
-        const used = memoryBytes(item.memory_used);
-        const total = memoryBytes(item.memory_total);
-        info = [item.name !== title && item.name, item.cpu_percent != null && "CPU " + Math.round(item.cpu_percent) + "%",
-          total > 0 && used != null && "RAM " + Math.round(100 * used / total) + "%"].filter(Boolean).join(" · ");
-      } else if (item.slots) {
-        info = t("slots") + " " + item.slots.used_slots + " / " + item.slots.total_slots;
-      }
-      const icon = element("span", "", "semantic-icon icon-" + icons[kind]);
-      icon.setAttribute("aria-hidden", "true");
-      const name = element("span", title);
-      name.title = title;
-      row.append(icon, name, element("small", info ?? ""));
+      objectRow(group, kind, item, format, page?.snapshot_cursor);
     }
     if (history ? page.next_cursor && !request : matches.length > limit) {
       const more = option(group, kind + "/more", () => {
@@ -227,16 +308,26 @@ function render() {
     }
     results.append(group);
   }
+  renderShortcuts(q, format);
+  if (scope === "favorites" || scope === "recent") {
+    if (catalogs.size < 2) messages.push(t("catalogLoading"));
+    else if ([...catalogs.values()].includes(null)) messages.push(t("catalogUnavailable"));
+  }
   if (historyMessage) messages.push(t(historyMessage));
   if (!options.length && !messages.length && q && !range.hidden) {
     messages.push(t("searchEmpty") + " · " + t(fullRange ? "searchAllTime" : "eventsLast30Days"));
   }
-  status.textContent = messages.join(" · ") || (!q ? t("searchHint") : !options.length ? t("searchEmpty") : "");
+  status.textContent = messages.join(" · ") || (options.length ? "" : t(!q && !shortcuts[scope] ? "searchHint" : "searchEmpty"));
   const index = options.findIndex(row => row.dataset.key === previous);
   select(options.length ? Math.max(0, index) : -1);
   results.scrollTop = scroll;
 }
 
+clearRecent.addEventListener("click", () => {
+  clearRecentViews();
+  input.focus();
+  render();
+});
 trigger.addEventListener("click", openSearch);
 if (/Mac|iPhone|iPad/.test(navigator.platform)) trigger.querySelector("kbd").textContent = "⌘ K";
 document.addEventListener("keydown", event => {

@@ -2025,5 +2025,18 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   #global-search #search-scopes button { padding: .5rem .3rem; font-size: .8rem; }
   .search-footer > span { display: none; }
   .search-footer { justify-content: flex-end; }
-  .search-footer:has(#search-range[hidden]) { display: none; }
+  .search-footer:has(#search-range[hidden]):has(#search-clear-recent[hidden]) { display: none; }
+}
+.icon-star::before { content: "\f005"; }
+.icon-bookmark::before { content: "\f02e"; }
+.search-result .icon-star { color: #b57400; }
+:root[data-theme="dark"] .search-result .icon-star { color: #ffce42; }
+#search-scopes [data-scope=favorites] { margin-inline-start: auto; }
+#search-scopes button[data-i18n-aria] > [data-i18n] { display: none; }
+#search-scopes button[data-i18n-aria] { display: grid; place-items: center; min-inline-size: 2rem; min-block-size: 2rem; }
+@media (max-width: 40rem) {
+  #search-scopes::after { content: ""; flex-basis: 100%; }
+  #search-scopes button[data-i18n-aria] { order: 1; display: flex; gap: .3rem; margin: 0; }
+  #search-scopes button[data-i18n-aria] > [data-i18n] { display: inline; font-size: .75rem; }
+  #search-query::placeholder { font-size: .875rem; }
 }

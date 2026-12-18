@@ -11,6 +11,8 @@ A web interface for Grid Engine users with OpenLDAP sign-in.
 
 Press **Ctrl+K** (**⌘K** on macOS) or select the magnifier to search your active and completed jobs, nodes and queues across tabs. Use ↑/↓ and Enter to open a card, Esc to close. History matches a numeric job ID exactly across available records. Text matches job names, queues and hosts over the last 30 days. Select **All time** to widen the search. Until the archive is ready, only the configured accounting tail is searched.
 
+Open search with an empty query for favorite nodes and queues, recently viewed cards and saved filters. Select a filter to switch to its tab and apply it. The clock shows up to 10 recent cards in this browser tab, scoped to your account and cluster. You can clear the list there. Signing out clears it automatically.
+
 In **Nodes** and **Queues**, click ☆ to pin an item at the top or ★ to unpin it. Filters still apply to all items. Pinned and unpinned items follow the selected sort order within each group. Resetting filters preserves favorites. SQLite and PostgreSQL store favorites per cluster and user. Without a database the browser stores favorites per user.
 
 Use the bookmark next to Reset to save the current filters separately for active jobs, history, queues, nodes, events and reports. Click a name to apply it, ☆ to set a default or ⋮ to rename, replace or delete it. Reset keeps saved sets. Relative periods are recalculated on use. Reports still require **Show report**. Defaults apply on a fresh page when no session state has been restored. With a database, sets follow your profile across devices. Otherwise they stay in the current browser for that user and cluster.

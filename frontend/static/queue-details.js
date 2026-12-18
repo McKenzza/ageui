@@ -1,3 +1,4 @@
+import { rememberView } from "./recent-views.js";
 import { dateFormat } from "./time-zone.js";
 import { shortNode } from "./host-name.js";
 import { complexLabel } from "./complex-help.js";
@@ -67,6 +68,7 @@ export function showQueueDetails(queue, snapshot, nodeMessage, target) {
   queueDetails.returnValue = "";
   updateQueueDetails([queue], snapshot, nodeMessage);
   queueDetails.showModal();
+  rememberView("queues", queue);
   void loadQueueHosts(queue.name);
 }
 

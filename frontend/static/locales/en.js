@@ -1,6 +1,11 @@
 export default {
   "globalSearch": "Search",
-  "searchHint": "Job ID or name, node, queue",
+  "searchFavorites": "Favorites",
+  "searchRecent": "Recently viewed",
+  "searchClearRecent": "Clear recent views",
+  "searchRecentShort": "Recent",
+  "searchFiltersShort": "Filters",
+  "searchHint": "Job, node, queue or filter",
   "searchAll": "All",
   "searchEmpty": "No matches found",
   "searchMore": "Show more",

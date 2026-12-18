@@ -1,3 +1,4 @@
+import { rememberView } from "./recent-views.js";
 import { favoriteButton, favoriteOrder } from "./favorites.js";
 import { complexLabel } from "./complex-help.js";
 import { updateFilterOptions } from "./filter-picker.js";
@@ -350,6 +351,7 @@ export function showNodeDetails(node, snapshot, returnFocus) {
   nodeTopologyView = createNodeTopologyView(node.name);
   renderNodeDetails(node, snapshot);
   details.showModal();
+  rememberView("nodes", node);
 }
 
 details.addEventListener("close", () => {

@@ -19,6 +19,12 @@ const job = {
 const localFavorites = location.search.includes("local-");
 const filterSets = JSON.parse(sessionStorage.getItem("test-sets") || "{}");
 const fixtureFavorites = JSON.parse(sessionStorage.getItem("test-favorites") || '{"node":[],"queue":[]}');
+if (location.search.endsWith("shortcuts")) {
+  fixtureFavorites.node = ["node2.example.org"];
+  fixtureFavorites.queue = ["compute.q"];
+  filterSets.history = { revision: 1, items: [{name:"Build", values: { q:["verify"], range:["week"] }}] };
+  filterSets.nodes = { revision: 1, items: [{name:"Build", values: { search:["node2"] }}] };
+}
 const fixtureZone = sessionStorage.getItem("profile-fixture") || "";
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, options) => {
@@ -386,6 +392,57 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
+    if (location.search.endsWith("shortcuts")) {
+      const open = () => get("#open-search").click();
+      const entry = name => get('[data-key="' + name + '"]');
+      const recentJob = () => get('[data-key^="history/42/"]');
+      if (sessionStorage.getItem("test-recent-reload")) {
+        open();
+        await waitFor(recentJob, "recent job lost on reload");
+        get('[data-scope="recent"]').click();
+        get("#search-clear-recent").click();
+        assert(!recentJob() && !sessionStorage.getItem("ageui.recentViews"), "recent list not cleared");
+        get('[data-scope="favorites"]').click();
+        await waitFor(() => entry("queues/compute.q"), "clearing recent erased favorites");
+        document.body.dataset.browserResult = "passed";
+        return;
+      }
+      get("#show-job-history").click();
+      await waitFor(trigger, "missing history row");
+      trigger().click();
+      await waitFor(() => get("#job-details-status").textContent === "", "card load failed");
+      get("#job-details").close();
+      get("#show-active-jobs").click();
+      open();
+      await waitFor(() => entry("nodes/node2.example.org") && entry("queues/compute.q"), "missing favorites");
+      assert(recentJob() && entry("filters/history/Build") && entry("filters/nodes/Build"), "missing shortcuts");
+      assert(!searchRequests.length, "empty query searched archive");
+      recentJob().click();
+      await waitFor(() => get("#job-details").open && !get("#job-details-status").textContent, "history shortcut failed");
+      get("#job-details").close();
+      open();
+      get('[data-scope="recent"]').click();
+      assert(document.querySelectorAll('[data-key^="history/"]').length === 1, "duplicate history item");
+      get('[data-scope="filters"]').click();
+      const field = get("#search-query");
+      field.value = "bUi";
+      field.dispatchEvent(new Event("input"));
+      entry("filters/nodes/Build").click();
+      assert(!get("#nodes-view").hidden && get("#node-name-search").value === "node2", "node filter failed");
+      await waitFor(() => get(".node-card-trigger"), "filtered node missing");
+      get(".node-card-trigger").click();
+      get("#node-details").close();
+      open();
+      get('[data-scope="recent"]').click();
+      await waitFor(() => entry("nodes/node2.example.org"), "missing recent node");
+      get('[data-scope="all"]').click();
+      entry("filters/history/Build").click();
+      await waitFor(() => historyRequests.at(-1)?.get("q") === "verify", "history used previous page");
+      assert(!get("#my-jobs-view").hidden && !get("#job-history").hidden && !searchRequests.length, "wrong target or extra query");
+      sessionStorage.setItem("test-recent-reload", "1");
+      location.reload();
+      return;
+    }
     if (location.search.endsWith("search")) {
       const field = get("#search-query");
       const type = value => {
@@ -479,6 +536,13 @@ window.addEventListener("load", async () => {
           row().firstChild.click();
           await waitFor(() => row().firstChild.getAttribute("aria-pressed") === "true", "default not set");
           menu.hidePopover();
+          field.value = "";
+          get("#open-search").click();
+          get('[data-scope="filters"]').click();
+          const item = get('[data-key="filters/' + scope + '/<b>demo</b>"]');
+          assert(item && !item.querySelector("b"), "new filter missing or markup rendered");
+          item.click();
+          assert(field.value === scope, "search did not apply " + scope);
         } else {
           assert(field.value === scope, "missing default " + scope);
           if (scope === "nodes") {

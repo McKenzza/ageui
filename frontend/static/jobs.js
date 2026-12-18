@@ -1,3 +1,4 @@
+import { rememberView } from "./recent-views.js";
 import { mountFilterSets, selection } from "./filter-sets.js";
 import { dateFormat } from "./time-zone.js";
 import { executionDownload } from "./execution-report.js";
@@ -178,6 +179,11 @@ export async function showJobDetails(job, trigger, endpoint) {
     const result = await fetchJobDetails(endpoint, request.signal, jobDetailsStatus);
     if (!result || request.signal.aborted) return;
     const details = result.data;
+    if (job.status === "historyLastRecord") {
+      rememberView("history", job, new URL(endpoint, location.href).searchParams.get("cursor") ?? "");
+    } else {
+      rememberView("jobs", job);
+    }
     renderJobContext(job, details, currentUser.textContent);
     if (job.status === "historyLastRecord") {
       enableExecutionList(endpoint, request.signal, job);
