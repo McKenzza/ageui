@@ -158,6 +158,12 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	if len(detailed.Rows) != 1 || detailed.Rows[0].Period != "2026-01-26" || detailed.Rows[0].Stats.Success != 3 || detailed.Totals.Repeats != 0 || *detailed.Totals.Efficiency != 87.5 || *detailed.Totals.P95 != 0 {
 		t.Fatalf("unexpected weekly stats: %+v", detailed)
 	}
+	var local []monthlyUsage
+	request("/api/jobs/history/report?group=day&timezone=Europe/Moscow&from=2026-02-01&until=2026-02-02", 200, &local)
+	if len(local) != 1 || local[0].Period != "2026-02-01" || local[0].Jobs != 1 || local[0].Executions != 3 {
+		t.Fatalf("unexpected Moscow day: %+v", local)
+	}
+	request("/api/jobs/history/report?group=month&timezone=Invalid/City&from=2026-01-01&until=2026-03-01", 400, nil)
 	// Three array tasks belong to one job.
 	for _, filters := range []string{"", "&queue=COMPUTE", "&q=912&node=NODE&queue=compute&result=success", "&q=new_"} {
 		var monthly []monthlyUsage

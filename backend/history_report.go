@@ -22,14 +22,16 @@ type usageBuckets struct {
 	rows     map[usageKey]*monthlyUsage
 	group    string
 	analysis *reportAnalysis
+	location *time.Location
 }
 
 func (b usageBuckets) bucket(timestamp int64, queue string) *monthlyUsage {
-	date := time.Unix(timestamp, 0).UTC()
+	date := time.Unix(timestamp, 0).In(b.location)
 	period := date.Format("2006-01")
 	switch b.group {
 	case "week":
-		period = date.AddDate(0, 0, -(int(date.Weekday())+6)%7).Format(time.DateOnly)
+		year, month, day := date.Date()
+		period = time.Date(year, month, day-(int(date.Weekday())+6)%7, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
 	case "day":
 		period = date.Format(time.DateOnly)
 	}
@@ -65,7 +67,7 @@ func (row *monthlyUsage) add(count int64, runtime, cpu *float64) {
 
 // Jobs are attributed once, by their latest completion. Usage is attributed
 // to the actual completion day and queue of each execution, including retries.
-func (a *historyArchive) periodReport(ctx context.Context, owner string, f historyFilters, group string, analysis *reportAnalysis) (result []monthlyUsage, err error) {
+func (a *historyArchive) periodReport(ctx context.Context, owner string, f historyFilters, group string, analysis *reportAnalysis, loc *time.Location) (result []monthlyUsage, err error) {
 	if a.monitor != nil {
 		defer a.monitor.observeDB("history_report", time.Now(), &err)
 	}
@@ -74,13 +76,18 @@ func (a *historyArchive) periodReport(ctx context.Context, owner string, f histo
 		return nil, err
 	}
 	defer tx.Rollback()
-	buckets := usageBuckets{make(map[usageKey]*monthlyUsage), group, analysis}
+	buckets := usageBuckets{make(map[usageKey]*monthlyUsage), group, analysis, loc}
 	queueExpr := "json_extract(payload,'$.queue')"
 	if a.postgres {
 		queueExpr = "payload::json->>'queue'"
 	}
 	where, args := applyHistoryFilters(" FROM ageui_history_job WHERE cluster=$1 AND owner_name=$2 AND valid_until IS NULL", []any{a.cluster, owner}, f)
-	rows, err := tx.QueryContext(ctx, "SELECT ended-ended%86400,"+queueExpr+",COUNT(*)"+where+" GROUP BY 1,2", args...)
+	// UTC rollups cannot distinguish the two local dates on either side of midnight.
+	statement := "SELECT ended-ended%86400," + queueExpr + ",COUNT(*)" + where + " GROUP BY 1,2"
+	if loc != time.UTC {
+		statement = "SELECT ended," + queueExpr + ",1" + where
+	}
+	rows, err := tx.QueryContext(ctx, statement, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +103,7 @@ func (a *historyArchive) periodReport(ctx context.Context, owner string, f histo
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if analysis == nil && f.query == "" && f.node == "" && f.result == "" {
+	if loc == time.UTC && analysis == nil && f.query == "" && f.node == "" && f.result == "" {
 		err = buckets.daily(ctx, tx, a.cluster, owner, f)
 	} else {
 		err = a.filteredUsage(ctx, tx, buckets, owner, f)

@@ -72,7 +72,7 @@ script_file: /work/job.sh
 	rec := request("/api/jobs/42", "session")
 	var got []jobDetailField
 	want := []jobDetailField{
-		{Name: "submission_time", Value: "Thu Mar 11 19:58:35 2011"},
+		{Name: "submission_time", Value: "Thu Mar 11 19:58:35 2011", Timestamp: shareSubmissionTime("Thu Mar 11 19:58:35 2011")},
 		{Name: "owner", Value: "alice"}, {Name: "uid", Value: "1000"}, {Name: "group", Value: "engineering"}, {Name: "gid", Value: "100"},
 		{Name: "cwd", Value: "/work"}, {Name: "submit_cmd", Value: "qsub -pe threads 4 job.sh"},
 		{Name: "parallel environment", Value: "threads range: 4"}, {Name: "jid_predecessor_list", Value: "17,18"},

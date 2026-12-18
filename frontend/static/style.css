@@ -1827,3 +1827,6 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   background: var(--queue-color, currentColor);
 }
 .queue-bars-key span:last-child::before { opacity: .5; }
+.profile-zone { display: grid; gap: .4rem; padding: .5rem; }
+.profile-zone select { width: 100%; min-width: 0; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--field-border); border-radius: .4rem; padding: .45rem; }
+.profile-zone [role="alert"] { color: var(--error-text); font-size: .85rem; }

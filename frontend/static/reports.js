@@ -1,3 +1,4 @@
+import { calendarDate, timeZone } from "./time-zone.js";
 import { mountDateRangeCalendar } from "./date-range-calendar.js";
 import { choosePDF } from "./pdf-options.js";
 import { t } from "./i18n.js";
@@ -13,15 +14,9 @@ const download = document.querySelector("#report-download");
 const periods = { day: "reportDay", week: "reportWeek", month: "eventsMonth" };
 const columns = ["queue", "jobsTab", "historyReportExecutions", "reportHours", "historyReportCPU"];
 const filterNames = { q: "historySearch", queue: "queue", node: "node", result: "historyResult" };
-// The shared calendar represents civil dates in local Date objects.
-// Report boundaries and relative presets follow the UTC calendar.
-function utcToday() {
-  const now = new Date();
-  return new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-}
-
+document.querySelector("#report-zone").textContent = timeZone;
 function defaultRange() {
-  const to = utcToday();
+  const to = calendarDate();
   return { from: new Date(to.getFullYear(), to.getMonth(), 1), to };
 }
 
@@ -29,7 +24,7 @@ const calendar = mountDateRangeCalendar(document.querySelector("#report-calendar
   document.querySelector("#report-calendar-status"), "historyCalendarDates", range => {
     form.querySelector('[type="submit"]').disabled = !range.from;
     invalidate();
-  }, defaultRange(), utcToday);
+  }, defaultRange());
 
 let request;
 let report;
@@ -41,7 +36,7 @@ function calendarDay(date) {
 
 export function openReport(range, values) {
   form.reset();
-  calendar.setRange({ from: range.from ?? new Date(1970, 0, 1), to: range.to ?? utcToday() });
+  calendar.setRange({ from: range.from ?? new Date(1970, 0, 1), to: range.to ?? calendarDate() });
   for (const name of Object.keys(filterNames)) form.elements[name].value = values.get(name) || "";
   tab.click();
 }
@@ -76,7 +71,7 @@ function presentation({ rows, filters, stats }) {
   }
   return {
     title: t("historyUsageReport"),
-    period: `${filters.from} — ${filters.through} UTC`,
+    period: `${filters.from} — ${filters.through} ${timeZone}`,
     filters: labels,
     fields,
     headers: fields.map(key => t(key)),
@@ -132,7 +127,7 @@ async function generate() {
   const rest = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
   const filters = { from, through, ...rest };
   const until = new Date(Date.parse(through + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
-  const params = new URLSearchParams({ group: "month", from, until, ...rest });
+  const params = new URLSearchParams({ group: "month", from, until, ...rest, timezone: timeZone });
   const controller = new AbortController();
   request = controller;
   message = "historyLoading";

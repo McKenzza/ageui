@@ -1,3 +1,4 @@
+import { browserZone, profile, saveZone, timeZone } from "./time-zone.js";
 import { t } from "./i18n.js";
 
 const settings = document.querySelector("#settings");
@@ -135,3 +136,29 @@ document.addEventListener("click", event => {
 });
 
 showInterval();
+
+const zonePicker = document.querySelector("#profile-timezone");
+const zoneError = document.querySelector("#profile-timezone-error");
+const zones = new Set([browserZone, timeZone, ...(Intl.supportedValuesOf?.("timeZone") ?? [])]);
+zones.delete("UTC");
+zonePicker.add(new Option("UTC", "UTC"));
+for (const zone of [...zones].sort()) zonePicker.add(new Option(zone.replaceAll("_", " "), zone));
+zonePicker.value = profile?.timezone || "";
+zonePicker.disabled = !profile;
+zoneError.hidden = !!profile;
+function showBrowserZone() {
+  zonePicker.options[0].textContent = t("browserZone", { zone: browserZone });
+}
+showBrowserZone();
+document.addEventListener("languagechange", showBrowserZone);
+zonePicker.addEventListener("change", async () => {
+  zonePicker.disabled = true;
+  try {
+    await saveZone(zonePicker.value);
+    location.reload();
+  } catch {
+    zonePicker.value = profile.timezone;
+    zonePicker.disabled = false;
+    zoneError.hidden = false;
+  }
+});

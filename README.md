@@ -9,11 +9,13 @@ A web interface for Grid Engine users with OpenLDAP sign-in.
 - **Nodes** lists the execution hosts configured in Grid Engine.
 - **Reports** shows jobs, execution records, run hours and CPU hours by period and queue. With history archiving enabled, select **Generate report** in History or open **Reports**. **Download PDF** opens the template and section picker.
 
-Select day, week (Monday UTC) or month to plot jobs, runtime and CPU hours across queues. CSV contains one row per period and queue with times in seconds and optional statistics. Detailed statistics reads matching archive records and supports up to 250,000 executions per request. Narrow the date range if a large report times out. CPU efficiency is total CPU time divided by total slot time for executions with both values. Wait is measured from submission to each start, including prior attempts.
+Choose **Time zone** in the user menu. AgeUI defaults to the browser’s time zone. The page reloads after a change. Calendars, details, events, charts and reports use the selected zone. With SQLite or PostgreSQL the preference follows the user across devices on the same cluster. Without a database each browser stores a separate choice for each user.
+
+Select day, week (starting Monday) or month to plot jobs, runtime and CPU hours across queues. CSV contains one row per period and queue with times in seconds and optional statistics. Detailed statistics reads matching archive records and supports up to 250,000 executions per request. Narrow the date range if a large report times out. CPU efficiency is total CPU time divided by total slot time for executions with both values. Wait is measured from submission to each start, including prior attempts.
 
 The execution PDF includes recorded memory, I/O, requested resources, CPU binding and completion codes when available. Check the submission command and working directory for sensitive information before sharing the PDF.
 
-In a completed job card, select **Generate report · PDF** for the latest run or choose an individual retry or array task under **Execution records**. The report includes UTC timestamps, job CPU time from accounting and charts covering the run plus five minutes on either side. CPU, RAM and load average reflect the entire node. Used slots refer to the job queue on that node. Charts require retained node measurements for the period (`--metrics-write`). Gaps indicate missing observations.
+In a completed job card, select **Generate report · PDF** for the latest run or choose an individual retry or array task under **Execution records**. The report includes timestamps in the profile time zone, job CPU time from accounting and charts covering the run plus five minutes on either side. CPU, RAM and load average reflect the entire node. Used slots refer to the job queue on that node. Charts require retained node measurements for the period (`--metrics-write`). Gaps indicate missing observations.
 
 The diagnostics page plots swap usage, load average per processor and queue slot occupancy where available. It lists node and queue instance events from five minutes before the run through five minutes after it. Blue rows fall within the run. Swap history starts when an updated backend collects both swap values.
 
@@ -23,7 +25,7 @@ Choose Full, Brief, Performance, For sharing or Custom for both report types. In
 
 For sharing hides the user, cluster, job identifiers, hosts, queues, filters, queue table, events, bindings and accounting section. Dates, times and metric values remain visible. Review the document before sharing.
 
-The browser generates searchable PDF files with vector charts. PDFKit and fonts load from the AgeUI frontend on export. Each footer includes the UTC generation time, page number, build version and, when permitted, the user and cluster (`AGEUI_METRICS_CLUSTER_ID`, defaulting to the Grid Engine cell).
+The browser generates searchable PDF files with vector charts. PDFKit and fonts load from the AgeUI frontend on export. Each footer includes the generation time in the profile time zone, page number, build version and, when permitted, the user and cluster (`AGEUI_METRICS_CLUSTER_ID`, defaulting to the Grid Engine cell).
 
 Diagnostics flag CPU or RAM at 95%, swap at 80%, load per processor at 1 and queue occupancy at 100% or higher. Job CPU efficiency below 25% is flagged for runs of at least one minute. Only measurements fully inside the run count towards these checks. Thresholds are heuristics. Other jobs can contribute to node load.
 

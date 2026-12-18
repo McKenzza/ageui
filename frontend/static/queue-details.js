@@ -1,3 +1,4 @@
+import { dateFormat } from "./time-zone.js";
 import { shortNode } from "./host-name.js";
 import { complexLabel } from "./complex-help.js";
 import { t } from "./i18n.js";
@@ -200,7 +201,7 @@ export function updateQueueDetails(queues, snapshot, nodeMessage) {
   const language = document.documentElement.lang;
   const numbers = new Intl.NumberFormat(language);
   const number = value => value == null ? "—" : numbers.format(value);
-  const localizedTime = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
+  const localizedTime = dateFormat(language, { dateStyle: "medium", timeStyle: "short" });
 
   dismissTooltipWithin(slotsList);
   slotsList.replaceChildren(metrics([

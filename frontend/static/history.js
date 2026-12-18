@@ -1,3 +1,4 @@
+import { dateFormat, dayStart } from "./time-zone.js";
 import { openReport } from "./reports.js";
 import { shortNode } from "./host-name.js";
 import { dateKey, mountDateRangeCalendar } from "./date-range-calendar.js";
@@ -62,7 +63,7 @@ function updateFooter() {
 }
 
 function render() {
-  const format = new Intl.DateTimeFormat(document.documentElement.lang, {
+  const format = dateFormat(document.documentElement.lang, {
     dateStyle: "medium", timeStyle: "short",
   });
   dismissTooltipWithin(rows);
@@ -246,11 +247,11 @@ function showHistory(show) {
 
 function historyRequestParams() {
   const params = new URLSearchParams(appliedFilters);
-  if (dateRange.from) params.set("ended_from", String(dateRange.from.getTime() / 1000));
+  if (dateRange.from) params.set("ended_from", String(Math.max(1, dayStart(dateRange.from))));
   if (dateRange.to) {
     const end = new Date(dateRange.to);
     end.setDate(end.getDate() + 1);
-    params.set("ended_before", String(end.getTime() / 1000));
+    params.set("ended_before", String(dayStart(end)));
   }
   return params;
 }
@@ -364,7 +365,7 @@ function renderArchiveStatus() {
   archiveUpdated.hidden = !ready;
   archiveStatusText.hidden = ready;
   if (ready) {
-    const time = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" }).format(updatedAt);
+    const time = dateFormat(locale, { dateStyle: "medium", timeStyle: "medium" }).format(updatedAt);
     archiveUpdatedTime.textContent = formatRefreshAge(updatedAt, locale);
     archiveUpdatedTime.dateTime = new Date(updatedAt).toISOString();
     archiveUpdated.setAttribute("aria-label", t("historyArchiveReady", { time }));

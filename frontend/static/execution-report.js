@@ -1,3 +1,4 @@
+import { wallTime, timeZone } from "./time-zone.js";
 import { eventTypes } from "./event-types.js";
 import { completionText } from "./history-codes.js";
 import { t } from "./i18n.js";
@@ -56,7 +57,7 @@ async function measurements(record, range, signal) {
 }
 
 const stamp = seconds => Number.isSafeInteger(seconds) && seconds > 0 && seconds <= 253402300799
-  ? new Date(seconds * 1000).toISOString().slice(0, 19).replace("T", " ") : "—";
+  ? wallTime(seconds * 1000).replace("T", " ") : "—";
 
 function chart(page, top, range, points, field, title, color, number) {
   const { doc, text, rect } = page;
@@ -145,7 +146,7 @@ function diagnostics(page, record, points, events) {
 }
 
 function timeline(page, events, record) {
-  page.heading(t("eventsTab") + "   /   UTC ±5 min");
+  page.heading(t("eventsTab") + "   /   " + timeZone + " ±5 min");
   if (!events?.length) page.text(t(events ? "eventsEmpty" : "eventsLoadFailed"), 30, page.reserve(20), 535);
   if (events?.length === 500) page.text(t("diagLimit"), 30, page.reserve(20), 535, 10, "#ad560c");
   for (const event of events ?? []) {
@@ -199,7 +200,7 @@ export async function executionPDF(job, record, signal, options = pdfDefaults("e
   const task = record.task_number > 0 ? t("historyArrayTask", { number: record.task_number }) : t("historyRunRecord");
   const label = record.record_number ? t("historyNumberedRecord", { task, number: record.record_number }) : task;
   const title = privateMode ? t("historyRunRecord") : `#${job.id}`;
-  const period = `${stamp(record.start_time)} — ${stamp(record.end_time)} UTC`;
+  const period = `${stamp(record.start_time)} — ${stamp(record.end_time)} ${timeZone}`;
   const page = await pdfPage(title, privateMode ? period : [label, shortNode(record.node), record.queue, period].join("   ·   "), privateMode, job.name);
   const fields = Object.fromEntries((record.accounting ?? []).map(f => [f.name, f.value]));
   const capacity = Number(fields.slots) * record.runtime_seconds;
@@ -226,7 +227,7 @@ export async function executionPDF(job, record, signal, options = pdfDefaults("e
     page.heading(t("executionNodeScope"), metrics.error ? 25 : 186);
     if (metrics.error) page.text(t(metrics.error), 30, page.reserve(25), 535);
     else {
-      for (const key of ["executionWindow", "executionSampling"]) page.text(t(key), 30, page.reserve(16), 535, 9);
+      for (const key of ["executionWindow", "executionSampling"]) page.text(t(key, { zone: timeZone }), 30, page.reserve(16), 535, 9);
       if (!points.some(p => p.end >= range.start && p.at <= range.end)) {
         page.text(t("executionNoOverlap"), 30, page.reserve(20), 535, 9, "#ad560c", true);
       }

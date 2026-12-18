@@ -141,12 +141,13 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	nodeStatus := r.Method == http.MethodGet && r.URL.Path == "/api/nodes/status"
 	nodeTopology := r.Method == http.MethodGet && r.URL.Path == "/api/nodes/topology"
 	nodeList := r.Method == http.MethodGet && r.URL.Path == "/api/nodes"
+	profile := (r.Method == http.MethodGet || r.Method == http.MethodPost) && r.URL.Path == "/api/profile"
 	metricsHistory := (r.Method == http.MethodGet || r.Method == http.MethodPost) && r.URL.Path == "/api/metrics/history"
 	shareManagement := r.URL.Path == "/api/job-shares" &&
 		(r.Method == http.MethodGet || r.Method == http.MethodPost || r.Method == http.MethodDelete)
 	shareResolve := r.URL.Path == "/api/job-shares/resolve" && r.Method == http.MethodPost
 	switch {
-	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || jobHistory || historyImport || historyReport || jobHistoryDetails || jobDetailsRoute || jobActionRoute || metricsHistory || shareManagement || shareResolve || events:
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || jobHistory || historyImport || historyReport || jobHistoryDetails || jobDetailsRoute || jobActionRoute || profile || metricsHistory || shareManagement || shareResolve || events:
 		if r.Method != http.MethodGet && !a.validOrigin(r) {
 			a.rejectOrigin(w, r)
 			return
@@ -168,6 +169,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 				defer release()
 			}
+		}
+		if profile {
+			a.serveProfile(w, r, owner)
+			return
 		}
 		if events {
 			a.serveEvents(w, r)

@@ -470,16 +470,40 @@ func (a *historyArchive) maintainActive(ctx context.Context, cache *jobCache) {
 	}
 }
 
+// A local day can begin after 00:00 or contain two midnights. Find the
+// earliest instant of the requested civil date, including skipped dates.
+func reportBoundary(day string, loc *time.Location) (time.Time, error) {
+	date, err := time.Parse(time.DateOnly, day)
+	if err != nil || loc == time.UTC {
+		return date, err
+	}
+	lo, hi := date.Unix()-86400, date.Unix()+86400
+	for hi-lo > 1 {
+		mid := lo + (hi-lo)/2
+		if time.Unix(mid, 0).In(loc).Format(time.DateOnly) < day {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return time.Unix(hi, 0).In(loc), nil
+}
+
 func (a *application) serveHistoryReport(w http.ResponseWriter, r *http.Request, owner string) {
 	if a.historyArchive == nil {
 		writeError(w, http.StatusNotFound, "history_archive_disabled", "Архив истории отключён.")
 		return
 	}
 	query := r.URL.Query()
-	from, fromErr := time.Parse(time.DateOnly, query.Get("from"))
-	until, untilErr := time.Parse(time.DateOnly, query.Get("until"))
+	loc, zoneErr := profileLocation(query.Get("timezone"))
+	if zoneErr != nil || (query.Get("group") == "" && loc != time.UTC) {
+		writeError(w, 400, "invalid_timezone", "Укажите часовой пояс для сгруппированного отчёта.")
+		return
+	}
+	from, fromErr := reportBoundary(query.Get("from"), loc)
+	until, untilErr := reportBoundary(query.Get("until"), loc)
 	if fromErr != nil || untilErr != nil || !from.Before(until) {
-		writeError(w, http.StatusBadRequest, "invalid_history_report_period", "Укажите начало и конец периода в UTC.")
+		writeError(w, http.StatusBadRequest, "invalid_history_report_period", "Укажите начало и конец периода.")
 		return
 	}
 	if a.historyArchive.currentStatus().Percent != 100 {
@@ -506,7 +530,7 @@ func (a *application) serveHistoryReport(w http.ResponseWriter, r *http.Request,
 		if query.Has("analytics") {
 			analysis = &reportAnalysis{first: make(map[attemptKey]firstAttempt)}
 		}
-		rows, err = a.historyArchive.periodReport(r.Context(), owner, filters, query.Get("group"), analysis)
+		rows, err = a.historyArchive.periodReport(r.Context(), owner, filters, query.Get("group"), analysis, loc)
 		if analysis != nil && err == nil {
 			analysis.Totals.finish()
 			rows = map[string]any{"rows": rows, "totals": analysis.Totals}

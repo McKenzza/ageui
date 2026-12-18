@@ -15,6 +15,7 @@ import (
 type jobDetailField struct {
 	Name           string             `json:"name"`
 	Value          string             `json:"value"`
+	Timestamp      int64              `json:"timestamp,omitempty"`
 	WaitingReasons []jobWaitingReason `json:"waiting_reasons,omitempty"`
 }
 
@@ -116,9 +117,11 @@ func (a *application) serveJobDetails(w http.ResponseWriter, r *http.Request, to
 		return field.Name == "job_number" || field.Value == ""
 	})
 	for i := range fields {
+		if fields[i].Name == "submission_time" || fields[i].Name == "start_time" || strings.HasPrefix(fields[i].Name, "start_time ") {
+			fields[i].Timestamp = shareSubmissionTime(fields[i].Value)
+		}
 		if fields[i].Name == "scheduling info" {
 			fields[i].WaitingReasons = summarizeJobWaiting(schedulingInfo(fields), false)
-			break
 		}
 	}
 	if a.shares != nil {

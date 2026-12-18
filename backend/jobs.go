@@ -22,6 +22,7 @@ type job struct {
 	Slots          int     `json:"slots"`
 	StartTime      string  `json:"start_time,omitempty"`
 	StartedAt      int64   `json:"started_at,omitempty"`
+	SubmittedAt    int64   `json:"submitted_at,omitempty"`
 	SubmissionTime string  `json:"submission_time,omitempty"`
 	OnHold         bool    `json:"on_hold,omitempty"`
 	UserHold       *bool   `json:"user_hold,omitempty"`

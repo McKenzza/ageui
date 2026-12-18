@@ -1,3 +1,4 @@
+import { timeZone } from "./time-zone.js";
 const formatters = new Map();
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -43,7 +44,7 @@ export function formatJobTimestamp(value) {
 
   // A scheduler timestamp without an offset already expresses local wall-clock time.
   const hasOffset = typeof value === "number" || /(?:Z|[+-]\d{2}:?\d{2})$/.test(raw);
-  const formatter = timestampFormatter(language, hasOffset ? undefined : "UTC");
+  const formatter = timestampFormatter(language, hasOffset ? timeZone : "UTC");
   if (language === "ru") {
     const parts = Object.fromEntries(formatter.formatToParts(date).map(({ type, value }) => [type, value]));
     return `${parts.day} ${parts.month} ${parts.year} ${parts.hour}:${parts.minute}:${parts.second}`;

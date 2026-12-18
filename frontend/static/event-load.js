@@ -1,3 +1,4 @@
+import { dateFormat } from "./time-zone.js";
 import "./vendor/chart.js/chart.umd.min.js";
 import { t } from "./i18n.js";
 
@@ -142,7 +143,7 @@ export function attachEventLoad(details, event, events, lifetime) {
     request = new AbortController();
     const { signal } = request;
     const lang = document.documentElement.lang;
-    const clock = new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+    const clock = dateFormat(lang, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
     const format = new Intl.NumberFormat(lang, { maximumFractionDigits: 2 });
     snapshot(box, event.context, clock, format);
     const markers = [{ at, label: info.label, outage: !info.queue || info.label === "nodeQueueUnreachable" }];

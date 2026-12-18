@@ -161,7 +161,7 @@ func parseGridEngineJobs(output []byte) (map[string][]job, error) {
 			current := job{
 				ID: entry.ID, Name: entry.Name, Status: jobStatus(entry.State, entry.Category),
 				Queue: queue, Node: node, Slots: entry.Slots,
-				StartTime: entry.StartTime, StartedAt: gridEngineStartTime(entry.StartTime), SubmissionTime: entry.SubmissionTime,
+				StartTime: entry.StartTime, StartedAt: gridEngineStartTime(entry.StartTime), SubmissionTime: entry.SubmissionTime, SubmittedAt: shareSubmissionTime(entry.SubmissionTime),
 				OnHold: strings.ContainsAny(entry.State, "hH"), Deleting: strings.ContainsRune(entry.State, 'd'),
 			}
 			if current.Status == "pending" {

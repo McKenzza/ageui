@@ -1,3 +1,4 @@
+import { calendarDate } from "./time-zone.js";
 import { t } from "./i18n.js";
 
 export function dateKey(date) {
@@ -21,7 +22,7 @@ function presetRange(preset, now) {
   }
 }
 
-export function mountDateRangeCalendar(container, calendarStatus, headingKey, onChange, initial = {}, currentDay = () => new Date()) {
+export function mountDateRangeCalendar(container, calendarStatus, headingKey, onChange, initial = {}, currentDay = calendarDate) {
   const template = document.querySelector("#date-range-calendar-template");
   container.append(template.content.cloneNode(true));
   const heading = container.querySelector("[data-calendar-heading]");

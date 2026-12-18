@@ -102,6 +102,7 @@ function extractParallelEnvironment(values, slotsLabel) {
 }
 
 export function renderJobContext(job, fields, owner) {
+  fields = fields.map(field => field.timestamp ? { ...field, value: new Date(field.timestamp * 1000).toISOString() } : field);
   const fromHistory = job.status === "historyLastRecord";
   const handled = new Set();
   const take = (...names) => {
@@ -175,8 +176,8 @@ export function renderJobContext(job, fields, owner) {
     return [name, values.length ? values.map(formatJobTimestamp).filter(Boolean).join("\n") : formatJobTimestamp(fallback)];
   };
   renderSection(timing, [
-    timestampRow("submission_time", job.submission_time),
-    timestampRow("start_time", job.start_time),
+    timestampRow("submission_time", job.submitted_at || job.submission_time),
+    timestampRow("start_time", job.started_at || job.start_time),
     ...takeGroup("start_time").map(([name, value]) => [name, formatJobTimestamp(value)]),
     timestampRow("end_time", job.end_time),
     runTime == null ? ["ru_wallclock", reportedWallTime] : ["runtime_seconds", formatDuration(runTime)],

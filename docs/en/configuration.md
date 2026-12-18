@@ -123,6 +123,8 @@ For retention longer than one day, estimate up to 1,440 minute samples per objec
 
 #### Job sharing
 
+The `ageui_profiles` table stores time zone choices per cluster and user. Initial setup requires table creation privileges. API replicas need `SELECT`, `INSERT` and `UPDATE`. Set the backend’s local time zone to match Grid Engine for qstat timestamps without an offset.
+
 Selecting SQLite or PostgreSQL also enables the **Share job** section in active and completed job cards. Sharing works independently of `AGEUI_METRICS_WRITE`. The backend stores links in `ageui_job_shares` and scopes them by `AGEUI_METRICS_CLUSTER_ID`. A link expires 24 hours after creation. The backend deletes expired rows at startup and once per minute while it is running.
 
 For PostgreSQL, the first backend to initialize sharing needs permission to create the table and index. Other backend roles serving links need `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on `ageui_job_shares`. The permissions on the metrics tables can remain read-only on the metrics reader replicas. [Job sharing API](api.md#job-sharing)

@@ -1,3 +1,4 @@
+import { dateFormat, wallTime, wallSeconds } from "./time-zone.js";
 import "./vendor/chart.js/chart.umd.min.js";
 import { t } from "./i18n.js";
 import { shortNode } from "./host-name.js";
@@ -243,10 +244,10 @@ function renderChart() {
   const color = name => styles.getPropertyValue(name).trim();
   const formatCount = view === "node_ram" ? value => formatMemory(value, counts) : value => counts.format(value);
   const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
-  const time = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
+  const time = dateFormat(language, { dateStyle: "medium", timeStyle: "short" });
   const first = Math.min(...lines.map(({ data }) => data[0].x));
   const last = Math.max(...lines.map(({ data }) => data.at(-1).x));
-  const axisDates = new Intl.DateTimeFormat(language, last - first > day
+  const axisDates = dateFormat(language, last - first > day
     ? { month: "short", day: "numeric" }
     : { hour: "numeric", minute: "2-digit" });
   const padding = bars || first === last ? step / 2 : Math.min(step / 2, (last - first) * .03);
@@ -416,8 +417,7 @@ function loadPreset() {
 }
 
 function localDate(seconds) {
-  const date = new Date(seconds * 1000);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  return wallTime(seconds * 1000).slice(0, 16);
 }
 
 function updateDates() {
@@ -446,8 +446,8 @@ linePage.addEventListener("change", () => {
 
 dates.addEventListener("submit", event => {
   event.preventDefault();
-  const from = Date.parse(dates.elements.from.value) / 1000;
-  const to = Date.parse(dates.elements.to.value) / 1000;
+  const from = wallSeconds(dates.elements.from.value);
+  const to = wallSeconds(dates.elements.to.value);
   if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || from >= to || to - from > maxRange) {
     setStatus("queueHistoryInvalidRange");
     return;

@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestReportStats(t *testing.T) {
@@ -26,7 +27,7 @@ func TestReportStats(t *testing.T) {
 
 func TestReportReorderedAttempts(t *testing.T) {
 	analysis := &reportAnalysis{first: make(map[attemptKey]firstAttempt)}
-	b := usageBuckets{make(map[usageKey]*monthlyUsage), "day", analysis}
+	b := usageBuckets{make(map[usageKey]*monthlyUsage), "day", analysis, time.UTC}
 	later, earlier := b.bucket(86400, "q"), b.bucket(1, "q")
 	j := historyJob{ID: 1, Submitted: 1, Ended: 86400}
 	cols := make([]string, 36)

@@ -1,3 +1,4 @@
+import { dateFormat } from "./time-zone.js";
 import { executionDownload } from "./execution-report.js";
 import { shortNode } from "./host-name.js";
 import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
@@ -410,7 +411,7 @@ function renderRefreshStatus() {
     lastRefreshTime.textContent = formatRefreshAge(updatedAt, language);
     lastRefreshTime.dateTime = new Date(updatedAt).toISOString();
     lastRefresh.setAttribute("aria-label", t(lastUpdateLabel, {
-      time: new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "medium" }).format(updatedAt),
+      time: dateFormat(language, { dateStyle: "medium", timeStyle: "medium" }).format(updatedAt),
     }));
   } else {
     lastRefreshTime.textContent = "—";

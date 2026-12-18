@@ -1,0 +1,85 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestProfileZone(t *testing.T) {
+	loc, err := profileLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start, _ := reportBoundary("2026-03-08", loc)
+	end, _ := reportBoundary("2026-03-09", loc)
+	if end.Sub(start) != 23*time.Hour {
+		t.Fatal("expected DST transition")
+	}
+	s, err := openJobShares(metricsConfig{driver: "sqlite", sqlitePath: t.TempDir() + "/profiles.db", clusterID: "one"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.db.Close()
+	ctx := context.Background()
+	if _, err := s.profileZone(ctx, "alice", "Europe/Moscow", true); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct{ cluster, user, want string }{{"one", "bob", ""}, {"two", "alice", ""}, {"one", "alice", "Europe/Moscow"}} {
+		s.cluster = test.cluster
+		if got, err := s.profileZone(ctx, test.user, "", false); err != nil || got != test.want {
+			t.Fatalf("%v: %q, %v", test, got, err)
+		}
+	}
+}
+
+func TestProfileAPI(t *testing.T) {
+	for _, driver := range []string{"sqlite", "postgres"} {
+		t.Run(driver, func(t *testing.T) {
+			cfg := metricsConfig{driver: driver, sqlitePath: t.TempDir() + "/profiles.db", postgresDSN: os.Getenv("AGEUI_TEST_POSTGRES_DSN"), clusterID: fmt.Sprintf("profile-%d", time.Now().UnixNano())}
+			if driver == "postgres" && cfg.postgresDSN == "" {
+				t.Skip("no PostgreSQL test DSN")
+			}
+			s, err := openJobShares(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.db.Close()
+			defer func() { _, _ = s.db.Exec("DELETE FROM ageui_profiles WHERE cluster_id=$1", cfg.clusterID) }()
+			app := &application{shares: s, origin: localOrigin}
+			app.sessions.start("session", "alice", time.Now().Add(time.Hour))
+			request := func(method, token, origin, form string, want int) string {
+				t.Helper()
+				r := httptest.NewRequest(method, "/api/profile", strings.NewReader(form))
+				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				r.Header.Set("Origin", origin)
+				r.AddCookie(&http.Cookie{Name: cookieName, Value: token})
+				w := httptest.NewRecorder()
+				app.ServeHTTP(w, r)
+				if w.Code != want {
+					t.Fatalf("profile status %d, want %d: %s", w.Code, want, w.Body.String())
+				}
+				return w.Body.String()
+			}
+			request("GET", "", "", "", 401)
+			request("GET", "session", "", "", 200)
+			const body = "user=alice&timezone=Europe%2FMoscow"
+			request("POST", "session", "", body, 403)
+			request("POST", "session", localOrigin, "user=bob&timezone=UTC", 400)
+			request("POST", "session", localOrigin, "user=alice&timezone=Invalid", 400)
+			request("POST", "session", localOrigin, body, 200)
+			if !strings.Contains(request("GET", "session", "", "", 200), "Europe/Moscow") {
+				t.Fatal("missing saved time zone")
+			}
+			request("POST", "session", localOrigin, "user=alice&timezone=", 200)
+			if strings.Contains(request("GET", "session", "", "", 200), "Europe/Moscow") {
+				t.Fatal("failed to restore browser zone")
+			}
+		})
+	}
+}

@@ -1,3 +1,4 @@
+import { dateFormat, calendarDate } from "./time-zone.js";
 import { attachEventLoad } from "./event-load.js";
 import { eventTypes } from "./event-types.js";
 import { shortNode } from "./host-name.js";
@@ -62,8 +63,8 @@ function queueChangesByNode() {
 
 function renderEvents() {
   const language = document.documentElement.lang;
-  const dayFormat = new Intl.DateTimeFormat(language, { dateStyle: "long" });
-  const timeFormat = new Intl.DateTimeFormat(language, { timeStyle: "medium" });
+  const dayFormat = dateFormat(language, { dateStyle: "long" });
+  const timeFormat = dateFormat(language, { timeStyle: "medium" });
   const from = dateRange.from ? dateKey(dateRange.from) : -Infinity;
   const to = dateRange.to ? dateKey(dateRange.to) : Infinity;
   const query = eventObject.value.trim().toLowerCase();
@@ -81,7 +82,7 @@ function renderEvents() {
     if (!type || (eventType.value && eventType.value !== type[0]) ||
         !event.object.toLowerCase().includes(query)) continue;
     const at = new Date(event.at);
-    const key = dateKey(at);
+    const key = dateKey(calendarDate(at));
     if (key < from || key > to) continue;
     const date = dayFormat.format(at);
     if (date !== day) {

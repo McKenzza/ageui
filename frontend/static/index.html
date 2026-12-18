@@ -67,6 +67,11 @@
               </span>
               <span id="current-interval">~1 minute</span>
             </button>
+            <label class="profile-zone">
+              <span data-i18n="timeZone">Time zone</span>
+              <select id="profile-timezone"><option value="">Browser</option></select>
+              <span id="profile-timezone-error" role="alert" data-i18n="zoneError" hidden>Time zone settings unavailable</span>
+            </label>
             <div class="settings-row">
               <span class="settings-option-label" aria-hidden="true">
                 <span class="semantic-icon icon-adjust" aria-hidden="true"></span>
@@ -510,7 +515,7 @@
             <button type="reset" data-i18n="resetFilters">Reset filters</button>
           </div>
         </form>
-        <p class="calendar-range-status" role="status"><span id="report-calendar-status"></span> · UTC</p>
+        <p class="calendar-range-status" role="status"><span id="report-calendar-status"></span> · <span id="report-zone"></span></p>
         <p id="report-status" class="history-note" role="status"></p>
         <section id="report-results" hidden>
           <div class="report-heading">

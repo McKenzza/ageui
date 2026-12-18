@@ -1,3 +1,4 @@
+import { dateFormat } from "./time-zone.js";
 import { formatMemory } from "./memory-size.js";
 import { t } from "./i18n.js";
 import { renderNodeCards, showNodeDetails } from "./node-cards.js";
@@ -249,7 +250,7 @@ function refreshQueueDetails() {
 function renderCatalogStatus(panel) {
   const status = panel.querySelector(".catalog-status");
   const message = catalogs.get(panel);
-  const formatTime = timestamp => new Intl.DateTimeFormat(document.documentElement.lang, {
+  const formatTime = timestamp => dateFormat(document.documentElement.lang, {
     dateStyle: "medium", timeStyle: "short",
   }).format(new Date(timestamp));
   if (panel === queuesPanel && queueSummary?.slot_snapshot) {

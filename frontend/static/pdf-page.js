@@ -1,3 +1,4 @@
+import { wallTime, timeZone } from "./time-zone.js";
 import { t } from "./i18n.js";
 
 const blue = "#2154c5";
@@ -33,7 +34,7 @@ export async function pdfPage(title, subtitle, privateMode, jobName = "") {
   const cluster = privateMode ? "" : build.dataset.cluster;
   const version = build.textContent || "—";
   const created = new Date();
-  const date = created.toISOString().slice(0, 19).replace("T", " ") + " UTC";
+  const date = wallTime(created).replace("T", " ") + " " + timeZone;
   const [{ default: PDFDocument }, svg, buffers] = await Promise.all([
     import("./vendor/pdfkit/pdfkit.js"),
     asset("/ageui-mark.svg").then(r => r.text()).then(xml => new DOMParser().parseFromString(xml, "image/svg+xml")),

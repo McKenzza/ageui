@@ -15,11 +15,18 @@ const job = {
   submission_time: 1700000000, end_time: 1700000200, failed: 0, exit_status: 0,
 };
 
+const fixtureZone = sessionStorage.getItem("profile-fixture") || "";
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, options) => {
   if (String(input).startsWith("/vendor/pdfkit/") || input === "/ageui-mark.svg") return realFetch(input, options);
   const { pathname, searchParams } = new URL(input, location.origin);
   switch (pathname) {
+    case "/api/profile":
+      if (options?.method === "POST") {
+        if (options.body.get("user") !== "alice") return new Response(null, {status:400});
+        sessionStorage.setItem("profile-fixture", options.body.get("timezone"));
+      }
+      return Response.json({ user: "alice", timezone: fixtureZone, persistent: true });
     case "/api/events":
       if (searchParams.has("node")) {
         if (searchParams.get("node") === "missing") return new Response(null, {status:503});
@@ -215,6 +222,7 @@ window.fetch = async (input, options) => {
     case "/api/jobs/history/import":
       return archiveFixture ? Response.json({ state: "importing", percent: 62 }) : new Response(null, { status: 404 });
     case "/api/jobs/history/report":
+      if (searchParams.get("timezone") !== document.querySelector("#report-zone").textContent) return new Response(null, {status:400});
       if (archiveFixture && searchParams.get("from") === "2026-01-01" && searchParams.get("group") === "week" && searchParams.get("analytics") === "1") {
         const totals = { slot_hours: 4, cpu_efficiency_pct: 50, wait_p95_seconds: 91 };
         return Response.json({ totals, rows: [{ period: "2025-12-29", jobs: 1, queue: "compute.q", executions: 2, runtime_seconds: 3600, cpu_seconds: 7200, stats: totals }] });
@@ -320,6 +328,25 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
+    assert(!get("#profile-timezone").disabled && get("#profile-timezone").querySelector('[value="Europe/Moscow"]'), "time zone picker missing");
+    if (new URLSearchParams(location.search).get("test") === "zone") {
+      const picker = get("#profile-timezone");
+      if (!fixtureZone) {
+        get("#settings > summary").click();
+        picker.value = "America/New_York";
+        picker.dispatchEvent(new Event("change"));
+        return;
+      }
+      assert(picker.value === "America/New_York" && get("#report-zone").textContent === picker.value,
+        "profile zone not restored for reports");
+      const clock = await import("/time-zone.js");
+      assert(clock.wallTime(Date.UTC(2026, 2, 8, 4)) === "2026-03-07T23:00:00" &&
+        clock.dayStart(new Date(2026, 2, 9)) - clock.dayStart(new Date(2026, 2, 8)) === 23 * 3600 &&
+        Number.isNaN(clock.wallSeconds("2026-03-08T02:30")) &&
+        clock.wallSeconds("2026-11-01T01:30") === Date.UTC(2026, 10, 1, 5, 30) / 1000, "profile time zone or DST handling failed");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     const linked = new URLSearchParams(location.search);
     if (sessionStorage.getItem("test-linked-tab-reload")) {
       sessionStorage.removeItem("test-linked-tab-reload");
