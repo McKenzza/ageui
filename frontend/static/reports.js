@@ -1,3 +1,4 @@
+import { mountDateRangeCalendar } from "./date-range-calendar.js";
 import { choosePDF } from "./pdf-options.js";
 import { t } from "./i18n.js";
 import { jobCell } from "./jobs.js";
@@ -12,9 +13,23 @@ const download = document.querySelector("#report-download");
 const periods = { day: "reportDay", week: "reportWeek", month: "eventsMonth" };
 const columns = ["queue", "jobsTab", "historyReportExecutions", "reportHours", "historyReportCPU"];
 const filterNames = { q: "historySearch", queue: "queue", node: "node", result: "historyResult" };
-const today = new Date().toISOString().slice(0, 10);
-form.elements.from.defaultValue = today.slice(0, 8) + "01";
-form.elements.through.defaultValue = today;
+// The shared calendar represents civil dates in local Date objects.
+// Report boundaries and relative presets follow the UTC calendar.
+function utcToday() {
+  const now = new Date();
+  return new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+}
+
+function defaultRange() {
+  const to = utcToday();
+  return { from: new Date(to.getFullYear(), to.getMonth(), 1), to };
+}
+
+const calendar = mountDateRangeCalendar(document.querySelector("#report-calendar"),
+  document.querySelector("#report-calendar-status"), "historyCalendarDates", range => {
+    form.querySelector('[type="submit"]').disabled = !range.from;
+    invalidate();
+  }, defaultRange(), utcToday);
 
 let request;
 let report;
@@ -26,8 +41,7 @@ function calendarDay(date) {
 
 export function openReport(range, values) {
   form.reset();
-  form.elements.from.value = range.from ? calendarDay(range.from) : "1970-01-01";
-  form.elements.through.value = range.to ? calendarDay(range.to) : today;
+  calendar.setRange({ from: range.from ?? new Date(1970, 0, 1), to: range.to ?? utcToday() });
   for (const name of Object.keys(filterNames)) form.elements[name].value = values.get(name) || "";
   tab.click();
 }
@@ -82,7 +96,7 @@ function render() {
   results.hidden = !report;
   if (!report) return;
   const data = presentation(report);
-  document.querySelector("#report-period").textContent = [data.period, ...data.filters].join("  •  ");
+  document.querySelector("#report-period").textContent = data.filters.join("  •  ");
   document.querySelector("#report-charts").replaceChildren(...usageCharts(data.charts));
   const items = data.totals.map((value, i) => [data.headers[i + 2], value]);
   document.querySelector("#report-totals").replaceChildren(...items.concat(data.extra).map(([name, value]) => {
@@ -112,13 +126,11 @@ function render() {
 
 async function generate() {
   invalidate();
-  const filters = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
-  const { from, through, ...rest } = filters;
-  if (from > through) {
-    message = "historyInvalidDates";
-    render();
-    return;
-  }
+  if (!calendar.from) return;
+  const from = calendarDay(calendar.from);
+  const through = calendarDay(calendar.to);
+  const rest = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
+  const filters = { from, through, ...rest };
   const until = new Date(Date.parse(through + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
   const params = new URLSearchParams({ group: "month", from, until, ...rest });
   const controller = new AbortController();
@@ -157,7 +169,7 @@ async function generate() {
 }
 
 form.addEventListener("input", invalidate);
-form.addEventListener("reset", invalidate);
+form.addEventListener("reset", () => calendar.setRange(defaultRange()));
 form.addEventListener("submit", event => {
   event.preventDefault();
   void generate();

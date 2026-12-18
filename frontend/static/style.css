@@ -1772,7 +1772,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   #job-report button { inline-size: 100%; min-block-size: 2.75rem; }
 }
 
-#report-form .report-advanced { display: flex; align-items: center; gap: .6rem; grid-column: span 2; }
+#report-form .report-advanced { display: flex; align-items: center; gap: .6rem; }
 #report-form input[type="checkbox"] { inline-size: 1.1rem; block-size: 1.1rem; flex: none; }
 #report-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: .75rem; margin-bottom: 1rem; }
 #report-charts canvas { width: 100%; background: var(--surface); border-radius: .7rem; border: 1px solid var(--border); }

@@ -482,11 +482,10 @@
       <div class="cluster-intro">
         <h1 id="reports-heading" data-i18n="reportsTab">Reports</h1>
         <p class="intro" data-i18n="reportScope">Your jobs and resource usage by period and queue.</p>
+        <div id="report-calendar"></div>
       </div>
       <div class="cluster-content">
         <form id="report-form" class="panel history-filters mobile-filter-grid">
-          <label><span data-i18n="historyReportFrom">From (UTC)</span><input type="date" name="from" min="1970-01-01" max="9999-12-30" required></label>
-          <label><span data-i18n="historyReportThrough">Through (UTC)</span><input type="date" name="through" min="1970-01-01" max="9999-12-30" required></label>
           <label class="mobile-filter-wide"><span data-i18n="historySearch">Job ID or name</span><input type="search" name="q" maxlength="64"></label>
           <label><span data-i18n="queue">Queue</span><input type="search" name="queue" maxlength="64"></label>
           <label><span data-i18n="node">Compute node</span><input type="search" name="node" maxlength="64"></label>
@@ -510,6 +509,7 @@
             <button type="reset" data-i18n="resetFilters">Reset filters</button>
           </div>
         </form>
+        <p class="calendar-range-status" role="status"><span id="report-calendar-status"></span> · UTC</p>
         <p id="report-status" class="history-note" role="status"></p>
         <section id="report-results" hidden>
           <div class="report-heading">

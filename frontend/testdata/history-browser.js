@@ -444,8 +444,25 @@ window.addEventListener("load", async () => {
       const form = get("#report-form");
       assert(!get("#reports-view").hidden && form.elements.queue.value === "compute" &&
         document.title === "Reports · AgeUI", "history did not open a filtered report");
-      form.elements.from.value = "2026-01-01";
-      form.elements.through.value = "2026-01-31";
+      const calendar = get("#report-calendar");
+      assert(calendar.closest(".cluster-intro") && !form.querySelector('input[type="date"]') &&
+        get("#report-calendar-status").textContent === get("#history-calendar-status").textContent,
+        "report did not inherit the history calendar selection");
+      calendar.querySelector('[data-calendar-preset="week"]').click();
+      assert(calendar.querySelector('[data-calendar-preset="week"]').getAttribute("aria-pressed") === "true",
+        "report preset not selected");
+      calendar.querySelector("[data-calendar-reset]").click();
+      assert(form.querySelector('[type="submit"]').disabled, "empty report period allowed");
+      const chooseMonth = (field, value) => {
+        const input = calendar.querySelector(field);
+        input.value = value;
+        input.dispatchEvent(new Event("change"));
+      };
+      chooseMonth("[data-calendar-year]", "2026");
+      chooseMonth("[data-calendar-month]", "0");
+      const pickDay = day => calendar.querySelectorAll("[data-calendar-grid] button")[day - 1].click();
+      pickDay(1);
+      pickDay(31);
       form.requestSubmit();
       await waitFor(() => get("#report-results tbody").textContent.includes("compute.q"), "archive report did not render");
       assert(get("#report-results tbody td:last-child .job-cell-value").textContent === "2", "CPU seconds were not shown as hours");
@@ -486,7 +503,8 @@ window.addEventListener("load", async () => {
       form.elements.queue.dispatchEvent(new Event("input", { bubbles: true }));
       assert(get("#report-results").hidden, "stale PDF available after changing filters");
       for (const [date, text] of [["2026-01-02", "Too many requests"], ["2026-01-03", "Request timed out"]]) {
-        form.elements.from.value = date;
+        pickDay(Number(date.slice(-2)));
+        pickDay(31);
         form.requestSubmit();
         await waitFor(() => get("#report-status").textContent.includes(text), "report failure not explained");
       }

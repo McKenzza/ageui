@@ -21,7 +21,7 @@ function presetRange(preset, now) {
   }
 }
 
-export function mountDateRangeCalendar(container, calendarStatus, headingKey, onChange, initial = {}) {
+export function mountDateRangeCalendar(container, calendarStatus, headingKey, onChange, initial = {}, currentDay = () => new Date()) {
   const template = document.querySelector("#date-range-calendar-template");
   container.append(template.content.cloneNode(true));
   const heading = container.querySelector("[data-calendar-heading]");
@@ -31,7 +31,7 @@ export function mountDateRangeCalendar(container, calendarStatus, headingKey, on
   const yearSelect = container.querySelector("[data-calendar-year]");
   const calendarGrid = container.querySelector("[data-calendar-grid]");
   const resetDate = container.querySelector("[data-calendar-reset]");
-  const today = new Date();
+  const today = currentDay();
   let selectedPreset = initial.preset ?? "";
   let [rangeStart, rangeEnd] = selectedPreset ? presetRange(selectedPreset, today) : [initial.from, initial.to];
   let month = (rangeEnd ?? rangeStart ?? today).getMonth();
@@ -128,15 +128,17 @@ export function mountDateRangeCalendar(container, calendarStatus, headingKey, on
     year = Number(yearSelect.value);
     renderCalendar();
   });
+  function setRange({ from, to, preset = "" }) {
+    selectedPreset = preset;
+    [rangeStart, rangeEnd] = preset ? presetRange(preset, currentDay()) : [from, to];
+    const visible = rangeEnd ?? rangeStart ?? currentDay();
+    month = visible.getMonth();
+    year = visible.getFullYear();
+    renderCalendar();
+    notifyChange();
+  }
   for (const button of presets) {
-    button.addEventListener("click", () => {
-      selectedPreset = button.dataset.calendarPreset;
-      [rangeStart, rangeEnd] = presetRange(selectedPreset, new Date());
-      month = rangeEnd.getMonth();
-      year = rangeEnd.getFullYear();
-      renderCalendar();
-      notifyChange();
-    });
+    button.addEventListener("click", () => setRange({ preset: button.dataset.calendarPreset }));
   }
   resetDate.addEventListener("click", () => {
     selectedPreset = "";
@@ -148,5 +150,10 @@ export function mountDateRangeCalendar(container, calendarStatus, headingKey, on
   });
   document.addEventListener("languagechange", renderCalendar);
   renderCalendar();
-  return { from: rangeStart, to: rangeEnd ?? rangeStart };
+  return {
+    get from() { return rangeStart; },
+    get to() { return rangeEnd ?? rangeStart; },
+    get preset() { return selectedPreset; },
+    setRange,
+  };
 }
