@@ -1,4 +1,11 @@
 export default {
+  "globalSearch": "खोजें",
+  "searchHint": "कार्य का ID या नाम, नोड, कतार",
+  "searchAll": "सभी",
+  "searchEmpty": "कोई परिणाम नहीं मिला",
+  "searchMore": "और दिखाएँ",
+  "searchAllTime": "सभी समय",
+  "searchKeys": "↑↓ चुनें · Enter खोलें",
   "savedFilters": "सहेजे गए फ़िल्टर",
   "filterAdd": "वर्तमान फ़िल्टर सहेजें",
   "filterName": "फ़िल्टर सेट का नाम",

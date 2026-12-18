@@ -127,6 +127,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	manualRefresh := r.Method == http.MethodPost && r.URL.Path == "/api/jobs/refresh"
 	historyImport := r.Method == http.MethodGet && r.URL.Path == "/api/jobs/history/import"
 	historyReport := r.Method == http.MethodGet && r.URL.Path == "/api/jobs/history/report"
+	search := r.Method == http.MethodGet && r.URL.Path == "/api/search"
 	jobHistory := r.Method == http.MethodGet && r.URL.Path == "/api/jobs/history"
 	jobHistoryID, jobHistoryDetails := strings.CutPrefix(r.URL.Path, "/api/jobs/history/")
 	jobHistoryDetails = r.Method == http.MethodGet && jobHistoryDetails && jobHistoryID != "" && !strings.Contains(jobHistoryID, "/")
@@ -147,7 +148,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		(r.Method == http.MethodGet || r.Method == http.MethodPost || r.Method == http.MethodDelete)
 	shareResolve := r.URL.Path == "/api/job-shares/resolve" && r.Method == http.MethodPost
 	switch {
-	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || jobHistory || historyImport || historyReport || jobHistoryDetails || jobDetailsRoute || jobActionRoute || profile || metricsHistory || shareManagement || shareResolve || events:
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || search || jobHistory || historyImport || historyReport || jobHistoryDetails || jobDetailsRoute || jobActionRoute || profile || metricsHistory || shareManagement || shareResolve || events:
 		if r.Method != http.MethodGet && !a.validOrigin(r) {
 			a.rejectOrigin(w, r)
 			return
@@ -161,7 +162,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if l.rateLimited(w, r, "user", l.users.take(owner, l.cfg.perUser, time.Now())) || l.sharedLimited(w, r, "user", owner, l.cfg.perUser) {
 				return
 			}
-			if !historyImport && (jobHistory || jobHistoryDetails || historyReport) {
+			if !historyImport && (search || jobHistory || jobHistoryDetails || historyReport) {
 				var release func()
 				r, release = l.historyRequest(w, r, owner, historyReport)
 				if release == nil {
@@ -196,6 +197,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if historyReport {
 			a.serveHistoryReport(w, r, owner)
+			return
+		}
+		if search {
+			a.serveSearch(w, r, token, owner)
 			return
 		}
 		if jobHistory {

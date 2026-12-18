@@ -9,6 +9,8 @@ A web interface for Grid Engine users with OpenLDAP sign-in.
 - **Nodes** lists the execution hosts configured in Grid Engine.
 - **Reports** shows jobs, execution records, run hours and CPU hours by period and queue. With history archiving enabled, select **Generate report** in History or open **Reports**. **Download PDF** opens the template and section picker.
 
+Press **Ctrl+K** (**⌘K** on macOS) or select the magnifier to search your active and completed jobs, nodes and queues across tabs. Use ↑/↓ and Enter to open a card, Esc to close. History matches a numeric job ID exactly across available records. Text matches job names, queues and hosts over the last 30 days. Select **All time** to widen the search. Until the archive is ready, only the configured accounting tail is searched.
+
 In **Nodes** and **Queues**, click ☆ to pin an item at the top or ★ to unpin it. Filters still apply to all items. Pinned and unpinned items follow the selected sort order within each group. Resetting filters preserves favorites. SQLite and PostgreSQL store favorites per cluster and user. Without a database the browser stores favorites per user.
 
 Use the bookmark next to Reset to save the current filters separately for active jobs, history, queues, nodes, events and reports. Click a name to apply it, ☆ to set a default or ⋮ to rename, replace or delete it. Reset keeps saved sets. Relative periods are recalculated on use. Reports still require **Show report**. Defaults apply on a fresh page when no session state has been restored. With a database, sets follow your profile across devices. Otherwise they stay in the current browser for that user and cluster.

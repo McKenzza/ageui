@@ -110,6 +110,7 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 			t.Fatalf("anonymous request logged a username: %s", line)
 		}
 		do(t, http.MethodGet, "/api/jobs/history", "", nil, 401)
+		do(t, http.MethodGet, "/api/search?q=111", "", nil, 401)
 		do(t, http.MethodGet, "/api/nodes", "", nil, 401)
 		do(t, http.MethodGet, "/api/nodes/status", "", nil, 401)
 		do(t, http.MethodGet, "/api/nodes/topology?name=node1", "", nil, 401)
@@ -309,6 +310,12 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 			}
 			Next       string `json:"next_cursor"`
 			TotalPages int    `json:"total_pages"`
+		}
+		_, body = do(t, http.MethodGet, "/api/search?scope=history&q=111", "", nil, 200)
+		var search historyPage
+		decode(t, body, &search)
+		if len(search.Jobs) != 1 || search.Jobs[0].ID != 111 {
+			t.Fatalf("global history search: %s", body)
 		}
 		_, body = do(t, http.MethodGet, "/api/jobs/history?limit=10", "", nil, 200)
 		var first, second historyPage

@@ -1,4 +1,11 @@
 export default {
+  "globalSearch": "Поиск",
+  "searchHint": "ID или имя задачи, узел, очередь",
+  "searchAll": "Все",
+  "searchEmpty": "Ничего не найдено",
+  "searchMore": "Показать ещё",
+  "searchAllTime": "За всё время",
+  "searchKeys": "↑↓ Выбор · Enter Открыть",
   "savedFilters": "Сохранённые фильтры",
   "filterAdd": "Сохранить текущие фильтры",
   "filterName": "Название набора",

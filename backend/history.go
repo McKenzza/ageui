@@ -145,6 +145,8 @@ func (idx *accountingIndex) historySnapshot(cursor string, records []accountingR
 }
 
 type historyFilters struct {
+	search                     string
+	exactID                    int64
 	query, queue, node, result string
 	from, until                int64
 }
@@ -188,6 +190,12 @@ func parseHistoryFilters(values url.Values) (historyFilters, error) {
 func (filters historyFilters) matches(job historyJob) bool {
 	if (filters.from != 0 && job.Ended < filters.from) || (filters.until != 0 && job.Ended >= filters.until) {
 		return false
+	}
+	if filters.exactID != 0 {
+		return job.ID == filters.exactID
+	}
+	if filters.search != "" {
+		return strings.Contains(strings.ToLower(job.Name), filters.search) || strings.Contains(strings.ToLower(job.Node), filters.search) || strings.Contains(strings.ToLower(job.Queue), filters.search)
 	}
 	failed := job.Failed != 0 || job.ExitStatus != 0
 	if (filters.result == "error" && !failed) || (filters.result == "success" && failed) {
@@ -257,7 +265,7 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 		page.SnapshotCursor = snapshot.cursor(snapshot.end, false)
 		upper := sort.Search(len(records), func(i int) bool { return records[i].offset >= snapshot.end })
 		seen := make(map[historyJobKey]struct{})
-		hasTextOrResultFilter := filters.query != "" || filters.queue != "" || filters.node != "" || filters.result != ""
+		hasTextOrResultFilter := filters.search != "" || filters.query != "" || filters.queue != "" || filters.node != "" || filters.result != ""
 		var matching int
 		last, lastOlder := snapshot.before, snapshot.beforeOlder
 		// Keep older entries after the initial month, even when accounting
@@ -268,6 +276,9 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 					return err
 				}
 				record := records[i]
+				if filters.exactID != 0 && record.key.id != filters.exactID {
+					continue
+				}
 				isOlder := snapshot.isOlder(record)
 				if isOlder != olderGroup {
 					continue
@@ -308,6 +319,9 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 				if !needsRow {
 					if page.NextCursor == "" {
 						page.NextCursor = snapshot.cursor(last, lastOlder)
+						if filters.search != "" || filters.exactID != 0 {
+							return nil
+						}
 					}
 					continue
 				}
@@ -391,6 +405,10 @@ func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, to
 		page, err = a.accounting.page(r.Context(), a.accountingFile, owner, cursor, limit, a.accountingBytes, filters, cursor != "" && older,
 			historyMonthStart(time.Now()), pageNumber)
 	}
+	a.writeHistoryPage(w, r, token, page, err)
+}
+
+func (a *application) writeHistoryPage(w http.ResponseWriter, r *http.Request, token string, page historyPage, err error) {
 	if historyTimedOut(w, r) {
 		return
 	}

@@ -87,7 +87,26 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 		t.Fatalf("tail unavailable during bootstrap: %+v", tail)
 	}
 	request("/api/jobs/history/report?from=2026-01-01&until=2026-03-01", 503, nil)
-	ingest()
+	for _, indexed := range []bool{false, true} {
+		if indexed {
+			ingest()
+		}
+		for _, tc := range []struct {
+			query string
+			want  int
+		}{
+			{"912", 1}, {"12", 0}, {"private&range=all", 0}, {"old_&range=all", 1}, {"NODE&range=all", 1}, {"compute.q&range=all", 1}, {"%25&range=all", 0},
+		} {
+			var search historyPage
+			request("/api/search?scope=history&limit=5&q="+tc.query, 200, &search)
+			if len(search.Jobs) != tc.want || (tc.want > 0 && (search.Jobs[0].Name != "old_name" || search.SnapshotCursor == "")) || search.TotalPages != 0 {
+				t.Fatalf("search indexed=%v query=%s: %+v", indexed, tc.query, search)
+			}
+		}
+	}
+	for _, query := range []string{"", "q=test&limit=21", "q=test&scope=admin", "q=123&range=bad", "q=1%00"} {
+		request("/api/search?"+query, 400, nil)
+	}
 	var imported historyPage
 	request("/api/jobs/history", 200, &imported)
 	if !strings.HasPrefix(imported.SnapshotCursor, archiveCursorPrefix) {
@@ -260,6 +279,22 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	fetchPage(lastJump.PreviousCursor, 0, 1032, 20)
 	if _, err := a.page(ctx, "alice", initial.SnapshotCursor, 20, historyFilters{query: "page"}, 4, true); !errors.Is(err, errHistoryPage) {
 		t.Fatalf("out-of-range direct page: %v", err)
+	}
+	// A recycled job ID must preserve both submissions, even in reverse completion order.
+	many.WriteString(strings.ReplaceAll(record("alice", "recycled", first-15, 0), fmt.Sprint(submitted), fmt.Sprint(submitted+30)))
+	write(jan + bob + feb + record("alice", "late older", first-10, 3) + many.String())
+	ingest()
+	for _, tc := range []struct {
+		q             string
+		first, second int64
+	}{{"912", 912, 912}, {"page", 1052, 1051}} {
+		prefix := "/api/search?scope=history&range=all&limit=1&q=" + tc.q
+		var one, two historyPage
+		request(prefix, 200, &one)
+		request(prefix+"&cursor="+url.QueryEscape(one.NextCursor), 200, &two)
+		if len(one.Jobs) != 1 || len(two.Jobs) != 1 || one.Jobs[0].ID != tc.first || two.Jobs[0].ID != tc.second || one.NextCursor == "" || one.SnapshotCursor != two.SnapshotCursor || one.Jobs[0].key() == two.Jobs[0].key() {
+			t.Fatalf("search pagination %s: %+v %+v", tc.q, one, two)
+		}
 	}
 	write(jan)
 	if err := a.importAccounting(ctx, path); err == nil {

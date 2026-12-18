@@ -1,4 +1,11 @@
 export default {
+  "globalSearch": "搜索",
+  "searchHint": "作业编号或名称、节点、队列",
+  "searchAll": "全部",
+  "searchEmpty": "未找到匹配项",
+  "searchMore": "显示更多",
+  "searchAllTime": "全部时间",
+  "searchKeys": "↑↓ 选择 · Enter 打开",
   "savedFilters": "已保存的筛选条件",
   "filterAdd": "保存当前筛选条件",
   "filterName": "筛选方案名称",

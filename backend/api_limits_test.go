@@ -97,6 +97,7 @@ func TestHistoryLimits(t *testing.T) {
 	apiGet(t, app, ip, "alice", "/api/jobs/history", 504)
 	<-app.accounting.readGate()
 	apiGet(t, app, ip, "alice", "/api/jobs/history/42", 429)
+	apiGet(t, app, ip, "alice", "/api/search?q=42", 429)
 	apiGet(t, app, ip, "alice", "/api/jobs/history/report", 404)
 	apiGet(t, app, ip, "alice", "/api/jobs/history/report", 429)
 	app.limits.readers <- struct{}{}

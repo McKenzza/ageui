@@ -99,7 +99,7 @@ func (m *Metrics) ProxyError() {
 func route(path string) string {
 	switch path {
 	case "/", "/healthz", "/login", "/s", "/changelog", "/docs/api",
-		"/api/healthz", "/api/readyz", "/api/login", "/api/logout", "/api/events",
+		"/api/healthz", "/api/readyz", "/api/login", "/api/logout", "/api/events", "/api/search",
 		"/api/jobs", "/api/jobs/refresh", "/api/jobs/history", "/api/jobs/history/import", "/api/jobs/history/report",
 		"/api/queues", "/api/queues/usage", "/api/queues/hosts", "/api/nodes", "/api/nodes/status", "/api/nodes/topology",
 		"/api/metrics/history", "/api/job-shares", "/api/job-shares/resolve":

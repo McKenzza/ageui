@@ -1,4 +1,11 @@
 export default {
+  "globalSearch": "Search",
+  "searchHint": "Job ID or name, node, queue",
+  "searchAll": "All",
+  "searchEmpty": "No matches found",
+  "searchMore": "Show more",
+  "searchAllTime": "All time",
+  "searchKeys": "↑↓ Select · Enter Open",
   "savedFilters": "Saved filters",
   "filterAdd": "Save current filters",
   "filterName": "Filter set name",

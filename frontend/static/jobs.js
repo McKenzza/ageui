@@ -16,7 +16,7 @@ import { bindFilterReset, bindFilterSearch, createFilterPicker } from "./filter-
 import { createJobActions } from "./job-actions.js";
 import { clearShareLinks, setShareTarget } from "./job-share-controls.js";
 
-let allJobs = [];
+export let allJobs = [];
 let configuredQueues = [];
 let queueCatalogLoaded = false;
 let jobsLoaded = false;
@@ -155,7 +155,7 @@ function renderWaiting(job, fields) {
   waitingOutput.textContent = output;
 }
 
-async function showJobDetails(job, trigger, endpoint) {
+export async function showJobDetails(job, trigger, endpoint) {
   jobDetailsRequest?.abort();
   setShareTarget();
   resetJobBinding();
@@ -212,7 +212,7 @@ jobDetails.addEventListener("close", () => {
   jobDetailsRegion = undefined;
   jobReport.replaceChildren();
   renderExecutions([]);
-  target?.focus();
+  target?.focus({ preventScroll: true });
 });
 
 export function jobDetailsButton(row, job, endpoint) {

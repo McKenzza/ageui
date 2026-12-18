@@ -215,8 +215,8 @@ function renderQueueUsage() {
   list.hidden = queues.length === 0;
 }
 
-function openQueueDetails(queue) {
-  showQueueDetails(queue, queueNodeSnapshot(), catalogs.get(nodesPanel));
+function openQueueDetails(queue, target) {
+  showQueueDetails(queue, queueNodeSnapshot(), catalogs.get(nodesPanel), target);
   if (!nodeSnapshot?.updated_at && catalogs.get(nodesPanel) !== "catalogLoading") {
     void loadCatalog(nodesPanel);
   }
@@ -285,7 +285,30 @@ function renderCatalogStatus(panel) {
   }
 }
 
-async function loadCatalog(panel) {
+const pendingCatalogs = new Map();
+const catalogTimes = new Map();
+
+function loadCatalog(panel) {
+  if (!pendingCatalogs.has(panel)) {
+    pendingCatalogs.set(panel, fetchCatalog(panel).finally(() => pendingCatalogs.delete(panel)));
+  }
+  return pendingCatalogs.get(panel);
+}
+
+export async function searchCatalog(kind) {
+  const panel = kind === "nodes" ? nodesPanel : queuesPanel;
+  if (!catalogTimes.has(panel) || Date.now() - catalogTimes.get(panel) > 60000) await loadCatalog(panel);
+  const items = panel === nodesPanel ? nodeSnapshot?.nodes : queueUsage;
+  if (!items) throw new Error("Missing snapshot");
+  return items;
+}
+
+export function openCatalogResult(kind, item, target) {
+  if (kind === "nodes") showNodeDetails(item, nodeSnapshot, () => target);
+  else openQueueDetails(item, target);
+}
+
+async function fetchCatalog(panel) {
   catalogs.set(panel, "catalogLoading");
   if (panel === nodesPanel && !nodeSnapshot?.updated_at) refreshQueueDetails();
   if (panel === queuesPanel ? queueUsage === undefined : nodeSnapshot === undefined) renderCatalogStatus(panel);
@@ -300,13 +323,14 @@ async function loadCatalog(panel) {
     if (panel === queuesPanel) {
       queueSummary = entries;
       queueUsage = entries.queues;
-      renderQueueUsage();
+      if (!panel.hidden) renderQueueUsage();
       catalogs.set(panel, queueUsage.length === 0 ? "catalogEmpty" : "");
     } else {
       nodeSnapshot = entries;
-      updateNodes();
+      if (!panel.hidden) updateNodes();
       catalogs.set(panel, entries.updated_at ? (entries.nodes.length ? "" : "catalogEmpty") : "nodeSnapshotUnavailable");
     }
+    catalogTimes.set(panel, Date.now());
     openLinkedDetails(panel);
   } catch {
     catalogs.set(panel, "catalogUnavailable");
@@ -346,6 +370,7 @@ for (const tab of tabs) {
     }
     if (!pendingDetails) saveFilter("cluster-view", panel.id);
     if (panel === nodesPanel) updateNodes();
+    if (panel === queuesPanel) updateQueueUsage();
     if (panel.dataset.catalog && (!catalogs.has(panel) || ["catalogUnavailable", "nodeSnapshotUnavailable"].includes(catalogs.get(panel)))) {
       void loadCatalog(panel);
     }

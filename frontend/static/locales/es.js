@@ -1,4 +1,11 @@
 export default {
+  "globalSearch": "Buscar",
+  "searchHint": "ID o nombre de tarea, nodo, cola",
+  "searchAll": "Todo",
+  "searchEmpty": "Sin resultados",
+  "searchMore": "Mostrar más",
+  "searchAllTime": "Todo el historial",
+  "searchKeys": "↑↓ Seleccionar · Enter Abrir",
   "savedFilters": "Filtros guardados",
   "filterAdd": "Guardar filtros actuales",
   "filterName": "Nombre del conjunto",

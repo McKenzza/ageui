@@ -1,4 +1,11 @@
 export default {
+  "globalSearch": "Претрага",
+  "searchHint": "ID или назив задатка, чвор, ред",
+  "searchAll": "Све",
+  "searchEmpty": "Нема резултата",
+  "searchMore": "Прикажи још",
+  "searchAllTime": "За све време",
+  "searchKeys": "↑↓ Избор · Enter Отвори",
   "savedFilters": "Сачувани филтери",
   "filterAdd": "Сачувај тренутне филтере",
   "filterName": "Назив скупа",

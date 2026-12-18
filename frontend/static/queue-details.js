@@ -28,6 +28,7 @@ let selectedQueue;
 let hostRequest;
 let hostMembership;
 let liveHosts = [];
+let returnTarget;
 
 function renderJobCount() {
   const count = countOwnQueueJobs(selectedQueue);
@@ -47,14 +48,17 @@ queueDetails.addEventListener("close", () => {
   if (queueDetails.open) return;
   if (queueDetails.returnValue !== "jobs") {
     const trigger = document.querySelector(`.queue-usage-name[data-queue="${CSS.escape(selectedQueue)}"]`);
-    (trigger ?? document.querySelector("#queue-name-search")).focus();
+    if (returnTarget) returnTarget.focus({ preventScroll: true });
+    else (trigger ?? document.querySelector("#queue-name-search")).focus();
   }
   hostRequest?.abort();
   hostRequest = undefined;
   selectedQueue = undefined;
+  returnTarget = undefined;
 });
 
-export function showQueueDetails(queue, snapshot, nodeMessage) {
+export function showQueueDetails(queue, snapshot, nodeMessage, target) {
+  returnTarget = target;
   selectedQueue = queue.name;
   hostMembership = undefined;
   extraParameters.open = false;

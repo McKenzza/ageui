@@ -111,6 +111,13 @@ func applyHistoryFilters(where string, args []any, filters historyFilters) (stri
 	contains := func(s string) string {
 		return "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(s) + "%"
 	}
+	if filters.exactID != 0 {
+		where, args = historyCondition(where, args, " AND job_id=%s", filters.exactID)
+	}
+	if filters.search != "" {
+		pattern := contains(filters.search)
+		where, args = historyCondition(where, args, ` AND (name_search LIKE %s ESCAPE '!' OR queue_search LIKE %s ESCAPE '!' OR node_search LIKE %s ESCAPE '!')`, pattern, pattern, pattern)
+	}
 	if filters.query != "" {
 		pattern := contains(filters.query)
 		where, args = historyCondition(where, args, ` AND (CAST(job_id AS TEXT) LIKE %s ESCAPE '!' OR name_search LIKE %s ESCAPE '!')`, pattern, pattern)
@@ -178,7 +185,14 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 
 	order := " ORDER BY ended DESC,job_id DESC,submitted DESC"
 	reverse := false
-	if seek := snapshot.seek; seek != nil {
+	if filters.exactID != 0 {
+		// The primary key starts with cluster, owner, job ID and submission time.
+		// Keep repeated IDs in that order even when their completion order differs.
+		order = " ORDER BY submitted DESC"
+		if seek := snapshot.seek; seek != nil {
+			where, args = historyCondition(where, args, " AND submitted<%s", seek.key.Submitted)
+		}
+	} else if seek := snapshot.seek; seek != nil {
 		result.PageCursor = cursor
 		reverse = seek.reverse
 		if reverse {

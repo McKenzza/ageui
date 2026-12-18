@@ -1,4 +1,5 @@
 const historyRequests = [];
+const searchRequests = [];
 let completeArchiveCount;
 const archiveFixture = new URLSearchParams(location.search).get("test") === "archive";
 const jobActionRequests = [];
@@ -285,6 +286,11 @@ window.fetch = async (input, options) => {
         return Response.json([{ month: "2026-01", jobs: 1, queue: "compute.q", executions: 2, runtime_seconds: 3600, cpu_seconds: 7200 }]);
       }
       return new Response(null, { status: 400 });
+    case "/api/search": {
+      searchRequests.push({ searchParams, signal: options.signal });
+      if (searchParams.get("q") === "slow") await new Promise(resolve => setTimeout(resolve, 600));
+      return Response.json({ jobs: searchParams.get("q") === "42" ? [job] : [], snapshot_cursor: "archive:234:0" });
+    }
     case "/api/jobs/history": {
       historyRequests.push(searchParams);
       if (archiveFixture) {
@@ -380,6 +386,67 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
+    if (location.search.endsWith("search")) {
+      const field = get("#search-query");
+      const type = value => {
+        field.value = value;
+        field.dispatchEvent(new Event("input"));
+      };
+      const key = value => field.dispatchEvent(new KeyboardEvent("keydown", { key: value, bubbles: true }));
+      const row = value => get('[data-key="' + value + '"]');
+      const open = () => get("#open-search").click();
+      const close = async kind => {
+        const card = get("#" + kind + "-details");
+        assert(card.open && !get("#global-search").open, "wrong dialog " + kind);
+        card.close();
+        await new Promise(resolve => setTimeout(resolve, 40));
+      };
+      get("#my-jobs-view").style.minHeight = "1600px";
+      window.scrollTo(0, 250);
+      const oldPosition = window.scrollY;
+      get("#job-name-search").value = "unrelated";
+      get("#job-name-search").dispatchEvent(new Event("input"));
+      document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyK", ctrlKey: true }));
+      assert(get("#global-search").open && document.activeElement === field, "search shortcut failed");
+      type("wait");
+      key("ArrowDown");
+      assert(get("#search-results [aria-selected=true]").textContent.includes("34"), "search arrow selection");
+      key("ArrowUp");
+      key("Enter");
+      await close("job");
+      open();
+      type("node1.EXAMPLE.org");
+      await waitFor(() => row("nodes/node1.example.org"), "missing FQDN match");
+      row("nodes/node1.example.org").click();
+      await close("node");
+      open();
+      get('[data-scope="queues"]').click();
+      type("compute.q");
+      await waitFor(() => row("queues/compute.q"), "missing queue match");
+      assert(!get('[data-key^="jobs/"]'), "scope ignored");
+      row("queues/compute.q").click();
+      await close("queue");
+      open();
+      type("slow");
+      await waitFor(() => searchRequests.length, "no history lookup");
+      type("4");
+      type("42");
+      await waitFor(() => get('[data-key^="history/"]'), "history match missing");
+      await new Promise(resolve => setTimeout(resolve, 320));
+      assert(searchRequests.length === 2 && searchRequests[0].signal.aborted &&
+        get('[data-key^="history/"]') && !get("#search-results b"), "debounce, cancellation or literal text failed");
+      key("Enter");
+      await close("job");
+      open();
+      type("build");
+      get("#search-range").click();
+      await waitFor(() => searchRequests.at(-1).searchParams.get("range") === "all", "missing full archive search");
+      get("#search-close").click();
+      assert(!get("#my-jobs-view").hidden && get("#job-name-search").value === "unrelated", "search changed filters or tab");
+      assert(oldPosition > 0 && window.scrollY === oldPosition, "search moved the page " + oldPosition + " to " + window.scrollY);
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (location.search.endsWith("sets")) {
       const reload = sessionStorage.getItem("test-sets-reload");
       for (const [scope, selector] of Object.entries({

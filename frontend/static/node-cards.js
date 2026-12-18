@@ -355,7 +355,8 @@ export function showNodeDetails(node, snapshot, returnFocus) {
 details.addEventListener("close", () => {
   if (details.open || !openNode) return;
   const button = document.querySelector(`.node-card-trigger[data-node-name="${CSS.escape(openNode)}"]`);
-  (detailsReturnFocus?.() ?? button ?? document.querySelector("#node-name-search")).focus();
+  const target = detailsReturnFocus?.();
+  (target ?? button ?? document.querySelector("#node-name-search")).focus({ preventScroll: !!target });
   openNode = undefined;
   detailsReturnFocus = undefined;
   nodeTopologyView.close();

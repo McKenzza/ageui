@@ -96,6 +96,13 @@
       <section class="api-group" aria-labelledby="group-history">
         <h2 id="group-history">history <span>Completed jobs and reports</span></h2>
         <details class="operation" data-method="GET">
+          <summary><span class="verb">GET</span> <code>/api/search</code> <span class="description">Search my completed jobs</span></summary>
+          <div class="operation-body">
+            <p>Use <code>scope=history</code> and <code>q</code> (up to 256 bytes). Digits select an exact positive job ID across available history. Text matches job, queue or host names over the last 30 days. Use <code>range=all</code> to extend text search.</p>
+            <p>Use <code>limit</code> from 1 to 20 (default 5) and pass <code>next_cursor</code> as <code>cursor</code> for more results. Open a job with its ID, submission time and <code>snapshot_cursor</code>. Without a ready archive only the accounting tail is available.</p>
+          </div>
+        </details>
+        <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/jobs/history</code> <span class="description">List completed jobs</span></summary>
           <div class="operation-body">
             <p>Returns completed jobs owned by the session user from the past month, scanning at most 1 GiB of the active accounting file. Use <code>older=1</code> with <code>page_cursor</code> as the cursor to load an older block (32 MiB by default, configurable from 4 to 512 MiB). <code>total_pages</code> counts the pages in the loaded snapshot after filtering. The backend shares an accounting index across history and detail requests. Timestamps use Unix seconds. Use <code>limit=10</code>, <code>20</code> (default), or <code>50</code>. Pass <code>next_cursor</code> from the response as <code>cursor</code> for the next page. A response with <code>truncated: true</code> indicates that older records may still be available to load. If the cursor expires, the API returns <code>409</code>. Fetch the first page again without a cursor.</p>
