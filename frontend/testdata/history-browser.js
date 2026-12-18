@@ -32,6 +32,7 @@ window.fetch = async (input, options) => {
         if (searchParams.get("node") === "missing") return new Response(null, {status:503});
         return Response.json([{ at: new Date(1700000120000).toISOString(), kind: "node_unreachable", object: "node2.example.org" }]);
       }
+      const slotTime = new Date(Date.now() - 120000).toISOString();
       return Response.json([{
         kind: "queue_added", at: new Date().toISOString(), object: gridText + "&node=other#part", source: gridText,
       }, {
@@ -39,6 +40,12 @@ window.fetch = async (input, options) => {
         source: "qhost", after: "a", context: { jobs: 17, used_slots: 24, total_slots: 32, load: 21 },
       }, {
         kind: "node_unreachable", at: new Date().toISOString(), object: "event-host", source: "qhost",
+      }, {
+        kind: "queue_slots_changed", at: slotTime, object: "compute.q@node1", before: "12", after: "16",
+      }, {
+        kind: "slots_changed", at: slotTime, object: "node1", before: "20", after: "24",
+      }, {
+        kind: "queue_slots_changed", at: slotTime, object: "compute.q@node2", before: "8", after: "4",
       }]);
     case "/api/jobs":
     case "/api/jobs/refresh":
@@ -383,6 +390,10 @@ window.addEventListener("load", async () => {
       assert(target.origin === location.origin && target.pathname === "/" && !target.hash &&
         target.searchParams.size === 1 && target.searchParams.get("queue") === gridText + "&node=other#part",
         "event queue name changed the link destination or parameters");
+      const objects = [...document.querySelectorAll("#events-feed code a")].map(link => link.textContent);
+      assert(objects.includes("node1") && !objects.includes("compute.q@node1") && objects.includes("compute.q@node2") &&
+        get("#events-feed details ul li").textContent.includes("compute.q@node1 · 12 → 16"),
+        "slot changes should appear once, with queue details under the matching host");
       const alarm = get("#events-feed .event-load").closest("details");
       assert(!alarm.querySelector("canvas"), "event graph loaded before expansion");
       alarm.open = true;

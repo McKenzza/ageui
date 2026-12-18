@@ -48,17 +48,24 @@ function eventObjectLink(kind, name) {
 }
 
 function queueChangesByNode() {
+  // Only fold queue changes into an actual host event. A redistribution
+  // between queues can leave the host total unchanged.
   const changes = new Map();
+  const folded = new Set();
+  for (const event of events) {
+    if (event.kind === "slots_changed") changes.set(`${event.at}/${event.object}`, []);
+  }
   for (const event of events) {
     if (!capacityEvents.has(event.kind) || event.kind === "slots_changed" ||
         (event.before == null && event.after == null)) continue;
     const host = event.object.split("@")[1];
     if (!host) continue;
-    const key = `${event.at}/${host}`;
-    if (!changes.has(key)) changes.set(key, []);
-    changes.get(key).push(event);
+    const breakdown = changes.get(`${event.at}/${host}`);
+    if (!breakdown) continue;
+    breakdown.push(event);
+    if (event.kind === "queue_slots_changed") folded.add(event);
   }
-  return changes;
+  return { changes, folded };
 }
 
 function renderEvents() {
@@ -71,7 +78,7 @@ function renderEvents() {
   const expanded = new Set([...feed.querySelectorAll("details[open]")].map(row => row.dataset.eventKey));
   lifetime?.abort();
   lifetime = new AbortController();
-  const capacityChanges = queueChangesByNode();
+  const { changes: capacityChanges, folded } = queueChangesByNode();
   const durationFormat = new Intl.NumberFormat(language, { style: "unit", unit: "second" });
   const content = document.createDocumentFragment();
   let day;
@@ -79,8 +86,10 @@ function renderEvents() {
 
   for (const event of events) {
     const type = eventTypes[event.kind];
-    if (!type || (eventType.value && eventType.value !== type[0]) ||
-        !event.object.toLowerCase().includes(query)) continue;
+    if (!type || folded.has(event) || (eventType.value && eventType.value !== type[0])) continue;
+    const changes = event.kind === "slots_changed" ? capacityChanges.get(`${event.at}/${event.object}`) : undefined;
+    if (!event.object.toLowerCase().includes(query) &&
+        !changes?.some(change => change.object.toLowerCase().includes(query))) continue;
     const at = new Date(event.at);
     const key = dateKey(calendarDate(at));
     if (key < from || key > to) continue;
@@ -120,7 +129,6 @@ function renderEvents() {
     }
     description.textContent = [values, event.source].filter(Boolean).join(" · ");
     details.append(title, description);
-    const changes = event.kind === "slots_changed" && capacityChanges.get(`${event.at}/${event.object}`);
     if (changes?.length) {
       const breakdown = document.createElement("ul");
       for (const change of changes) {
