@@ -385,6 +385,9 @@ window.addEventListener("load", async () => {
       assert(options.querySelector('[name="privacy"]').checked && options.querySelector('[name="command"]').disabled &&
         options.querySelector('[name="events"]').disabled, "sharing exposed private sections");
       options.querySelector("button").click();
+      // Chrome's virtual clock can skip the frame that dispatches close.
+      assert(!options.open, "cancel did not close the PDF dialog");
+      options.dispatchEvent(new Event("close"));
       await waitFor(() => !get(".pdf-options"), "PDF dialog did not close");
       assert(!get("#job-execution-list").children.length, "closed execution list loaded eagerly");
       get("#job-executions summary").click();
@@ -454,7 +457,12 @@ window.addEventListener("load", async () => {
       await waitFor(() => get("#report-results tbody").textContent.includes("2025-12-29"), "weekly report missing");
       assert(get("#report-totals").textContent.includes("91") && document.querySelectorAll("#report-charts canvas").length === 3,
         "detailed statistics or charts missing");
-      const { reportCSV } = await import("/report-series.js");
+      const { reportCSV, usageSeries } = await import("/report-series.js");
+      const series = usageSeries([{ period: "2026-01", jobs: 3, runtime_seconds: 3600, cpu_seconds: 7200 }],
+        new Intl.NumberFormat("en", { maximumFractionDigits: 3 }));
+      assert(series[0].axis.labels.join() === "0,1,2,3" &&
+        series[1].axis.labels.at(-1) === "1" && series[1].axis.ceiling === 3600 &&
+        series[2].axis.labels.at(-1) === "2", "report chart axes must use integer job counts and hours");
       const csv = reportCSV([{ queue: '=cmd,"x"', period: "2026-01", stats: { wait_p95_seconds: 91 } }]);
       assert(csv.includes(`"'=cmd,""x"""`) && csv.includes("wait_p95_seconds") && csv.includes(",91,"), "invalid report CSV");
       get("#report-download").click();
@@ -462,6 +470,9 @@ window.addEventListener("load", async () => {
       assert(summaryOptions.open && summaryOptions.querySelector('[name="stats"]') &&
         !summaryOptions.querySelector('[name="command"]'), "wrong summary template sections");
       summaryOptions.querySelector("button").click();
+      // Chrome's virtual clock can skip the frame that dispatches close.
+      assert(!summaryOptions.open, "cancel did not close the PDF dialog");
+      summaryOptions.dispatchEvent(new Event("close"));
       await waitFor(() => !get(".pdf-options"), "summary PDF options did not close");
       const { reportPDF } = await import("/report-pdf.js");
       const pdf = await reportPDF({

@@ -27,7 +27,7 @@ function drawLogo(doc, svg) {
   doc.restore();
 }
 
-export async function pdfPage(title, subtitle, privateMode) {
+export async function pdfPage(title, subtitle, privateMode, jobName = "") {
   const build = document.querySelector("#build-id");
   const user = privateMode ? "" : document.querySelector("#current-user").textContent;
   const cluster = privateMode ? "" : build.dataset.cluster;
@@ -77,16 +77,26 @@ export async function pdfPage(title, subtitle, privateMode) {
   function rect(x, top, width, height, color) {
     doc.rect(x, top, width, height).fill(color);
   }
+  const nameLines = privateMode ? [] : lines(jobName, 535, 12, true);
   let y = 0;
+  let contentTop;
   function start() {
     doc.addPage();
     rect(0, 0, 595, 5, blue);
     drawLogo(doc, svg);
     text("AgeUI", 63, 38, 66, 17, blue, true);
     text(title, 143, 38, 422, 15, ink, true);
-    text(subtitle, 30, 62, 535, 10);
-    rect(30, 73, 535, .7, "#cedaea");
-    y = 94;
+    y = 62;
+    if (nameLines.length <= 6) {
+      for (const line of nameLines) {
+        text(line, 30, y, 535, 12, ink, true);
+        y += 17;
+      }
+    }
+    text(subtitle, 30, y, 535, 10);
+    rect(30, y + 11, 535, .7, "#cedaea");
+    y += 32;
+    contentTop = y;
   }
   function reserve(height) {
     if (y + height > 794) start();
@@ -96,9 +106,9 @@ export async function pdfPage(title, subtitle, privateMode) {
   }
   function heading(label, following = 20) {
     if (y + 26 + following > 794) start();
-    text(label, 30, reserve(26) + 6, 535, 12, blue, true);
+    text(label, 30, reserve(26) + 6, 535, 13, blue, true);
   }
-  function lines(value, width, size = 10) {
+  function lines(value, width, size = 10, bold = false) {
     const result = [];
     for (let line of String(value).split(/\r?\n/)) {
       while (line) {
@@ -106,12 +116,13 @@ export async function pdfPage(title, subtitle, privateMode) {
         let low = 1, high = chars.length;
         while (low < high) {
           const mid = Math.ceil((low + high) / 2);
-          const length = runs(chars.slice(0, mid).join(""), size, false).reduce((sum, r) => sum + r.width, 0);
+          const length = runs(chars.slice(0, mid).join(""), size, bold).reduce((sum, r) => sum + r.width, 0);
           if (length <= width) low = mid;
           else high = mid - 1;
         }
         let piece = chars.slice(0, low).join("");
-        if (piece.length < line.length && piece.lastIndexOf(" ") > piece.length / 2) piece = piece.slice(0, piece.lastIndexOf(" ") + 1);
+        const boundary = Math.max(...[" ", "_", "-", "/"].map(separator => piece.lastIndexOf(separator)));
+        if (piece.length < line.length && boundary > piece.length / 2) piece = piece.slice(0, boundary + 1);
         result.push(piece);
         line = line.slice(piece.length);
       }
@@ -132,5 +143,10 @@ export async function pdfPage(title, subtitle, privateMode) {
     return output;
   }
   start();
-  return { doc, text, rect, reserve, heading, lines, start, finish, get y() { return y; } };
+  // Exceptionally long names flow across pages once instead of filling every header.
+  if (nameLines.length > 6) {
+    for (const line of nameLines) text(line, 30, reserve(17), 535, 12, ink, true);
+    reserve(8);
+  }
+  return { doc, text, rect, reserve, heading, lines, start, finish, get contentTop() { return contentTop; }, get y() { return y; } };
 }

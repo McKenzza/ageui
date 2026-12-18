@@ -117,11 +117,12 @@ function details(page, title, rows) {
   page.heading(title, 28);
   if (!available.length) page.text("—", 30, page.reserve(23), 535);
   for (const [label, value, color = "#2154c5"] of available) {
-    const lines = page.lines(value, 365);
+    const width = label ? 365 : 535;
+    const lines = page.lines(value, width);
     for (const [i, line] of lines.entries()) {
       const y = page.reserve(15);
-      if (!i || y === 94) page.text(label, 30, y, 150, 10, color, true);
-      page.text(line, 190, y, 365, 10);
+      if (!i || y === page.contentTop) page.text(label, 30, y, 150, 10, color, true);
+      page.text(line, label ? 190 : 30, y, width, 10);
     }
     page.rect(30, page.y - 6, 535, .5, "#dce4ef");
     page.reserve(10);
@@ -139,7 +140,7 @@ function diagnostics(page, record, points, events) {
     return [item.label, detail, item.field || item.value != null ? "#ad560c" : "#b42333"];
   });
   rows.push(["", t("diagScope")]);
-  if (!measured || !findings.length) rows.push([t("executionNodeScope"), t(measured ? "diagClear" : "diagMissing")]);
+  if (!measured || !findings.length) rows.push(["", t(measured ? "diagClear" : "diagMissing")]);
   details(page, t("diagTitle"), rows);
 }
 
@@ -162,12 +163,16 @@ function format(n) {
   return n.toLocaleString(document.documentElement.lang, { maximumFractionDigits: 3 });
 }
 
-function duration(value) {
-  if (!Number.isFinite(value) || value < 0) return "—";
-  const parts = [Math.floor(value / 3600), Math.floor(value / 60) % 60, +(value % 60).toFixed(3)];
-  return parts.map((v, i) => v || (!value && i === 2) ? new Intl.NumberFormat(document.documentElement.lang, {
-    style: "unit", unit: ["hour", "minute", "second"][i],
-  }).format(v) : "").filter(Boolean).join(" ");
+function durationCard(key, value) {
+  const label = t(key);
+  if (!Number.isFinite(value) || value < 0) return [label, "—"];
+  const unit = (n, unit) => n.toLocaleString(document.documentElement.lang, { style: "unit", unit });
+  const seconds = +value.toFixed(3);
+  if (seconds < 60) return [label, unit(seconds, "second")];
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const primary = [hours && unit(hours, "hour"), unit(minutes, "minute")].filter(Boolean).join(" ");
+  return [label, primary, undefined, unit(seconds % 60, "second")];
 }
 
 export async function executionPDF(job, record, signal, options = pdfDefaults("execution")) {
@@ -193,23 +198,23 @@ export async function executionPDF(job, record, signal, options = pdfDefaults("e
   if (!metrics || signal.aborted) return;
   const task = record.task_number > 0 ? t("historyArrayTask", { number: record.task_number }) : t("historyRunRecord");
   const label = record.record_number ? t("historyNumberedRecord", { task, number: record.record_number }) : task;
-  const title = privateMode ? t("historyRunRecord") : `#${job.id}   ${job.name}`;
+  const title = privateMode ? t("historyRunRecord") : `#${job.id}`;
   const period = `${stamp(record.start_time)} — ${stamp(record.end_time)} UTC`;
-  const page = await pdfPage(title, privateMode ? period : [label, shortNode(record.node), record.queue, period].join("   ·   "), privateMode);
+  const page = await pdfPage(title, privateMode ? period : [label, shortNode(record.node), record.queue, period].join("   ·   "), privateMode, job.name);
   const fields = Object.fromEntries((record.accounting ?? []).map(f => [f.name, f.value]));
   const capacity = Number(fields.slots) * record.runtime_seconds;
   const [exit, failed] = completionText(record.exit_status, record.failed);
   if (has("overview")) {
     cards(page, [
-      [t("historyRuntime"), duration(record.runtime_seconds)],
-      [t("jobFieldCPUTime"), duration(record.cpu_seconds)],
+      durationCard("historyRuntime", record.runtime_seconds),
+      durationCard("jobFieldCPUTime", record.cpu_seconds),
       [t("historyExit"), record.exit_status ?? "—", record.exit_status ? "#b42333" : "#008578"],
       [t("historyFailedCode"), record.failed ?? "—", record.failed ? "#b42333" : "#008578"],
     ]);
   }
   if (has("resources")) {
     cards(page, [
-      [t("reportWait"), duration(job.submission_time > 0 && record.start_time <= record.end_time ? record.start_time - job.submission_time : null)],
+      durationCard("reportWait", job.submission_time > 0 && record.start_time <= record.end_time ? record.start_time - job.submission_time : null),
       [t("slots"), fields.slots ?? "—"],
       [t("reportSlotHours"), fields.slots > 0 && record.runtime_seconds != null ? format(capacity / 3600) : "—"],
       [t("reportEfficiency"), capacity > 0 && record.cpu_seconds != null ? format(100 * record.cpu_seconds / capacity) : "—"],
@@ -218,7 +223,7 @@ export async function executionPDF(job, record, signal, options = pdfDefaults("e
   const points = metrics.points ?? [];
   if (has("diagnosis")) diagnostics(page, record, points, events);
   if (series.length) {
-    page.heading(t("executionNodeScope"), metrics.error ? 25 : 180);
+    page.heading(t("executionNodeScope"), metrics.error ? 25 : 186);
     if (metrics.error) page.text(t(metrics.error), 30, page.reserve(25), 535);
     else {
       for (const key of ["executionWindow", "executionSampling"]) page.text(t(key), 30, page.reserve(16), 535, 9);

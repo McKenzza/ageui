@@ -4,30 +4,45 @@ import { pdfDefaults } from "./pdf-options.js";
 
 export function cards(page, items) {
   for (let i = 0; i < items.length; i += 4) {
-    const y = page.reserve(59);
-    items.slice(i, i + 4).forEach(([label, value, color = "#2154c5"], j) => {
+    const row = items.slice(i, i + 4);
+    const height = row.some(item => item[3]) ? 64 : 51;
+    const y = page.reserve(height + 8);
+    row.forEach(([label, value, color = "#2154c5", secondary], j) => {
       const x = 30 + j * 135;
-      page.rect(x, y - 9, 130, 51, "#eef3ff");
+      page.rect(x, y - 9, 130, height, "#eef3ff");
       page.text(label, x + 7, y + 6, 116, 9);
       page.text(value, x + 7, y + 28, 116, 13, color, true);
+      if (secondary) page.text(secondary, x + 7, y + 44, 116, 9, "#475569");
     });
   }
 }
 
-function barChart(page, { label, color, peak, max, values, dates }) {
+function barChart(page, { label, color, peak, axis, values, dates }) {
   const y = page.reserve(144);
   page.text(label, 30, y, 350, 11, "#14233d", true);
   page.text(peak, 565, y, 170, 10, color, true, "right");
-  const step = 535 / values.length;
+  const left = 78;
+  const step = (565 - left) / values.length;
+  axis.labels.forEach((value, i) => {
+    const top = y + 105 - 89 * i / (axis.labels.length - 1);
+    page.rect(left, top, 565 - left, .55, "#c8d3e2");
+    page.text(value, left - 6, top + 3, 42, 8, "#475569", false, "right");
+  });
   const width = Math.min(42, step * .8);
   values.forEach((value, i) => {
-    if (!value) return;
-    const h = value / max * 89;
-    page.rect(30 + (i + .5) * step - width / 2, y + 105 - h, width, h, color);
+    if (value == null) return;
+    const h = value / axis.ceiling * 89;
+    const center = left + (i + .5) * step;
+    page.rect(center - width / 2, y + 105 - h, width, h, color);
+    if (step >= 44) page.text(axis.format(value), center, y + 102 - h, step - 4, 8, color, true, "center");
   });
-  page.rect(30, y + 105, 535, .7, "#8191a8");
-  page.text(dates[0], 30, y + 120, 125, 9);
-  if (dates.length > 1) page.text(dates.at(-1), 565, y + 120, 125, 9, "#14233d", false, "right");
+  page.rect(left, y + 105, 565 - left, .7, "#8191a8");
+  if (step >= 58) {
+    dates.forEach((date, i) => page.text(date, left + (i + .5) * step, y + 120, step - 4, 9, "#14233d", false, "center"));
+  } else {
+    page.text(dates[0], left, y + 120, 125, 9);
+    page.text(dates.at(-1), 565, y + 120, 125, 9, "#14233d", false, "right");
+  }
 }
 
 function table(page, data) {
