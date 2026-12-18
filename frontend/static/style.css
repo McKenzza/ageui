@@ -1779,3 +1779,11 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 @media (max-width: 40rem) {
   #report-form .report-advanced { grid-column: 1 / -1; }
 }
+
+.pdf-options { max-block-size: 90dvh; overflow-y: auto; }
+.pdf-options select { inline-size: 100%; margin-bottom: .65rem; }
+.pdf-options label { font-weight: 500; display: flex; align-items: center; gap: .65rem; padding: .35rem 0; cursor: pointer; }
+.pdf-options input { inline-size: 1.05rem; block-size: 1.05rem; flex: none; }
+.pdf-options label:has(input:disabled) { opacity: .55; }
+.pdf-options label:has([name="privacy"]) { border-top: 1px solid var(--border); margin-top: .5rem; padding-top: .75rem; }
+.pdf-options button:first-child { color: var(--text); background: var(--selected); }

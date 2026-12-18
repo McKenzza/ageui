@@ -15,10 +15,16 @@ const job = {
   submission_time: 1700000000, end_time: 1700000200, failed: 0, exit_status: 0,
 };
 
+const realFetch = window.fetch.bind(window);
 window.fetch = async (input, options) => {
+  if (String(input).startsWith("/vendor/pdfkit/") || input === "/ageui-mark.svg") return realFetch(input, options);
   const { pathname, searchParams } = new URL(input, location.origin);
   switch (pathname) {
     case "/api/events":
+      if (searchParams.has("node")) {
+        if (searchParams.get("node") === "missing") return new Response(null, {status:503});
+        return Response.json([{ at: new Date(1700000120000).toISOString(), kind: "node_unreachable", object: "node2.example.org" }]);
+      }
       return Response.json([{
         kind: "queue_added", at: new Date().toISOString(), object: gridText + "&node=other#part", source: gridText,
       }]);
@@ -131,8 +137,8 @@ window.fetch = async (input, options) => {
         if (query.get("name") === "missing") return Response.json({ samples: [] });
         return Response.json({ samples: [0, 60, 120].map((offset, i) => ({
           sampled_at: 1700000100 + offset,
-          data: { cpu_percent: 5 + i * 30, load: 2 + i, memory_used_bytes: 4096, memory_total_bytes: 8192,
-            queues: [{name:"compute.q", used_slots: i + 1}] },
+          data: { processors: 2, swap_used_bytes: 90, swap_total_bytes: 100, cpu_percent: 5 + i * 30, load: 2 + i, memory_used_bytes: 4096, memory_total_bytes: 8192,
+            queues: [{name:"compute.q", used_slots: i + 1, total_slots: 3}] },
         })) });
       }
       queueHistoryRequests.push(query);
@@ -370,19 +376,37 @@ window.addEventListener("load", async () => {
       assert(jobReport?.checkVisibility() && !jobReport.closest(".job-details-content") &&
         jobReport.textContent.includes("Generate report") && jobReport.textContent.includes("PDF"),
         "completed job report action missing from the fixed header");
+      jobReport.click();
+      const options = get(".pdf-options");
+      assert(options.open && !options.querySelector('[name="command"]').checked, "command should require explicit consent");
+      const preset = options.querySelector("select");
+      preset.value = "Share";
+      preset.dispatchEvent(new Event("change"));
+      assert(options.querySelector('[name="privacy"]').checked && options.querySelector('[name="command"]').disabled &&
+        options.querySelector('[name="events"]').disabled, "sharing exposed private sections");
+      options.querySelector("button").click();
+      await waitFor(() => !get(".pdf-options"), "PDF dialog did not close");
       assert(!get("#job-execution-list").children.length, "closed execution list loaded eagerly");
       get("#job-executions summary").click();
       await waitFor(() => get("#job-execution-list").children.length > 0, "archive execution records did not load");
       assert(!executionQueries.length && get("#job-report button") && get("#job-execution-list button[type=button]"),
         "node history must only load on explicit export");
-      const { executionPDF } = await import("/execution-report.js");
+      const { executionPDF, diagnose } = await import("/execution-report.js");
       const record = { node: "node2.example.org", queue: "compute.q", start_time: 1700000100, end_time: 1700000200 };
       const signal = new AbortController().signal;
+      const analysis = diagnose({...record, runtime_seconds:100, accounting:[{name:"slots",value:"4"}], cpu_seconds:20}, [
+        { at: record.start_time - 60, end: record.start_time + 239, cpuPeak:100 },
+        { at: record.start_time, end: record.start_time, ram:95, swap:80, occupancy:100, normalized:1 },
+        { at: record.end_time + 1, end: record.end_time + 1, cpu:99 },
+      ], [{at:new Date(record.start_time * 1000).toISOString(),kind:"node_unreachable"}]);
+      assert(analysis.measured && analysis.findings.length === 6 && !analysis.findings.some(f => f.field === "cpu"),
+        "incorrect thresholds or context samples attributed to the job");
+      assert(!diagnose(record, [], null).measured, "missing measurements treated as zero");
       const taskPDF = await executionPDF(job, record, signal);
       const query = executionQueries[0];
       assert(query.get("name") === record.node && Number(query.get("from")) <= record.start_time - 300 &&
         Number(query.get("to")) === record.end_time + 301 && !taskPDF.error &&
-        (await taskPDF.blob.text()).includes("/Count 2 "), "execution graph used the wrong host or interval");
+        (await taskPDF.blob.text()).includes("/ToUnicode"), "execution graph used the wrong host or interval");
       const missing = await executionPDF(job, { ...record, node: "missing" }, signal);
       assert(missing.error === "utilizationHistoryEmpty" && missing.blob.type === "application/pdf",
         "missing metrics prevented execution export");
@@ -433,6 +457,12 @@ window.addEventListener("load", async () => {
       const { reportCSV } = await import("/report-series.js");
       const csv = reportCSV([{ queue: '=cmd,"x"', period: "2026-01", stats: { wait_p95_seconds: 91 } }]);
       assert(csv.includes(`"'=cmd,""x"""`) && csv.includes("wait_p95_seconds") && csv.includes(",91,"), "invalid report CSV");
+      get("#report-download").click();
+      const summaryOptions = get(".pdf-options");
+      assert(summaryOptions.open && summaryOptions.querySelector('[name="stats"]') &&
+        !summaryOptions.querySelector('[name="command"]'), "wrong summary template sections");
+      summaryOptions.querySelector("button").click();
+      await waitFor(() => !get(".pdf-options"), "summary PDF options did not close");
       const { reportPDF } = await import("/report-pdf.js");
       const pdf = await reportPDF({
         title: "Отчёт", period: "January 2026", filters: ["compute"], note: "test",
@@ -441,7 +471,7 @@ window.addEventListener("load", async () => {
       });
       const pdfText = await pdf.text();
       assert(pdf.type === "application/pdf" && pdfText.startsWith("%PDF-") &&
-        pdfText.includes("/Count 2 ") && pdfText.endsWith("%%EOF\n"), "invalid multipage PDF");
+        /\/Count 2\b/.test(pdfText) && pdfText.includes("/ToUnicode") && !pdfText.includes("/Subtype /Image") && pdfText.trimEnd().endsWith("%%EOF"), "invalid multipage PDF");
       form.elements.queue.dispatchEvent(new Event("input", { bubbles: true }));
       assert(get("#report-results").hidden, "stale PDF available after changing filters");
       for (const [date, text] of [["2026-01-02", "Too many requests"], ["2026-01-03", "Request timed out"]]) {

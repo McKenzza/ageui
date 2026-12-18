@@ -145,10 +145,15 @@ func dumpBrowserPage(t *testing.T, url string, width int) string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
+	budget := 5000
+	// The archive scenario encodes several multi-page PDFs before dumping the DOM.
+	if strings.HasSuffix(url, "?test=archive") {
+		budget = 15000
+	}
 	args := []string{
 		"--headless", "--no-first-run", "--disable-background-networking", "--disable-dev-shm-usage",
 		"--user-data-dir=" + t.TempDir(), fmt.Sprintf("--window-size=%d,900", width),
-		"--force-prefers-reduced-motion", "--virtual-time-budget=5000", "--dump-dom",
+		"--force-prefers-reduced-motion", fmt.Sprintf("--virtual-time-budget=%d", budget), "--dump-dom",
 	}
 	if os.Getenv("AGEUI_TEST_CHROME_NO_SANDBOX") == "1" {
 		args = append(args, "--no-sandbox")

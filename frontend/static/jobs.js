@@ -526,6 +526,7 @@ async function loadJobs(manual) {
       currentUser.textContent = decodeURIComponent(username);
       document.querySelector("#settings").hidden = false;
     }
+    buildLabel.dataset.cluster = decodeURIComponent(response.headers.get("X-AgeUI-Cluster") ?? "");
     buildLabel.textContent = response.headers.get("X-AgeUI-Build") ?? "—";
     render();
     const stale = response.headers.get("X-AgeUI-Jobs-Stale") === "true";

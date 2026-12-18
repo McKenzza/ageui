@@ -32,6 +32,7 @@ const (
 )
 
 type application struct {
+	clusterID       string
 	monitor         *backendMetrics
 	ha              *haCluster
 	limits          *apiLimits
@@ -266,6 +267,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		jobs, stale, updatedAt := a.jobs.forOwner(owner)
 		w.Header().Set("X-AgeUI-Username", url.PathEscape(owner))
 		w.Header().Set("X-AgeUI-Build", buildID)
+		w.Header().Set("X-AgeUI-Cluster", url.PathEscape(a.clusterID))
 		if !updatedAt.IsZero() {
 			w.Header().Set("X-AgeUI-Jobs-Updated-At", updatedAt.UTC().Format(time.RFC3339))
 		}
@@ -435,7 +437,7 @@ func main() {
 		cache.lastRefresh = time.Time{}
 		cache.stale = true
 	}
-	app := &application{limits: newAPILimits(cfg.api, cfg.login.proxies),
+	app := &application{clusterID: cfg.metrics.clusterID, limits: newAPILimits(cfg.api, cfg.login.proxies),
 		logins: loginLimiter{config: cfg.login}, authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails,
 		liveJobs: engine.jobsFor, changeJob: engine.changeJob, queues: queues, queueCatalogOK: queueCatalogOK, nodes: nodes,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL, nodeExtraComplexes: cfg.nodeExtraComplexes}

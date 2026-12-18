@@ -248,23 +248,43 @@ func (f *eventFeed) save(ctx context.Context, events []clusterEvent) (opErr erro
 	return tx.Commit()
 }
 
-func (f *eventFeed) list(ctx context.Context) (entries []clusterEvent, opErr error) {
+type eventWindow struct {
+	node, instance string
+	from, to       int64 // Unix seconds, half-open
+}
+
+func (f *eventFeed) list(ctx context.Context) ([]clusterEvent, error) {
+	return f.listWindow(ctx, nil)
+}
+
+func (f *eventFeed) listWindow(ctx context.Context, window *eventWindow) (entries []clusterEvent, opErr error) {
 	if f.monitor != nil {
 		defer f.monitor.observeDB("events_read", time.Now(), &opErr)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	events := make([]clusterEvent, 0)
+	for _, event := range f.recent {
+		if window == nil || ((event.Object == window.node || event.Object == window.instance) && event.At.Unix() >= window.from && event.At.Unix() < window.to) {
+			events = append(events, event)
+		}
+	}
 	if f.db == nil {
-		events = append(events, f.recent...)
 		slices.Reverse(events)
 		return events, nil
 	}
 	if err := f.ensureSchema(ctx); err != nil {
 		return nil, err
 	}
-	rows, err := f.db.QueryContext(ctx, `SELECT observed_at, object_name, kind, source, previous_value, current_value
-		FROM ageui_cluster_events WHERE cluster_id = $1 ORDER BY observed_at DESC, object_name, kind LIMIT $2`, f.cluster, eventFeedLimit)
+	query := `SELECT observed_at, object_name, kind, source, previous_value, current_value
+ FROM ageui_cluster_events WHERE cluster_id = $1`
+	args := []any{f.cluster}
+	if window != nil {
+		query += ` AND observed_at >= $2 AND observed_at < $3 AND object_name IN ($4,$5)`
+		args = append(args, window.from*1e9, window.to*1e9, window.node, window.instance)
+	}
+	query += ` ORDER BY observed_at DESC, object_name, kind LIMIT ` + strconv.Itoa(eventFeedLimit)
+	rows, err := f.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -281,7 +301,6 @@ func (f *eventFeed) list(ctx context.Context) (entries []clusterEvent, opErr err
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	events = append(events, f.recent...)
 	slices.SortStableFunc(events, func(a, b clusterEvent) int { return b.At.Compare(a.At) })
 	return events[:min(len(events), eventFeedLimit)], nil
 }
@@ -289,7 +308,19 @@ func (f *eventFeed) list(ctx context.Context) (entries []clusterEvent, opErr err
 func (a *application) serveEvents(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	events, err := a.events.list(ctx)
+	var window *eventWindow
+	q := r.URL.Query()
+	if q.Has("node") || q.Has("queue") || q.Has("from") || q.Has("to") {
+		from, e1 := strconv.ParseInt(q.Get("from"), 10, 64)
+		to, e2 := strconv.ParseInt(q.Get("to"), 10, 64)
+		node, queue := q.Get("node"), q.Get("queue")
+		if e1 != nil || e2 != nil || from < 0 || to <= from || to > 9223372036 || node == "" || len(node) > 255 || len(queue) > 255 || strings.ContainsAny(node+queue, "@") {
+			writeError(w, http.StatusBadRequest, "invalid_event_window", "Укажите узел и корректный период событий.")
+			return
+		}
+		window = &eventWindow{node, queueInstanceName(queue, node), from, to}
+	}
+	events, err := a.events.listWindow(ctx, window)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "events_unavailable", "Лента событий недоступна.")
 		return

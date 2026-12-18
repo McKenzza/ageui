@@ -13,6 +13,8 @@ type queueMetric struct {
 }
 
 type nodeMetric struct {
+	SwapUsedBytes    *float64    `json:"swap_used_bytes,omitempty"`
+	SwapTotalBytes   *float64    `json:"swap_total_bytes,omitempty"`
 	Processors       *int        `json:"processors,omitempty"`
 	Load             *float64    `json:"load,omitempty"`
 	CPUPercent       *float64    `json:"cpu_percent,omitempty"`
@@ -48,7 +50,8 @@ func (a *application) collectQueueMetrics(ctx context.Context, at time.Time, slo
 func (a *application) collectNodeMetrics(ctx context.Context, at time.Time, nodes []nodeStatus) {
 	rows := make([]metricRow[nodeMetric], 0, len(nodes))
 	for _, node := range nodes {
-		data := nodeMetric{Processors: node.Processors, CPUPercent: node.CPUPercent, Queues: node.Queues,
+		data := nodeMetric{SwapUsedBytes: metricMemory(node.Complexes["swap_used"]), SwapTotalBytes: metricMemory(node.Complexes["swap_total"]),
+			Processors: node.Processors, CPUPercent: node.CPUPercent, Queues: node.Queues,
 			MemoryUsedBytes: metricMemory(node.MemoryUsed), MemoryTotalBytes: metricMemory(node.MemoryTotal)}
 		if node.MemoryFree != nil {
 			data.MemoryFreeBytes = metricMemory(node.MemoryFree.Value)

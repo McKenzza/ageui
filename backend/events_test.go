@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http/httptest"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -39,6 +41,18 @@ func TestEventFeedObservesAndStoresChanges(t *testing.T) {
 	events, err := reader.list(ctx)
 	if err != nil {
 		t.Fatal(err)
+	}
+	window := eventWindow{"node1", "batch@node1", at.Unix() - 5, at.Unix() - 4}
+	for _, source := range []*eventFeed{&reader, {recent: events}} {
+		selected, err := source.listWindow(ctx, &window)
+		if err != nil || len(selected) != 3 {
+			t.Fatalf("filtered events = %v, %v", selected, err)
+		}
+	}
+	window.instance = "other@node1"
+	selected, err := reader.listWindow(ctx, &window)
+	if err != nil || len(selected) != 1 || selected[0].Kind != "slots_changed" {
+		t.Fatalf("queue filter = %v, %v", selected, err)
 	}
 	var kinds []string
 	for _, event := range events {
@@ -87,5 +101,28 @@ func TestEventFeedTracksQueueMembershipReachabilityAndImport(t *testing.T) {
 		got["node_unreachable"].Object != "node1" || got["node_reachable"].After != "120" ||
 		got["history_import_failed"].Object != "accounting" || got["history_import_recovered"].After != "240" {
 		t.Fatalf("unexpected events: %+v", events)
+	}
+}
+
+func TestReportEventWindow(t *testing.T) {
+	app := &application{}
+	app.events.recent = []clusterEvent{
+		{At: time.Unix(99, 999999999), Object: "host", Kind: "node_added"},
+		{At: time.Unix(100, 0), Object: "host", Kind: "node_missing"},
+		{At: time.Unix(100, 1), Object: "q@other", Kind: "queue_removed"},
+		{At: time.Unix(100, 999999999), Object: "q@host", Kind: "queue_added"},
+		{At: time.Unix(101, 0), Object: "host", Kind: "node_returned"},
+	}
+	for _, query := range []string{"node=host&queue=q&from=100&to=101", "node=host&from=101&to=100", "node=host&from=100&to=9223372037", "from=100&to=101"} {
+		w := httptest.NewRecorder()
+		app.serveEvents(w, httptest.NewRequest("GET", "/api/events?"+query, nil))
+		if query == "node=host&queue=q&from=100&to=101" {
+			var got []clusterEvent
+			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || len(got) != 2 || got[0].Kind != "queue_added" || got[1].Kind != "node_missing" {
+				t.Fatalf("invalid events: %s", w.Body)
+			}
+		} else if w.Code != 400 {
+			t.Fatalf("accepted %s", query)
+		}
 	}
 }

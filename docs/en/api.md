@@ -58,6 +58,12 @@ Successful responses for active and completed job details include `X-AgeUI-Job-S
 
 The node status response includes optional `extra_resources` when `--node-extra-complexes` or `AGEUI_NODE_EXTRA_COMPLEXES` is set. Each entry is keyed by the configured resource name and contains `value` and an optional `scope` code from `qhost`. The expanded node card shows these values under **Additional resources**.
 
+## Cluster events
+
+`GET /api/events` returns the latest 500 cluster events, newest first. For execution reports use `GET /api/events?node=host.example.org&queue=batch.q&from=1797498000&to=1797502201`. Specify the exact node name and a half-open interval in Unix seconds. Optionally pass the queue name without the host suffix. Filtering by node and queue instance happens before limiting the database results. Without a database only the latest 500 in-memory events are available.
+
+Node metric samples include `swap_used_bytes` and `swap_total_bytes` when reported by Grid Engine.
+
 ## Metrics history
 
 `GET /api/metrics/history?kind=queue&name=sandbox` requires a valid session. Set `kind` to `queue` or `node` and use the exact queue name or execution hostname from the live API, including its domain if present. The backend uses its configured cluster ID.

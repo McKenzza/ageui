@@ -1,3 +1,4 @@
+import { eventTypes } from "./event-types.js";
 import { shortNode } from "./host-name.js";
 import { queueStatus } from "./node-cards.js";
 import { dateKey, mountDateRangeCalendar } from "./date-range-calendar.js";
@@ -8,23 +9,6 @@ const eventType = document.querySelector("#events-type");
 const eventObject = document.querySelector("#events-object");
 const status = document.querySelector("#events-status");
 const feed = document.querySelector("#events-feed");
-
-const eventTypes = {
-  node_unreachable: ["node", "eventNodeUnreachable"],
-  node_reachable: ["node", "eventNodeReachable"],
-  queue_added: ["queue", "eventQueueAdded"],
-  queue_removed: ["queue", "eventQueueRemoved"],
-  queue_slots_changed: ["queue", "eventQueueSlotsChanged"],
-  history_import_failed: ["poll", "eventHistoryImportFailed"],
-  history_import_recovered: ["poll", "eventHistoryImportRecovered"],
-  node_added: ["node", "eventNodeAdded"],
-  node_missing: ["node", "eventNodeMissing"],
-  node_returned: ["node", "eventNodeReturned"],
-  slots_changed: ["node", "eventSlotsChanged"],
-  queue_changed: ["queue", "eventQueueChanged"],
-  poll_failed: ["poll", "eventPollFailed"],
-  poll_recovered: ["poll", "eventPollRecovered"],
-};
 
 let dateRange = {};
 let events = [];

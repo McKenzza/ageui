@@ -22,7 +22,7 @@ export function reportCSV(rows) {
   return "\ufeff" + lines.join("\r\n") + "\r\n";
 }
 
-export function usageCharts(rows, number) {
+export function usageSeries(rows, number) {
   const periods = new Map();
   for (const row of rows) {
     const key = row.period ?? row.month;
@@ -41,18 +41,26 @@ export function usageCharts(rows, number) {
     const values = dates.map(date => periods.get(date)[field]);
     if (values.every(v => v == null)) continue;
     const max = values.reduce((a, b) => Math.max(a, b ?? 0), 0);
+    const peak = "↑ " + number.format(max / (field === "jobs" ? 1 : 3600));
+    charts.push({ label: t(label), color, peak, max, values, dates });
+  }
+  return charts;
+}
+
+export function usageCharts(series) {
+  return series.map(({ label, color, peak, max, values, dates }) => {
     const canvas = document.createElement("canvas");
     canvas.width = 1080;
     canvas.height = 402;
     canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", t(label));
+    canvas.setAttribute("aria-label", label);
     const ctx = canvas.getContext("2d");
     ctx.scale(3, 3);
     ctx.font = "bold 13px sans-serif";
     ctx.fillStyle = color;
-    ctx.fillText(t(label), 14, 21, 200);
+    ctx.fillText(label, 14, 21, 200);
     ctx.textAlign = "right";
-    ctx.fillText("↑ " + number.format(max / (field === "jobs" ? 1 : 3600)), 346, 21, 122);
+    ctx.fillText(peak, 346, 21, 122);
     const step = 332 / dates.length;
     const width = Math.min(42, step * .8);
     values.forEach((v, i) => {
@@ -66,7 +74,6 @@ export function usageCharts(rows, number) {
     if (dates.length > 1) ctx.fillText(dates.at(-1), 346, 122);
     ctx.textAlign = "left";
     ctx.fillText(dates[0], 14, 122);
-    charts.push(canvas);
-  }
-  return charts;
+    return canvas;
+  });
 }

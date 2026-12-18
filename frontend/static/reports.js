@@ -1,6 +1,7 @@
+import { choosePDF } from "./pdf-options.js";
 import { t } from "./i18n.js";
 import { jobCell } from "./jobs.js";
-import { statistics, reportCSV, usageCharts } from "./report-series.js";
+import { statistics, reportCSV, usageSeries, usageCharts } from "./report-series.js";
 import { downloadReport, saveFile } from "./report-pdf.js";
 
 const tab = document.querySelector('[aria-controls="reports-view"]');
@@ -65,7 +66,7 @@ function presentation({ rows, filters, stats }) {
     filters: labels,
     fields,
     headers: fields.map(key => t(key)),
-    charts: usageCharts(rows, number),
+    charts: usageSeries(rows, number),
     extra: stats ? Object.entries(statistics).map(([field, key]) =>
       [t(key), stats[field] == null ? "—" : number.format(stats[field])]) : [],
     totals: metrics(totals),
@@ -82,7 +83,7 @@ function render() {
   if (!report) return;
   const data = presentation(report);
   document.querySelector("#report-period").textContent = [data.period, ...data.filters].join("  •  ");
-  document.querySelector("#report-charts").replaceChildren(...data.charts);
+  document.querySelector("#report-charts").replaceChildren(...usageCharts(data.charts));
   const items = data.totals.map((value, i) => [data.headers[i + 2], value]);
   document.querySelector("#report-totals").replaceChildren(...items.concat(data.extra).map(([name, value]) => {
     const item = document.createElement("div");
@@ -174,7 +175,8 @@ download.addEventListener("click", async () => {
   const source = report;
   download.disabled = true;
   try {
-    await downloadReport(presentation(source));
+    const options = await choosePDF("report", undefined, !!source.stats);
+    if (options && source === report) await downloadReport(presentation(source), options);
   } catch {
     if (source === report) status.textContent = t("reportPDFError");
   } finally {

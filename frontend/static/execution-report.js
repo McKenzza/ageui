@@ -1,7 +1,10 @@
+import { eventTypes } from "./event-types.js";
 import { completionText } from "./history-codes.js";
 import { t } from "./i18n.js";
 import { shortNode } from "./host-name.js";
-import { pdfPage, saveFile } from "./report-pdf.js";
+import { cards, saveFile } from "./report-pdf.js";
+import { pdfPage } from "./pdf-page.js";
+import { choosePDF, pdfDefaults } from "./pdf-options.js";
 
 const margin = 300;
 const maxRange = 31 * 86400;
@@ -41,6 +44,11 @@ async function measurements(record, range, signal) {
         ram: Number.isFinite(data.memory_used_bytes) && data.memory_total_bytes > 0
           ? 100 * data.memory_used_bytes / data.memory_total_bytes : null,
         ramPeak: peaks?.node_ram, load: data.load, slots: queue?.used_slots,
+        normalized: Number.isFinite(data.load) && data.processors > 0 ? data.load / data.processors : null,
+        swap: Number.isFinite(data.swap_used_bytes) && data.swap_total_bytes > 0
+          ? 100 * data.swap_used_bytes / data.swap_total_bytes : null,
+        occupancy: Number.isFinite(queue?.used_slots) && queue.total_slots > 0
+          ? 100 * queue.used_slots / queue.total_slots : null,
       });
     }
   }
@@ -51,8 +59,8 @@ const stamp = seconds => Number.isSafeInteger(seconds) && seconds > 0 && seconds
   ? new Date(seconds * 1000).toISOString().slice(0, 19).replace("T", " ") : "—";
 
 function chart(page, top, range, points, field, title, color, number) {
-  const { ctx, text, rect } = page;
-  const percent = field === "cpu" || field === "ram";
+  const { doc, text, rect } = page;
+  const percent = ["cpu", "ram", "swap", "occupancy"].includes(field);
   const values = points.filter(p => Number.isFinite(p[field]));
   text(title, 30, top, 350, 11, "#14233d", true);
   if (!values.length) {
@@ -73,14 +81,9 @@ function chart(page, top, range, points, field, title, color, number) {
     text(tick(value), 61, y(value) + 3, 32, 8, "#475569", false, "right");
   }
   for (const at of [range.start, range.end]) rect(x(at), top + 16, 0.8, 76, "#718fc6");
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(66, top + 14, 496, 80);
-  ctx.clip();
-  ctx.fillStyle = ctx.strokeStyle = color;
-  ctx.lineWidth = 1.15;
+  doc.save().rect(66, top + 14, 496, 80).clip().lineWidth(1.15).strokeColor(color);
+  const markers = [];
   let previous;
-  ctx.beginPath();
   for (const p of points) {
     if (!Number.isFinite(p[field])) {
       previous = null;
@@ -89,18 +92,19 @@ function chart(page, top, range, points, field, title, color, number) {
     const px = x(p.at);
     const py = y(p[field]);
     if (previous && p.at - previous.at <= previous.step * 1.5) {
-      ctx.moveTo(x(previous.at), y(previous[field]));
-      ctx.lineTo(px, py);
+      doc.moveTo(x(previous.at), y(previous[field]));
+      doc.lineTo(px, py);
     }
     if (Number.isFinite(p[field + "Peak"])) {
-      ctx.moveTo(px, py);
-      ctx.lineTo(px, y(p[field + "Peak"]));
+      doc.moveTo(px, py);
+      doc.lineTo(px, y(p[field + "Peak"]));
     }
-    if (points.length < 200 || !previous || p.at - previous.at > previous.step * 1.5) rect(px - 1, py - 1, 2, 2, color);
+    if (points.length < 200 || !previous || p.at - previous.at > previous.step * 1.5) markers.push([px, py]);
     previous = p;
   }
-  ctx.stroke();
-  ctx.restore();
+  doc.stroke();
+  for (const [px, py] of markers) rect(px - 1, py - 1, 2, 2, color);
+  doc.restore();
   for (let i = 0; i <= 4; i++) {
     const at = Math.round(range.from + i * (range.to - range.from) / 4);
     const label = stamp(at).slice(range.to - range.from >= 86400 ? 5 : 11);
@@ -108,110 +112,143 @@ function chart(page, top, range, points, field, title, color, number) {
   }
 }
 
-async function accountingPages(page, job, record, duration, number) {
-  const { text, rect } = page;
-  const fields = Object.fromEntries((record.accounting ?? []).map(f => [f.name, f.value]));
-  const wait = job.submission_time > 0 && record.start_time <= record.end_time
-    ? record.start_time - job.submission_time : null;
-  const capacity = Number(fields.slots) * record.runtime_seconds;
-  const [exit, failed] = completionText(record.exit_status, record.failed);
-  const items = [
-    [t("historyExit"), record.exit_status == null ? "—" : record.exit_status + " · " + exit],
-    [t("historyFailedCode"), record.failed == null ? "—" : record.failed + " · " + failed],
-    [t("reportWait"), duration(wait)],
-    [t("slots"), fields.slots ?? "—"],
-    [t("reportSlotHours"), capacity >= 0 && fields.slots > 0 && record.runtime_seconds != null ? number.format(capacity / 3600) : "—"],
-    [t("reportEfficiency"), capacity > 0 && record.cpu_seconds != null ? number.format(100 * record.cpu_seconds / capacity) : "—"],
-    ["granted_pe", fields.granted_pe],
-    ...["ram", "h_vmem", "binding"].map(key => [t("reportRequested") + " · " + key, fields["requested_" + key]]),
-    [t("jobFieldBinding"), fields.binding],
-    ...["maxvmem", "ru_maxrss", "io", "iow", "ru_inblock", "ru_oublock"].map(key => [key, fields[key]]),
-    [t("jobFieldDirectory"), fields.cwd],
-    [t("jobFieldSubmitCommand"), fields.submit_cmd],
-  ];
-  let y;
-  function header() {
-    rect(0, 0, 595, 842, "#fff");
-    rect(0, 0, 595, 6, "#2154c5");
-    text("AgeUI", 30, 39, 78, 19, "#2154c5", true);
-    text(`#${job.id}   ${job.name}   /   accounting`, 108, 39, 455, 15, "#14233d", true);
-    text([shortNode(record.node), record.queue, stamp(record.end_time) + " UTC"].join("   ·   "), 30, 61, 535, 10);
-    y = 90;
-  }
-  header();
-  for (const [label, value] of items) {
-    if (!value) continue;
-    const lines = String(value).match(/.{1,60}/gu) ?? [];
+function details(page, title, rows) {
+  const available = rows.filter(([, value]) => value != null && value !== "");
+  page.heading(title, 28);
+  if (!available.length) page.text("—", 30, page.reserve(23), 535);
+  for (const [label, value, color = "#2154c5"] of available) {
+    const lines = page.lines(value, 365);
     for (const [i, line] of lines.entries()) {
-      if (y > 800) {
-        await page.savePage();
-        header();
-      }
-      if (!i || y === 90) text(label, 30, y, 156, 10, "#2154c5", true);
-      text(line, 196, y, 369, 10);
-      y += 15;
+      const y = page.reserve(15);
+      if (!i || y === 94) page.text(label, 30, y, 150, 10, color, true);
+      page.text(line, 190, y, 365, 10);
     }
-    rect(30, y - 5, 535, .5, "#dce4ef");
-    y += 12;
+    page.rect(30, page.y - 6, 535, .5, "#dce4ef");
+    page.reserve(10);
   }
-  await page.savePage();
 }
 
-export async function executionPDF(job, record, signal) {
+function diagnostics(page, record, points, events) {
+  const { findings, measured } = diagnose(record, points, events);
+  const rows = findings.map(item => {
+    const unit = item.field === "normalized" ? "" : "%";
+    const interval = item.end > item.at ? " — " + stamp(item.end) : "";
+    const detail = item.field
+      ? `${format(item.value)}${unit} ≥ ${item.threshold}${unit}   ·   ${stamp(item.at)}${interval}`
+      : (item.value == null ? "" : format(item.value) + "% · ") + item.detail;
+    return [item.label, detail, item.field || item.value != null ? "#ad560c" : "#b42333"];
+  });
+  rows.push(["", t("diagScope")]);
+  if (!measured || !findings.length) rows.push([t("executionNodeScope"), t(measured ? "diagClear" : "diagMissing")]);
+  details(page, t("diagTitle"), rows);
+}
+
+function timeline(page, events, record) {
+  page.heading(t("eventsTab") + "   /   UTC ±5 min");
+  if (!events?.length) page.text(t(events ? "eventsEmpty" : "eventsLoadFailed"), 30, page.reserve(20), 535);
+  if (events?.length === 500) page.text(t("diagLimit"), 30, page.reserve(20), 535, 10, "#ad560c");
+  for (const event of events ?? []) {
+    const y = page.reserve(18);
+    const at = Math.floor(Date.parse(event.at) / 1000);
+    if (at >= record.start_time && at <= record.end_time) page.rect(30, y - 11, 535, 16, "#eaf1ff");
+    const change = (event.kind === "queue_changed" || event.kind.endsWith("slots_changed")) ? `   ${event.before || "—"} → ${event.after || "—"}` : "";
+    page.text(stamp(at), 34, y, 108, 9);
+    page.text(event.object, 150, y, 136, 9);
+    page.text(t(eventTypes[event.kind]?.[1] ?? "eventsTab") + change, 294, y, 267, 9);
+  }
+}
+
+function format(n) {
+  return n.toLocaleString(document.documentElement.lang, { maximumFractionDigits: 3 });
+}
+
+function duration(value) {
+  if (!Number.isFinite(value) || value < 0) return "—";
+  const parts = [Math.floor(value / 3600), Math.floor(value / 60) % 60, +(value % 60).toFixed(3)];
+  return parts.map((v, i) => v || (!value && i === 2) ? new Intl.NumberFormat(document.documentElement.lang, {
+    style: "unit", unit: ["hour", "minute", "second"][i],
+  }).format(v) : "").filter(Boolean).join(" ");
+}
+
+export async function executionPDF(job, record, signal, options = pdfDefaults("execution")) {
+  const { sections, privateMode } = options;
+  const has = key => sections.includes(key);
   const range = timeWindow(record);
-  const metrics = await measurements(record, range, AbortSignal.any([signal, AbortSignal.timeout(20000)]))
-    .catch(() => ({ error: "utilizationHistoryError" }));
+  const timeout = AbortSignal.any([signal, AbortSignal.timeout(20000)]);
+  const series = [
+    ["cpu", "cpu", "nodeCPUUtilization", "#2154c5"],
+    ["cpu", "ram", "nodeRAMUtilization", "#008578"],
+    ["load", "swap", "nodeSwapUtilization", "#586982"],
+    ["load", "load", "nodeLoad", "#ad560c"],
+    ["load", "normalized", "diagLoad", "#ad560c"],
+    ["slots", "slots", "queueDetailsUsedSlots", "#7045b8"],
+    ["slots", "occupancy", "queueOverviewSlots", "#7045b8"],
+  ].filter(([section]) => has(section));
+  const [metrics, events] = await Promise.all([
+    series.length || has("diagnosis")
+      ? measurements(record, range, timeout).catch(() => ({ error: "utilizationHistoryError" })) : {},
+    has("diagnosis") || (has("events") && !privateMode)
+      ? executionEvents(record, range, timeout).catch(() => null) : [],
+  ]);
   if (!metrics || signal.aborted) return;
-  const page = pdfPage();
-  const { text, rect } = page;
-  const number = new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 2 });
-  const seconds = new Intl.NumberFormat(document.documentElement.lang, { style: "unit", unit: "second", maximumFractionDigits: 3 });
-  const duration = value => Number.isFinite(value) && value >= 0 ? seconds.format(value) : "—";
   const task = record.task_number > 0 ? t("historyArrayTask", { number: record.task_number }) : t("historyRunRecord");
   const label = record.record_number ? t("historyNumberedRecord", { task, number: record.record_number }) : task;
-  rect(0, 0, 595, 842, "#fff");
-  rect(0, 0, 595, 6, "#2154c5");
-  text("AgeUI", 30, 39, 78, 19, "#2154c5", true);
-  text(`#${job.id}   ${job.name}`, 108, 39, 455, 16, "#14233d", true);
-  text([label, shortNode(record.node) || "—", record.queue || "—"].join("   ·   "), 30, 60, 535, 11);
-  text(`${stamp(record.start_time)}  —  ${stamp(record.end_time)} UTC`, 30, 81, 535, 11);
-  const summary = [
-    ["historyRuntime", duration(record.runtime_seconds)],
-    ["jobFieldCPUTime", duration(record.cpu_seconds)],
-    ["historyExit", record.exit_status ?? "—"],
-    ["historyFailedCode", record.failed ?? "—"],
-  ];
-  summary.forEach(([key, value], i) => {
-    const x = 30 + 135 * i;
-    rect(x, 96, 130, 48, "#eef3ff");
-    text(t(key), x + 7, 111, 116, 9);
-    text(String(value), x + 7, 132, 116, 13, "#2154c5", true);
-  });
-  text(t("executionNodeScope"), 30, 170, 535, 11, "#14233d", true);
-  if (metrics.error) {
-    text(t(metrics.error), 30, 200, 535, 11, "#475569");
-  } else {
-    text(t("executionWindow"), 30, 187, 535, 9);
-    const series = [
-      ["cpu", t("nodeCPUUtilization"), "#2154c5"],
-      ["ram", t("nodeRAMUtilization"), "#008578"],
-      ["load", t("nodeLoad"), "#ad560c"],
-      ["slots", t("queueDetailsUsedSlots") + " · " + record.queue, "#7045b8"],
-    ];
-    series.forEach(([field, title, color], i) =>
-      chart(page, 216 + i * 139, range, metrics.points, field, title, color, number));
-    if (!metrics.points.some(p => p.end >= range.start && p.at <= range.end)) {
-      text(t("executionNoOverlap"), 30, 773, 535, 9, "#ad560c", true);
-    }
-    text(t("executionSampling"), 30, 790, 535, 9);
+  const title = privateMode ? t("historyRunRecord") : `#${job.id}   ${job.name}`;
+  const period = `${stamp(record.start_time)} — ${stamp(record.end_time)} UTC`;
+  const page = await pdfPage(title, privateMode ? period : [label, shortNode(record.node), record.queue, period].join("   ·   "), privateMode);
+  const fields = Object.fromEntries((record.accounting ?? []).map(f => [f.name, f.value]));
+  const capacity = Number(fields.slots) * record.runtime_seconds;
+  const [exit, failed] = completionText(record.exit_status, record.failed);
+  if (has("overview")) {
+    cards(page, [
+      [t("historyRuntime"), duration(record.runtime_seconds)],
+      [t("jobFieldCPUTime"), duration(record.cpu_seconds)],
+      [t("historyExit"), record.exit_status ?? "—", record.exit_status ? "#b42333" : "#008578"],
+      [t("historyFailedCode"), record.failed ?? "—", record.failed ? "#b42333" : "#008578"],
+    ]);
   }
-  rect(30, 803, 535, 0.6, "#c8d3e2");
-  text("AgeUI   /   " + t("reportsTab") + "   /   UTC", 30, 821, 535, 9, "#475569");
-  await page.savePage();
-  await accountingPages(page, job, record, duration, number);
-  return { blob: page.finish(), error: metrics.error };
+  if (has("resources")) {
+    cards(page, [
+      [t("reportWait"), duration(job.submission_time > 0 && record.start_time <= record.end_time ? record.start_time - job.submission_time : null)],
+      [t("slots"), fields.slots ?? "—"],
+      [t("reportSlotHours"), fields.slots > 0 && record.runtime_seconds != null ? format(capacity / 3600) : "—"],
+      [t("reportEfficiency"), capacity > 0 && record.cpu_seconds != null ? format(100 * record.cpu_seconds / capacity) : "—"],
+    ]);
+  }
+  const points = metrics.points ?? [];
+  if (has("diagnosis")) diagnostics(page, record, points, events);
+  if (series.length) {
+    page.heading(t("executionNodeScope"), metrics.error ? 25 : 180);
+    if (metrics.error) page.text(t(metrics.error), 30, page.reserve(25), 535);
+    else {
+      for (const key of ["executionWindow", "executionSampling"]) page.text(t(key), 30, page.reserve(16), 535, 9);
+      if (!points.some(p => p.end >= range.start && p.at <= range.end)) {
+        page.text(t("executionNoOverlap"), 30, page.reserve(20), 535, 9, "#ad560c", true);
+      }
+      const number = new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 2 });
+      for (const [, field, key, color] of series) {
+        chart(page, page.reserve(134) + 6, range, points, field, t(key), color, number);
+      }
+    }
+  }
+  if (!privateMode) {
+    if (has("events")) timeline(page, events, record);
+    if (has("accounting")) details(page, "Accounting", [
+      [t("historyExit"), record.exit_status == null ? "—" : record.exit_status + " · " + exit],
+      [t("historyFailedCode"), record.failed == null ? "—" : record.failed + " · " + failed],
+      ["granted_pe", fields.granted_pe],
+      ...["ram", "h_vmem"].map(key => [t("reportRequested") + " · " + key, fields["requested_" + key]]),
+      ...["maxvmem", "ru_maxrss", "io", "iow", "ru_inblock", "ru_oublock"].map(key => [key, fields[key]]),
+    ]);
+    if (has("binding") && (fields.binding || fields.requested_binding || sections.length === 1)) {
+      details(page, t("jobFieldBinding"), [[t("reportRequested"), fields.requested_binding], [t("jobFieldBinding"), fields.binding]]);
+    }
+    if (has("command")) details(page, t("pdfCommand"), [
+      [t("jobFieldDirectory"), fields.cwd], [t("jobFieldSubmitCommand"), fields.submit_cmd],
+    ]);
+  }
+  return { blob: await page.finish(), error: metrics.error };
 }
-
 export function executionDownload(job, record, signal) {
   const box = document.createElement("div");
   box.className = "execution-download";
@@ -231,12 +268,15 @@ export function executionDownload(job, record, signal) {
   box.append(button, status);
   button.addEventListener("click", async () => {
     button.disabled = true;
-    status.textContent = t("historyLoading");
+    status.textContent = "";
     try {
-      const result = await executionPDF(job, record, signal);
+      const options = await choosePDF("execution", signal);
+      if (!options || signal.aborted) return;
+      status.textContent = t("historyLoading");
+      const result = await executionPDF(job, record, signal, options);
       if (!result || signal.aborted) return;
       const suffix = [job.id, record.task_number, record.record_number, record.end_time].filter(v => v != null).join("-");
-      saveFile(result.blob, `AgeUI-job-${suffix}.pdf`);
+      saveFile(result.blob, options.privateMode ? "AgeUI.pdf" : `AgeUI-job-${suffix}.pdf`);
       status.textContent = result.error ? t(result.error) : "";
     } catch {
       if (!signal.aborted) status.textContent = t("reportPDFError");
@@ -245,4 +285,48 @@ export function executionDownload(job, record, signal) {
     }
   });
   return box;
+}
+
+async function executionEvents(record, range, signal) {
+  if (!range || !record.node) return null;
+  const params = new URLSearchParams({
+    node: record.node, queue: record.queue ?? "", from: range.from, to: range.to + 1,
+  });
+  const response = await fetch(`/api/events?${params}`, {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(5500)]),
+  });
+  if (!response.ok) return null;
+  return (await response.json()).reverse();
+}
+
+// Only samples fully inside the execution can support a finding. In particular,
+// a five-minute peak straddling a boundary may belong to a different job.
+export function diagnose(record, points, events) {
+  const findings = [];
+  const [exit, failed] = completionText(record.exit_status, record.failed);
+  if (record.failed) findings.push({ label: t("historyFailedCode") + " " + record.failed, detail: failed });
+  if (record.exit_status) findings.push({ label: t("historyExit") + " " + record.exit_status, detail: exit });
+  const slots = Number(record.accounting?.find(f => f.name === "slots")?.value);
+  const capacity = slots * record.runtime_seconds;
+  if (slots > 0 && record.runtime_seconds >= 60 && Number.isFinite(record.cpu_seconds) &&
+      record.cpu_seconds >= 0 && record.cpu_seconds < capacity * .25) {
+    findings.push({ label: t("reportEfficiency"), detail: t("diagLowCPU"), value: 100 * record.cpu_seconds / capacity });
+  }
+  const inside = points.filter(p => p.at >= record.start_time && p.end <= record.end_time);
+  for (const [field, threshold, key] of [
+    ["cpu", 95, "nodeCPUUtilization"], ["ram", 95, "nodeRAMUtilization"],
+    ["swap", 80, "nodeSwapUtilization"], ["normalized", 1, "diagLoad"],
+    ["occupancy", 100, "queueOverviewSlots"],
+  ]) {
+    let peak;
+    for (const p of inside) {
+      const value = Math.max(p[field] ?? -1, p[field + "Peak"] ?? -1);
+      if (value >= threshold && (!peak || value > peak.value)) peak = { value, at: p.at, end: p.end };
+    }
+    if (peak) findings.push({ field, label: t(key), threshold, ...peak });
+  }
+  const incident = events?.find(e => ["node_unreachable", "node_missing", "queue_removed"].includes(e.kind)
+    && Date.parse(e.at) >= record.start_time * 1000 && Date.parse(e.at) < (record.end_time + 1) * 1000);
+  if (incident) findings.push({ label: t("eventsTab"), detail: t(eventTypes[incident.kind][1]) + " · " + stamp(Math.floor(Date.parse(incident.at) / 1000)) });
+  return { findings, measured: inside.some(p => [p.cpu, p.ram, p.load, p.slots, p.swap].some(Number.isFinite)) };
 }
