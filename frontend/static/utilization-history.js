@@ -129,8 +129,57 @@ function seriesLabels() {
   return new Map(names.map((name, index) => [name, duplicates.has(short[index]) ? name : short[index]]));
 }
 
+let focusedQueue = "";
+
+const darkQueueColors = [...darkColors, "#ff8080", "#b8d663", "#9d97f7", "#ffcb62", "#7ee6ed", "#d4a688"];
+const lightQueueColors = [...lightColors, "#bd2727", "#657a13", "#4842a2", "#976c00", "#007f93", "#81573b"];
+
+function queueColor(name) {
+  const palette = document.documentElement.dataset.theme === "dark" ? darkQueueColors : lightQueueColors;
+  const index = selections.queue.indexOf(name) % linesPerPage;
+  return palette[index];
+}
+
+// Keep paired bars wide enough to compare. Weight partial intervals by actual measurements.
+function barSeries(series, step) {
+  const points = series.flatMap(item => item.points);
+  if (!points.length) return { series, step };
+  const first = Math.min(...points.map(point => point.at));
+  const last = Math.max(...points.map(point => point.at));
+  const queues = focusedQueue ? 1 : series.length;
+  const limit = Math.max(3, Math.floor(Math.min(36, dialog.clientWidth / 20) / queues));
+  const width = step * Math.ceil(((last - first) / step + 1) / limit);
+  if (width === step) return { series, step };
+  const grouped = series.map(({ name, points }) => {
+    const buckets = new Map();
+    for (const point of points) {
+      const at = first + Math.floor((point.at - first) / width) * width;
+      const bucket = buckets.get(at) ?? { at, jobs: 0, used_slots: 0, samples: 0, peak_jobs: 0 };
+      bucket.samples += point.samples;
+      bucket.jobs += point.jobs * point.samples;
+      bucket.used_slots += point.used_slots * point.samples;
+      bucket.peak_jobs = Math.max(bucket.peak_jobs, point.peak_jobs);
+      buckets.set(at, bucket);
+    }
+    return { name, points: Array.from(buckets.values(), bucket => ({
+      ...bucket, jobs: bucket.jobs / bucket.samples, used_slots: bucket.used_slots / bucket.samples,
+    })) };
+  });
+  return { series: grouped, step: width };
+}
+
 function jobLines(series, step, separate, number) {
   const lines = [];
+  if (separate && series.length && jobsMetric.value === "combined") {
+    const key = document.createElement("p");
+    key.className = "queue-bars-key";
+    for (const label of ["queueJobCount", "queueDetailsUsedSlots"]) {
+      const item = document.createElement("span");
+      item.textContent = t(label);
+      key.append(item);
+    }
+    jobsStats.append(key);
+  }
   const fields = jobsMetric.value === "combined" ? ["jobs", "used_slots"] : [jobsMetric.value];
   const titles = { jobs: "queueJobCount", used_slots: "queueDetailsUsedSlots", average_slots: "queueAverageSlots" };
   for (const { name, points } of series) {
@@ -141,10 +190,22 @@ function jobLines(series, step, separate, number) {
       sum += point.jobs * point.samples;
       samples += point.samples;
     }
-    const row = document.createElement("p");
+    const row = document.createElement(separate ? "button" : "p");
+    if (separate) {
+      row.type = "button";
+      row.dataset.queue = name;
+      row.setAttribute("aria-pressed", String(focusedQueue === name));
+      row.style.setProperty("--queue-color", queueColor(name));
+      row.addEventListener("click", () => {
+        focusedQueue = focusedQueue === name ? "" : name;
+        renderChart();
+        Array.from(jobsStats.children).find(button => button.dataset.queue === name)?.focus({ preventScroll: true });
+      });
+    }
     const stats = t("queueJobsStats", { average: number.format(sum / samples), peak: number.format(peak) });
     row.textContent = separate ? name + " · " + stats : stats;
     jobsStats.append(row);
+    if (focusedQueue && name !== focusedQueue) continue;
     for (const field of fields) {
       const data = [];
       for (const point of points) {
@@ -162,10 +223,12 @@ function jobLines(series, step, separate, number) {
 
 function renderChart() {
   clearChart();
-  const step = history.step_seconds;
+  let step = history.step_seconds;
   const jobs = view === "queue_jobs";
   const separate = mode.value === "separate";
-  const series = history.series ?? [{ points: history.points }];
+  let series = history.series ?? [{ points: history.points }];
+  const bars = jobs && jobsMetric.value === "combined";
+  if (bars) ({ series, step } = barSeries(series, step));
   const language = document.documentElement.lang;
   const counts = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
   const lines = jobs ? jobLines(series, step, separate, counts)
@@ -186,7 +249,7 @@ function renderChart() {
   const axisDates = new Intl.DateTimeFormat(language, last - first > day
     ? { month: "short", day: "numeric" }
     : { hour: "numeric", minute: "2-digit" });
-  const padding = first === last ? step / 2 : Math.min(step / 2, (last - first) * .03);
+  const padding = bars || first === last ? step / 2 : Math.min(step / 2, (last - first) * .03);
   const tickColor = color("--muted");
   const gridColor = color("--divider");
   const labels = seriesLabels();
@@ -194,16 +257,17 @@ function renderChart() {
   const names = selections[metric.kind];
   const datasets = lines.map(({ name, data, title, field }) => {
     const position = separate ? names.indexOf(name) % linesPerPage : 0;
-    const lineColor = separate ? colors[position % colors.length]
+    const lineColor = separate ? (jobs ? queueColor(name) : colors[position % colors.length])
       : field === "used_slots" ? colors[1] : color("--utilization-history-line");
     const visiblePoints = data.filter(point => point.y !== null).length;
     return {
       label: title ?? (separate ? labels.get(name) ?? name : t("utilizationHistorySum")),
       data,
       borderColor: lineColor,
-      backgroundColor: lineColor,
+      backgroundColor: bars && separate && field === "used_slots" ? lineColor + "80" : lineColor,
+      maxBarThickness: 36,
       borderDash: field === "used_slots" ? [3, 3] : separate && position >= colors.length ? [5, 3] : [],
-      borderWidth: 2,
+      borderWidth: bars ? 0 : 2,
       pointRadius: data.length < 60 || visiblePoints === 1 ? 2 : 0,
       pointHoverRadius: 4,
       spanGaps: false,
@@ -211,7 +275,7 @@ function renderChart() {
   });
   plot.hidden = false;
   chart = new globalThis.Chart(canvas, {
-    type: "line",
+    type: bars ? "bar" : "line",
     data: { datasets },
     options: {
       animation: false,
@@ -221,7 +285,7 @@ function renderChart() {
       interaction: { mode: "nearest", axis: separate ? "xy" : "x", intersect: false },
       scales: {
         x: {
-          type: "linear", min: first - padding, max: last + padding,
+          type: "linear", offset: false, min: first - padding, max: last + padding,
           grid: { display: false },
           ticks: {
             color: tickColor, maxTicksLimit: 6, maxRotation: 0,
@@ -241,12 +305,12 @@ function renderChart() {
       },
       plugins: {
         legend: {
-          display: separate || jobs,
+          display: jobs ? !separate : separate,
           position: "bottom",
           labels: {
             color: tickColor,
             usePointStyle: true,
-            pointStyle: "line",
+            pointStyle: bars ? "rect" : "line",
             pointStyleWidth: 24,
             generateLabels(chart) {
               return globalThis.Chart.defaults.plugins.legend.labels.generateLabels(chart).map(item => {
@@ -293,6 +357,7 @@ function renderChart() {
 }
 
 async function loadHistory(from, to) {
+  focusedQueue = "";
   request?.abort();
   request = undefined;
   range = { from, to };

@@ -158,9 +158,11 @@ window.fetch = async (input, options) => {
       const names = query.getAll("name");
       if (query.get("view") === "queue_jobs") {
         const selected = query.get("mode") === "separate" ? names : [""];
-        return Response.json({ step_seconds: step, series: selected.map(name => ({ name, points: [
-          { at: latest, jobs: 150, peak_jobs: 155, used_slots: 300, average_slots: 2, samples: 1 },
-        ] })) });
+        return Response.json({ step_seconds: step, series: selected.map(name => ({ name,
+          points: Array.from({ length: 60 }, (_, i) => ({
+            at: latest - (59 - i) * step, jobs: 150, peak_jobs: 155, used_slots: 300, average_slots: 2, samples: 1,
+          })),
+        })) });
       }
       if (query.get("mode") === "separate") {
         const ram = query.get("view") === "node_ram";
@@ -1306,6 +1308,21 @@ window.addEventListener("load", async () => {
     jobsMetric.value = "combined";
     jobsMetric.dispatchEvent(new Event("change"));
     assert(plottedLines().length === 2 && plottedLines()[1].data[0].y === 300, "used slots missing");
+    assert(window.Chart.getChart(slotHistoryCanvas).config.type === "bar" &&
+      plottedLines()[0].data.length <= 36 && plottedLines()[0].data[0].peak === 155,
+      "expected grouped bars preserving peak counts");
+    changeHistoryMode("separate");
+    const queueRows = () => slotHistoryDialog.querySelectorAll("#queue-jobs-stats button");
+    await waitFor(() => queueRows().length > 1, "queue rows missing");
+    const queueCount = queueRows().length;
+    const queueName = queueRows()[1].dataset.queue;
+    queueRows()[1].click();
+    assert(plottedLines().length === 2 && plottedLines().every(line => line.label.startsWith(queueName + " · ")) &&
+      queueRows()[1].getAttribute("aria-pressed") === "true", "queue isolation failed");
+    queueRows()[1].click();
+    assert(plottedLines().length === queueCount * 2, "queue comparison not restored");
+    changeHistoryMode("sum");
+    await waitFor(() => plottedLines().length === 2 && !queueRows().length, "queue sum missing");
     jobsMetric.value = "average_slots";
     jobsMetric.dispatchEvent(new Event("change"));
     assert(plottedLines()[0].data[0].y === 2, "wrong average slot count");
