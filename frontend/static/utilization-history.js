@@ -266,7 +266,7 @@ function renderChart() {
       borderColor: lineColor,
       backgroundColor: bars && separate && field === "used_slots" ? lineColor + "80" : lineColor,
       maxBarThickness: 36,
-      borderDash: field === "used_slots" ? [3, 3] : separate && position >= colors.length ? [5, 3] : [],
+      borderDash: separate && position >= colors.length ? [5, 3] : [],
       borderWidth: bars ? 0 : 2,
       pointRadius: data.length < 60 || visiblePoints === 1 ? 2 : 0,
       pointHoverRadius: 4,

@@ -1305,6 +1305,10 @@ window.addEventListener("load", async () => {
     assert(queueHistoryRequests.at(-1).get("view") === "queue_jobs" &&
       get("#queue-jobs-stats").textContent.includes("155"), "queue peak missing");
     const jobsMetric = get("#queue-jobs-metric");
+    jobsMetric.value = "used_slots";
+    jobsMetric.dispatchEvent(new Event("change"));
+    assert(window.Chart.getChart(slotHistoryCanvas).config.type === "line" && plottedLines().length === 1 &&
+      plottedLines()[0].data[0].y === 300 && plottedLines()[0].borderDash.length === 0, "used slots line missing");
     jobsMetric.value = "combined";
     jobsMetric.dispatchEvent(new Event("change"));
     assert(plottedLines().length === 2 && plottedLines()[1].data[0].y === 300, "used slots missing");
