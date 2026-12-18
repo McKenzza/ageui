@@ -46,6 +46,10 @@ window.fetch = async (input, options) => {
         kind: "slots_changed", at: slotTime, object: "node1", before: "20", after: "24",
       }, {
         kind: "queue_slots_changed", at: slotTime, object: "compute.q@node2", before: "8", after: "4",
+      }, {
+        kind: "node_reachable", at: slotTime, object: "node3", source: "qhost", after: "60",
+      }, {
+        kind: "node_unreachable", at: new Date(Date.parse(slotTime) - 60000).toISOString(), object: "node3", source: "qhost",
       }]);
     case "/api/jobs":
     case "/api/jobs/refresh":
@@ -394,6 +398,22 @@ window.addEventListener("load", async () => {
       assert(objects.includes("node1") && !objects.includes("compute.q@node1") && objects.includes("compute.q@node2") &&
         get("#events-feed details ul li").textContent.includes("compute.q@node1 · 12 → 16"),
         "slot changes should appear once, with queue details under the matching host");
+      const levels = [...document.querySelectorAll("#events-feed summary .event-indicator")].map(icon => icon.dataset.level);
+      assert(["info", "warning", "error", "recovery"].every(level => levels.includes(level)), "missing event levels");
+      for (const icon of document.querySelectorAll("#events-feed summary .event-indicator")) {
+        const glyph = getComputedStyle(icon, "::before");
+        assert(glyph.fontFamily.includes("Semantic UI Icons") && glyph.content !== "none" && icon.title,
+          "event indicator missing Semantic UI glyph or label");
+      }
+      const recovery = get('#events-feed summary [data-level="recovery"]').closest("details");
+      assert(recovery.querySelector('.event-start [data-level="error"]') && recovery.querySelector(".event-load") &&
+        recovery.querySelector("summary").textContent.includes("60") && objects.filter(name => name === "node3").length === 1 &&
+        objects.includes("event-host"), "incorrect incident grouping");
+      get("#events-group").click();
+      assert(!document.querySelector(".event-start") &&
+        [...document.querySelectorAll("#events-feed code a")].filter(link => link.textContent === "node3").length === 2,
+        "separate incident entries not restored");
+      get("#events-group").click();
       const alarm = get("#events-feed .event-load").closest("details");
       assert(!alarm.querySelector("canvas"), "event graph loaded before expansion");
       alarm.open = true;

@@ -330,6 +330,10 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .semantic-icon {
   font: normal 1rem/1 "Semantic UI Icons";
 }
+.icon-info-circle::before { content: "\f05a"; }
+.icon-exclamation-triangle::before { content: "\f071"; }
+.icon-times-circle::before { content: "\f057"; }
+.icon-check-circle::before { content: "\f058"; }
 .icon-archive::before { content: "\f187"; }
 .icon-clock::before { content: "\f017"; }
 .icon-sync::before { content: "\f2f1"; }
@@ -1834,3 +1838,23 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 #profile-timezone button { overflow-wrap: anywhere; }
 #profile-timezone button[aria-current="true"]::after { content: "✓"; margin-inline-start: auto; }
 #profile-timezone-error { color: var(--error-text); font-size: .85rem; }
+.events-options { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.events-options label { display: flex; align-items: center; gap: .35rem; cursor: pointer; font-size: .9rem; }
+.event-indicator {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-inline-end: .5rem;
+  font-size: 1.15rem;
+  color: #2164be;
+}
+.event-indicator[data-level="warning"] { color: #c28a00; }
+.event-indicator[data-level="error"] { color: #c92f42; }
+.event-indicator[data-level="recovery"] { color: #12834e; }
+:root[data-theme="dark"] .event-indicator[data-level="info"] { color: #82baff; }
+:root[data-theme="dark"] .event-indicator[data-level="warning"] { color: #ffce42; }
+:root[data-theme="dark"] .event-indicator[data-level="error"] { color: #ff8291; }
+:root[data-theme="dark"] .event-indicator[data-level="recovery"] { color: #50d69c; }
+.event-start { color: var(--muted); }

@@ -1,12 +1,13 @@
 import { dateFormat, calendarDate } from "./time-zone.js";
 import { attachEventLoad } from "./event-load.js";
-import { eventTypes } from "./event-types.js";
+import { eventLevel, eventTypes, groupRecoveries } from "./event-types.js";
 import { shortNode } from "./host-name.js";
 import { queueStatus } from "./node-cards.js";
 import { dateKey, mountDateRangeCalendar } from "./date-range-calendar.js";
 import { t } from "./i18n.js";
 
 const panel = document.querySelector("#events-view");
+const grouping = document.querySelector("#events-group");
 const eventType = document.querySelector("#events-type");
 const eventObject = document.querySelector("#events-object");
 const status = document.querySelector("#events-status");
@@ -68,6 +69,28 @@ function queueChangesByNode() {
   return { changes, folded };
 }
 
+const indicators = {
+  info: ["icon-info-circle", "eventInfo"],
+  warning: ["icon-exclamation-triangle", "eventWarning"],
+  error: ["icon-times-circle", "error"],
+  recovery: ["icon-check-circle", "eventRecovery"],
+};
+
+function eventLabel(event) {
+  const level = eventLevel(event);
+  const [iconClass, key] = indicators[level];
+  const icon = document.createElement("span");
+  icon.className = "event-indicator semantic-icon " + iconClass;
+  icon.dataset.level = level;
+  icon.setAttribute("role", "img");
+  icon.title = t(key);
+  icon.setAttribute("aria-label", icon.title);
+  const message = event.kind === "queue_changed"
+    ? `${queueStatus(event.before ?? "")} → ${queueStatus(event.after ?? "")}`
+    : t(eventTypes[event.kind][1]);
+  return [icon, message];
+}
+
 function renderEvents() {
   const language = document.documentElement.lang;
   const dayFormat = dateFormat(language, { dateStyle: "long" });
@@ -81,18 +104,23 @@ function renderEvents() {
   const { changes: capacityChanges, folded } = queueChangesByNode();
   const durationFormat = new Intl.NumberFormat(language, { style: "unit", unit: "second" });
   const content = document.createDocumentFragment();
+  const visible = events.filter(event => {
+    const key = dateKey(calendarDate(Date.parse(event.at)));
+    return key >= from && key <= to;
+  });
+  const pairs = grouping.checked ? groupRecoveries(visible) : new Map();
+  for (const problem of pairs.values()) folded.add(problem);
+  const incidentTime = dateFormat(language, { dateStyle: "medium", timeStyle: "medium" });
   let day;
   let list;
 
-  for (const event of events) {
+  for (const event of visible) {
     const type = eventTypes[event.kind];
     if (!type || folded.has(event) || (eventType.value && eventType.value !== type[0])) continue;
     const changes = event.kind === "slots_changed" ? capacityChanges.get(`${event.at}/${event.object}`) : undefined;
     if (!event.object.toLowerCase().includes(query) &&
         !changes?.some(change => change.object.toLowerCase().includes(query))) continue;
     const at = new Date(event.at);
-    const key = dateKey(calendarDate(at));
-    if (key < from || key > to) continue;
     const date = dayFormat.format(at);
     if (date !== day) {
       day = date;
@@ -114,21 +142,30 @@ function renderEvents() {
     details.dataset.eventKey = JSON.stringify([event.at, event.object, event.kind]);
     details.open = expanded.has(details.dataset.eventKey);
     const title = document.createElement("summary");
-    const stateChange = event.kind === "queue_changed"
-      ? `${queueStatus(event.before ?? "")} → ${queueStatus(event.after ?? "")}`
-      : "";
-    title.textContent = stateChange || t(type[1]);
+    title.append(...eventLabel(event));
+    const problem = pairs.get(event);
+    if (problem) {
+      const elapsed = Math.floor((at.getTime() - Date.parse(problem.at)) / 1000);
+      title.append(" · " + durationFormat.format(elapsed));
+    }
     const description = document.createElement("p");
     let values = "";
-    if (recoveryEvents.has(event.kind)) {
+    if (!problem && recoveryEvents.has(event.kind)) {
       values = durationFormat.format(Number(event.after));
-    } else if (stateChange) {
+    } else if (event.kind === "queue_changed") {
       values = `${event.before || "—"} → ${event.after || "—"}`;
     } else if (capacityEvents.has(event.kind) && (event.before != null || event.after != null)) {
       values = slotChange(event);
     }
     description.textContent = [values, event.source].filter(Boolean).join(" · ");
-    details.append(title, description);
+    details.append(title);
+    if (problem) {
+      const start = document.createElement("p");
+      start.className = "event-start";
+      start.append(...eventLabel(problem), " · " + incidentTime.format(Date.parse(problem.at)));
+      details.append(start);
+    }
+    details.append(description);
     if (changes?.length) {
       const breakdown = document.createElement("ul");
       for (const change of changes) {
@@ -138,7 +175,7 @@ function renderEvents() {
       }
       details.append(breakdown);
     }
-    attachEventLoad(details, event, events, lifetime.signal);
+    attachEventLoad(details, problem ?? event, events, lifetime.signal);
     row.append(time, object, details);
     list.append(row);
   }
@@ -181,6 +218,7 @@ dateRange = mountDateRangeCalendar(document.querySelector("#events-calendar"),
     dateRange = range;
     renderEvents();
   }, { preset: "week" });
+grouping.addEventListener("change", renderEvents);
 eventType.addEventListener("change", renderEvents);
 eventObject.addEventListener("input", renderEvents);
 updateRefresh();
