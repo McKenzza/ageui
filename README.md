@@ -13,6 +13,10 @@ Press **Ctrl+K** (**⌘K** on macOS) or select the magnifier to search your acti
 
 In global search, type `>` or click the **>** button to see quick actions. Use ↑/↓ and Enter or click a command. Open a tab with `>nodes`, `>events` or `>reports`. Use `>theme` to switch themes and `>settings` to open your settings. On the current tab, `>reset` clears filters and `>refresh` updates data. On Reports, refreshing runs the report with the current filters.
 
+Search highlights matching text and counts results per group. A **+** indicates that more records may be available. Copy the job ID or full object name with the copy button. When a group has no direct matches, names and quick actions allow one typo from four characters and two from eight. Russian and English keyboard layouts are also checked. Job IDs, operators, historical jobs and events use regular matching.
+
+Use ★ next to a query to pin it in this browser for your user and cluster. Open search with an empty input to reuse pinned queries and the last ten searches that opened a result in this tab. Clearing recent searches keeps pins. Selecting a saved query restores it without executing an action.
+
 Open search with an empty query for favorite nodes and queues, recently viewed cards and saved filters. Select a filter to switch to its tab and apply it. The clock shows up to 10 recent cards in this browser tab, scoped to your account and cluster. You can clear the list there. Signing out clears it automatically.
 
 Type `?` for examples and press Tab to complete a prefix or value. Combine conditions with spaces. Remove one with ×. Numeric comparisons accept `=`, `!=`, `>`, `>=`, `<` and `<=`.

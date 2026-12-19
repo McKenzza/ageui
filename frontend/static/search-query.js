@@ -166,3 +166,64 @@ export function parseSearch(text, selected, complexes, stale) {
   const q = fields.length ? words.join(" ") : text.trim();
   return { scope, q, fields, tokens, history, events, queue, invalid, matches: item => checks.every(check => check(item)) };
 }
+
+const latin = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
+const cyrillic = "йцукенгшщзхъфывапролджэячсмитьбюё";
+
+function switchLayout(text) {
+  const [from, to] = /[а-яё]/.test(text) ? [cyrillic, latin] : [latin, cyrillic];
+  return Array.from(text, ch => to[from.indexOf(ch)] ?? ch).join("");
+}
+
+// Banded optimal string alignment distance, including adjacent transpositions.
+function distance(a, b, limit) {
+  const miss = limit + 1;
+  if (Math.abs(a.length - b.length) > limit) return miss;
+  let previous = [], row = [], next = [];
+  for (let j = 0; j <= limit + 1; j++) row[j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    const start = Math.max(1, i - limit);
+    const end = Math.min(b.length, i + limit);
+    next[start - 1] = start === 1 ? i : miss;
+    next[end + 1] = miss;
+    let best = miss;
+    for (let j = start; j <= end; j++) {
+      let cost = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + Number(a[i - 1] !== b[j - 1]));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        cost = Math.min(cost, previous[j - 2] + 1);
+      }
+      next[j] = cost;
+      best = Math.min(best, cost);
+    }
+    if (best > limit) return miss;
+    [previous, row, next] = [row, next, previous];
+  }
+  return row[b.length];
+}
+
+function digits(name) {
+  return (name.match(/\d+/g) ?? []).map(n => n.replace(/^0+(?=\d)/, "")).join("/");
+}
+
+export function similarNames(items, term, names, protectNumbers = false) {
+  if (term.length < 4 || /^\d+$/.test(term)) return [];
+  const limit = term.length >= 8 ? 2 : 1;
+  const layout = switchLayout(term);
+  const numbers = digits(term);
+  const buckets = [[], [], []];
+  for (const item of items) {
+    let best = limit + 1;
+    for (const name of names(item)) {
+      if (!name) continue;
+      const value = name.toLowerCase();
+      if (layout !== term && value.includes(layout)) {
+        best = 0;
+        break;
+      }
+      if (protectNumbers && digits(value) !== numbers) continue;
+      best = Math.min(best, distance(term, value, limit));
+    }
+    if (best <= limit) buckets[best].push(item);
+  }
+  return buckets.flat();
+}

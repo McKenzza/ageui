@@ -663,6 +663,7 @@
       <input id="search-query" type="search" autocomplete="off" maxlength="256" autofocus
              data-i18n-placeholder="searchHint" data-i18n-aria="globalSearch" aria-label="Search"
              role="combobox" aria-controls="search-results" aria-expanded="true" aria-autocomplete="list">
+      <button type="button" id="search-pin" hidden><span class="semantic-icon icon-star" aria-hidden="true"></span></button>
       <button type="button" id="search-actions" data-i18n-aria="searchActions">&gt;</button>
       <button type="button" id="search-help" data-i18n-aria="searchHelp">?</button>
       <button type="button" id="search-close" data-i18n-aria="close" aria-label="Close">Esc</button>
@@ -684,6 +685,7 @@
     <div id="search-status" role="status"></div>
     <div class="search-footer">
       <span data-i18n="searchKeys">↑↓ Select · Enter Open</span>
+      <button type="button" id="search-clear-queries" data-i18n="clearQueries" hidden>Clear searches</button>
       <button type="button" id="search-clear-recent" data-i18n="searchClearRecent" hidden>Clear recent views</button>
       <button id="search-range" type="button" hidden></button>
     </div>

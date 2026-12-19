@@ -2025,7 +2025,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   #global-search #search-scopes button { padding: .5rem .3rem; font-size: .8rem; }
   .search-footer > span { display: none; }
   .search-footer { justify-content: flex-end; }
-  .search-footer:has(#search-range[hidden]):has(#search-clear-recent[hidden]) { display: none; }
+  .search-footer:has(#search-range[hidden]):has(#search-clear-recent[hidden]):has(#search-clear-queries[hidden]) { display: none; }
 }
 .icon-star::before { content: "\f005"; }
 .icon-bookmark::before { content: "\f02e"; }
@@ -2067,4 +2067,15 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   #global-search #search-help { padding-inline: .4rem; }
   .search-input { padding-inline: .7rem; gap: .25rem; }
   #global-search #search-close { padding-inline: .3rem; }
+}
+
+#global-search .search-copyable { grid-template-columns: 1.25rem minmax(0, 1fr) auto 2rem; }
+#global-search .search-copy { padding: .35rem; }
+.icon-copy::before { content: "\f0c5"; }
+#global-search #search-pin[aria-pressed=true] { color: #ce921c; }
+.search-result mark { color: inherit; background: #e8ae3859; border-radius: .15rem; }
+.search-footer { flex-wrap: wrap; }
+@media (max-width: 40rem) {
+  #global-search .search-copyable { grid-template-columns: 1.25rem minmax(0, 1fr) 2rem; }
+  .search-copy { grid-column: 3; grid-row: 1 / span 2; }
 }

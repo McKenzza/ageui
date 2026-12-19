@@ -3,7 +3,8 @@ import { savedFilters } from "./filter-sets.js";
 import { clearRecentViews, recentViews } from "./recent-views.js";
 import { allJobs, showJobDetails } from "./jobs.js";
 import { historyEndpoint } from "./history.js";
-import { completions, freeSlots, parseSearch, searchFields } from "./search-query.js";
+import { recentQueries, pinnedQueries, rememberQuery, isPinnedQuery, toggleQuery } from "./search-memory.js";
+import { similarNames, completions, freeSlots, parseSearch, searchFields } from "./search-query.js";
 import { loadEvents, eventLabel, openSearchEvent, searchEventRows } from "./events.js";
 import { loadCatalog, searchNodeInfo, searchCatalog, openCatalogResult } from "./cluster-views.js";
 import { memoryBytes } from "./memory-size.js";
@@ -25,6 +26,8 @@ const icons = { jobs: "tasks", history: "archive", nodes: "server", queues: "lis
 const catalogs = new Map();
 const tokens = document.querySelector("#search-tokens");
 const suggestions = document.querySelector("#search-suggestions");
+const pinQuery = document.querySelector("#search-pin");
+const clearQueries = document.querySelector("#search-clear-queries");
 const actions = document.querySelector("#search-actions");
 const help = document.querySelector("#search-help");
 let selectedScope, query, nodeInfo, beforeHelp;
@@ -158,8 +161,9 @@ function renderEventResults(limit, format, messages) {
   group.append(element("strong", t("eventsTab") + " · " + days.format(Number(query.events.days ?? 7))));
   let count = 0;
   for (const item of searchEventRows(eventPage.events, query.events, query.q)) {
-    if (++count > limit) break;
+    if (++count > limit) continue;
     const row = option(group, "events/" + item.key, () => {
+      saveSearch();
       dialog.close();
       openSearchEvent(item);
     });
@@ -167,7 +171,9 @@ function renderEventResults(limit, format, messages) {
     const [icon, description] = eventLabel(matched);
     const name = target.kind === "node" ? shortNode(target.name) : target.name;
     row.append(icon, element("span", name), element("small", format.format(new Date(matched.at)) + " · " + description));
+    highlight(row);
   }
+  group.firstChild.append(" · " + count + (eventPage.next_cursor ? "+" : ""));
   if (scope === "events" && eventPage.memory_only) messages.push(t("eventsMemory"));
   if (count > limit || (eventPage.next_cursor && !eventRequest)) {
     const more = option(group, "events/more", () => {
@@ -221,7 +227,73 @@ async function loadHistory(q, cursor) {
   }
 }
 
-function ranked(items, kind, query) {
+function currentQuery() {
+  const text = input.value.trim();
+  if (!text || text === "?" || text === ">" || query.invalid) return;
+  return { text, scope: query.fields.length || scope === "actions" ? "all" : selectedScope, allTime: !!fullRange };
+}
+
+function saveSearch() {
+  const item = currentQuery();
+  if (item) rememberQuery(item);
+}
+
+function showQueries() {
+  const names = { ...labels, ...shortcuts, events: "eventsTab", all: "searchAll" };
+  clearQueries.hidden = !recentQueries.length;
+  for (const [label, items] of [["pinnedQueries", pinnedQueries], ["recentQueries", recentQueries.filter(item => !isPinnedQuery(item))]]) {
+    if (!items.length) continue;
+    const group = element("div", "", "search-group");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", t(label));
+    group.append(element("strong", t(label) + " · " + items.length));
+    for (const [index, item] of items.entries()) {
+      if (!Object.hasOwn(names, item.scope)) continue;
+      const row = option(group, label + "/" + index, () => {
+        selectedScope = item.scope;
+        setQuery(item.text, item.allTime);
+      });
+      const icon = element("span", "", "semantic-icon " + (label === "pinnedQueries" ? "icon-star" : "icon-clock"));
+      icon.setAttribute("aria-hidden", "true");
+      row.append(icon, element("span", item.text), element("small", t(names[item.scope]) + (item.allTime ? " · " + t("searchAllTime") : "")));
+    }
+    results.append(group);
+  }
+}
+
+function highlight(row) {
+  const term = query.q.trim();
+  if (!term) return;
+  const pattern = new RegExp("(" + term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "gi");
+  for (const node of row.querySelectorAll("span:nth-child(2), small")) {
+    const parts = node.textContent.split(pattern);
+    if (parts.length > 1) node.replaceChildren(...parts.map((part, i) => i % 2 ? element("mark", part) : part));
+  }
+}
+
+function copyButton(value) {
+  const button = queryButton("", async event => {
+    event.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(value);
+      status.textContent = t("searchCopied") + " · " + value;
+    } catch {
+      const field = element("input", "");
+      field.readOnly = true;
+      field.value = value;
+      field.setAttribute("aria-label", t("searchManual"));
+      status.replaceChildren(t("searchManual") + " ", field);
+      field.select();
+    }
+  });
+  button.className = "search-copy";
+  button.title = t("searchCopy") + " · " + value;
+  button.setAttribute("aria-label", button.title);
+  button.append(element("span", "", "semantic-icon icon-copy"));
+  return button;
+}
+
+function ranked(items, kind, query, allowSimilar = true) {
   const buckets = [[], [], []];
   for (const item of items) {
     const fields = kind === "jobs" ? [String(item.id), item.name, item.queue, item.node]
@@ -235,7 +307,14 @@ function ranked(items, kind, query) {
     }
     if (best < 3) buckets[best].push(item);
   }
-  return buckets.flat();
+  const exact = buckets.flat();
+  if (exact.length || !allowSimilar) return { items: exact };
+  const similar = similarNames(items, query, item => {
+    if (kind === "nodes") return [shortNode(item.name), item.name];
+    if (kind === "jobs" && item.name && !query.includes(" ")) return [item.name, ...item.name.split(/\s+/)];
+    return [item.name];
+  }, kind === "nodes");
+  return { items: similar, fuzzy: similar.length > 0 };
 }
 
 function element(tag, text, className) {
@@ -273,6 +352,7 @@ function select(index, scroll = false) {
 }
 
 function openResult(kind, item, cursor) {
+  saveSearch();
   dialog.close();
   if (kind === "history") {
     showJobDetails({ ...item, status: "historyLastRecord" }, target, historyEndpoint(item, cursor));
@@ -320,7 +400,9 @@ function objectRow(group, kind, item, format, cursor) {
   icon.setAttribute("aria-hidden", "true");
   const name = element("span", title);
   name.title = title;
-  row.append(icon, name, element("small", info ?? ""));
+  row.classList.add("search-copyable");
+  row.append(icon, name, element("small", info ?? ""), copyButton(jobs ? String(item.id) : item.name));
+  highlight(row);
 }
 
 function renderShortcuts(q, format) {
@@ -335,7 +417,7 @@ function renderShortcuts(q, format) {
     const favorites = [];
     for (const kind of ["nodes", "queues"]) {
       const items = (catalogs.get(kind) ?? []).filter(item => pinned(kind, item));
-      for (const item of q ? ranked(items, kind, q) : items) favorites.push({ kind, item });
+      for (const item of q ? ranked(items, kind, q).items : items) favorites.push({ kind, item });
     }
     shortcutGroup("favorites", favorites, (group, entry) => objectRow(group, entry.kind, entry.item, format));
   }
@@ -345,19 +427,19 @@ function renderShortcuts(q, format) {
     const visible = recent.filter(({ kind, item }) => {
       if (home && pinned(kind, item)) return false;
       if (!q) return true;
-      return ranked([item], kind === "history" ? "jobs" : kind, q).length;
+      return ranked([item], kind === "history" ? "jobs" : kind, q, false).items.length;
     });
     shortcutGroup("recent", visible, (group, entry) => objectRow(group, entry.kind, entry.item, format, entry.cursor));
   }
   if (home || scope === "filters") renderFilters(q);
 }
 
-function shortcutGroup(kind, items, append) {
+function shortcutGroup(kind, items, append, fuzzy = false) {
   if (!items.length) return;
   const group = element("div", "", "search-group");
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", t(shortcuts[kind]));
-  group.append(element("strong", t(shortcuts[kind])));
+  group.append(element("strong", t(shortcuts[kind]) + " · " + items.length + (fuzzy ? " · " + t("searchSimilar") : "")));
   const limit = scope === "all" ? 5 : items.length;
   for (const item of items.slice(0, limit)) append(group, item);
   if (items.length > limit) {
@@ -371,15 +453,18 @@ function shortcutGroup(kind, items, append) {
 function renderFilters(q) {
   const sets = savedFilters().sort((a, b) => Number(!!b.isDefault) - Number(!!a.isDefault));
   const names = { ...labels, reports: "reportsTab", events: "eventsTab" };
-  shortcutGroup("filters", q ? ranked(sets, "filters", q) : sets, (group, set) => {
+  const match = q ? ranked(sets, "filters", q) : { items: sets };
+  shortcutGroup("filters", match.items, (group, set) => {
     const row = option(group, "filters/" + set.scope + "/" + set.name, () => {
+      saveSearch();
       dialog.close();
       set.activate();
     });
     const icon = element("span", "", "semantic-icon icon-bookmark");
     icon.setAttribute("aria-hidden", "true");
     row.append(icon, element("span", set.name), element("small", t(names[set.scope])));
-  });
+    highlight(row);
+  }, match.fuzzy);
 }
 
 function setQuery(text, allTime = false) {
@@ -439,17 +524,21 @@ function renderActions() {
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", t("searchActions"));
   group.append(element("strong", t("searchActions")));
-  for (const [name, label, icon, run] of commands) {
-    if (!name.startsWith(term) && !t(label).toLowerCase().includes(term)) continue;
+  const direct = commands.filter(([name, label]) => name.startsWith(term) || t(label).toLowerCase().includes(term));
+  const matches = direct.length ? direct : similarNames(commands, term, ([name, label]) => [name, t(label)]);
+  group.firstChild.append(" · " + matches.length + (!direct.length && matches.length ? " · " + t("searchSimilar") : ""));
+  for (const [name, label, icon, run] of matches) {
     const row = option(group, "actions/" + name, event => {
       // The settings menu dismisses clicks originating outside it.
       event.stopPropagation();
+      saveSearch();
       dialog.close();
       run();
     });
     const symbol = element("span", "", "semantic-icon icon-" + icon);
     symbol.setAttribute("aria-hidden", "true");
     row.append(symbol, element("span", t(label)), element("small", ">" + name));
+    highlight(row);
   }
   results.append(group);
 }
@@ -503,7 +592,15 @@ function render() {
     /^\d+$/.test(q) || !["history", "all"].includes(scope);
   range.textContent = t("searchAllTime");
   range.setAttribute("aria-pressed", String(fullRange));
-  clearRecent.hidden = true;
+  clearRecent.hidden = clearQueries.hidden = true;
+  const item = currentQuery();
+  pinQuery.hidden = !item;
+  if (item) {
+    const saved = isPinnedQuery(item);
+    pinQuery.setAttribute("aria-pressed", String(saved));
+    pinQuery.title = t(saved ? "favoriteRemove" : "favoriteAdd");
+    pinQuery.setAttribute("aria-label", pinQuery.title);
+  }
   renderQuery();
   if (helpOpen) messages.push(t("searchGuide"));
   else if (query.invalid) messages.push(t("searchInvalid", { term: query.invalid.token }));
@@ -514,14 +611,15 @@ function render() {
     if (!source && !history) messages.push(t(labels[kind]) + " · " + t(source === null ? "catalogUnavailable" : "catalogLoading"));
     const items = source ?? [];
     const filtered = !history && query.fields.length ? items.filter(query.matches) : items;
-    const matches = history || !q ? filtered : ranked(filtered, kind, q);
+    const { items: matches, fuzzy } = history || !q ? { items: filtered } : ranked(filtered, kind, q);
     if (!matches.length) continue;
     const group = element("div", "", "search-group");
     group.setAttribute("role", "group");
     group.setAttribute("aria-label", t(labels[kind]));
     const period = history && query.history.days ? " · " + new Intl.NumberFormat(document.documentElement.lang, { style: "unit", unit: "day" }).format(Number(query.history.days))
       : history && !range.hidden ? " · " + t(fullRange ? "searchAllTime" : "eventsLast30Days") : "";
-    group.append(element("strong", t(labels[kind]) + period));
+    group.append(element("strong", t(labels[kind]) + period + " · " + matches.length +
+      (history && (page?.next_cursor || page?.truncated) ? "+" : "") + (fuzzy ? " · " + t("searchSimilar") : "")));
     for (const item of history ? matches : matches.slice(0, limit)) {
       objectRow(group, kind, item, format, page?.snapshot_cursor);
     }
@@ -538,6 +636,7 @@ function render() {
   }
   if (!blocked) renderEventResults(limit, format, messages);
   if (!blocked) renderShortcuts(q, format);
+  if (!blocked && !hasTerms && scope === "all") showQueries();
   if (!blocked && scope === "nodes" && nodeInfo.stale && catalogs.get("nodes")) messages.push(t("searchStale"));
   if (scope === "favorites" || scope === "recent") {
     if (catalogs.size < 2) messages.push(t("catalogLoading"));
@@ -562,6 +661,17 @@ function toggleHelp() {
     setQuery("?");
   }
 }
+pinQuery.addEventListener("click", () => {
+  const item = currentQuery();
+  if (item) toggleQuery(item);
+  input.focus();
+  render();
+});
+clearQueries.addEventListener("click", () => {
+  rememberQuery(null);
+  input.focus();
+  render();
+});
 actions.addEventListener("click", () => setQuery(scope === "actions" ? "" : ">"));
 help.addEventListener("click", toggleHelp);
 clearRecent.addEventListener("click", () => {
