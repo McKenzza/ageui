@@ -398,9 +398,22 @@ window.addEventListener("load", async () => {
     assert(element.textContent.includes(gridText) && !element.querySelector('b[title="a&b"]'),
       selector + " did not preserve Grid Engine markup as literal text");
   };
+  function clickBackdrop(dialog) {
+    const rect = dialog.getBoundingClientRect();
+    const inside = { clientX: rect.left + 4, clientY: rect.top + 4, bubbles: true };
+    const outside = { clientX: 1, clientY: 1, bubbles: true };
+    dialog.dispatchEvent(new PointerEvent("pointerdown", inside));
+    dialog.dispatchEvent(new MouseEvent("click", inside));
+    assert(dialog.open, "dialog padding dismissed dialog");
+    dialog.dispatchEvent(new PointerEvent("pointerdown", inside));
+    dialog.dispatchEvent(new MouseEvent("click", outside));
+    assert(dialog.open, "drag dismissed dialog");
+    dialog.dispatchEvent(new PointerEvent("pointerdown", outside));
+    dialog.dispatchEvent(new MouseEvent("click", outside));
+  }
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
-    await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
+    await waitFor(() => !get("#open-settings").hidden, "jobs did not finish loading");
     if (location.search.endsWith("advanced")) {
       get("#open-search").click();
       const field = get("#search-query");
@@ -436,7 +449,7 @@ window.addEventListener("load", async () => {
       action("theme");
       action("settings");
       assert(get("#settings").open, "settings did not open");
-      get("#settings summary").click();
+      get("[data-close-settings]").click();
       for (const tab of ["nodes", "reports", "events"]) {
         action(tab);
         assert(!get("#" + tab + "-view").hidden, "command navigation failed " + tab);
@@ -721,6 +734,9 @@ window.addEventListener("load", async () => {
       open();
       key("Escape");
       assert(!get("#global-search").open, "Escape did not dismiss search");
+      open();
+      clickBackdrop(get("#global-search"));
+      assert(!get("#global-search").open, "backdrop did not dismiss search");
       assert(!get("#my-jobs-view").hidden && get("#job-name-search").value === "unrelated", "search changed filters or tab");
       assert(oldPosition > 0 && window.scrollY === oldPosition, "search moved the page " + oldPosition + " to " + window.scrollY);
       document.body.dataset.browserResult = "passed";
@@ -924,7 +940,7 @@ window.addEventListener("load", async () => {
       return;
     }
     if (new URLSearchParams(location.search).get("test") === "zone") {
-      get("#settings > summary").click();
+      get("#open-settings").click();
       const trigger = get('[data-open-panel="timezone"]');
       trigger.click();
       const search = get("#timezone-panel input");
@@ -1364,7 +1380,7 @@ window.addEventListener("load", async () => {
     const topbar = get(".topbar");
     const mobileTitle = get(".mobile-view-title");
     const toolbar = get(".cluster-toolbar");
-    const settingsTrigger = get("#settings > summary");
+    const settingsTrigger = get("#open-settings");
     assert((getComputedStyle(toolbar).position === "fixed") === mobile, "cluster navigation used the wrong positioning");
     assert((getComputedStyle(mobileTitle).display !== "none") === mobile &&
       (getComputedStyle(get(".brand-name")).display === "none") === mobile,
@@ -1736,15 +1752,14 @@ window.addEventListener("load", async () => {
     await waitFor(() => !get("#job-details").open && document.activeElement === trigger(), "closing details did not restore focus");
 
     settingsTrigger.click();
-    if (mobile) {
-      const settingsMenu = get(".settings-menu");
-      await waitFor(() => settingsMenu.getAttribute("aria-modal") === "true", "mobile settings did not open modally");
-      const bounds = settingsMenu.getBoundingClientRect();
-      const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.bottom - 12);
-      assert(bounds.top === 0 && Math.abs(bounds.bottom - innerHeight) <= 1 && hit && settingsMenu.contains(hit),
-        "mobile settings did not cover the navigation");
-      assert(getComputedStyle(get(".history-pagination")).display === "none", "history pagination was visible over settings");
-    }
+    const settings = get("#settings");
+    assert(settings.matches(":modal"), "settings not modal");
+    const settingsBounds = settings.getBoundingClientRect();
+    assert(settingsBounds.left > 0 && settingsBounds.right < innerWidth &&
+      Math.abs(settingsBounds.left + settingsBounds.right - document.documentElement.getBoundingClientRect().width) < 2, "settings not centered");
+    clickBackdrop(settings);
+    assert(!settings.open && document.activeElement === settingsTrigger, "settings backdrop or focus failed");
+    settingsTrigger.click();
     get('[data-open-panel="language"]').click();
     const search = get(".language-search input");
     assert(document.activeElement === search, "language search did not receive focus");
@@ -2487,7 +2502,7 @@ window.addEventListener("load", async () => {
     nodeSearch.value = " NODE3 ";
     nodeSearch.dispatchEvent(new Event("input"));
     assert(names() === "node3", "node search is not case-insensitive");
-    get("#settings > summary").click();
+    get("#open-settings").click();
     get('[data-open-panel="language"]').click();
     get('.language-options button[lang="ru"]').click();
     get("[data-close-settings]").click();

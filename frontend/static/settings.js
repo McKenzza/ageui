@@ -1,16 +1,14 @@
+import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { browserZone, profile, saveZone, timeZone } from "./time-zone.js";
 import { t } from "./i18n.js";
 
 const settings = document.querySelector("#settings");
-const trigger = settings.querySelector("summary");
+const trigger = document.querySelector("#open-settings");
 const menu = settings.querySelector(".settings-menu");
 const closeButton = settings.querySelector("[data-close-settings]");
 const panelButtons = settings.querySelectorAll("[data-open-panel]");
 const intervalButtons = [...settings.querySelectorAll("[data-interval]")];
 const intervalLabel = settings.querySelector("#current-interval");
-const mobile = matchMedia("(max-width: 40rem)");
-const background = document.querySelectorAll(".topbar .brand, .cluster-nav, main, footer");
-const confirmation = document.querySelector("#logout-confirmation");
 const intervalKey = "ageui.refreshInterval";
 let interval = "60";
 let activeButton;
@@ -35,31 +33,15 @@ function showInterval() {
   }
 }
 
-function updateModalState() {
-  const modal = settings.open && mobile.matches;
-  for (const element of background) element.inert = modal;
-  trigger.inert = modal;
-
-  for (const panel of settings.querySelectorAll(".settings-panel")) {
-    if (modal && panel === (activePanel ?? menu)) {
-      panel.setAttribute("role", "dialog");
-      panel.setAttribute("aria-modal", "true");
-    } else {
-      panel.removeAttribute("role");
-      panel.removeAttribute("aria-modal");
-    }
-  }
-}
-
 function closePanel(restoreFocus = true) {
   if (!activePanel) return;
   activePanel.hidden = true;
   activeButton.setAttribute("aria-expanded", "false");
-  delete settings.dataset.submenu;
+  menu.hidden = false;
+  settings.setAttribute("aria-labelledby", "settings-heading");
   if (restoreFocus) activeButton.focus();
   activePanel = undefined;
   activeButton = undefined;
-  updateModalState();
 }
 
 function openPanel(button) {
@@ -70,9 +52,9 @@ function openPanel(button) {
   activeButton = button;
   activePanel = document.getElementById(button.getAttribute("aria-controls"));
   activePanel.hidden = false;
-  settings.dataset.submenu = button.dataset.openPanel;
+  menu.hidden = true;
+  settings.setAttribute("aria-labelledby", activePanel.getAttribute("aria-labelledby"));
   button.setAttribute("aria-expanded", "true");
-  updateModalState();
   if (activeButton.dataset.openPanel === "timezone") prepareZones();
   const search = activePanel.querySelector(".language-search input");
   if (search) {
@@ -106,34 +88,20 @@ document.addEventListener("languagechange", () => {
   if (activeButton?.dataset.openPanel === "language") closePanel();
 });
 
-function closeSettings() {
-  settings.open = false;
+dismissOnBackdrop(settings);
+trigger.addEventListener("click", () => {
   closePanel(false);
-  updateModalState();
   trigger.focus();
-}
-
-settings.addEventListener("toggle", () => {
+  settings.showModal();
+});
+closeButton.addEventListener("click", () => settings.close());
+settings.addEventListener("close", () => {
   if (!settings.open) closePanel(false);
-  updateModalState();
-  if (settings.open && mobile.matches && !activePanel) closeButton.focus();
 });
-mobile.addEventListener("change", () => {
-  updateModalState();
-  if (settings.open && mobile.matches && !activePanel) closeButton.focus();
-});
-closeButton.addEventListener("click", closeSettings);
-
-settings.addEventListener("keydown", event => {
-  if (event.key === "Escape" && settings.open && !event.defaultPrevented) {
-    event.preventDefault();
-    if (activePanel) closePanel();
-    else closeSettings();
-  }
-});
-
-document.addEventListener("click", event => {
-  if (settings.open && !settings.contains(event.target) && !confirmation.contains(event.target)) settings.open = false;
+settings.addEventListener("cancel", event => {
+  if (!activePanel) return;
+  event.preventDefault();
+  closePanel();
 });
 
 showInterval();

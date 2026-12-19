@@ -1,3 +1,4 @@
+import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { copyText } from "./clipboard.js";
 import { isFavorite } from "./favorites.js";
 import { savedFilters } from "./filter-sets.js";
@@ -43,7 +44,6 @@ let moved = false;
 function openSearch() {
   if (dialog.open || document.querySelector("dialog[open]")) return;
   target = document.activeElement === document.body ? trigger : document.activeElement;
-  document.querySelector("#settings").open = false;
   beforeHelp = undefined;
   selectedScope = "all";
   fullRange = false;
@@ -520,11 +520,7 @@ const commands = [
   ["theme", "toggleTheme", "adjust", () => document.querySelector(".theme-toggle").click()],
   ["refresh", "refreshNow", "sync", refreshView],
   ["reset", "resetFilters", "eraser", resetView],
-  ["settings", "settings", "user", () => {
-    const trigger = document.querySelector("#settings summary");
-    trigger.click();
-    trigger.focus();
-  }],
+  ["settings", "settings", "user", () => document.querySelector("#open-settings").click()],
 ];
 
 function renderActions() {
@@ -537,9 +533,7 @@ function renderActions() {
   const matches = direct.length ? direct : similarNames(commands, term, ([name, label]) => [name, t(label)]);
   group.firstChild.append(" · " + matches.length + (!direct.length && matches.length ? " · " + t("searchSimilar") : ""));
   for (const [name, label, icon, run] of matches) {
-    const row = option(group, "actions/" + name, event => {
-      // The settings menu dismisses clicks originating outside it.
-      event.stopPropagation();
+    const row = option(group, "actions/" + name, () => {
       saveSearch();
       dialog.close();
       run();
@@ -780,6 +774,7 @@ clearRecent.addEventListener("click", () => {
   input.focus();
   render();
 });
+dismissOnBackdrop(dialog);
 trigger.addEventListener("click", openSearch);
 if (/Mac|iPhone|iPad/.test(navigator.platform)) trigger.querySelector("kbd").textContent = "⌘ K";
 document.addEventListener("keydown", event => {

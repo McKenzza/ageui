@@ -533,7 +533,7 @@ async function loadJobs(manual) {
     const username = response.headers.get("X-AgeUI-Username");
     if (username) {
       currentUser.textContent = decodeURIComponent(username);
-      document.querySelector("#settings").hidden = false;
+      document.querySelector("#open-settings").hidden = false;
     }
     buildLabel.dataset.cluster = decodeURIComponent(response.headers.get("X-AgeUI-Cluster") ?? "");
     buildLabel.textContent = response.headers.get("X-AgeUI-Build") ?? "—";
