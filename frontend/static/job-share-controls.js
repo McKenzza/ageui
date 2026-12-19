@@ -1,3 +1,4 @@
+import { copyText } from "./clipboard.js";
 import { t } from "./i18n.js";
 import { formatJobTimestamp } from "./job-timestamp.js";
 
@@ -45,6 +46,7 @@ export function clearShareLinks() {
 function render() {
   expiry.hidden = !expires;
   expiry.textContent = expires ? t("jobShareExpiry", { time: formatJobTimestamp(expires) }) : "";
+  if (messageKey !== "jobShareCopied") copy.removeAttribute("data-copied");
   input.hidden = copy.hidden = !input.value;
   copy.disabled = Boolean(request);
   revoke.hidden = !expires;
@@ -128,12 +130,11 @@ create.addEventListener("click", () => update("POST"));
 revoke.addEventListener("click", () => update("DELETE"));
 copy.addEventListener("click", async () => {
   const link = input.value;
-  try {
-    await navigator.clipboard.writeText(link);
-    if (input.value !== link) return;
+  const copied = await copyText(copy, link, () => input.value === link);
+  if (copied === undefined) return;
+  if (copied) {
     messageKey = "jobShareCopied";
-  } catch {
-    if (input.value !== link) return;
+  } else {
     input.focus();
     input.select();
     messageKey = "jobShareCopyManually";

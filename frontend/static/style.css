@@ -2085,3 +2085,10 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 #problem-limits form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; padding-top: .5rem; }
 #problem-limits label { display: grid; gap: .25rem; flex: 1 1 6rem; }
 #problem-limits input { width: 100%; min-width: 0; }
+
+.clipboard-selection { position: fixed; inset: 0 auto auto 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.search-copy[data-copied] .icon-copy::before,
+#job-share-copy[data-copied]::before { content: "\f00c"; font: 1rem "Semantic UI Icons"; color: #218548; }
+#job-share-copy[data-copied]::before { margin-inline-end: .35rem; }
+:root[data-theme="dark"] .search-copy[data-copied] .icon-copy::before,
+:root[data-theme="dark"] #job-share-copy[data-copied]::before { color: #65d798; }

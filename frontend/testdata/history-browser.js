@@ -514,6 +514,28 @@ window.addEventListener("load", async () => {
       type("job:33");
       get(".search-copy").click();
       assert(copied === "33", "job ID not copied");
+      await waitFor(() => get(".search-copy[data-copied]"), "missing clipboard confirmation");
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+      const originalCopy = document.execCommand;
+      let selection;
+      document.execCommand = command => {
+        const area = document.activeElement;
+        if (command !== "copy" || !area.matches("#global-search textarea")) return false;
+        selection = area.value.slice(area.selectionStart, area.selectionEnd);
+        return true;
+      };
+      field.focus();
+      get(".search-copy").click();
+      await waitFor(() => selection === "33" && get(".search-copy[data-copied]"), "HTTP fallback failed");
+      assert(!get(".clipboard-selection") && document.activeElement === field, "fallback lost focus or left a field");
+      document.execCommand = () => false;
+      get(".search-copy").click();
+      await waitFor(() => get("#search-status input"), "missing manual fallback");
+      const manual = get("#search-status input");
+      assert(manual.value === "33" && manual.selectionStart === 0 && manual.selectionEnd === 2 &&
+        !get(".search-copy[data-copied]"), "incorrect manual copy state");
+      document.execCommand = originalCopy;
+      delete navigator.clipboard;
       expect("node: queue:batch.q free:>=16 mem_free:>=256G cpu:<50", "nodes/node2.example.org");
       expect("node:free", "nodes/node2.example.org");
       expect("node:down", "nodes/node1.example.org");
@@ -1651,6 +1673,20 @@ window.addEventListener("load", async () => {
     assert(get("#job-share-link").value === location.origin + "/s#" + "A".repeat(22) &&
       get("#job-share-create").textContent === "Replace link" && !get("#job-share-expiry").hidden,
       "share controls show the wrong link or expiration state");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+      writeText: async () => { throw new Error("clipboard permission denied"); },
+    } });
+    const nativeCommand = document.execCommand;
+    document.execCommand = command => {
+      const area = document.activeElement;
+      return command === "copy" && area.matches("#job-share textarea") &&
+        area.value.slice(area.selectionStart, area.selectionEnd) === get("#job-share-link").value;
+    };
+    get("#job-share-copy").click();
+    await waitFor(() => get("#job-share-copy[data-copied]") && get("#job-share-message").textContent === "Link copied.",
+      "share copy fallback failed");
+    document.execCommand = nativeCommand;
+    delete navigator.clipboard;
     const shareBounds = get("#job-share").getBoundingClientRect();
     if (mobile) {
       assert(shareBounds.top === 0 && shareBounds.left === 0 &&

@@ -1,3 +1,4 @@
+import { copyText } from "./clipboard.js";
 import { isFavorite } from "./favorites.js";
 import { savedFilters } from "./filter-sets.js";
 import { clearRecentViews, recentViews } from "./recent-views.js";
@@ -275,15 +276,17 @@ function highlight(row) {
 function copyButton(value) {
   const button = queryButton("", async event => {
     event.stopPropagation();
-    try {
-      await navigator.clipboard.writeText(value);
+    const copied = await copyText(button, value);
+    if (copied === undefined) return;
+    if (copied) {
       status.textContent = t("searchCopied") + " · " + value;
-    } catch {
+    } else {
       const field = element("input", "");
       field.readOnly = true;
       field.value = value;
       field.setAttribute("aria-label", t("searchManual"));
       status.replaceChildren(t("searchManual") + " ", field);
+      field.focus();
       field.select();
     }
   });
