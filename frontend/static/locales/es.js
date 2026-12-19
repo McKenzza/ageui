@@ -1,4 +1,9 @@
 export default {
+  "searchStale": "Los datos de los nodos están desactualizados. Se desconocen los slots libres.",
+  "searchHelp": "Ayuda de búsqueda",
+  "searchGuide": "Combina condiciones con espacios. Usa <, <=, =, !=, >=, >. CPU, RAM y swap en porcentajes. Tab completa el término.",
+  "searchInvalid": "Revisa «{term}». Usa ? para ver la ayuda.",
+  "searchFree": "{count} slots libres",
   "globalSearch": "Buscar",
   "searchFavorites": "Favoritos",
   "searchRecent": "Vistos recientemente",

@@ -95,7 +95,10 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 			query string
 			want  int
 		}{
-			{"912", 1}, {"12", 0}, {"private&range=all", 0}, {"old_&range=all", 1}, {"NODE&range=all", 1}, {"compute.q&range=all", 1}, {"%25&range=all", 0},
+			{"912", 1}, {"12", 0},
+			{"912&result=success&queue=compute&node=NODE", 1}, {"912&result=error", 0}, {"912&node=other", 0},
+			{"&result=success&range=all", 1}, {"&queue=compute.q&range=all", 1}, {"old&range=all&queue=other", 0},
+			{"&days=36500&result=success", 1}, {"private&range=all", 0}, {"old_&range=all", 1}, {"NODE&range=all", 1}, {"compute.q&range=all", 1}, {"%25&range=all", 0},
 		} {
 			var search historyPage
 			request("/api/search?scope=history&limit=5&q="+tc.query, 200, &search)
@@ -104,7 +107,7 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 			}
 		}
 	}
-	for _, query := range []string{"", "q=test&limit=21", "q=test&scope=admin", "q=123&range=bad", "q=1%00"} {
+	for _, query := range []string{"", "q=test&limit=21", "q=test&scope=admin", "q=123&range=bad", "q=1%00", "q=42&result=unknown&days=2", "days=0", "days=36501", "days=7&range=all", "days=abc"} {
 		request("/api/search?"+query, 400, nil)
 	}
 	var imported historyPage

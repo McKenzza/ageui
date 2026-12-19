@@ -295,6 +295,14 @@ function loadCatalog(panel) {
   return pendingCatalogs.get(panel);
 }
 
+export function searchNodeInfo() {
+  const snapshot = queueNodeSnapshot();
+  return {
+    stale: !snapshot?.updated_at || snapshot.stale,
+    complexes: snapshot?.extra_complexes ?? [...new Set((snapshot?.nodes ?? []).flatMap(node => Object.keys(node.extra_resources ?? {})))],
+  };
+}
+
 export async function searchCatalog(kind) {
   const panel = kind === "nodes" ? nodesPanel : queuesPanel;
   if (!catalogTimes.has(panel) || Date.now() - catalogTimes.get(panel) > 60000) await loadCatalog(panel);

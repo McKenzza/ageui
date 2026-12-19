@@ -13,6 +13,20 @@ Press **Ctrl+K** (**⌘K** on macOS) or select the magnifier to search your acti
 
 Open search with an empty query for favorite nodes and queues, recently viewed cards and saved filters. Select a filter to switch to its tab and apply it. The clock shows up to 10 recent cards in this browser tab, scoped to your account and cluster. You can clear the list there. Signing out clears it automatically.
 
+Type `?` for examples and press Tab to complete a prefix or value. Combine conditions with spaces. Remove one with ×. Numeric comparisons accept `=`, `!=`, `>`, `>=`, `<` and `<=`.
+
+| Example | Matches |
+| --- | --- |
+| `job: status:running slots:>=8` | Running jobs with at least eight slots. Other statuses include pending, held, suspended, error, deleting and unknown. |
+| `history: result:error days:7 queue:batch.q` | Failed jobs in the last seven days. Use `result:success` for successful jobs. |
+| `node: queue:all.q free:>=32 mem_free:>=256G cpu:<50` | Hosts with at least 32 free slots in all.q, 256 GiB of free memory and CPU below 50%. |
+| `node:limited arch:lx-amd64` | Limited hosts by architecture. Other options include `node:up`, `node:down` and `node:free`. |
+| `ram:>85 swap:>0 la:>10 ram_total:>=1T` | RAM and swap utilization in percent, load average and total RAM. |
+| `gpu:>=2 versionOS:8` | Configured extra complexes. Use `extra.ram:` for a complex sharing a built-in name. |
+| `queue:gpu`, `filter:GPU`, `event:node-c03` | Search queues, find a saved filter or open the event feed filtered by object in the current calendar range. |
+
+`free:` uses the largest free count on a single enabled queue instance, optionally restricted to an exact queue name. It subtracts used and reported reserved slots, excludes stale snapshots and does not guarantee scheduling. `mem_free` uses the reported value, falling back to `m_mem_free`. Missing metrics do not match comparisons.
+
 In **Nodes** and **Queues**, click ☆ to pin an item at the top or ★ to unpin it. Filters still apply to all items. Pinned and unpinned items follow the selected sort order within each group. Resetting filters preserves favorites. SQLite and PostgreSQL store favorites per cluster and user. Without a database the browser stores favorites per user.
 
 Use the bookmark next to Reset to save the current filters separately for active jobs, history, queues, nodes, events and reports. Click a name to apply it, ☆ to set a default or ⋮ to rename, replace or delete it. Reset keeps saved sets. Relative periods are recalculated on use. Reports still require **Show report**. Defaults apply on a fresh page when no session state has been restored. With a database, sets follow your profile across devices. Otherwise they stay in the current browser for that user and cluster.

@@ -1,4 +1,9 @@
 export default {
+  "searchStale": "नोड डेटा पुराना है। खाली स्लॉट की संख्या ज्ञात नहीं है।",
+  "searchHelp": "खोज सहायता",
+  "searchGuide": "शर्तें स्पेस से जोड़ें। तुलना <, <=, =, !=, >=, >। CPU, RAM और swap प्रतिशत में हैं। Tab से पूरा करें।",
+  "searchInvalid": "“{term}” जाँचें। सहायता के लिए ? लिखें।",
+  "searchFree": "{count} खाली स्लॉट",
   "globalSearch": "खोजें",
   "searchFavorites": "पसंदीदा",
   "searchRecent": "हाल ही में देखे गए",

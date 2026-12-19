@@ -3,7 +3,9 @@ import { savedFilters } from "./filter-sets.js";
 import { clearRecentViews, recentViews } from "./recent-views.js";
 import { allJobs, showJobDetails } from "./jobs.js";
 import { historyEndpoint } from "./history.js";
-import { searchCatalog, openCatalogResult } from "./cluster-views.js";
+import { completions, freeSlots, parseSearch, searchFields } from "./search-query.js";
+import { searchEventsByObject } from "./events.js";
+import { searchNodeInfo, searchCatalog, openCatalogResult } from "./cluster-views.js";
 import { memoryBytes } from "./memory-size.js";
 import { shortNode } from "./host-name.js";
 import { dateFormat } from "./time-zone.js";
@@ -21,6 +23,10 @@ const shortcuts = { favorites: "searchFavorites", recent: "searchRecent", filter
 const labels = { jobs: "activeJobs", nodes: "nodesTab", queues: "queuesTab", history: "historyTitle" };
 const icons = { jobs: "tasks", history: "archive", nodes: "server", queues: "list" };
 const catalogs = new Map();
+const tokens = document.querySelector("#search-tokens");
+const suggestions = document.querySelector("#search-suggestions");
+const help = document.querySelector("#search-help");
+let selectedScope, query, nodeInfo, beforeHelp;
 let scope, fullRange, timer, request, page, historyMessage, target;
 let options = [];
 let selected = -1;
@@ -31,7 +37,8 @@ function openSearch() {
   if (dialog.open || document.querySelector("dialog[open]")) return;
   target = document.activeElement === document.body ? trigger : document.activeElement;
   document.querySelector("#settings").open = false;
-  scope = "all";
+  beforeHelp = undefined;
+  selectedScope = "all";
   fullRange = false;
   input.value = "";
   dialog.showModal();
@@ -49,7 +56,10 @@ async function refreshCatalog(kind) {
   } catch {
     catalogs.set(kind, null);
   }
-  if (dialog.open) render();
+  if (dialog.open) {
+    readQuery();
+    render();
+  }
 }
 
 function cancelRequest() {
@@ -58,7 +68,14 @@ function cancelRequest() {
   request = undefined;
 }
 
+function readQuery() {
+  nodeInfo = searchNodeInfo();
+  query = parseSearch(input.value, selectedScope, nodeInfo.complexes, nodeInfo.stale);
+  scope = query.scope;
+}
+
 function search() {
+  readQuery();
   cancelRequest();
   page = undefined;
   historyMessage = "";
@@ -70,8 +87,9 @@ function search() {
     button.setAttribute("aria-pressed", String(button.dataset.scope === scope));
     if (button.dataset.i18nAria) button.title = t(button.dataset.i18nAria);
   }
-  const q = input.value.trim();
-  if (q && !/^0+$/.test(q) && (scope === "all" || scope === "history")) {
+  const { q } = query;
+  if (!query.invalid && q !== "?" && (q || Object.keys(query.history).length) &&
+      !/^0+$/.test(q) && (scope === "all" || scope === "history")) {
     historyMessage = "historyLoading";
     timer = setTimeout(() => loadHistory(q), 300);
   }
@@ -82,8 +100,8 @@ async function loadHistory(q, cursor) {
   const previousCount = cursor ? page.jobs.length : 0;
   const controller = new AbortController();
   request = controller;
-  const params = new URLSearchParams({ q, scope: "history", limit: scope === "all" ? 5 : 20 });
-  if (fullRange) params.set("range", "all");
+  const params = new URLSearchParams({ ...query.history, q, scope: "history", limit: scope === "all" ? 5 : 20 });
+  if (fullRange && !query.history.days) params.set("range", "all");
   if (cursor) params.set("cursor", cursor);
   historyMessage = "historyLoading";
   render();
@@ -177,7 +195,9 @@ function openResult(kind, item, cursor) {
 }
 
 function changeScope(next) {
-  scope = next;
+  if (input.value.trim() === "?") input.value = "";
+  else if (query.fields.length && next !== scope) input.value = query.q;
+  selectedScope = next;
   input.focus();
   search();
 }
@@ -199,7 +219,9 @@ function objectRow(group, kind, item, format, cursor) {
   } else if (kind === "nodes") {
     const used = memoryBytes(item.memory_used);
     const total = memoryBytes(item.memory_total);
-    info = [item.name !== title && item.name, item.cpu_percent != null && "CPU " + Math.round(item.cpu_percent) + "%",
+    const showFree = query.fields.some(field => field.key === "free" || field.token === "node:free");
+    const free = showFree ? freeSlots(item, query.queue, nodeInfo.stale) : undefined;
+    info = [free != null ? t("searchFree", { count: free }) : item.name !== title && item.name, item.cpu_percent != null && "CPU " + Math.round(item.cpu_percent) + "%",
       total > 0 && used != null && "RAM " + Math.round(100 * used / total) + "%"].filter(Boolean).join(" · ");
   } else if (item.slots) {
     info = t("slots") + " " + item.slots.used_slots + " / " + item.slots.total_slots;
@@ -270,8 +292,51 @@ function renderFilters(q) {
   });
 }
 
+function setQuery(text, allTime = false) {
+  input.value = text;
+  input.focus();
+  input.setSelectionRange(text.length, text.length);
+  fullRange = allTime;
+  search();
+}
+
+function queryButton(text, action) {
+  const button = element("button", text);
+  button.type = "button";
+  button.addEventListener("click", action);
+  return button;
+}
+
+function renderQuery() {
+  tokens.replaceChildren();
+  suggestions.replaceChildren();
+  for (const field of query.fields) {
+    const chip = queryButton(field.token + " ×", () => setQuery(query.tokens.filter((_, i) => i !== field.index).join(" ")));
+    chip.classList.toggle("invalid", query.invalid === field);
+    tokens.append(chip);
+  }
+  const { complexes } = nodeInfo;
+  if (input.value.trim() === "?") {
+    const examples = ["job: status:running slots:>=8", "history: result:error days:7",
+      "node:down", "node: queue:all.q free:>=32 mem_free:>=256G cpu:<50", "queue:gpu", "filter:GPU", "event:node-c03"];
+    for (const example of examples) {
+      const row = option(results, "example/" + example, () => setQuery(example));
+      row.classList.add("search-example");
+      row.textContent = example;
+    }
+    const fields = element("div", "", "search-fields");
+    for (const name of searchFields(complexes)) fields.append(queryButton(name + ":", () => setQuery(name + ":")));
+    results.append(fields);
+    return;
+  }
+  const choices = completions(input.value, complexes, catalogs.get("nodes") ?? [], catalogs.get("queues") ?? []);
+  for (const value of choices.slice(0, 5)) {
+    suggestions.append(queryButton(value, () => setQuery(input.value.replace(/[^\s]+$/, () => value))));
+  }
+}
+
 function render() {
-  const q = input.value.trim().toLowerCase();
+  const q = query.q.toLowerCase();
   const previous = moved ? options[selected]?.dataset.key : undefined;
   const scroll = results.scrollTop;
   options = [];
@@ -279,20 +344,41 @@ function render() {
   const messages = [];
   const limit = scope === "all" ? 5 : localLimit;
   const format = dateFormat(document.documentElement.lang, { dateStyle: "short", timeStyle: "short" });
-  range.hidden = !q || /^\d+$/.test(q) || !["history", "all"].includes(scope);
+  const helpOpen = input.value.trim() === "?";
+  help.setAttribute("aria-pressed", String(helpOpen));
+  help.title = t("searchHelp");
+  const blocked = helpOpen || !!query.invalid;
+  const hasTerms = !!q || query.fields.length > 0;
+  range.hidden = blocked || (!q && !Object.keys(query.history).length) || !!query.history.days ||
+    /^\d+$/.test(q) || !["history", "all"].includes(scope);
   range.textContent = t("searchAllTime");
   range.setAttribute("aria-pressed", String(fullRange));
+  clearRecent.hidden = true;
+  renderQuery();
+  if (helpOpen) messages.push(t("searchGuide"));
+  else if (query.invalid) messages.push(t("searchInvalid", { term: query.invalid.token }));
+  else if (scope === "events") {
+    const row = option(results, "events/" + q, () => {
+      dialog.close();
+      searchEventsByObject(query.q);
+    });
+    row.classList.add("search-example");
+    row.textContent = [t("eventsTab"), query.q].filter(Boolean).join(" → ");
+  }
   for (const kind of Object.keys(labels)) {
-    if (!q || (scope !== "all" && scope !== kind)) continue;
+    if (blocked || !hasTerms || (scope !== "all" && scope !== kind)) continue;
     const history = kind === "history";
     const source = kind === "jobs" ? allJobs : history ? page?.jobs : catalogs.get(kind);
     if (!source && !history) messages.push(t(labels[kind]) + " · " + t(source === null ? "catalogUnavailable" : "catalogLoading"));
-    const matches = history ? source ?? [] : ranked(source ?? [], kind, q);
+    const items = source ?? [];
+    const filtered = !history && query.fields.length ? items.filter(query.matches) : items;
+    const matches = history || !q ? filtered : ranked(filtered, kind, q);
     if (!matches.length) continue;
     const group = element("div", "", "search-group");
     group.setAttribute("role", "group");
     group.setAttribute("aria-label", t(labels[kind]));
-    const period = history && !range.hidden ? " · " + t(fullRange ? "searchAllTime" : "eventsLast30Days") : "";
+    const period = history && query.history.days ? " · " + new Intl.NumberFormat(document.documentElement.lang, { style: "unit", unit: "day" }).format(Number(query.history.days))
+      : history && !range.hidden ? " · " + t(fullRange ? "searchAllTime" : "eventsLast30Days") : "";
     group.append(element("strong", t(labels[kind]) + period));
     for (const item of history ? matches : matches.slice(0, limit)) {
       objectRow(group, kind, item, format, page?.snapshot_cursor);
@@ -308,7 +394,8 @@ function render() {
     }
     results.append(group);
   }
-  renderShortcuts(q, format);
+  if (!blocked) renderShortcuts(q, format);
+  if (!blocked && scope === "nodes" && nodeInfo.stale && catalogs.get("nodes")) messages.push(t("searchStale"));
   if (scope === "favorites" || scope === "recent") {
     if (catalogs.size < 2) messages.push(t("catalogLoading"));
     else if ([...catalogs.values()].includes(null)) messages.push(t("catalogUnavailable"));
@@ -317,12 +404,22 @@ function render() {
   if (!options.length && !messages.length && q && !range.hidden) {
     messages.push(t("searchEmpty") + " · " + t(fullRange ? "searchAllTime" : "eventsLast30Days"));
   }
-  status.textContent = messages.join(" · ") || (options.length ? "" : t(!q && !shortcuts[scope] ? "searchHint" : "searchEmpty"));
+  status.textContent = messages.join(" · ") || (options.length ? "" : t(!hasTerms && !shortcuts[scope] ? "searchHint" : "searchEmpty"));
   const index = options.findIndex(row => row.dataset.key === previous);
   select(options.length ? Math.max(0, index) : -1);
   results.scrollTop = scroll;
 }
 
+function toggleHelp() {
+  if (input.value.trim() === "?") {
+    setQuery(beforeHelp?.text ?? "", beforeHelp?.allTime);
+    beforeHelp = undefined;
+  } else {
+    beforeHelp = { text: input.value, allTime: fullRange };
+    setQuery("?");
+  }
+}
+help.addEventListener("click", toggleHelp);
 clearRecent.addEventListener("click", () => {
   clearRecentViews();
   input.focus();
@@ -346,14 +443,20 @@ dialog.addEventListener("close", () => {
   results.replaceChildren();
   target = undefined;
 });
-input.addEventListener("input", () => { fullRange = false; search(); });
+input.addEventListener("input", () => { beforeHelp = undefined; fullRange = false; search(); });
 for (const button of scopes) button.addEventListener("click", () => changeScope(button.dataset.scope));
 range.addEventListener("click", () => { fullRange = !fullRange; input.focus(); search(); });
 input.addEventListener("keydown", event => {
   if (event.isComposing) return;
   if (event.key === "Escape") {
     event.preventDefault();
-    dialog.close();
+    if (input.value.trim() === "?" && beforeHelp) toggleHelp();
+    else dialog.close();
+    return;
+  }
+  if (event.key === "Tab" && !event.shiftKey && input.selectionStart === input.value.length && suggestions.firstChild) {
+    event.preventDefault();
+    suggestions.firstChild.click();
     return;
   }
   if (!options.length) return;

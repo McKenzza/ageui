@@ -392,6 +392,70 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#settings").hidden, "jobs did not finish loading");
+    if (location.search.endsWith("advanced")) {
+      get("#open-search").click();
+      const field = get("#search-query");
+      const type = value => {
+        field.value = value;
+        field.dispatchEvent(new Event("input"));
+      };
+      const keys = () => [...document.querySelectorAll("#search-results [data-key]")].map(row => row.dataset.key);
+      const expect = (query, expected) => {
+        type(query);
+        assert(keys().join() === expected, query + " returned " + keys());
+      };
+      type("node:");
+      await waitFor(() => keys().length === 3, "missing nodes");
+      expect("node: queue:batch.q free:>=16 mem_free:>=256G cpu:<50", "nodes/node2.example.org");
+      expect("node:free", "nodes/node2.example.org");
+      expect("node:down", "nodes/node1.example.org");
+      expect("node:limited", "nodes/node3.example.org");
+      expect("free:>16", "");
+      expect("cpu:>=30% ram:<50 swap:25 la:<=13 arch:lx-amd64 ram_total:>=1T", "nodes/node1.example.org");
+      expect("gpu:>=12", "nodes/node2.example.org");
+      expect("cpu:0", "nodes/node2.example.org");
+      expect("swap:>90", "nodes/node2.example.org");
+      expect("status:Eqw", "jobs/38//");
+      expect("job: status:running slots:>=2 queue:compute.q", "jobs/36//");
+      expect("job:memory status:pending", "jobs/35//");
+      expect("queue:batch", "");
+      expect("queue:unavailable.q", "queues/unavailable.q");
+      expect("cpu:>bad", "");
+      assert(get("#search-tokens .invalid"), "invalid condition not explained");
+      type("status:running slots:>10");
+      get("#search-tokens button:last-child").click();
+      assert(keys()[0] === "jobs/36//", "chip removal failed");
+      get("#search-help").click();
+      assert(field.value === "?", "help did not open");
+      get("#search-help").click();
+      assert(field.value === "status:running", "lost query on help toggle");
+      type("sta");
+      field.dispatchEvent(new KeyboardEvent("keydown", {key:"Tab", bubbles:true}));
+      assert(field.value === "status:", "Tab did not complete prefix");
+      type("?");
+      assert(get(".search-example") && get(".search-fields").textContent.includes("gpu:"), "missing help");
+      const { freeSlots, parseSearch } = await import("/search-query.js");
+      const node = { queues: [
+        {name:"a.q", state:"", total_slots:16, used_slots:3, reserved_slots:4},
+        {name:"b.q", state:"", total_slots:16, used_slots:5},
+        {name:"bad.q", state:"d", total_slots:100, used_slots:0},
+      ], extra_resources:{ versionOS:{value:"8"}, ram:{value:"2T"} } };
+      assert(freeSlots(node) === 11 && freeSlots(node,"a.q") === 9 && freeSlots(node,"a.q",true) == null,
+        "queue capacity double counted or stale");
+      const parsed = parseSearch("versionOS:8 extra.ram:>=1T", "all", ["versionOS","ram"], false);
+      assert(!parsed.invalid && parsed.matches(node), "configured complexes not matched");
+      assert(!searchRequests.length, "local conditions queried history");
+      type("history: result:error days:7 queue:batch.q node:node2");
+      await waitFor(() => searchRequests.length, "no filtered query");
+      const params = searchRequests[0].searchParams;
+      assert(params.get("result") === "error" && params.get("days") === "7" && params.get("queue") === "batch.q" &&
+        params.get("node") === "node2" && !params.get("q"), "bad history filters");
+      type("event:node1");
+      get(".search-example").click();
+      assert(!get("#events-view").hidden && get("#events-object").value === "node1", "event navigation");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (location.search.endsWith("shortcuts")) {
       const open = () => get("#open-search").click();
       const entry = name => get('[data-key="' + name + '"]');

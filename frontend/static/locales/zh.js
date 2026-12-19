@@ -1,4 +1,9 @@
 export default {
+  "searchStale": "节点数据已过期，空闲槽位数量未知。",
+  "searchHelp": "搜索帮助",
+  "searchGuide": "用空格连接条件。比较运算符 <、<=、=、!=、>=、>。CPU、RAM 和交换空间均为百分比。按 Tab 补全。",
+  "searchInvalid": "请检查“{term}”。输入 ? 获取帮助。",
+  "searchFree": "{count} 个空闲槽位",
   "globalSearch": "搜索",
   "searchFavorites": "收藏",
   "searchRecent": "最近查看",

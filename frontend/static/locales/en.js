@@ -1,4 +1,9 @@
 export default {
+  "searchStale": "The node snapshot is stale. Free slot counts are unknown.",
+  "searchHelp": "Search help",
+  "searchGuide": "Combine conditions with spaces. Compare with <, <=, =, !=, >=, >. CPU, RAM and swap use percentages. Tab completes a term.",
+  "searchInvalid": "Check “{term}”. Type ? for help.",
+  "searchFree": "{count} free slots",
   "globalSearch": "Search",
   "searchFavorites": "Favorites",
   "searchRecent": "Recently viewed",

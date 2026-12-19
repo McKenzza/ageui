@@ -145,6 +145,7 @@ func (idx *accountingIndex) historySnapshot(cursor string, records []accountingR
 }
 
 type historyFilters struct {
+	global                     bool
 	search                     string
 	exactID                    int64
 	query, queue, node, result string
@@ -191,11 +192,12 @@ func (filters historyFilters) matches(job historyJob) bool {
 	if (filters.from != 0 && job.Ended < filters.from) || (filters.until != 0 && job.Ended >= filters.until) {
 		return false
 	}
-	if filters.exactID != 0 {
-		return job.ID == filters.exactID
+	if filters.exactID != 0 && job.ID != filters.exactID {
+		return false
 	}
-	if filters.search != "" {
-		return strings.Contains(strings.ToLower(job.Name), filters.search) || strings.Contains(strings.ToLower(job.Node), filters.search) || strings.Contains(strings.ToLower(job.Queue), filters.search)
+	if filters.search != "" && !strings.Contains(strings.ToLower(job.Name), filters.search) &&
+		!strings.Contains(strings.ToLower(job.Node), filters.search) && !strings.Contains(strings.ToLower(job.Queue), filters.search) {
+		return false
 	}
 	failed := job.Failed != 0 || job.ExitStatus != 0
 	if (filters.result == "error" && !failed) || (filters.result == "success" && failed) {
@@ -319,7 +321,7 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 				if !needsRow {
 					if page.NextCursor == "" {
 						page.NextCursor = snapshot.cursor(last, lastOlder)
-						if filters.search != "" || filters.exactID != 0 {
+						if filters.global {
 							return nil
 						}
 					}

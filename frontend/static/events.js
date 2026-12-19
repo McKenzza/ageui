@@ -323,3 +323,12 @@ mountFilterSets("events", panel.querySelector(".history-filters"), {
   grouping.checked = true;
   eventCalendar.setRange({ preset: "week" });
 });
+
+export function searchEventsByObject(name) {
+  setScope([]);
+  eventType.value = "";
+  eventObject.value = name;
+  document.querySelector('[aria-controls="events-view"]').click();
+  eventObject.dispatchEvent(new Event("input", { bubbles: true }));
+  eventObject.focus();
+}

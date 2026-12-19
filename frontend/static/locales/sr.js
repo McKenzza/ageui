@@ -1,4 +1,9 @@
 export default {
+  "searchStale": "Подаци о чворовима су застарели. Број слободних слотова није познат.",
+  "searchHelp": "Помоћ за претрагу",
+  "searchGuide": "Услове раздвојте размаком. Поређења <, <=, =, !=, >=, >. CPU, RAM и swap у процентима. Tab допуњава унос.",
+  "searchInvalid": "Проверите „{term}“. За помоћ унесите ?",
+  "searchFree": "Слободних слотова {count}",
   "globalSearch": "Претрага",
   "searchFavorites": "Омиљено",
   "searchRecent": "Недавно прегледано",

@@ -659,9 +659,10 @@
   <dialog id="global-search" data-i18n-aria="globalSearch" aria-label="Search">
     <div class="search-input">
       <span class="semantic-icon icon-search" aria-hidden="true"></span>
-      <input id="search-query" type="search" autocomplete="off" maxlength="64" autofocus
+      <input id="search-query" type="search" autocomplete="off" maxlength="256" autofocus
              data-i18n-placeholder="searchHint" data-i18n-aria="globalSearch" aria-label="Search"
              role="combobox" aria-controls="search-results" aria-expanded="true" aria-autocomplete="list">
+      <button type="button" id="search-help" data-i18n-aria="searchHelp">?</button>
       <button type="button" id="search-close" data-i18n-aria="close" aria-label="Close">Esc</button>
     </div>
     <div id="search-scopes" role="group" data-i18n-aria="globalSearch">
@@ -674,6 +675,8 @@
       <button type="button" data-scope="recent" data-i18n-aria="searchRecent"><span class="semantic-icon icon-clock" aria-hidden="true"></span><span data-i18n="searchRecentShort"></span></button>
       <button type="button" data-scope="filters" data-i18n-aria="savedFilters"><span class="semantic-icon icon-bookmark" aria-hidden="true"></span><span data-i18n="searchFiltersShort"></span></button>
     </div>
+    <div id="search-tokens"></div>
+    <div id="search-suggestions"></div>
     <div id="search-results" role="listbox" data-i18n-aria="globalSearch"></div>
     <div id="search-status" role="status"></div>
     <div class="search-footer">

@@ -1,4 +1,9 @@
 export default {
+  "searchStale": "Снимок узлов устарел. Доступность свободных слотов неизвестна.",
+  "searchHelp": "Справка по поиску",
+  "searchGuide": "Условия объединяются через пробел. Сравнения <, <=, =, !=, >=, >. CPU, RAM и swap в процентах. Tab дополняет ввод.",
+  "searchInvalid": "Проверьте условие «{term}». Справка — ?",
+  "searchFree": "Свободно слотов {count}",
   "globalSearch": "Поиск",
   "searchFavorites": "Избранное",
   "searchRecent": "Недавно просмотренные",
