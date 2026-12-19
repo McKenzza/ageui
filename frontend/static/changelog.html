@@ -15,6 +15,18 @@
   <main class="api-docs" aria-labelledby="changelog-heading">
     <a href="/">Back to AgeUI</a>
     <h1 id="changelog-heading">Changelog</h1>
+    <section class="panel api-docs-section" aria-labelledby="release-v1.7.0">
+      <h2 id="release-v1.7.0">AgeUI v1.7.0</h2>
+      <p><time datetime="2026-12-19">December 19, 2026</time></p>
+      <ul>
+        <li>Press Ctrl+K (⌘K on macOS) to search jobs, history, nodes, queues, events and saved filters. Type ? for examples or &gt; for quick actions. Pin searches, copy results and find names even with typos or a different keyboard layout.</li>
+        <li>Use problem: to check CPU, RAM, swap, load, queue states, slot availability and jobs that need attention. Adjust thresholds in search. Use problem:failed days:7 to review your failed jobs from the last week.</li>
+        <li>Select multiple nodes to compare resource charts, inspect slot totals and open related events. Pin favorite nodes and queues and save named filter sets for each view.</li>
+        <li>Follow incidents from the first warning through recovery in Events. Severity icons, grouped transitions, queue slot totals and charts covering the full incident help explain what changed.</li>
+        <li>Open settings in a separate dialog. Click the shaded background to close search, settings, detail cards and charts. Copying results and shared links now works on HTTP where the browser supports selection copying.</li>
+        <li>Upgrade the backend and frontend together. Existing accounting archives need no reimport. SQLite and PostgreSQL use two new tables for per-user preferences. Allow table creation at setup. API replicas need SELECT, INSERT and DELETE on ageui_favorites and SELECT, INSERT and UPDATE on ageui_filter_sets. Without a database, favorites and saved filters stay in the browser.</li>
+      </ul>
+    </section>
     <section class="panel api-docs-section" aria-labelledby="release-v1.6.0">
       <h2 id="release-v1.6.0">AgeUI v1.6.0</h2>
       <p><time datetime="2026-12-18">December 18, 2026</time></p>
