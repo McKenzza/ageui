@@ -380,7 +380,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   border-radius: .45rem;
   cursor: pointer;
 }
-#settings { width: min(28rem, 100vw - 1rem); }
+#settings { width: min(36rem, 100vw - 1rem); }
 .settings-panel { padding: .8rem 1rem; }
 .settings-panel-header { padding: 0 .5rem .5rem; border-bottom: 1px solid var(--divider); }
 #timezone-panel { max-height: 78dvh; }
@@ -614,6 +614,8 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 
 body:has(#settings[open], #global-search[open]) { overflow: hidden; }
 @media (max-width: 40rem) {
+  .settings-menu { padding-inline: .5rem; }
+  .settings-menu :is(.settings-option, .settings-row) { gap: .4rem; font-size: .9375rem; }
   .settings-panel-header { margin-bottom: 1rem; }
   .settings-panel-header h2 { font-size: 1.5rem; }
   .settings-action, .settings-submenu :is(.language-options, .zone-options) button { min-block-size: 2.75rem; }
