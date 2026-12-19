@@ -1287,6 +1287,7 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
 [data-spark="node_ram"] .node-spark { color: #098672; }
 :root[data-theme="dark"] [data-spark="node_ram"] .node-spark { color: #51d5b9; }
 .node-spark svg {
+  background: linear-gradient(var(--field-border), var(--field-border)) top / 100% 1px no-repeat, var(--page);
   display: block;
   width: 100%;
   height: 1.75rem;
