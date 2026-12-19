@@ -1,4 +1,5 @@
 export default {
+  "nodeSparkHour": "1 小时",
   "nodeView": "节点视图",
   "nodeCards": "卡片",
   "nodeTable": "表格",

@@ -55,6 +55,8 @@ Use the bookmark next to Reset to save the current filters separately for active
 
 In **Nodes**, switch between cards, a sortable table and a heatmap without losing filters or selection. The heatmap shows CPU, RAM, swap, slot usage or load average divided by logical CPU count. Yellow starts at 70% and red at 90%. Gray indicates missing or stale data and stripes indicate unavailable hosts. Choose a cell size, hover for details or click to open a host. The tab remembers your view and heatmap settings on reload.
 
+CPU and RAM sparklines on visible node cards show the past hour on a 0–100% scale. Gaps indicate missing samples. If history is unavailable, the cards still show current readings.
+
 In **Nodes**, select hosts from the node name list or use the checkboxes on cards. Paste comma-separated exact names and press Enter to select matches. Ctrl-click (⌘-click on macOS) toggles a host and Shift-click selects a range in the current order. A regular click opens details. Enable **Show selected only** to hide other cards. Resource totals, CPU and RAM comparisons and the Events shortcut use selected hosts matching the active filters. The selection survives a tab reload.
 
 Choose **Time zone** in the user menu. AgeUI defaults to the browser’s time zone. The page reloads after a change. Calendars, details, events, charts and reports use the selected zone. With SQLite or PostgreSQL the preference follows the user across devices on the same cluster. Without a database each browser stores a separate choice for each user.

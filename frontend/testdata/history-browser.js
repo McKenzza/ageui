@@ -9,6 +9,7 @@ let shareExpires = 0;
 let lastJobCancelled = false;
 let queueHostConfigUnavailable = false;
 const queueHistoryRequests = [];
+const sparkRequests = [];
 const executionQueries = [];
 // Harmless markup must remain literal Grid Engine text, even without CSP.
 const gridText = '<b title="a&b">GE</b>';
@@ -169,6 +170,14 @@ window.fetch = async (input, options) => {
       if (searchParams.get("name") === "node2.example.org") return Response.json({ cpu: "SCTTCTT", in_use: "SCTTCTT" });
       return Response.json({ code: "node_topology_unavailable" }, { status: 404 });
     case "/api/nodes/status":
+      if (location.search.endsWith("sparklines")) {
+        return Response.json({ updated_at: new Date().toISOString(),
+          nodes: Array.from({ length: 60 }, (_, i) => ({
+            name: "host-" + String(i).padStart(2, "0"), queues: [], processors: 32, cpu_percent: 50,
+            memory_used: "1G", memory_total: "4G",
+          })),
+        });
+      }
       return Response.json({
         updated_at: "2026-12-08T10:00:00Z", stale: false, extra_complexes: ["gpu", "license_eda", "missing_complex"],
         nodes: [{
@@ -225,6 +234,16 @@ window.fetch = async (input, options) => {
           sampled_at: 1700000100 + offset,
           data: { processors: 2, swap_used_bytes: 90, swap_total_bytes: 100, cpu_percent: 5 + i * 30, load: 2 + i, memory_used_bytes: 4096, memory_total_bytes: 8192,
             queues: [{name:"compute.q", used_slots: i + 1, total_slots: 3}] },
+        })) });
+      }
+      if (query.get("kind") === "node" && query.get("mode") === "separate" &&
+          query.get("to") - query.get("from") === 3600) {
+        sparkRequests.push(query);
+        const end = Number(query.get("to"));
+        return Response.json({ step_seconds: 60, series: query.getAll("name").map(name => ({
+          name, points: name === "host-01" ? [] : [300, 240, 60].map(offset => ({
+            at: end - offset, used: query.get("view") === "node_cpu" ? 0 : 1, total: 4,
+          })),
         })) });
       }
       queueHistoryRequests.push(query);
@@ -897,6 +916,51 @@ window.addEventListener("load", async () => {
         location.reload();
         return;
       }
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
+    if (location.search.endsWith("sparklines")) {
+      // Chrome's virtual clock can advance without painting a frame after scrolling.
+      // Deliver intersections from actual card bounds at each test viewport.
+      let updateViewport;
+      window.IntersectionObserver = class {
+        targets = new Set();
+        constructor(callback) {
+          updateViewport = () => callback([...this.targets].map(target => {
+            const rect = target.getBoundingClientRect();
+            return { target, isIntersecting: rect.bottom > 0 && rect.top < innerHeight };
+          }), this);
+        }
+        observe(target) { this.targets.add(target); }
+        disconnect() { this.targets.clear(); }
+        takeRecords() { return []; }
+      };
+      get('[aria-controls="nodes-view"]').click();
+      await waitFor(() => get(".node-card"), "node cards missing");
+      updateViewport();
+      await waitFor(() => get(".node-card .node-spark path"), "visible node history missing");
+      const cards = document.querySelectorAll(".node-card");
+      assert(cards[0].querySelector('[data-spark="node_ram"]').firstElementChild.textContent === "RAM" &&
+        cards[0].querySelector('[data-spark="node_ram"] .node-reading').textContent.replace(/\s/g, "") === "25%" &&
+        cards[0].querySelector(".node-ram-amount").textContent === "1G / 4G", "RAM percentage or usage missing");
+      assert([...cards[0].querySelectorAll(".node-spark")].every(spark => !spark.textContent &&
+        spark.querySelector(".spark-area").getAttribute("d").split("Z").length === 3), "sparkline fill crossed gaps");
+      for (const graph of cards[0].querySelectorAll(".node-spark")) {
+        const bounds = graph.getBoundingClientRect();
+        const bar = graph.nextElementSibling.getBoundingClientRect();
+        assert(bounds.bottom === bar.top && bounds.width === bar.width, "graph and utilization bar are misaligned");
+      }
+      const line = metric => cards[0].querySelector(`[data-spark="node_${metric}"] .spark-line`).getAttribute("d");
+      assert(line("cpu").includes("L") && line("cpu").split("M").length === 3 &&
+        line("cpu") !== line("ram"), "incorrect sparkline values or gaps");
+      assert(!cards[1].querySelector(".node-spark") && cards[1].querySelector("meter"), "empty history affected meters");
+      assert(sparkRequests.every(q => q.getAll("name").length <= 12 && !q.getAll("name").includes("host-59")) &&
+        sparkRequests.some(q => q.getAll("name").length > 1), "node history was not batched by visibility");
+      cards[59].scrollIntoView({ behavior: "instant" });
+      updateViewport();
+      await waitFor(() => cards[59].querySelector(".node-spark"), "scrolled node history missing");
+      get('[data-node-view="table"]').click();
+      assert(!get(".node-spark"), "table contains sparklines");
       document.body.dataset.browserResult = "passed";
       return;
     }

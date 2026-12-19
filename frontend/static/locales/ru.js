@@ -1,4 +1,5 @@
 export default {
+  "nodeSparkHour": "1 ч",
   "nodeView": "Представление узлов",
   "nodeCards": "Плитки",
   "nodeTable": "Таблица",

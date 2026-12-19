@@ -1,4 +1,5 @@
 export default {
+  "nodeSparkHour": "1 घंटा",
   "nodeView": "नोड दृश्य",
   "nodeCards": "कार्ड",
   "nodeTable": "तालिका",

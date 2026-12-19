@@ -1,3 +1,4 @@
+import { observeNodeCards } from "./node-sparklines.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { rememberView } from "./recent-views.js";
 import { favoriteButton, favoriteOrder } from "./favorites.js";
@@ -542,14 +543,35 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
       if (!selectedMetrics.has(label)) continue;
       const row = document.createElement("div");
       row.className = "node-card-metric";
+      if (label === "nodeCPU") row.dataset.spark = "node_cpu";
+      if (label === "nodeRAM") row.dataset.spark = "node_ram";
       const caption = document.createElement("span");
-      caption.textContent = label === "swap" ? "Swap" : t(label);
+      const slots = label === "nodeSlotUsage";
+      caption.textContent = label === "nodeRAM" ? "RAM" : label === "swap" ? "Swap" : t(slots ? "slots" : label);
       if (label === "swap") row.classList.add("node-card-swap");
+      if (slots) row.classList.add("node-card-slots");
       const text = document.createElement("span");
+      text.className = "node-reading";
       text.textContent = value;
       row.append(caption, text);
-      const meter = usageMeter(used, total, `${caption.textContent}: ${value}`, { showZeroCapacity: label === "nodeSlotUsage" || label === "swap" });
-      if (meter) row.append(meter);
+      const meter = usageMeter(used, total, `${caption.textContent}: ${value}`, { showZeroCapacity: slots || label === "swap" });
+      if (meter) {
+        meter.style.setProperty("--used-width", (meter.value / meter.max * 100) + "%");
+        if (label === "nodeRAM") {
+          const amount = document.createElement("span");
+          amount.className = "node-ram-amount";
+          amount.textContent = value;
+          text.textContent = percent.format(used / total);
+          row.append(amount);
+        }
+        row.append(meter);
+        if (slots && total > 0) {
+          const ratio = document.createElement("span");
+          ratio.className = "node-slot-percent";
+          ratio.textContent = percent.format(used / total);
+          row.append(ratio);
+        }
+      }
       if (label === "nodeSlotUsage" && node.queues.some(slotsInUseWithZeroCapacity)) appendSlotWarning(row);
       card.append(row);
     }
@@ -570,5 +592,6 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
   if (view === "table" && rows.length) list.replaceChildren(nodeTable(panel, rows, extras));
   else list.replaceChildren(...rows);
   list.hidden = nodes.length === 0;
+  observeNodeCards(view === "cards" ? rows : []);
   if (details.open && fullNodes.has(openNode)) renderNodeDetails(fullNodes.get(openNode), snapshot);
 }

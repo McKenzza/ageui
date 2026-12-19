@@ -1,4 +1,5 @@
 export default {
+  "nodeSparkHour": "1 h",
   "nodeView": "Vista de nodos",
   "nodeCards": "Tarjetas",
   "nodeTable": "Tabla",

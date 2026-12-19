@@ -1235,7 +1235,7 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
 .node-card-swap .usage-meter[data-usage="low"] {
   --usage-fill: color-mix(in srgb, var(--muted) 52%, var(--usage-track));
 }
-.node-card-metric:has(.usage-meter[data-usage="high"]) > span:last-of-type {
+.node-card-metric:has(.usage-meter[data-usage="high"]) > .node-reading {
   color: var(--error-text);
   font-weight: 700;
 }
@@ -1256,12 +1256,49 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
   text-align: end;
 }
 .node-card-metric {
+  grid-template-columns: 3.5rem auto minmax(0, 1fr);
+  align-items: center;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: .15rem .5rem;
-  margin-block-start: .45rem;
+  column-gap: .5rem;
   font-size: .875rem;
   font-variant-numeric: tabular-nums;
+  margin-block-start: .65rem;
+  padding-block-start: .55rem;
+  border-block-start: 1px solid var(--divider);
+}
+.node-card-metric > span:first-child, .node-reading { font-weight: 600; }
+.node-ram-amount { justify-self: end; color: var(--muted); }
+.node-card-metric .usage-meter {
+  block-size: .4rem;
+  background: linear-gradient(to right, var(--usage-fill) var(--used-width), var(--usage-track) var(--used-width));
+}
+.node-card-metric .usage-meter::-webkit-meter-bar { background: transparent; }
+.node-card-metric:not(:has(.node-spark), .node-card-slots) meter { margin-block-start: .35rem; }
+.node-card-slots { grid-template-columns: 3.5rem auto minmax(0, 1fr) auto; }
+.node-card-slots .usage-meter { grid-column: 3; }
+.node-slot-percent { color: var(--muted); font-size: .8125rem; }
+.node-card-swap { border: 0; padding-block-start: 0; }
+.node-spark {
+  grid-column: 1 / -1;
+  margin-block-start: .25rem;
+  color: var(--job-tab-active);
+}
+:root[data-theme="dark"] .node-spark { color: #80aeff; }
+[data-spark="node_ram"] .node-spark { color: #098672; }
+:root[data-theme="dark"] [data-spark="node_ram"] .node-spark { color: #51d5b9; }
+.node-spark svg {
+  display: block;
+  width: 100%;
+  height: 1.75rem;
+}
+.spark-area { fill: currentColor; fill-opacity: .22; }
+.spark-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
 }
 .node-card-metric > span:first-child { color: var(--muted); }
 .node-queues .usage-meter { flex: 0 0 100%; }
