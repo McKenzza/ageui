@@ -130,10 +130,8 @@ export function mountFilterSets(scope, anchor, fields, refresh = () => {}, reset
   }
   clearButton.addEventListener("click", () => {
     if (clearButton.getAttribute("aria-disabled") === "true") return;
-    if (active()) {
-      fields.sort?.write(["name"]);
-      fields.order?.write(["asc"]);
-    }
+    fields.sort?.write(["name"]);
+    fields.order?.write(["asc"]);
     // A reset may still match an empty or display-only set. Keep it deselected.
     cleared = true;
     last = undefined;

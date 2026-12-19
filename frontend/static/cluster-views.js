@@ -39,6 +39,8 @@ const nodeMetricPicker = createFilterPicker(nodesPanel.querySelector("#node-metr
     name === "swap" ? "Swap" : name === "nodeSlotUsage" ? t("slots") : t(name),
   optionGroup: name => name.startsWith("extra:") ? "nodeDetailExtraResources" : "nodeSortGeneral",
 });
+const nodeSortBy = document.querySelector("#node-sort-by");
+const nodeSortOrder = document.querySelector("#node-sort-order");
 const nodeSortComplexes = document.querySelector("#node-sort-complexes");
 const queueOverview = queuesPanel.querySelector(".queue-overview");
 let queueUsage;
@@ -141,7 +143,8 @@ function renderQueueUsage() {
   const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
   const list = queuesPanel.querySelector(".cluster-list");
   const search = queueSearch.value.trim().toLowerCase();
-  updateQueueReset(queueSearch.value !== "" || queuePicker.selected.size > 0);
+  updateQueueReset(queueSearch.value !== "" || queuePicker.selected.size > 0 ||
+    queueSortBy.value !== "name" || queueSortOrder.value !== "asc");
   queuePicker.update(queueUsage.map(({ name }) => name));
   const matching = queueUsage.filter(({ name }) =>
     (queuePicker.selected.size === 0 || queuePicker.selected.has(name)) && name.toLowerCase().includes(search)
@@ -410,7 +413,8 @@ function updateQueueUsage() {
 
 function updateNodes() {
   updateNodeReset(nodeSelection.selected.size > 0 || nodeSearch.value !== "" || nodeArchitecture.value !== "" ||
-    nodeQueuePicker.selected.size > 0 || selectedNodeAvailability.size > 0);
+    nodeQueuePicker.selected.size > 0 || selectedNodeAvailability.size > 0 ||
+    nodeSortBy.value !== "name" || nodeSortOrder.value !== "asc");
   if (nodeSnapshot !== undefined) {
     const extras = nodeSnapshot.extra_complexes ??
       [...new Set(nodeSnapshot.nodes.flatMap(node => Object.keys(node.extra_resources ?? {})))];
@@ -496,8 +500,8 @@ mountFilterSets("nodes", document.querySelector("#reset-node-filters"), {
       saveFilter(nodeArchitecture.id, value);
     },
   },
-  sort: sortField(document.querySelector("#node-sort-by")),
-  order: sortField(document.querySelector("#node-sort-order")),
+  sort: sortField(nodeSortBy),
+  order: sortField(nodeSortOrder),
   metrics: selection("node-card-metrics", nodeMetricPicker.selected, [""]),
 }, updateNodes);
 

@@ -885,7 +885,7 @@ window.addEventListener("load", async () => {
       get(".node-card-select").click();
       get("#node-name-toggle").click();
       const selectedLabel = get("#node-name-menu input:checked").parentElement;
-      assert(selectedLabel.textContent === "node2" && selectedLabel.title === "node2.example.org", "node picker label not shortened");
+      assert(selectedLabel.textContent === "node2" && !selectedLabel.hasAttribute("title"), "node picker label not shortened");
       assert(checked() === 1 && get("#node-name-menu input:checked").value === "node2.example.org", "node picker out of sync");
       get("#node-events").click();
       await waitFor(() => document.querySelector("#events-feed details"), "selected node events missing");
@@ -1231,6 +1231,18 @@ window.addEventListener("load", async () => {
       const queueReset = get("#reset-queue-filters");
       const jobReset = get("#reset-job-filters");
       const nodeReset = get("#reset-node-filters");
+      function checkSortReset(kind, reset) {
+        const sort = get("#" + kind + "-sort-by");
+        const order = get("#" + kind + "-sort-order");
+        sort.value = kind === "node" ? "cpu_percent" : "usage";
+        sort.dispatchEvent(new Event("change", { bubbles: true }));
+        assert(reset.getAttribute("aria-disabled") === "false", kind + " sort did not enable reset");
+        order.value = "desc";
+        order.dispatchEvent(new Event("change", { bubbles: true }));
+        reset.click();
+        assert(sort.value === "name" && order.value === "asc" && reset.getAttribute("aria-disabled") === "true",
+          kind + " manual sort not reset");
+      }
       const nodeSearch = get("#node-name-search");
       const architecture = get("#node-architecture-filter");
       if (!stage) {
@@ -1287,12 +1299,14 @@ window.addEventListener("load", async () => {
           get('[data-node-availability="up"]').getAttribute("aria-pressed") === "false" &&
           !get('#node-queue-filter input[value="batch.q"]').checked &&
           nodeReset.getAttribute("aria-disabled") === "true", "node reset did not clear all node filters");
+        checkSortReset("node", nodeReset);
         queuesTab.click();
         await waitFor(() => get('#queues-view input[value="compute.q"]') &&
           queueReset.getAttribute("aria-disabled") === "false", "queue reset did not activate");
         queueReset.click();
         assert(!queueSearch.value && !get('#queues-view input[value="compute.q"]').checked &&
           queueReset.getAttribute("aria-disabled") === "true", "queue reset did not clear all queue filters");
+        checkSortReset("queue", queueReset);
         get('[aria-controls="my-jobs-view"]').click();
         get("#show-active-jobs").click();
         jobReset.focus();
@@ -1306,6 +1320,10 @@ window.addEventListener("load", async () => {
         sessionStorage.setItem("test-filter-reload", "cleared");
         location.reload();
         return;
+      }
+      for (const kind of ["node", "queue"]) {
+        assert(get("#" + kind + "-sort-by").value === "name" && get("#" + kind + "-sort-order").value === "asc",
+          kind + " sort returned after reload");
       }
       assert(search.value === "" && calendar.querySelector("[data-calendar-reset]").disabled &&
         historyRequests.length > 0 && historyRequests.every(params => !params.has("q") && !params.has("ended_before")),

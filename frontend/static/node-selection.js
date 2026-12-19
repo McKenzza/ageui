@@ -34,7 +34,6 @@ export function createNodeSelection(search, resetSearch, render) {
         const check = document.createElement("input");
         check.type = "checkbox";
         check.value = name;
-        label.title = name;
         label.append(check, shortNode(name));
         return label;
       }));
