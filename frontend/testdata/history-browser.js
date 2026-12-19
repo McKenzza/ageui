@@ -716,7 +716,11 @@ window.addEventListener("load", async () => {
       type("build");
       get("#search-range").click();
       await waitFor(() => searchRequests.at(-1).searchParams.get("range") === "all", "missing full archive search");
-      get("#search-close").click();
+      get("#search-close .icon-close").click();
+      assert(!get("#global-search").open, "close icon did not dismiss search");
+      open();
+      key("Escape");
+      assert(!get("#global-search").open, "Escape did not dismiss search");
       assert(!get("#my-jobs-view").hidden && get("#job-name-search").value === "unrelated", "search changed filters or tab");
       assert(oldPosition > 0 && window.scrollY === oldPosition, "search moved the page " + oldPosition + " to " + window.scrollY);
       document.body.dataset.browserResult = "passed";
