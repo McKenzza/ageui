@@ -686,7 +686,12 @@ window.addEventListener("load", async () => {
       const close = async kind => {
         const card = get("#" + kind + "-details");
         assert(card.open && !get("#global-search").open, "wrong dialog " + kind);
-        card.close();
+        if (card.getBoundingClientRect().left > 1) {
+          clickBackdrop(card);
+          assert(!card.open, "backdrop did not close " + kind);
+        } else {
+          card.close();
+        }
         await new Promise(resolve => setTimeout(resolve, 40));
       };
       get("#my-jobs-view").style.minHeight = "1600px";
@@ -922,7 +927,10 @@ window.addEventListener("load", async () => {
       get('[data-compare="node_cpu"]').click();
       await waitFor(() => window.Chart.getChart(get("#utilization-history-plot canvas"))?.data.datasets.length === 2,
         "comparison did not use both nodes");
-      get("#utilization-history .job-details-header button").click();
+      const canvas = get("#utilization-history-plot canvas");
+      clickBackdrop(get("#utilization-history"));
+      assert(!get("#utilization-history").open && !window.Chart.getChart(canvas) &&
+        document.activeElement === get('[data-compare="node_cpu"]'), "chart backdrop did not clean up or restore focus");
       only.click();
       get(".node-card-select").click();
       get("#node-name-toggle").click();

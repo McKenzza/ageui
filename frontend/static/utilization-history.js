@@ -1,3 +1,4 @@
+import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { dateFormat, wallTime, wallSeconds } from "./time-zone.js";
 import "./vendor/chart.js/chart.umd.min.js";
 import { t } from "./i18n.js";
@@ -508,6 +509,7 @@ function closeHistory(event) {
 }
 
 dialog.querySelector("form[method='dialog']").addEventListener("submit", closeHistory);
+dismissOnBackdrop(dialog, closeHistory);
 dialog.addEventListener("cancel", closeHistory);
 
 translatePresets();

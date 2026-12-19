@@ -1,6 +1,6 @@
 // A modal's backdrop targets the dialog itself, as does its inner padding.
 // Require the gesture to start and end outside so text selection stays safe.
-export function dismissOnBackdrop(dialog) {
+export function dismissOnBackdrop(dialog, dismiss = () => dialog.close()) {
   function outside(event) {
     if (event.target !== dialog) return false;
     const rect = dialog.getBoundingClientRect();
@@ -13,7 +13,7 @@ export function dismissOnBackdrop(dialog) {
     startedOutside = event.button === 0 && outside(event);
   });
   dialog.addEventListener("click", event => {
-    if (startedOutside && outside(event)) dialog.close();
+    if (startedOutside && outside(event)) dismiss(event);
     startedOutside = false;
   });
 }

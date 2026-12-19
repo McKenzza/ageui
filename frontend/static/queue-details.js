@@ -1,3 +1,4 @@
+import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { rememberView } from "./recent-views.js";
 import { dateFormat } from "./time-zone.js";
 import { shortNode } from "./host-name.js";
@@ -45,6 +46,7 @@ document.querySelector("#queue-details-open-jobs").addEventListener("click", () 
   showOwnQueueJobs(selectedQueue);
 });
 
+dismissOnBackdrop(queueDetails);
 queueDetails.addEventListener("close", () => {
   if (queueDetails.open) return;
   if (queueDetails.returnValue !== "jobs") {

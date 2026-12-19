@@ -1,3 +1,4 @@
+import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { rememberView } from "./recent-views.js";
 import { mountFilterSets, selection } from "./filter-sets.js";
 import { dateFormat } from "./time-zone.js";
@@ -207,6 +208,7 @@ export async function showJobDetails(job, trigger, endpoint) {
   }
 }
 
+dismissOnBackdrop(jobDetails);
 jobDetails.addEventListener("close", () => {
   if (jobDetails.open) return;
   jobDetailsRequest?.abort();

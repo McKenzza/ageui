@@ -1,3 +1,4 @@
+import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { rememberView } from "./recent-views.js";
 import { favoriteButton, favoriteOrder } from "./favorites.js";
 import { complexLabel } from "./complex-help.js";
@@ -354,6 +355,7 @@ export function showNodeDetails(node, snapshot, returnFocus) {
   rememberView("nodes", node);
 }
 
+dismissOnBackdrop(details);
 details.addEventListener("close", () => {
   if (details.open || !openNode) return;
   const button = document.querySelector(`.node-card-trigger[data-node-name="${CSS.escape(openNode)}"]`);
