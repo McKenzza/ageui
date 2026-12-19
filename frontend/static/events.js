@@ -280,7 +280,7 @@ function renderEvents() {
   feed.replaceChildren(content);
 }
 
-async function loadEvents() {
+export async function loadEvents() {
   if (loading || panel.hidden || document.hidden) return;
   loading = true;
   try {

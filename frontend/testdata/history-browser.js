@@ -1,5 +1,6 @@
 const historyRequests = [];
 const searchRequests = [];
+let feedRequests = 0;
 let completeArchiveCount;
 const archiveFixture = new URLSearchParams(location.search).get("test") === "archive";
 const jobActionRequests = [];
@@ -93,7 +94,10 @@ window.fetch = async (input, options) => {
       }, {
         kind: "poll_recovered", object: "qstat", source: "qstat", at: slotTime, after: "3723",
       }];
-      if (!searchParams.has("view")) return Response.json(entries);
+      if (!searchParams.has("view")) {
+        feedRequests++;
+        return Response.json(entries);
+      }
       if (searchParams.has("cursor")) return Response.json({ events: [
         { at: new Date(Date.now() - 86400000).toISOString(), object: "older-node", kind: "node_missing", source: "qhost" },
       ] });
@@ -409,6 +413,43 @@ window.addEventListener("load", async () => {
         type(query);
         assert(keys().join() === expected, query + " returned " + keys());
       };
+      const enter = () => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      get("#search-actions").click();
+      assert(keys().length === 7 && field.value === ">", "missing quick actions");
+      expect(">not-a-command", "");
+      enter();
+      assert(get("#global-search").open, "unknown command closed search");
+      const action = name => {
+        if (!get("#global-search").open) get("#open-search").click();
+        expect(">" + name, "actions/" + name);
+        enter();
+        assert(!get("#global-search").open, "command did not close search");
+      };
+      const jobSearch = get("#job-name-search");
+      jobSearch.value = "memory";
+      jobSearch.dispatchEvent(new Event("input", { bubbles: true }));
+      action("reset");
+      assert(!jobSearch.value, "job filter not reset");
+      const originalTheme = document.documentElement.dataset.theme;
+      action("theme");
+      assert(document.documentElement.dataset.theme !== originalTheme, "theme not changed");
+      action("theme");
+      action("settings");
+      assert(get("#settings").open, "settings did not open");
+      get("#settings summary").click();
+      for (const tab of ["nodes", "reports", "events"]) {
+        action(tab);
+        assert(!get("#" + tab + "-view").hidden, "command navigation failed " + tab);
+      }
+      get("#events-object").value = "test";
+      action("reset");
+      assert(!get("#events-object").value, "events filter not reset");
+      await waitFor(() => feedRequests > 0, "events not loaded");
+      const previousRequests = feedRequests;
+      action("refresh");
+      await waitFor(() => feedRequests > previousRequests, "events not refreshed");
+      get('[aria-controls="my-jobs-view"]').click();
+      get("#open-search").click();
       type("node:");
       await waitFor(() => keys().length === 3, "missing nodes");
       expect("node: queue:batch.q free:>=16 mem_free:>=256G cpu:<50", "nodes/node2.example.org");

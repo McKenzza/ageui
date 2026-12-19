@@ -1990,7 +1990,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 #global-search button { color: var(--muted); background: transparent; padding: .35rem .55rem; font-size: .87rem; }
 #search-scopes { gap: .15rem; flex-wrap: wrap; border-bottom: 1px solid var(--divider); }
 #search-scopes button { border-color: transparent; }
-#global-search button:hover, #search-scopes [aria-pressed=true], .search-result[aria-selected=true] {
+#global-search button:hover, #global-search #search-actions[aria-pressed=true], #search-scopes [aria-pressed=true], .search-result[aria-selected=true] {
   background: var(--selected);
   color: var(--utilization-history-line);
 }

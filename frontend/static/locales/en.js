@@ -10,6 +10,8 @@ export default {
   "searchClearRecent": "Clear recent views",
   "searchRecentShort": "Recent",
   "searchFiltersShort": "Filters",
+  "searchActions": "Quick actions",
+  "toggleTheme": "Toggle theme",
   "searchHint": "Job, node, queue or filter",
   "searchAll": "All",
   "searchEmpty": "No matches found",

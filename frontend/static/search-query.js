@@ -91,6 +91,9 @@ function metric(node, key, queue, stale) {
 }
 
 export function parseSearch(text, selected, complexes, stale) {
+  if (text.trimStart().startsWith(">")) {
+    return { scope: "actions", q: text.trimStart().slice(1).trim(), fields: [], history: {} };
+  }
   const fields = [];
   const words = [];
   const checks = [];

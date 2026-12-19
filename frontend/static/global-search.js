@@ -4,8 +4,8 @@ import { clearRecentViews, recentViews } from "./recent-views.js";
 import { allJobs, showJobDetails } from "./jobs.js";
 import { historyEndpoint } from "./history.js";
 import { completions, freeSlots, parseSearch, searchFields } from "./search-query.js";
-import { eventLabel, openSearchEvent, searchEventRows } from "./events.js";
-import { searchNodeInfo, searchCatalog, openCatalogResult } from "./cluster-views.js";
+import { loadEvents, eventLabel, openSearchEvent, searchEventRows } from "./events.js";
+import { loadCatalog, searchNodeInfo, searchCatalog, openCatalogResult } from "./cluster-views.js";
 import { memoryBytes } from "./memory-size.js";
 import { shortNode } from "./host-name.js";
 import { calendarDate, dateFormat, dayStart } from "./time-zone.js";
@@ -25,6 +25,7 @@ const icons = { jobs: "tasks", history: "archive", nodes: "server", queues: "lis
 const catalogs = new Map();
 const tokens = document.querySelector("#search-tokens");
 const suggestions = document.querySelector("#search-suggestions");
+const actions = document.querySelector("#search-actions");
 const help = document.querySelector("#search-help");
 let selectedScope, query, nodeInfo, beforeHelp;
 let scope, fullRange, timer, request, page, historyMessage, target;
@@ -284,6 +285,7 @@ function openResult(kind, item, cursor) {
 
 function changeScope(next) {
   if (input.value.trim() === "?") input.value = "";
+  else if (scope === "actions") input.value = "";
   else if (query.fields.length && next !== scope) input.value = query.q;
   selectedScope = next;
   input.focus();
@@ -395,6 +397,63 @@ function queryButton(text, action) {
   return button;
 }
 
+function refreshView() {
+  const panel = document.querySelector(".cluster-view:not([hidden])");
+  if (panel.dataset.catalog) return loadCatalog(panel);
+  if (panel.id === "events-view") return loadEvents();
+  if (panel.id === "reports-view") return panel.querySelector('[type="submit"]').click();
+  document.querySelector("#refresh-jobs").click();
+}
+
+function resetView() {
+  const panel = document.querySelector(".cluster-view:not([hidden])");
+  const view = panel.id === "my-jobs-view"
+    ? panel.querySelector("#active-jobs-view:not([hidden]), #job-history:not([hidden])")
+    : panel;
+  view.querySelector('.filter-set-actions .filter-reset, [type="reset"]').click();
+}
+
+function openTab(name) {
+  const tab = document.querySelector('[aria-controls="' + name + '-view"]');
+  tab.click();
+  tab.focus();
+}
+
+const commands = [
+  ["nodes", "nodesTab", "server", () => openTab("nodes")],
+  ["events", "eventsTab", "clock", () => openTab("events")],
+  ["reports", "reportsTab", "report", () => openTab("reports")],
+  ["theme", "toggleTheme", "adjust", () => document.querySelector(".theme-toggle").click()],
+  ["refresh", "refreshNow", "sync", refreshView],
+  ["reset", "resetFilters", "eraser", resetView],
+  ["settings", "settings", "user", () => {
+    const trigger = document.querySelector("#settings summary");
+    trigger.click();
+    trigger.focus();
+  }],
+];
+
+function renderActions() {
+  const term = query.q.toLowerCase();
+  const group = element("div", "", "search-group");
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", t("searchActions"));
+  group.append(element("strong", t("searchActions")));
+  for (const [name, label, icon, run] of commands) {
+    if (!name.startsWith(term) && !t(label).toLowerCase().includes(term)) continue;
+    const row = option(group, "actions/" + name, event => {
+      // The settings menu dismisses clicks originating outside it.
+      event.stopPropagation();
+      dialog.close();
+      run();
+    });
+    const symbol = element("span", "", "semantic-icon icon-" + icon);
+    symbol.setAttribute("aria-hidden", "true");
+    row.append(symbol, element("span", t(label)), element("small", ">" + name));
+  }
+  results.append(group);
+}
+
 function renderQuery() {
   tokens.replaceChildren();
   suggestions.replaceChildren();
@@ -403,9 +462,12 @@ function renderQuery() {
     chip.classList.toggle("invalid", query.invalid === field);
     tokens.append(chip);
   }
+  actions.title = t("searchActions");
+  actions.setAttribute("aria-pressed", String(scope === "actions"));
+  if (scope === "actions") return renderActions();
   const { complexes } = nodeInfo;
   if (input.value.trim() === "?") {
-    const examples = ["job: status:running slots:>=8", "history: result:error days:7",
+    const examples = [">", "job: status:running slots:>=8", "history: result:error days:7",
       "node:down", "node: queue:all.q free:>=32 mem_free:>=256G cpu:<50", "queue:gpu", "filter:GPU", "event:active", "event:error node:c03 days:7", "event:slots queue:all.q", "event:load"];
     for (const example of examples) {
       const row = option(results, "example/" + example, () => setQuery(example));
@@ -500,6 +562,7 @@ function toggleHelp() {
     setQuery("?");
   }
 }
+actions.addEventListener("click", () => setQuery(scope === "actions" ? "" : ">"));
 help.addEventListener("click", toggleHelp);
 clearRecent.addEventListener("click", () => {
   clearRecentViews();

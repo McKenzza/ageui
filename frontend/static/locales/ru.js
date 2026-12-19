@@ -10,6 +10,8 @@ export default {
   "searchClearRecent": "Очистить недавние",
   "searchRecentShort": "Недавние",
   "searchFiltersShort": "Фильтры",
+  "searchActions": "Быстрые действия",
+  "toggleTheme": "Переключить тему",
   "searchHint": "Задача, узел, очередь, фильтр",
   "searchAll": "Все",
   "searchEmpty": "Ничего не найдено",

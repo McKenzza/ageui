@@ -288,7 +288,7 @@ function renderCatalogStatus(panel) {
 const pendingCatalogs = new Map();
 const catalogTimes = new Map();
 
-function loadCatalog(panel) {
+export function loadCatalog(panel) {
   if (!pendingCatalogs.has(panel)) {
     pendingCatalogs.set(panel, fetchCatalog(panel).finally(() => pendingCatalogs.delete(panel)));
   }

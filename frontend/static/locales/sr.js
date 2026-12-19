@@ -10,6 +10,8 @@ export default {
   "searchClearRecent": "Обриши недавне прегледе",
   "searchRecentShort": "Недавно",
   "searchFiltersShort": "Филтери",
+  "searchActions": "Brze radnje",
+  "toggleTheme": "Promeni temu",
   "searchHint": "Задатак, чвор, ред, филтер",
   "searchAll": "Све",
   "searchEmpty": "Нема резултата",

@@ -10,6 +10,8 @@ export default {
   "searchClearRecent": "清空最近查看",
   "searchRecentShort": "最近",
   "searchFiltersShort": "筛选方案",
+  "searchActions": "快捷操作",
+  "toggleTheme": "切换主题",
   "searchHint": "作业、节点、队列或筛选方案",
   "searchAll": "全部",
   "searchEmpty": "未找到匹配项",

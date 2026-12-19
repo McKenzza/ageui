@@ -11,6 +11,8 @@ A web interface for Grid Engine users with OpenLDAP sign-in.
 
 Press **Ctrl+K** (**⌘K** on macOS) or select the magnifier to search your active and completed jobs, nodes and queues across tabs. Use ↑/↓ and Enter to open a card, Esc to close. History matches a numeric job ID exactly across available records. Text matches job names, queues and hosts over the last 30 days. Select **All time** to widen the search. Until the archive is ready, only the configured accounting tail is searched.
 
+In global search, type `>` or click the **>** button to see quick actions. Use ↑/↓ and Enter or click a command. Open a tab with `>nodes`, `>events` or `>reports`. Use `>theme` to switch themes and `>settings` to open your settings. On the current tab, `>reset` clears filters and `>refresh` updates data. On Reports, refreshing runs the report with the current filters.
+
 Open search with an empty query for favorite nodes and queues, recently viewed cards and saved filters. Select a filter to switch to its tab and apply it. The clock shows up to 10 recent cards in this browser tab, scoped to your account and cluster. You can clear the list there. Signing out clears it automatically.
 
 Type `?` for examples and press Tab to complete a prefix or value. Combine conditions with spaces. Remove one with ×. Numeric comparisons accept `=`, `!=`, `>`, `>=`, `<` and `<=`.

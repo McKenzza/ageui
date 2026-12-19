@@ -10,6 +10,8 @@ export default {
   "searchClearRecent": "Borrar recientes",
   "searchRecentShort": "Recientes",
   "searchFiltersShort": "Filtros",
+  "searchActions": "Acciones rápidas",
+  "toggleTheme": "Cambiar tema",
   "searchHint": "Tarea, nodo, cola o filtro",
   "searchAll": "Todo",
   "searchEmpty": "Sin resultados",

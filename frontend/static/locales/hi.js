@@ -10,6 +10,8 @@ export default {
   "searchClearRecent": "हाल के दृश्य हटाएँ",
   "searchRecentShort": "हाल के",
   "searchFiltersShort": "फ़िल्टर",
+  "searchActions": "त्वरित कार्रवाइयाँ",
+  "toggleTheme": "थीम बदलें",
   "searchHint": "कार्य, नोड, कतार या फ़िल्टर",
   "searchAll": "सभी",
   "searchEmpty": "कोई परिणाम नहीं मिला",
