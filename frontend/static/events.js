@@ -1,7 +1,7 @@
 import { mountFilterSets, field } from "./filter-sets.js";
 import { dateFormat, calendarDate } from "./time-zone.js";
 import { attachEventLoad } from "./event-load.js";
-import { eventLevel, eventTypes, groupRecoveries } from "./event-types.js";
+import { activeProblems, eventLevel, eventTypes, groupRecoveries } from "./event-types.js";
 import { shortNode } from "./host-name.js";
 import { queueStatus } from "./node-cards.js";
 import { dateKey, calendarField, mountDateRangeCalendar } from "./date-range-calendar.js";
@@ -17,6 +17,8 @@ const status = document.querySelector("#events-status");
 const feed = document.querySelector("#events-feed");
 
 let events = [];
+let focused = [];
+const active = document.querySelector("#events-active");
 let statusKey = "";
 let loading = false;
 let refreshTimer;
@@ -55,7 +57,7 @@ function stateCodes(event) {
   return `${event.before || "-"} → ${event.after || "-"}`;
 }
 
-function queueChangesByNode() {
+function queueChangesByNode(events) {
   // Only fold queue changes into an actual host event. A redistribution
   // between queues can leave the host total unchanged.
   const changes = new Map();
@@ -87,7 +89,7 @@ function queueTotal(event) {
 
 // Keep the original queue@host records for reports and host details. The
 // queue view represents one snapshot, even if several hosts changed at once.
-function queueSnapshots(visible, folded) {
+function queueSnapshots(visible, folded, showQueues) {
   const snapshots = new Map();
   const result = [];
   for (const event of visible) {
@@ -104,7 +106,7 @@ function queueSnapshots(visible, folded) {
     }
     snapshots.get(key).instances.push(event);
   }
-  return result.filter(event => !event.instances || eventType.value === "queue" || !grouping.checked ||
+  return result.filter(event => !event.instances || showQueues ||
     event.instances.some(instance => !folded.has(instance)));
 }
 
@@ -115,7 +117,7 @@ const indicators = {
   recovery: ["icon-check-circle", "eventRecovery"],
 };
 
-function eventLabel(event) {
+export function eventLabel(event) {
   const level = eventLevel(event);
   const [iconClass, key] = indicators[level];
   const icon = document.createElement("span");
@@ -124,10 +126,36 @@ function eventLabel(event) {
   icon.setAttribute("role", "img");
   icon.title = t(key);
   icon.setAttribute("aria-label", icon.title);
-  const message = event.kind === "queue_changed"
+  return [icon, eventMessage(event)];
+}
+
+function eventMessage(event) {
+  return event.kind === "queue_changed"
     ? `${queueStatus(event.before ?? "")} → ${queueStatus(event.after ?? "")}`
     : t(eventTypes[event.kind][1]);
-  return [icon, message];
+}
+
+function eventKey(event) {
+  return JSON.stringify([event.at, event.object, event.kind]);
+}
+
+function* eventRows(visible, grouped, typeFilter, problems) {
+  const { changes: capacityChanges, folded } = queueChangesByNode(visible);
+  const groups = grouped ? groupRecoveries(visible) : new Map();
+  for (const chain of groups.values()) {
+    for (const transition of chain) folded.add(transition);
+  }
+  for (const event of queueSnapshots(visible, folded, !grouped || typeFilter === "queue")) {
+    const type = eventTypes[event.kind];
+    if (!type || folded.has(event)) continue;
+    const target = eventTarget(event, type[0]);
+    if (typeFilter && typeFilter !== target.kind) continue;
+    const changes = event.kind === "slots_changed" ? capacityChanges.get(`${event.at}/${event.object}`) : event.instances;
+    if (!problems || problems.has(event)) {
+      const searchable = event.instances ? changes.filter(change => !folded.has(change)) : changes;
+      yield { event, target, changes, searchable, chain: groups.get(event) };
+    }
+  }
 }
 
 function renderEvents() {
@@ -140,7 +168,8 @@ function renderEvents() {
   const expanded = new Set([...feed.querySelectorAll("details[open]")].map(row => row.dataset.eventKey));
   lifetime?.abort();
   lifetime = new AbortController();
-  const { changes: capacityChanges, folded } = queueChangesByNode();
+  const entries = focused.length ? [...new Map([...events, ...focused].map(e => [eventKey(e), e])).values()]
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at)) : events;
   const units = ["hour", "minute", "second"].map(unit =>
     new Intl.NumberFormat(language, { style: "unit", unit, unitDisplay: "short" }));
   function duration(seconds) {
@@ -150,7 +179,7 @@ function renderEvents() {
   }
   const content = document.createDocumentFragment();
   if (nodeScope) selectedNodes.textContent = t("nodesSelected", { count: nodeScope.size }) + " ×";
-  const visible = events.filter(event => {
+  const visible = entries.filter(event => {
     if (nodeScope) {
       const kind = eventTypes[event.kind]?.[0];
       const host = kind === "node" ? event.object : kind === "queue" ? event.object.split("@")[1] : undefined;
@@ -159,20 +188,12 @@ function renderEvents() {
     const key = dateKey(calendarDate(Date.parse(event.at)));
     return key >= from && key <= to;
   });
-  const groups = grouping.checked ? groupRecoveries(visible) : new Map();
-  for (const chain of groups.values()) {
-    for (const transition of chain) folded.add(transition);
-  }
   const incidentTime = dateFormat(language, { dateStyle: "medium", timeStyle: "medium" });
   let day;
   let list;
 
-  for (const event of queueSnapshots(visible, folded)) {
-    const type = eventTypes[event.kind];
-    if (!type || folded.has(event)) continue;
-    const target = eventTarget(event, type[0]);
-    if (eventType.value && eventType.value !== target.kind) continue;
-    const changes = event.kind === "slots_changed" ? capacityChanges.get(`${event.at}/${event.object}`) : event.instances;
+  for (const { event, target, changes, chain } of eventRows(visible, grouping.checked, eventType.value,
+    active.checked ? activeProblems(entries) : null)) {
     if (!event.object.toLowerCase().includes(query) &&
         !changes?.some(change => change.object.toLowerCase().includes(query))) continue;
     const at = new Date(event.at);
@@ -194,7 +215,7 @@ function renderEvents() {
     const object = document.createElement("code");
     object.append(eventObjectLink(target.kind, target.name));
     const details = document.createElement("details");
-    details.dataset.eventKey = JSON.stringify([event.at, event.object, event.kind]);
+    details.dataset.eventKey = eventKey(event);
     details.open = expanded.has(details.dataset.eventKey);
     const title = document.createElement("summary");
     title.append(...eventLabel(event));
@@ -202,7 +223,6 @@ function renderEvents() {
       const { queue_slots_before: before, queue_slots_after: after } = event.context ?? {};
       if (before != null || after != null) title.append(" · " + slotChange({ before, after }));
     }
-    const chain = groups.get(event);
     const problem = chain?.[0];
     if (problem) {
       const elapsed = Math.floor((at.getTime() - Date.parse(problem.at)) / 1000);
@@ -251,7 +271,7 @@ function renderEvents() {
       }
       details.append(breakdown);
     }
-    attachEventLoad(details, event, events, lifetime.signal, chain);
+    attachEventLoad(details, event, entries, lifetime.signal, chain);
     row.append(time, object, details);
     list.append(row);
   }
@@ -290,13 +310,19 @@ document.addEventListener("visibilitychange", updateRefresh);
 document.addEventListener("languagechange", renderEvents);
 document.addEventListener("themechange", renderEvents);
 const eventCalendar = mountDateRangeCalendar(document.querySelector("#events-calendar"),
-  document.querySelector("#events-calendar-status"), "eventsDate", renderEvents, { preset: "week" });
-grouping.addEventListener("change", renderEvents);
-eventType.addEventListener("change", renderEvents);
-eventObject.addEventListener("input", renderEvents);
+  document.querySelector("#events-calendar-status"), "eventsDate", resetFocus, { preset: "week" });
+function resetFocus() {
+  focused = [];
+  renderEvents();
+}
+active.addEventListener("change", resetFocus);
+grouping.addEventListener("change", resetFocus);
+eventType.addEventListener("change", resetFocus);
+eventObject.addEventListener("input", resetFocus);
 updateRefresh();
 
 document.addEventListener("nodeevents", event => {
+  focused = [];
   setScope(event.detail);
   eventObject.value = eventType.value = "";
   renderEvents();
@@ -314,21 +340,60 @@ function setScope(nodes) {
 mountFilterSets("events", panel.querySelector(".history-filters"), {
   type: field(eventType),
   object: field(eventObject),
+  active: field(active),
   grouped: field(grouping),
   nodes: { read: () => [...(nodeScope ?? [])].sort(), write: setScope },
   range: calendarField(eventCalendar),
 }, () => {}, () => {
   setScope([]);
   eventObject.value = eventType.value = "";
+  active.checked = false;
   grouping.checked = true;
   eventCalendar.setRange({ preset: "week" });
 });
 
-export function searchEventsByObject(name) {
+export function* searchEventRows(entries, { mode, node, queue }, text) {
+  const problems = mode === "active" ? activeProblems(entries) : null;
+  const words = text.toLowerCase().split(/\s+/);
+  for (const row of eventRows(entries, true, "", problems)) {
+    const { event, searchable, chain } = row;
+    const parts = [event, ...(searchable ?? []), ...(chain ?? [])];
+    if (!parts.some(part => {
+      const kind = eventTypes[part.kind][0];
+      const [name, host] = part.object.toLowerCase().split("@");
+      return (!queue || (kind === "queue" && name.includes(queue))) &&
+        (!node || (kind === "node" ? name : host)?.includes(node));
+    })) continue;
+    const matched = parts.find(part => {
+      if (mode === "load") return part.kind === "queue_changed" && /[aA]/.test((part.before ?? "") + (part.after ?? ""));
+      if (mode === "slots") return ["slots_changed", "queue_slots_changed"].includes(part.kind);
+      return !mode || mode === "active" || eventLevel(part) === mode;
+    });
+    if (!matched) continue;
+    const haystack = parts.map(e => [e.object, e.kind, e.source, e.before, e.after, eventMessage(e)].join(" ")).join(" ").toLowerCase();
+    if (words.every(word => haystack.includes(word))) yield { ...row, matched, key: eventKey(event) };
+  }
+}
+
+export function openSearchEvent({ event, target, chain, changes }) {
   setScope([]);
-  eventType.value = "";
-  eventObject.value = name;
+  eventType.value = event.instances ? "queue" : "";
+  eventObject.value = target.name;
+  grouping.checked = true;
+  active.checked = false;
+  eventCalendar.setRange({
+    from: calendarDate(Date.parse(chain?.[0]?.at ?? event.at)),
+    to: calendarDate(Date.parse(event.at)),
+  });
+  // Keep the selected incident through refreshes even outside the live feed.
+  focused = [...(chain ?? []), ...(changes ?? [])];
+  if (!event.instances) focused.push(event);
   document.querySelector('[aria-controls="events-view"]').click();
-  eventObject.dispatchEvent(new Event("input", { bubbles: true }));
-  eventObject.focus();
+  renderEvents();
+  const details = [...feed.querySelectorAll("details")].find(d => d.dataset.eventKey === eventKey(event));
+  if (details) {
+    details.open = true;
+    details.querySelector("summary").focus({ preventScroll: true });
+    details.scrollIntoView({ block: "center" });
+  }
 }

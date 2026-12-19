@@ -482,6 +482,8 @@ export default {
   "eventInfo": "信息",
   "eventWarning": "警告",
   "eventRecovery": "恢复",
+  "eventsActive": "仅显示未解决的问题",
+  "eventsMemory": "内存最多保留 500 条事件",
   "eventsGroup": "合并相关事件",
   "eventNodeUnreachable": "节点不可达",
   "eventNodeReachable": "节点恢复可达",

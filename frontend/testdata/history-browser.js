@@ -63,7 +63,7 @@ window.fetch = async (input, options) => {
       }
       const queueCapacity = { queue_slots_before: 100, queue_slots_after: 96 };
       const slotTime = new Date(Date.now() - 120000).toISOString();
-      return Response.json([{
+      const entries = [{
         kind: "queue_added", at: new Date().toISOString(), object: gridText + "&node=other#part", source: gridText,
       }, {
         kind: "queue_changed", at: new Date(Date.now() - 60000).toISOString(), object: "batch@event-host",
@@ -92,7 +92,12 @@ window.fetch = async (input, options) => {
         at: new Date(Date.parse(slotTime) - 300000).toISOString(),
       }, {
         kind: "poll_recovered", object: "qstat", source: "qstat", at: slotTime, after: "3723",
-      }]);
+      }];
+      if (!searchParams.has("view")) return Response.json(entries);
+      if (searchParams.has("cursor")) return Response.json({ events: [
+        { at: new Date(Date.now() - 86400000).toISOString(), object: "older-node", kind: "node_missing", source: "qhost" },
+      ] });
+      return Response.json({ events: entries, next_cursor: "older" });
     case "/api/jobs":
     case "/api/jobs/refresh":
       return Response.json([
@@ -450,8 +455,20 @@ window.addEventListener("load", async () => {
       const params = searchRequests[0].searchParams;
       assert(params.get("result") === "error" && params.get("days") === "7" && params.get("queue") === "batch.q" &&
         params.get("node") === "node2" && !params.get("q"), "bad history filters");
+      type("event:error node:node3 days:7");
+      const eventRows = () => [...document.querySelectorAll('#search-results [data-key^="events/"]:not(.search-more)')];
+      await waitFor(() => eventRows().length, "no event results");
+      assert(eventRows().length === 1 && eventRows()[0].querySelector('[data-level="error"]'), "grouped error");
+      type("event:active node:node3");
+      assert(!eventRows().length, "recovered node still active");
+      type("event:load queue:batch node:node6");
+      assert(eventRows().length === 1, "alarm transitions not grouped");
+      type("event:older-node");
+      get("#search-results .search-more").click();
+      await waitFor(() => eventRows().length, "older events not loaded");
       type("event:node1");
-      get(".search-example").click();
+      eventRows()[0].click();
+      assert(get("#events-feed details[open]"), "incident not expanded");
       assert(!get("#events-view").hidden && get("#events-object").value === "node1", "event navigation");
       document.body.dataset.browserResult = "passed";
       return;

@@ -482,6 +482,8 @@ export default {
   "eventInfo": "Information",
   "eventWarning": "Warning",
   "eventRecovery": "Recovery",
+  "eventsActive": "Active problems only",
+  "eventsMemory": "Up to 500 events in memory",
   "eventsGroup": "Group related events",
   "eventNodeUnreachable": "Node is unreachable",
   "eventNodeReachable": "Node is reachable again",

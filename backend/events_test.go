@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
@@ -208,5 +209,62 @@ func TestQueueSlotTotals(t *testing.T) {
 	feed.observe(context.Background(), at.Add(2*time.Minute), "qhost", incomplete, nil)
 	if queueSlotTotals(feed.nodes)["batch"] != nil {
 		t.Fatal("reported incomplete total")
+	}
+}
+
+func TestEventSearchWindow(t *testing.T) {
+	app := &application{}
+	type page struct {
+		Events []clusterEvent
+		Next   string `json:"next_cursor"`
+		Memory bool   `json:"memory_only"`
+	}
+	read := func(query string, status int) page {
+		t.Helper()
+		w := httptest.NewRecorder()
+		app.serveEvents(w, httptest.NewRequest("GET", "/api/events?view=search&"+query, nil))
+		if w.Code != status {
+			t.Fatalf("status %d for %s", w.Code, query)
+		}
+		var result page
+		if status == 200 {
+			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return result
+	}
+	const window = "from=100&to=101"
+	if !read(window, 200).Memory {
+		t.Fatal("missing memory flag")
+	}
+	read("from=101&to=100", 400)
+	read(window+"&cursor=invalid", 400)
+	db, err := openDatabase(metricsConfig{driver: "sqlite", sqlitePath: filepath.Join(t.TempDir(), "events.sqlite")}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	app.events.db = db
+	app.events.cluster = "one"
+	rows := []clusterEvent{{At: time.Unix(101, 0), Kind: "node_added", Object: "outside"}}
+	for i := range eventFeedLimit + 3 {
+		rows = append(rows, clusterEvent{At: time.Unix(100, 77), Kind: "node_added", Object: fmt.Sprintf("node-%04d", i)})
+	}
+	if err := app.events.save(context.Background(), rows); err != nil {
+		t.Fatal(err)
+	}
+	first := read(window, 200)
+	if first.Memory || len(first.Events) != eventFeedLimit || first.Next == "" {
+		t.Fatal("invalid first page")
+	}
+	second := read(window+"&cursor="+first.Next, 200)
+	if len(second.Events) != 3 || second.Next != "" {
+		t.Fatal("invalid last page")
+	}
+	for i, e := range append(first.Events, second.Events...) {
+		if e.Object != fmt.Sprintf("node-%04d", i) {
+			t.Fatalf("unexpected object at %d: %s", i, e.Object)
+		}
 	}
 }

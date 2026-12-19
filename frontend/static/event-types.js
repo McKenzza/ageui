@@ -73,3 +73,20 @@ export function groupRecoveries(events) {
   }
   return groups;
 }
+
+// Consider only the latest state of each problem in the newest-first feed.
+export function activeProblems(events) {
+  const seen = new Set();
+  const active = new Set();
+  for (const event of events) {
+    const kind = event.kind === "queue_added" ? "queue_removed" : starts.get(event.kind) ?? event.kind;
+    const key = JSON.stringify([event.source, event.object, kind]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (["error", "warning"].includes(eventLevel(event))) active.add(event);
+    if (event.kind === "queue_removed" || event.kind === "queue_added") {
+      seen.add(JSON.stringify([event.source, event.object, "queue_changed"]));
+    }
+  }
+  return active;
+}

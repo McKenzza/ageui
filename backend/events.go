@@ -1,8 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -78,8 +80,13 @@ func (f *eventFeed) observe(ctx context.Context, at time.Time, source string, no
 		}
 	}
 	f.recent = append(f.recent, events...)
+	// Persist the complete snapshot. Only the in-memory fallback is capped.
 	if len(f.recent) > eventFeedLimit {
-		f.recent = slices.Clone(f.recent[len(f.recent)-eventFeedLimit:])
+		defer func() {
+			if len(f.recent) > eventFeedLimit {
+				f.recent = slices.Clone(f.recent[len(f.recent)-eventFeedLimit:])
+			}
+		}()
 	}
 	if len(f.recent) == 0 || f.db == nil {
 		return
@@ -278,38 +285,72 @@ type eventWindow struct {
 	from, to       int64 // Unix seconds, half-open
 }
 
+type eventCursor struct {
+	At           int64
+	Object, Kind string
+}
+
+func eventOrder(a, b clusterEvent) int {
+	return cmp.Or(b.At.Compare(a.At), strings.Compare(a.Object, b.Object), strings.Compare(a.Kind, b.Kind))
+}
+
 func (f *eventFeed) list(ctx context.Context) ([]clusterEvent, error) {
 	return f.listWindow(ctx, nil)
 }
 
-func (f *eventFeed) listWindow(ctx context.Context, window *eventWindow) (entries []clusterEvent, opErr error) {
+func (f *eventFeed) listWindow(ctx context.Context, window *eventWindow) ([]clusterEvent, error) {
+	return f.readEvents(ctx, window, nil, eventFeedLimit)
+}
+
+func (f *eventFeed) readEvents(ctx context.Context, window *eventWindow, before *eventCursor, limit int) (entries []clusterEvent, opErr error) {
 	if f.monitor != nil {
 		defer f.monitor.observeDB("events_read", time.Now(), &opErr)
 	}
 	f.mu.Lock()
-	defer f.mu.Unlock()
+	if f.db != nil {
+		if err := f.ensureSchema(ctx); err != nil {
+			f.mu.Unlock()
+			return nil, err
+		}
+	}
 	events := make([]clusterEvent, 0)
 	for _, event := range f.recent {
-		if window == nil || ((event.Object == window.node || event.Object == window.instance) && event.At.Unix() >= window.from && event.At.Unix() < window.to) {
+		if before != nil && eventOrder(event, clusterEvent{At: time.Unix(0, before.At), Object: before.Object, Kind: before.Kind}) <= 0 {
+			continue
+		}
+		if window == nil || ((window.node == "" || event.Object == window.node || event.Object == window.instance) && event.At.Unix() >= window.from && event.At.Unix() < window.to) {
 			events = append(events, event)
 		}
 	}
+	// Snapshot pending rows under the lock. Avoid blocking collectors on
+	// range queries, except when pending writes must be kept consistent.
 	if f.db == nil {
-		slices.Reverse(events)
-		return events, nil
+		f.mu.Unlock()
+		slices.SortStableFunc(events, eventOrder)
+		return events[:min(len(events), limit)], nil
 	}
-	if err := f.ensureSchema(ctx); err != nil {
-		return nil, err
+	pending := len(f.recent) > 0
+	if pending {
+		defer f.mu.Unlock()
+	} else {
+		f.mu.Unlock()
 	}
 	query := `SELECT observed_at, object_name, kind, source, previous_value, current_value, snapshot
  FROM ageui_cluster_events LEFT JOIN ageui_event_context USING (cluster_id, observed_at, object_name, kind)
  WHERE cluster_id = $1`
 	args := []any{f.cluster}
 	if window != nil {
-		query += ` AND observed_at >= $2 AND observed_at < $3 AND object_name IN ($4,$5)`
-		args = append(args, window.from*1e9, window.to*1e9, window.node, window.instance)
+		query += ` AND observed_at >= $2 AND observed_at < $3`
+		args = append(args, window.from*1e9, window.to*1e9)
+		if window.node != "" {
+			query += " AND object_name IN ($4,$5)"
+			args = append(args, window.node, window.instance)
+		} else if before != nil {
+			query += ` AND observed_at <= $4 AND (observed_at < $4 OR (object_name,kind)>($5,$6))`
+			args = append(args, before.At, before.Object, before.Kind)
+		}
 	}
-	query += ` ORDER BY observed_at DESC, object_name, kind LIMIT ` + strconv.Itoa(eventFeedLimit)
+	query += ` ORDER BY observed_at DESC, object_name, kind LIMIT ` + strconv.Itoa(limit)
 	rows, err := f.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -333,8 +374,10 @@ func (f *eventFeed) listWindow(ctx context.Context, window *eventWindow) (entrie
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	slices.SortStableFunc(events, func(a, b clusterEvent) int { return b.At.Compare(a.At) })
-	return events[:min(len(events), eventFeedLimit)], nil
+	if len(events) > 0 && pending {
+		slices.SortStableFunc(events, eventOrder)
+	}
+	return events[:min(len(events), limit)], nil
 }
 
 func (a *application) serveEvents(w http.ResponseWriter, r *http.Request) {
@@ -342,19 +385,48 @@ func (a *application) serveEvents(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	var window *eventWindow
 	q := r.URL.Query()
-	if q.Has("node") || q.Has("queue") || q.Has("from") || q.Has("to") {
+	search := q.Get("view") == "search"
+	if search || q.Has("node") || q.Has("queue") || q.Has("from") || q.Has("to") {
 		from, e1 := strconv.ParseInt(q.Get("from"), 10, 64)
 		to, e2 := strconv.ParseInt(q.Get("to"), 10, 64)
 		node, queue := q.Get("node"), q.Get("queue")
-		if e1 != nil || e2 != nil || from < 0 || to <= from || to > 9223372036 || node == "" || len(node) > 255 || len(queue) > 255 || strings.ContainsAny(node+queue, "@") {
+		if e1 != nil || e2 != nil || from < 0 || to <= from || to > 9223372036 || (search && (node != "" || queue != "")) || (!search && node == "") || len(node) > 255 || len(queue) > 255 || strings.ContainsAny(node+queue, "@") {
 			writeError(w, http.StatusBadRequest, "invalid_event_window", "Укажите узел и корректный период событий.")
 			return
 		}
 		window = &eventWindow{node, queueInstanceName(queue, node), from, to}
 	}
-	events, err := a.events.listWindow(ctx, window)
+	var before *eventCursor
+	limit := eventFeedLimit
+	if search {
+		limit++
+		if raw := q.Get("cursor"); raw != "" {
+			data, err := base64.RawURLEncoding.DecodeString(raw)
+			before = &eventCursor{}
+			if err != nil || len(raw) > 4096 || json.Unmarshal(data, before) != nil || before.At < window.from*1e9 || before.At >= window.to*1e9 || before.Object == "" || before.Kind == "" {
+				writeError(w, 400, "invalid_event_cursor", "Недопустимый курсор событий.")
+				return
+			}
+		}
+	}
+	events, err := a.events.readEvents(ctx, window, before, limit)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "events_unavailable", "Лента событий недоступна.")
+		return
+	}
+	if search {
+		result := struct {
+			Events     []clusterEvent `json:"events"`
+			Next       string         `json:"next_cursor,omitempty"`
+			MemoryOnly bool           `json:"memory_only"`
+		}{Events: events, MemoryOnly: a.events.db == nil}
+		if len(events) > eventFeedLimit {
+			result.Events = events[:eventFeedLimit]
+			last := result.Events[eventFeedLimit-1]
+			data, _ := json.Marshal(eventCursor{last.At.UnixNano(), last.Object, last.Kind})
+			result.Next = base64.RawURLEncoding.EncodeToString(data)
+		}
+		writeJSON(w, 200, result)
 		return
 	}
 	writeJSON(w, http.StatusOK, events)

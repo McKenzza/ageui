@@ -184,6 +184,8 @@
           <div class="operation-body">
             <code class="request">GET /api/events?node=host.example.org&amp;queue=batch.q&amp;from=1797498000&amp;to=1797502201</code>
             <p>Returns up to 500 recent events for the node and optional queue instance. Times are Unix seconds, from inclusive and to exclusive. Omit all parameters for the cluster feed.</p>
+            <code class="request">GET /api/events?view=search&amp;from=1797498000&amp;to=1797502201</code>
+            <p>Search pages contain up to 500 cluster events in <code>events</code>. Pass <code>next_cursor</code> as <code>cursor</code> with the same time range for older events. When <code>memory_only</code> is true, only the latest 500 events are retained.</p>
           </div>
         </details>
       </section>

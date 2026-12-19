@@ -482,6 +482,8 @@ export default {
   "eventInfo": "जानकारी",
   "eventWarning": "चेतावनी",
   "eventRecovery": "बहाली",
+  "eventsActive": "केवल सक्रिय समस्याएँ",
+  "eventsMemory": "मेमोरी में 500 तक घटनाएँ",
   "eventsGroup": "संबंधित इवेंट समूहित करें",
   "eventNodeUnreachable": "नोड तक पहुँच उपलब्ध नहीं है",
   "eventNodeReachable": "नोड फिर से उपलब्ध है",

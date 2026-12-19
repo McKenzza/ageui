@@ -482,6 +482,8 @@ export default {
   "eventInfo": "Информација",
   "eventWarning": "Упозорење",
   "eventRecovery": "Опоравак",
+  "eventsActive": "Само активни проблеми",
+  "eventsMemory": "До 500 догађаја у меморији",
   "eventsGroup": "Групиши повезане догађаје",
   "eventNodeUnreachable": "Čvor je nedostupan",
   "eventNodeReachable": "Čvor je ponovo dostupan",

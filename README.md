@@ -23,7 +23,11 @@ Type `?` for examples and press Tab to complete a prefix or value. Combine condi
 | `node:limited arch:lx-amd64` | Limited hosts by architecture. Other options include `node:up`, `node:down` and `node:free`. |
 | `ram:>85 swap:>0 la:>10 ram_total:>=1T` | RAM and swap utilization in percent, load average and total RAM. |
 | `gpu:>=2 versionOS:8` | Configured extra complexes. Use `extra.ram:` for a complex sharing a built-in name. |
-| `queue:gpu`, `filter:GPU`, `event:node-c03` | Search queues, find a saved filter or open the event feed filtered by object in the current calendar range. |
+| `queue:gpu`, `filter:GPU`, `event:node-c03` | Find a queue, a saved filter or events on a host. |
+| `event:error node:c03 days:30` | Host errors over 30 days. Other levels include `event:warning`, `event:info` and `event:recovery`. |
+| `event:slots queue:all.q`, `event:load`, `event:active` | Queue slot changes, load alarms and problems without a recovery in the loaded events. |
+
+Event search covers the last seven calendar days in your profile time zone. Use `days:N` to change the period. Select a result to expand the incident in the feed. Show more loads older records in batches of up to 500. Related transitions are grouped as pages arrive. Without a database only the latest 500 events are available.
 
 `free:` uses the largest free count on a single enabled queue instance, optionally restricted to an exact queue name. It subtracts used and reported reserved slots, excludes stale snapshots and does not guarantee scheduling. `mem_free` uses the reported value, falling back to `m_mem_free`. Missing metrics do not match comparisons.
 

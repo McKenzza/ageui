@@ -4,11 +4,11 @@ import { clearRecentViews, recentViews } from "./recent-views.js";
 import { allJobs, showJobDetails } from "./jobs.js";
 import { historyEndpoint } from "./history.js";
 import { completions, freeSlots, parseSearch, searchFields } from "./search-query.js";
-import { searchEventsByObject } from "./events.js";
+import { eventLabel, openSearchEvent, searchEventRows } from "./events.js";
 import { searchNodeInfo, searchCatalog, openCatalogResult } from "./cluster-views.js";
 import { memoryBytes } from "./memory-size.js";
 import { shortNode } from "./host-name.js";
-import { dateFormat } from "./time-zone.js";
+import { calendarDate, dateFormat, dayStart } from "./time-zone.js";
 import { t } from "./i18n.js";
 
 const trigger = document.querySelector("#open-search");
@@ -28,6 +28,7 @@ const suggestions = document.querySelector("#search-suggestions");
 const help = document.querySelector("#search-help");
 let selectedScope, query, nodeInfo, beforeHelp;
 let scope, fullRange, timer, request, page, historyMessage, target;
+let eventTimer, eventRequest, eventMessage, eventPage, eventCache;
 let options = [];
 let selected = -1;
 let localLimit;
@@ -63,6 +64,9 @@ async function refreshCatalog(kind) {
 }
 
 function cancelRequest() {
+  clearTimeout(eventTimer);
+  eventRequest?.abort();
+  eventRequest = undefined;
   clearTimeout(timer);
   request?.abort();
   request = undefined;
@@ -93,7 +97,91 @@ function search() {
     historyMessage = "historyLoading";
     timer = setTimeout(() => loadHistory(q), 300);
   }
+  prepareEvents();
   render();
+}
+
+function prepareEvents() {
+  eventPage = undefined;
+  eventMessage = "";
+  if (query.invalid || query.q === "?" || !(scope === "events" || (scope === "all" && query.q))) return;
+  const start = calendarDate();
+  const end = calendarDate();
+  start.setDate(start.getDate() - Number(query.events.days ?? 7) + 1);
+  end.setDate(end.getDate() + 1);
+  const params = new URLSearchParams({ view: "search", from: Math.max(0, dayStart(start)), to: dayStart(end) });
+  if (eventCache?.range === params.toString() && Date.now() - eventCache.time < 30000) {
+    eventPage = eventCache;
+    return;
+  }
+  eventMessage = "catalogLoading";
+  eventTimer = setTimeout(() => loadEventPage(params), 150);
+}
+
+async function loadEventPage(params, cursor) {
+  const controller = new AbortController();
+  eventRequest = controller;
+  eventMessage = "catalogLoading";
+  const range = params.toString();
+  if (cursor) params.set("cursor", cursor);
+  render();
+  try {
+    const response = await fetch("/api/events?" + params, {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
+    });
+    if (controller.signal.aborted) return;
+    if (response.status === 401) return location.replace("/login");
+    if (!response.ok) throw new Error();
+    const next = await response.json();
+    if (controller.signal.aborted) return;
+    if (cursor) next.events = eventPage.events.concat(next.events);
+    eventPage = eventCache = { ...next, range, time: cursor ? eventPage.time : Date.now() };
+    eventMessage = "";
+  } catch {
+    if (!controller.signal.aborted) eventMessage = "eventsLoadFailed";
+  } finally {
+    if (eventRequest === controller) {
+      eventRequest = undefined;
+      render();
+    }
+  }
+}
+
+function renderEventResults(limit, format, messages) {
+  if (eventMessage) messages.push(t("eventsTab") + " · " + t(eventMessage));
+  if (!eventPage) return;
+  const group = element("div", "", "search-group");
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", t("eventsTab"));
+  const days = new Intl.NumberFormat(document.documentElement.lang, { style: "unit", unit: "day" });
+  group.append(element("strong", t("eventsTab") + " · " + days.format(Number(query.events.days ?? 7))));
+  let count = 0;
+  for (const item of searchEventRows(eventPage.events, query.events, query.q)) {
+    if (++count > limit) break;
+    const row = option(group, "events/" + item.key, () => {
+      dialog.close();
+      openSearchEvent(item);
+    });
+    const { matched, target } = item;
+    const [icon, description] = eventLabel(matched);
+    const name = target.kind === "node" ? shortNode(target.name) : target.name;
+    row.append(icon, element("span", name), element("small", format.format(new Date(matched.at)) + " · " + description));
+  }
+  if (scope === "events" && eventPage.memory_only) messages.push(t("eventsMemory"));
+  if (count > limit || (eventPage.next_cursor && !eventRequest)) {
+    const more = option(group, "events/more", () => {
+      if (scope === "all") return changeScope("events");
+      localLimit += 20;
+      if (count > limit) { render(); select(limit, true); }
+      else loadEventPage(new URLSearchParams(eventPage.range), eventPage.next_cursor);
+    });
+    more.classList.add("search-more");
+    more.textContent = t("searchMore");
+  } else if (!count) {
+    if (scope === "events" && !eventMessage) messages.push(t("searchEmpty"));
+    return;
+  }
+  results.append(group);
 }
 
 async function loadHistory(q, cursor) {
@@ -318,7 +406,7 @@ function renderQuery() {
   const { complexes } = nodeInfo;
   if (input.value.trim() === "?") {
     const examples = ["job: status:running slots:>=8", "history: result:error days:7",
-      "node:down", "node: queue:all.q free:>=32 mem_free:>=256G cpu:<50", "queue:gpu", "filter:GPU", "event:node-c03"];
+      "node:down", "node: queue:all.q free:>=32 mem_free:>=256G cpu:<50", "queue:gpu", "filter:GPU", "event:active", "event:error node:c03 days:7", "event:slots queue:all.q", "event:load"];
     for (const example of examples) {
       const row = option(results, "example/" + example, () => setQuery(example));
       row.classList.add("search-example");
@@ -357,14 +445,6 @@ function render() {
   renderQuery();
   if (helpOpen) messages.push(t("searchGuide"));
   else if (query.invalid) messages.push(t("searchInvalid", { term: query.invalid.token }));
-  else if (scope === "events") {
-    const row = option(results, "events/" + q, () => {
-      dialog.close();
-      searchEventsByObject(query.q);
-    });
-    row.classList.add("search-example");
-    row.textContent = [t("eventsTab"), query.q].filter(Boolean).join(" → ");
-  }
   for (const kind of Object.keys(labels)) {
     if (blocked || !hasTerms || (scope !== "all" && scope !== kind)) continue;
     const history = kind === "history";
@@ -394,6 +474,7 @@ function render() {
     }
     results.append(group);
   }
+  if (!blocked) renderEventResults(limit, format, messages);
   if (!blocked) renderShortcuts(q, format);
   if (!blocked && scope === "nodes" && nodeInfo.stale && catalogs.get("nodes")) messages.push(t("searchStale"));
   if (scope === "favorites" || scope === "recent") {
@@ -439,6 +520,7 @@ dialog.addEventListener("close", () => {
   if (dialog.open) return;
   cancelRequest();
   page = undefined;
+  eventCache = eventPage = undefined;
   options = [];
   results.replaceChildren();
   target = undefined;

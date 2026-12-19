@@ -66,6 +66,8 @@ The node status response includes optional `extra_resources` when `--node-extra-
 
 `GET /api/events` returns the latest 500 cluster events, newest first. For execution reports use `GET /api/events?node=host.example.org&queue=batch.q&from=1797498000&to=1797502201`. Specify the exact node name and a half-open interval in Unix seconds. Optionally pass the queue name without the host suffix. Filtering by node and queue instance happens before limiting the database results. Without a database only the latest 500 in-memory events are available.
 
+`GET /api/events?view=search&from=1797498000&to=1797502201` returns up to 500 cluster events in the Unix seconds interval `[from, to)`. The response contains `events`, `memory_only` and an optional `next_cursor`. Pass it as `cursor` with the same window. With `memory_only=true` only the latest 500 events are available.
+
 Node metric samples include `swap_used_bytes` and `swap_total_bytes` when reported by Grid Engine.
 
 When a queue enters state `a`, `A` or `u`, or for `node_unreachable` and `node_missing`, `context` contains available node measurements. The `jobs` count includes distinct running and suspended job IDs on this node from the `qstat` snapshot at `jobs_at` (Unix seconds). Array elements with the same ID count once. Missing, failed or older than one minute snapshots omit the count. Older events may lack `context`.

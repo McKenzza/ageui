@@ -482,6 +482,8 @@ export default {
   "eventInfo": "Информация",
   "eventWarning": "Предупреждение",
   "eventRecovery": "Восстановление",
+  "eventsActive": "Только активные проблемы",
+  "eventsMemory": "В памяти до 500 событий",
   "eventsGroup": "Объединять связанные события",
   "eventNodeUnreachable": "Узел недоступен",
   "eventNodeReachable": "Узел снова доступен",

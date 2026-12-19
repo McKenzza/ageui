@@ -2,6 +2,7 @@ import { memoryBytes } from "./memory-size.js";
 import { nodeAvailability, queueName } from "./node-cards.js";
 
 const prefixes = { job: "jobs", history: "history", filter: "filters", event: "events" };
+const eventModes = ["error", "warning", "recovery", "info", "slots", "load", "active"];
 const states = ["running", "pending", "held", "suspended", "error", "unknown", "deleting"];
 const nodeStates = ["free", "up", "limited", "down"];
 const aliases = { eqw: "error", qw: "pending", r: "running", hqw: "held" };
@@ -21,6 +22,7 @@ export function completions(text, complexes, nodes, queues) {
   }
   let choices;
   switch (key) {
+    case "event": choices = eventModes; break;
     case "status": choices = states; break;
     case "result": choices = ["error", "success"]; break;
     case "node": choices = [...nodeStates, ...nodes.map(node => node.name)]; break;
@@ -93,6 +95,7 @@ export function parseSearch(text, selected, complexes, stale) {
   const words = [];
   const checks = [];
   const history = {};
+  const events = {};
   const tokens = text.trim().split(/\s+/).filter(Boolean);
   for (const [index, token] of tokens.entries()) {
     const match = /^([\w.-]+):(.*)$/.exec(token);
@@ -103,7 +106,7 @@ export function parseSearch(text, selected, complexes, stale) {
   const has = key => fields.some(f => f.key === key);
   const job = has("status") || has("slots");
   const node = fields.some(f => resources.includes(f.key) || !builtins.includes(f.key));
-  const scope = explicit ? prefixes[explicit.key] : has("result") || has("days") ? "history"
+  const scope = explicit ? prefixes[explicit.key] : selected === "events" ? selected : has("result") || has("days") ? "history"
     : job ? "jobs" : node ? "nodes"
     : has("node") ? "nodes" : has("queue") ? "queues" : selected;
   const queue = fields.find(f => f.key === "queue")?.value;
@@ -113,12 +116,14 @@ export function parseSearch(text, selected, complexes, stale) {
     if (key === "queue" && fields.filter(f => f.key === key).length > 1) invalid = field;
     if (Object.hasOwn(prefixes, key)) {
       if (field !== explicit) invalid = field;
-      if (value) words.unshift(value);
-    } else if (scope === "history") {
-      if (!value || Object.hasOwn(history, key) ||
-          !(key === "queue" || key === "node" || (key === "result" && ["error", "success"].includes(value)) ||
+      if (key === "event" && eventModes.includes(value)) events.mode = value;
+      else if (value) words.unshift(value);
+    } else if (scope === "history" || scope === "events") {
+      const filters = scope === "events" ? events : history;
+      if (!value || Object.hasOwn(filters, key) ||
+          !(key === "queue" || key === "node" || (scope === "history" && key === "result" && ["error", "success"].includes(value)) ||
             (key === "days" && /^\d+$/.test(value) && +value > 0 && +value <= 36500))) invalid = field;
-      else history[key] = value;
+      else filters[key] = value;
     } else if (scope === "jobs" && key === "status") {
       const status = Object.hasOwn(aliases, value) ? aliases[value] : value;
       if (!states.includes(status)) invalid = field;
@@ -156,5 +161,5 @@ export function parseSearch(text, selected, complexes, stale) {
     }
   }
   const q = fields.length ? words.join(" ") : text.trim();
-  return { scope, q, fields, tokens, history, queue, invalid, matches: item => checks.every(check => check(item)) };
+  return { scope, q, fields, tokens, history, events, queue, invalid, matches: item => checks.every(check => check(item)) };
 }
