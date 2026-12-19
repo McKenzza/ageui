@@ -10,6 +10,7 @@ export default {
   "searchClearRecent": "Очистить недавние",
   "searchRecentShort": "Недавние",
   "searchFiltersShort": "Фильтры",
+  "problemHint": "CPU или RAM ≥ 90% · Состояния очередей · Ошибки задач · Ожидание ≥ 1 ч",
   "searchSimilar": "Похожие результаты",
   "pinnedQueries": "Закрепленные запросы",
   "recentQueries": "Недавние запросы",

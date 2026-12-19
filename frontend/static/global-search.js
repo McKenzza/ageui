@@ -1,10 +1,11 @@
 import { isFavorite } from "./favorites.js";
 import { savedFilters } from "./filter-sets.js";
 import { clearRecentViews, recentViews } from "./recent-views.js";
-import { allJobs, showJobDetails } from "./jobs.js";
+import { queueStatus } from "./node-cards.js";
+import { jobsError, allJobs, showJobDetails } from "./jobs.js";
 import { historyEndpoint } from "./history.js";
 import { recentQueries, pinnedQueries, rememberQuery, isPinnedQuery, toggleQuery } from "./search-memory.js";
-import { similarNames, completions, freeSlots, parseSearch, searchFields } from "./search-query.js";
+import { problemResults, similarNames, completions, freeSlots, parseSearch, searchFields } from "./search-query.js";
 import { loadEvents, eventLabel, openSearchEvent, searchEventRows } from "./events.js";
 import { loadCatalog, searchNodeInfo, searchCatalog, openCatalogResult } from "./cluster-views.js";
 import { memoryBytes } from "./memory-size.js";
@@ -376,7 +377,7 @@ function pinned(kind, item) {
   return (kind === "nodes" || kind === "queues") && isFavorite(kind === "nodes" ? "node" : "queue", item.name);
 }
 
-function objectRow(group, kind, item, format, cursor) {
+function objectRow(group, kind, item, format, cursor, problem) {
   const history = kind === "history";
   const jobs = history || kind === "jobs";
   const key = kind + "/" + (jobs ? [item.id, item.submission_time, item.task_number].join("/") : item.name);
@@ -398,6 +399,11 @@ function objectRow(group, kind, item, format, cursor) {
   }
   const icon = element("span", "", "semantic-icon icon-" + (pinned(kind, item) ? "star" : icons[kind]));
   icon.setAttribute("aria-hidden", "true");
+  if (problem) {
+    icon.className = "event-indicator semantic-icon " + (problem.error ? "icon-times-circle" : "icon-exclamation-triangle");
+    icon.dataset.level = problem.error ? "error" : "warning";
+    info = problem.reason;
+  }
   const name = element("span", title);
   name.title = title;
   row.classList.add("search-copyable");
@@ -556,7 +562,8 @@ function renderQuery() {
   if (scope === "actions") return renderActions();
   const { complexes } = nodeInfo;
   if (input.value.trim() === "?") {
-    const examples = [">", "job: status:running slots:>=8", "history: result:error days:7",
+    const examples = [">", "problem:", "problem:cpu", "problem:ram", "problem:queue", "problem:jobs", "problem:waiting",
+      "job: status:running slots:>=8", "history: result:error days:7",
       "node:down", "node: queue:all.q free:>=32 mem_free:>=256G cpu:<50", "queue:gpu", "filter:GPU", "event:active", "event:error node:c03 days:7", "event:slots queue:all.q", "event:load"];
     for (const example of examples) {
       const row = option(results, "example/" + example, () => setQuery(example));
@@ -572,6 +579,53 @@ function renderQuery() {
   for (const value of choices.slice(0, 5)) {
     suggestions.append(queryButton(value, () => setQuery(input.value.replace(/[^\s]+$/, () => value))));
   }
+}
+
+function renderProblems(format, messages) {
+  const mode = query.problem;
+  const needsNodes = !mode || ["cpu", "ram", "queue"].includes(mode);
+  const needsJobs = !mode || ["jobs", "waiting"].includes(mode);
+  const nodes = catalogs.get("nodes");
+  if (needsNodes && !nodes) messages.push(t("nodesTab") + " · " + t(nodes === null ? "catalogUnavailable" : "catalogLoading"));
+  else if (needsNodes && nodeInfo.stale) messages.push(t("nodesTab") + " · " + t("queueResourceStale"));
+  if (needsJobs && jobsError) messages.push(t(jobsError));
+  const groups = problemResults(mode, jobsError ? [] : allJobs, nodeInfo.stale ? [] : nodes ?? [], catalogs.get("queues") ?? []);
+  const language = document.documentElement.lang;
+  const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
+  const minutes = new Intl.NumberFormat(language, { style: "unit", unit: "minute", unitDisplay: "short" });
+  const term = query.q.toLowerCase();
+  for (const [kind, entries] of Object.entries(groups)) {
+    const matches = term ? entries.filter(({ item, instances }) =>
+      [item.name, item.id, item.queue, item.node].some(value => value != null && String(value).toLowerCase().includes(term)) ||
+      instances?.some(instance => instance.host.toLowerCase().includes(term))) : entries;
+    if (!matches.length) continue;
+    const group = element("div", "", "search-group");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", t(labels[kind]));
+    group.append(element("strong", t(labels[kind]) + " · " + matches.length));
+    for (const problem of matches.slice(0, localLimit)) {
+      let error = problem.error;
+      let reason = t("error");
+      if (problem.minutes) reason = t("pending") + " · " + minutes.format(problem.minutes);
+      if (problem.metrics) reason = problem.metrics.map(([name, value]) => name + " " + percent.format(value / 100)).join(" · ");
+      if (problem.instances) {
+        const instance = problem.instances.find(i => i.host.toLowerCase().includes(term)) ?? problem.instances[0];
+        const { host, state } = instance;
+        error = instance.error;
+        reason = shortNode(host) + " · " + state + " · " + queueStatus(state);
+        if (problem.instances.length > 1) reason += " +" + (problem.instances.length - 1);
+      }
+      objectRow(group, kind, problem.item, format, undefined, { reason, error });
+    }
+    if (matches.length > localLimit) {
+      const more = option(group, kind + "/more", () => { localLimit += 20; render(); });
+      more.textContent = t("searchMore");
+      more.classList.add("search-more");
+    }
+    results.append(group);
+  }
+  if (!messages.length && !options.length) messages.push(t("searchEmpty"));
+  messages.push(t("problemHint"));
 }
 
 function render() {
@@ -604,6 +658,7 @@ function render() {
   renderQuery();
   if (helpOpen) messages.push(t("searchGuide"));
   else if (query.invalid) messages.push(t("searchInvalid", { term: query.invalid.token }));
+  if (!blocked && scope === "problems") renderProblems(format, messages);
   for (const kind of Object.keys(labels)) {
     if (blocked || !hasTerms || (scope !== "all" && scope !== kind)) continue;
     const history = kind === "history";

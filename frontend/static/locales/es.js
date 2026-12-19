@@ -10,6 +10,7 @@ export default {
   "searchClearRecent": "Borrar recientes",
   "searchRecentShort": "Recientes",
   "searchFiltersShort": "Filtros",
+  "problemHint": "CPU o RAM ≥ 90% · Estados de colas · Errores de tareas · Espera ≥ 1 h",
   "searchSimilar": "Resultados similares",
   "pinnedQueries": "Búsquedas fijadas",
   "recentQueries": "Búsquedas recientes",

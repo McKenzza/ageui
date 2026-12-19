@@ -32,6 +32,12 @@ Type `?` for examples and press Tab to complete a prefix or value. Combine condi
 | `queue:gpu`, `filter:GPU`, `event:node-c03` | Find a queue, a saved filter or events on a host. |
 | `event:error node:c03 days:30` | Host errors over 30 days. Other levels include `event:warning`, `event:info` and `event:recovery`. |
 | `event:slots queue:all.q`, `event:load`, `event:active` | Queue slot changes, load alarms and problems without a recovery in the loaded events. |
+| `problem:` | Group current diagnostics by active jobs, nodes and queues. Select a result to inspect its details. |
+| `problem:cpu`, `problem:ram` | Nodes at or above 90% CPU or RAM usage in the latest available snapshot. |
+| `problem:queue`, `problem:queue node-c03` | Queues with non-normal instance states, including administrative disables. Optionally narrow by queue or host name. |
+| `problem:jobs`, `problem:waiting` | Your active jobs in error or pending for at least one hour since submission. Waiting excludes held and deleting jobs and jobs with no known submission time. |
+
+Diagnostics skip stale or unavailable snapshots and flag missing data. They use the current lists without querying accounting history.
 
 Event search covers the last seven calendar days in your profile time zone. Use `days:N` to change the period. Select a result to expand the incident in the feed. Show more loads older records in batches of up to 500. Related transitions are grouped as pages arrive. Without a database only the latest 500 events are available.
 

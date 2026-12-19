@@ -10,6 +10,7 @@ export default {
   "searchClearRecent": "हाल के दृश्य हटाएँ",
   "searchRecentShort": "हाल के",
   "searchFiltersShort": "फ़िल्टर",
+  "problemHint": "CPU या RAM ≥ 90% · कतार की स्थिति · कार्य त्रुटियाँ · प्रतीक्षा ≥ 1 घंटा",
   "searchSimilar": "मिलते-जुलते परिणाम",
   "pinnedQueries": "पिन की गई खोजें",
   "recentQueries": "हाल की खोजें",

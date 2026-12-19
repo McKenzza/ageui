@@ -10,6 +10,7 @@ export default {
   "searchClearRecent": "Clear recent views",
   "searchRecentShort": "Recent",
   "searchFiltersShort": "Filters",
+  "problemHint": "CPU or RAM ≥ 90% · Queue states · Job errors · Pending ≥ 1 h",
   "searchSimilar": "Similar results",
   "pinnedQueries": "Pinned searches",
   "recentQueries": "Recent searches",

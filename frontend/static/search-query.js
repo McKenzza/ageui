@@ -1,7 +1,9 @@
+import { usageLevel } from "./usage-meter.js";
 import { memoryBytes } from "./memory-size.js";
 import { nodeAvailability, queueName } from "./node-cards.js";
 
-const prefixes = { job: "jobs", history: "history", filter: "filters", event: "events" };
+const prefixes = { job: "jobs", history: "history", filter: "filters", event: "events", problem: "problems" };
+const problemModes = ["cpu", "ram", "queue", "jobs", "waiting"];
 const eventModes = ["error", "warning", "recovery", "info", "slots", "load", "active"];
 const states = ["running", "pending", "held", "suspended", "error", "unknown", "deleting"];
 const nodeStates = ["free", "up", "limited", "down"];
@@ -22,6 +24,7 @@ export function completions(text, complexes, nodes, queues) {
   }
   let choices;
   switch (key) {
+    case "problem": choices = problemModes; break;
     case "event": choices = eventModes; break;
     case "status": choices = states; break;
     case "result": choices = ["error", "success"]; break;
@@ -119,7 +122,9 @@ export function parseSearch(text, selected, complexes, stale) {
     if (key === "queue" && fields.filter(f => f.key === key).length > 1) invalid = field;
     if (Object.hasOwn(prefixes, key)) {
       if (field !== explicit) invalid = field;
-      if (key === "event" && eventModes.includes(value)) events.mode = value;
+      if (key === "problem") {
+        if (value && !problemModes.includes(value)) invalid = field;
+      } else if (key === "event" && eventModes.includes(value)) events.mode = value;
       else if (value) words.unshift(value);
     } else if (scope === "history" || scope === "events") {
       const filters = scope === "events" ? events : history;
@@ -164,7 +169,7 @@ export function parseSearch(text, selected, complexes, stale) {
     }
   }
   const q = fields.length ? words.join(" ") : text.trim();
-  return { scope, q, fields, tokens, history, events, queue, invalid, matches: item => checks.every(check => check(item)) };
+  return { scope, q, fields, tokens, history, events, queue, problem: explicit?.value, invalid, matches: item => checks.every(check => check(item)) };
 }
 
 const latin = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
@@ -226,4 +231,51 @@ export function similarNames(items, term, names, protectNumbers = false) {
     if (best <= limit) buckets[best].push(item);
   }
   return buckets.flat();
+}
+
+// Use the same high-usage boundary as the meters on node cards.
+export function problemResults(mode, jobs, nodes, queues, now = Date.now() / 1000) {
+  const results = { jobs: [], nodes: [], queues: [] };
+  if (!mode || mode === "jobs" || mode === "waiting") {
+    for (const item of jobs) {
+      if (item.status === "error" && mode !== "waiting") {
+        results.jobs.push({ item, error: true });
+      } else if (mode !== "jobs" && item.status === "pending" && !item.on_hold && !item.user_hold &&
+          !item.deleting && item.submitted_at > 0 && now - item.submitted_at >= 3600) {
+        results.jobs.push({ item, minutes: Math.floor((now - item.submitted_at) / 60) });
+      }
+    }
+    results.jobs.sort((a, b) => (b.minutes ?? Number.MAX_SAFE_INTEGER) - (a.minutes ?? Number.MAX_SAFE_INTEGER));
+  }
+  if (!mode || mode === "cpu" || mode === "ram") {
+    const high = value => Number.isFinite(value) && usageLevel(value / 100) === "high";
+    for (const item of nodes) {
+      const cpu = item.cpu_percent;
+      const ram = percent(item.memory_used, item.memory_total);
+      const metrics = [];
+      if (mode !== "ram" && high(cpu)) metrics.push(["CPU", cpu]);
+      if (mode !== "cpu" && high(ram)) metrics.push(["RAM", ram]);
+      if (metrics.length) results.nodes.push({ item, metrics });
+    }
+  }
+  if (!mode || mode === "queue") {
+    const catalog = new Map(queues.map(queue => [queue.name, queue]));
+    const affected = new Map();
+    for (const node of nodes) {
+      for (const queue of node.queues) {
+        if (!queue.state || queue.state === "-") continue;
+        const name = queueName(queue);
+        if (!affected.has(name)) affected.set(name, { item: catalog.get(name) ?? { name }, instances: [] });
+        const problem = affected.get(name);
+        const error = /[Eu]/.test(queue.state);
+        problem.instances.push({ host: node.name, state: queue.state, error });
+        if (error) problem.error = true;
+      }
+    }
+    results.queues = [...affected.values()];
+    for (const problem of results.queues) {
+      problem.instances.sort((a, b) => Number(b.error) - Number(a.error));
+    }
+  }
+  return results;
 }

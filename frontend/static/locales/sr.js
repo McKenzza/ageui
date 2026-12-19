@@ -10,6 +10,7 @@ export default {
   "searchClearRecent": "Обриши недавне прегледе",
   "searchRecentShort": "Недавно",
   "searchFiltersShort": "Филтери",
+  "problemHint": "CPU ili RAM ≥ 90% · Stanja redova · Greške poslova · Čekanje ≥ 1 h",
   "searchSimilar": "Slični rezultati",
   "pinnedQueries": "Zakačene pretrage",
   "recentQueries": "Nedavne pretrage",

@@ -358,6 +358,7 @@ for (const button of statusButtons) {
 
 const error = document.querySelector("#request-error");
 let errorKey = "";
+export { errorKey as jobsError };
 
 function showError(key) {
   errorKey = key;
@@ -546,6 +547,7 @@ async function loadJobs(manual) {
     if (!queueCatalogLoaded) void loadQueueCatalog();
   } catch {
     showError("loadFailed");
+    document.dispatchEvent(new Event("jobsupdated"));
   } finally {
     refreshing = false;
     updateRefreshButton();

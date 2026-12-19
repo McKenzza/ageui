@@ -107,7 +107,7 @@ window.fetch = async (input, options) => {
       return Response.json([
         { id: 33, name: "waiting job", status: firstJobHeld ? "held" : "pending", slots: 4, user_hold: firstJobHeld },
         { id: 34, name: "unknown wait " + gridText, status: "pending", slots: 2, user_hold: false },
-        { id: 35, name: "memory wait", status: "pending", slots: 1, user_hold: false },
+        { id: 35, name: "memory wait", status: "pending", submitted_at: Math.floor(Date.now()/1000) - 7200, slots: 1, user_hold: false },
         { id: 36, name: "running in compute", status: "running", on_hold: true, slots: 2, queue: "compute.q", node: "node1.example.org" },
         { id: 37, name: "suspended in batch", status: "suspended", slots: 1, queue: "batch.q", node: "node2.example.org" },
         ...(lastJobCancelled ? [] : [{ id: 38, name: "render error", status: "error", slots: 1, queue: "render.q", node: "node3.example.org" }]),
@@ -452,6 +452,26 @@ window.addEventListener("load", async () => {
       get("#open-search").click();
       type("node:");
       await waitFor(() => keys().length === 3, "missing nodes");
+      expect("problem:jobs", "jobs/38//");
+      expect("problem:waiting", "jobs/35//");
+      expect("problem:queue compute", "queues/compute.q");
+      assert(get("#search-results small").textContent.includes("du"), "queue state missing");
+      expect("problem:", "jobs/38//,jobs/35//,queues/compute.q,queues/draining.q,queues/render.q");
+      expect("problem:cpu", "");
+      expect("problem:ram", "");
+      expect("problem:unknown", "");
+      assert(get("#search-tokens .invalid"), "unknown diagnosis accepted");
+      const { problemResults } = await import("/search-query.js");
+      const hot = { name: "hot", cpu_percent: 90, memory_used: "9G", memory_total: "10G",
+        queues: [{name:"test.q@hot", state:"a"}] };
+      const cool = { name: "cool", cpu_percent: 89.99, memory_used: "8G", memory_total: "10G",
+        queues: [{name:"test.q@cool", state:"E"}, {name:"good.q", state:""}] };
+      const jobs = [{status:"pending", submitted_at:100}, {status:"pending", submitted_at:101},
+        {status:"pending", submitted_at:100, on_hold:true}, {status:"pending", submitted_at:100, deleting:true}];
+      const diag = problemResults("", jobs, [hot,cool], [], 3700);
+      assert(diag.jobs.length === 1 && diag.jobs[0].minutes === 60, "waiting threshold");
+      assert(diag.nodes.length === 1 && diag.nodes[0].metrics.length === 2, "usage thresholds");
+      assert(diag.queues.length === 1 && diag.queues[0].instances.length === 2 && diag.queues[0].instances[0].state === "E", "queue grouping");
       expect("node:ndoe1", "nodes/node1.example.org");
       expect("node:node9", "");
       expect("job:memroy", "jobs/35//");
