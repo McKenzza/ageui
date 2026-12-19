@@ -7,7 +7,14 @@ export function bindFilterReset(button, reset) {
   button.addEventListener("click", () => {
     if (button.getAttribute("aria-disabled") === "false") reset();
   });
-  return active => button.setAttribute("aria-disabled", String(!active));
+  return active => {
+    button.toggleAttribute("data-has-filters", active);
+    syncResetButton(button);
+  };
+}
+
+export function syncResetButton(button) {
+  button.setAttribute("aria-disabled", String(!button.matches("[data-has-filters], [data-has-set]")));
 }
 
 export function bindFilterSearch(input, onChange) {

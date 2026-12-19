@@ -739,6 +739,22 @@ window.addEventListener("load", async () => {
           assert(item && !item.querySelector("b"), "new filter missing or markup rendered");
           item.click();
           assert(field.value === scope, "search did not apply " + scope);
+          const bookmark = get('[aria-controls="' + menu.id + '"]');
+          const eraser = bookmark.nextElementSibling;
+          assert(bookmark.querySelector("svg path") && bookmark.hasAttribute("data-filter-active"), "missing active bookmark " + scope);
+          eraser.click();
+          await Promise.resolve();
+          assert(!field.value && !bookmark.hasAttribute("data-filter-active"), "eraser kept saved filter " + scope);
+          if (scope === "history") assert(get('#history-calendar [data-calendar-preset="days30"]').getAttribute("aria-pressed") === "true", "saved dates not reset");
+          if (scope === "nodes") assert(get("#node-sort-by").value === "name", "saved sort not reset");
+          open();
+          assert(row().firstChild.getAttribute("aria-pressed") === "true", "reset removed default " + scope);
+          row().children[1].click();
+          assert(field.value === scope, "filter lost after reset " + scope);
+          open();
+          row().children[1].click();
+          await Promise.resolve();
+          assert(!field.value && !bookmark.hasAttribute("data-filter-active"), "filter toggle failed " + scope);
         } else {
           assert(field.value === scope, "missing default " + scope);
           if (scope === "nodes") {
@@ -774,6 +790,22 @@ window.addEventListener("load", async () => {
           submit();
           await waitFor(() => !menu.hasAttribute("aria-busy") && !row(), "delete failed");
           menu.hidePopover();
+          if (scope === "nodes") {
+            const clear = get("#reset-node-filters");
+            clear.click();
+            get("#node-sort-order").value = "desc";
+            get("#node-sort-order").dispatchEvent(new Event("change", { bubbles: true }));
+            open();
+            submit();
+            menu.querySelector("input").value = "Sort only";
+            submit();
+            await waitFor(row, "sort-only set not saved");
+            menu.hidePopover();
+            assert(clear.getAttribute("aria-disabled") === "false", "sort-only reset disabled");
+            clear.click();
+            await Promise.resolve();
+            assert(get("#node-sort-order").value === "asc" && clear.getAttribute("aria-disabled") === "true", "sort-only reset failed");
+          }
         }
       }
       if (!reload) {
@@ -852,6 +884,8 @@ window.addEventListener("load", async () => {
       only.click();
       get(".node-card-select").click();
       get("#node-name-toggle").click();
+      const selectedLabel = get("#node-name-menu input:checked").parentElement;
+      assert(selectedLabel.textContent === "node2" && selectedLabel.title === "node2.example.org", "node picker label not shortened");
       assert(checked() === 1 && get("#node-name-menu input:checked").value === "node2.example.org", "node picker out of sync");
       get("#node-events").click();
       await waitFor(() => document.querySelector("#events-feed details"), "selected node events missing");

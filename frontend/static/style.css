@@ -1907,8 +1907,8 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .favorite-error { color: var(--error-text); }
 
 .filter-set-actions { display: flex; align-items: center; gap: .35rem; justify-self: end; }
-.filter-bookmark .semantic-icon::before { content: "\f02e"; }
-.filter-bookmark:not([data-filter-active]) .semantic-icon::before { content: "\f097"; }
+.filter-bookmark svg { width: 1.1rem; height: 1.1rem; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; fill: none; }
+.filter-bookmark[data-filter-active] svg { fill: currentColor; }
 .filter-bookmark[data-filter-active] { color: var(--utilization-history-line); background: var(--selected); }
 .filter-sets {
   position: fixed;

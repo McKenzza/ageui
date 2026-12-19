@@ -1,3 +1,4 @@
+import { syncResetButton } from "./filter-picker.js";
 import { profile } from "./time-zone.js";
 import { readFilter, saveFilter, saveSelection } from "./filter-state.js";
 import { t } from "./i18n.js";
@@ -70,8 +71,11 @@ export function mountFilterSets(scope, anchor, fields, refresh = () => {}, reset
   trigger.type = "button";
   trigger.popoverTargetElement = menu;
   trigger.setAttribute("aria-controls", menu.id);
-  const icon = document.createElement("span");
-  icon.className = "semantic-icon";
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  const path = document.createElementNS(icon.namespaceURI, "path");
+  path.setAttribute("d", "M5 3H19V21L12 16L5 21Z");
+  icon.append(path);
   icon.setAttribute("aria-hidden", "true");
   trigger.append(icon);
   const actions = document.createElement("div");
@@ -81,8 +85,9 @@ export function mountFilterSets(scope, anchor, fields, refresh = () => {}, reset
     actions.append(trigger, button(t("resetFilters"), reset, ""));
     const clear = actions.lastChild;
     clear.className = "icon-button filter-reset";
-    const eraser = icon.cloneNode();
-    eraser.classList.add("icon-eraser");
+    const eraser = document.createElement("span");
+    eraser.className = "semantic-icon icon-eraser";
+    eraser.setAttribute("aria-hidden", "true");
     clear.append(eraser);
     document.addEventListener("languagechange", () => {
       clear.title = t("resetFilters");
@@ -96,8 +101,12 @@ export function mountFilterSets(scope, anchor, fields, refresh = () => {}, reset
   const panel = actions.closest(".cluster-view");
   const entries = Object.entries(fields);
   const snapshot = () => Object.fromEntries(entries.map(([name, binding]) => [name, binding.read()]));
+  const clearButton = reset ? actions.lastChild : anchor;
+  const boundReset = clearButton.hasAttribute("aria-disabled");
+  let cleared = readFilter(key) === "reset";
   let last;
   function active() {
+    if (cleared) return;
     const current = snapshot();
     const matches = item => entries.every(([name]) => {
       const values = item.values[name];
@@ -108,10 +117,31 @@ export function mountFilterSets(scope, anchor, fields, refresh = () => {}, reset
   function sync() {
     const item = collection.items.length ? active() : undefined;
     trigger.toggleAttribute("data-filter-active", !!item);
+    if (boundReset) {
+      clearButton.toggleAttribute("data-has-set", !!item);
+      syncResetButton(clearButton);
+    }
     trigger.title = t("savedFilters") + (item ? " · " + item.name : "");
     trigger.setAttribute("aria-label", trigger.title);
   }
+  function markApplied() {
+    cleared = false;
+    saveFilter(key, "1");
+  }
+  clearButton.addEventListener("click", () => {
+    if (clearButton.getAttribute("aria-disabled") === "true") return;
+    if (active()) {
+      fields.sort?.write(["name"]);
+      fields.order?.write(["asc"]);
+    }
+    // A reset may still match an empty or display-only set. Keep it deselected.
+    cleared = true;
+    last = undefined;
+    saveFilter(key, "reset");
+    queueMicrotask(sync);
+  }, true);
   function apply(item) {
+    markApplied();
     for (const [name, binding] of entries) {
       if (Array.isArray(item.values[name])) binding.write(item.values[name]);
     }
@@ -135,7 +165,7 @@ export function mountFilterSets(scope, anchor, fields, refresh = () => {}, reset
   function error(key) {
     menu.querySelector('[role="alert"]').textContent = t(key);
   }
-  async function save(items) {
+  async function save(items, savedSnapshot = false) {
     if (busy) return;
     const data = JSON.stringify(items);
     const encoder = new TextEncoder();
@@ -159,6 +189,7 @@ export function mountFilterSets(scope, anchor, fields, refresh = () => {}, reset
         if (local().revision !== collection.revision) return error("filterConflict");
         localStorage.setItem(key, JSON.stringify(next));
       }
+      if (savedSnapshot) markApplied();
       collection = next;
       sync();
       render();
@@ -195,7 +226,7 @@ export function mountFilterSets(scope, anchor, fields, refresh = () => {}, reset
       input.value = item?.name ?? "";
       const submit = () => {
         if (edit === "filterDelete") return save(items.filter(entry => entry !== item));
-        if (edit === "filterUpdate") return save(items.map(entry => entry === item ? { ...item, values: snapshot() } : entry));
+        if (edit === "filterUpdate") return save(items.map(entry => entry === item ? { ...item, values: snapshot() } : entry), true);
         const name = input.value.trim();
         if (!name || items.some(entry => entry !== item && entry.name.toLowerCase() === name.toLowerCase())) {
           error("filterDuplicate");
@@ -203,7 +234,7 @@ export function mountFilterSets(scope, anchor, fields, refresh = () => {}, reset
         }
         const next = item ? items.map(entry => entry === item ? { ...entry, name } : entry)
           : [...items, { name, values: snapshot() }];
-        save(next);
+        save(next, !item);
       };
       if (edit === "filterAdd" || edit === "filterRename") {
         input.addEventListener("keydown", event => {
@@ -228,11 +259,13 @@ export function mountFilterSets(scope, anchor, fields, refresh = () => {}, reset
         save(items.map(other => ({ ...other, default: other === entry && !entry.default }))), entry.default ? "★" : "☆");
       star.setAttribute("aria-pressed", String(!!entry.default));
       const use = button(entry.name, () => {
-        apply(entry);
+        if (entry === active()) clearButton.click();
+        else apply(entry);
         menu.hidePopover();
         trigger.focus();
       });
       use.setAttribute("aria-pressed", String(entry === current));
+      if (entry === current) use.title = t("resetFilters") + " · " + entry.name;
       const more = button(t("filterManage") + " · " + entry.name, () => render("filterManage", i), "⋮");
       row.append(star, use, more);
       menu.append(row);
@@ -261,7 +294,7 @@ export function mountFilterSets(scope, anchor, fields, refresh = () => {}, reset
   document.addEventListener("languagechange", sync);
   // Preserve session filters, including an explicit reset, across reloads.
   const restoresSession = scope !== "reports" && scope !== "events";
-  if (available && (!restoresSession || !readFilter(key))) {
+  if (available && !cleared && (!restoresSession || !readFilter(key))) {
     const initial = collection.items.find(item => item.default);
     if (initial) apply(initial);
     if (restoresSession) saveFilter(key, "1");

@@ -256,8 +256,15 @@ function historyRequestParams() {
 }
 
 const updateHistoryReset = bindFilterReset(document.querySelector("#history-clear-filters"), () => {
+  const named = document.querySelector("#history-clear-filters").hasAttribute("data-has-set");
   filtersForm.reset();
-  applyHistoryFilters();
+  if (named) {
+    limit.value = "20";
+    storeHistoryFilters();
+    dateRange.setRange({ preset: "days30" });
+  } else {
+    applyHistoryFilters();
+  }
 });
 
 function syncHistoryReset() {
