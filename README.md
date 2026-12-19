@@ -36,8 +36,14 @@ Type `?` for examples and press Tab to complete a prefix or value. Combine condi
 | `problem:cpu`, `problem:ram` | Nodes at or above 90% CPU or RAM usage in the latest available snapshot. |
 | `problem:queue`, `problem:queue node-c03` | Queues with non-normal instance states, including administrative disables. Optionally narrow by queue or host name. |
 | `problem:jobs`, `problem:waiting` | Your active jobs in error or pending for at least one hour since submission. Waiting excludes held and deleting jobs and jobs with no known submission time. |
+| `problem:swap`, `problem:load` | At least 90% swap used or LA at least equal to the logical processor count. |
+| `problem:offline`, `problem:slots` | A queue instance reports `u`, or all enabled instances have known slot counts and no free slots after reservations. |
+| `problem:held`, `problem:failed days:7` | Your held jobs or jobs that failed during the specified period (seven days by default). |
+| `node:node-c*`, `node:node-c[01-10]` | Name wildcard or inclusive numeric range with zero padding. |
+| `cpu:70..90`, `slots:4..16 !status:running` | Inclusive bounds. The second query excludes running jobs. |
+| `queue:all.q,gpu.q`, `problem:cpu queue:all.q` | Multiple queues or CPU checks restricted to hosts serving a queue. |
 
-Diagnostics skip stale or unavailable snapshots and flag missing data. They use the current lists without querying accounting history.
+Open **Diagnostic thresholds** in `problem:` results to adjust CPU, RAM, swap, load per logical processor and waiting time in minutes. These settings apply to search only and persist in this browser per cluster and user. Name wildcards and lists apply to live snapshots. Diagnostics skip stale snapshots and flag missing data. Only an explicit `problem:failed` query searches completed jobs.
 
 Event search covers the last seven calendar days in your profile time zone. Use `days:N` to change the period. Select a result to expand the incident in the feed. Show more loads older records in batches of up to 500. Related transitions are grouped as pages arrive. Without a database only the latest 500 events are available.
 

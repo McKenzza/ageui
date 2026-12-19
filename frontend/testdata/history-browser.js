@@ -456,9 +456,26 @@ window.addEventListener("load", async () => {
       expect("problem:waiting", "jobs/35//");
       expect("problem:queue compute", "queues/compute.q");
       assert(get("#search-results small").textContent.includes("du"), "queue state missing");
-      expect("problem:", "jobs/38//,jobs/35//,queues/compute.q,queues/draining.q,queues/render.q");
+      expect("problem:", "jobs/38//,jobs/35//,jobs/36//,nodes/node1.example.org,nodes/node2.example.org,queues/compute.q,queues/draining.q,queues/render.q");
       expect("problem:cpu", "");
       expect("problem:ram", "");
+      expect("problem:swap", "nodes/node2.example.org");
+      expect("problem:load queue:batch.q", "nodes/node2.example.org");
+      expect("problem:offline", "nodes/node1.example.org");
+      expect("problem:slots", "");
+      expect("problem:held", "jobs/36//");
+      expect("problem:cpu queue:compute.q", "");
+      get("#problem-limits").open = true;
+      get("#problem-limits [name=cpu]").value = "30";
+      get('#problem-limits [type="submit"]').click();
+      expect("problem:cpu queue:compute.q", "nodes/node1.example.org");
+      expect("problem:cpu queue:batch.q", "");
+      get('#problem-limits [type="reset"]').click();
+      expect("problem:cpu", "");
+      expect("node:node[1-2]", "nodes/node1.example.org,nodes/node2.example.org");
+      expect("node:node* cpu:0..31.25", "nodes/node1.example.org,nodes/node2.example.org");
+      expect("queue:compute.q,unavailable.q", "queues/unavailable.q,queues/compute.q");
+      expect("!status:running", "jobs/33//,jobs/34//,jobs/35//,jobs/37//,jobs/38//");
       expect("problem:unknown", "");
       assert(get("#search-tokens .invalid"), "unknown diagnosis accepted");
       const { problemResults } = await import("/search-query.js");
@@ -469,7 +486,7 @@ window.addEventListener("load", async () => {
       const jobs = [{status:"pending", submitted_at:100}, {status:"pending", submitted_at:101},
         {status:"pending", submitted_at:100, on_hold:true}, {status:"pending", submitted_at:100, deleting:true}];
       const diag = problemResults("", jobs, [hot,cool], [], 3700);
-      assert(diag.jobs.length === 1 && diag.jobs[0].minutes === 60, "waiting threshold");
+      assert(diag.jobs.length === 2 && diag.jobs[0].minutes === 60 && diag.jobs[1].held, "waiting threshold");
       assert(diag.nodes.length === 1 && diag.nodes[0].metrics.length === 2, "usage thresholds");
       assert(diag.queues.length === 1 && diag.queues[0].instances.length === 2 && diag.queues[0].instances[0].state === "E", "queue grouping");
       expect("node:ndoe1", "nodes/node1.example.org");
@@ -535,12 +552,24 @@ window.addEventListener("load", async () => {
         "queue capacity double counted or stale");
       const parsed = parseSearch("versionOS:8 extra.ram:>=1T", "all", ["versionOS","ram"], false);
       assert(!parsed.invalid && parsed.matches(node), "configured complexes not matched");
+      const mask = parseSearch("node:node-c[01-10]", "all", [], false);
+      assert(mask.matches({name:"node-c01.local"}) && mask.matches({name:"node-c10"}) &&
+        !mask.matches({name:"node-c1"}) && !mask.matches({name:"node-c11"}), "padded node interval");
+      for (const bad of ["cpu:90..70", "ram:..60", "node:n[9-2]", "queue:a,,b", "problem:failed days:0"]) {
+        assert(parseSearch(bad,"all",[],false).invalid, "invalid expression accepted " + bad);
+      }
+      const full = {queues:[{state:"",used_slots:1,reserved_slots:1,total_slots:2}]};
+      assert(problemResults("slots", [], [full,node], []).nodes.length === 1, "slot reservation or free instance ignored");
       assert(!searchRequests.length, "local conditions queried history");
       type("history: result:error days:7 queue:batch.q node:node2");
       await waitFor(() => searchRequests.length, "no filtered query");
       const params = searchRequests[0].searchParams;
       assert(params.get("result") === "error" && params.get("days") === "7" && params.get("queue") === "batch.q" &&
         params.get("node") === "node2" && !params.get("q"), "bad history filters");
+      type("problem:failed days:7");
+      await waitFor(() => searchRequests.length === 2, "missing failed job query");
+      assert(searchRequests[1].searchParams.get("result") === "error" &&
+        searchRequests[1].searchParams.get("days") === "7", "failed job filters");
       type("event:error node:node3 days:7");
       const eventRows = () => [...document.querySelectorAll('#search-results [data-key^="events/"]:not(.search-more)')];
       await waitFor(() => eventRows().length, "no event results");

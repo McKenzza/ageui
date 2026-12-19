@@ -1,9 +1,9 @@
-import { usageLevel } from "./usage-meter.js";
+import { shortNode } from "./host-name.js";
 import { memoryBytes } from "./memory-size.js";
 import { nodeAvailability, queueName } from "./node-cards.js";
 
 const prefixes = { job: "jobs", history: "history", filter: "filters", event: "events", problem: "problems" };
-const problemModes = ["cpu", "ram", "queue", "jobs", "waiting"];
+const problemModes = ["cpu", "ram", "queue", "jobs", "waiting", "swap", "load", "offline", "slots", "held", "failed"];
 const eventModes = ["error", "warning", "recovery", "info", "slots", "load", "active"];
 const states = ["running", "pending", "held", "suspended", "error", "unknown", "deleting"];
 const nodeStates = ["free", "up", "limited", "down"];
@@ -18,9 +18,11 @@ export function searchFields(complexes) {
 export function completions(text, complexes, nodes, queues) {
   const part = text.split(/\s/).at(-1).toLowerCase();
   if (!part) return [];
-  const [key, value] = part.split(":");
+  const exclude = part.startsWith("!");
+  const [key, value] = part.replace(/^!/, "").split(":");
+  if (exclude && key !== "status") return value === undefined && "status".startsWith(key) ? ["!status:"] : [];
   if (value === undefined) {
-    return searchFields(complexes).filter(name => name.toLowerCase().startsWith(key)).map(name => name + ":");
+    return searchFields(complexes).filter(name => name.toLowerCase().startsWith(key)).slice(0, 5).map(name => name + ":");
   }
   let choices;
   switch (key) {
@@ -34,7 +36,7 @@ export function completions(text, complexes, nodes, queues) {
     default: return [];
   }
   return choices.filter(name => name.toLowerCase().startsWith(value) && name.toLowerCase() !== value)
-    .slice(0, 6).map(name => key + ":" + name);
+    .slice(0, key === "problem" ? problemModes.length : 5).map(name => (exclude ? "!" : "") + key + ":" + name);
 }
 
 function comparison(raw, type) {
@@ -46,6 +48,16 @@ function comparison(raw, type) {
     if (type === "integer" && !/^\d+$/.test(value)) return;
     if (/^\d+(?:\.\d+)?$/.test(value)) return Number(value);
   };
+  if (text.includes("..")) {
+    const [left, right, ...extra] = text.split("..");
+    if (raw !== text || extra.length || !left || !right) return;
+    const min = number(left), max = number(right);
+    if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) return;
+    return value => {
+      const actual = type === "complex" ? number(String(value)) : value;
+      return Number.isFinite(actual) && actual >= min && actual <= max;
+    };
+  }
   const expected = number(text);
   if (expected === undefined && (type !== "complex" || !["=", "!="].includes(op))) return;
   return value => {
@@ -69,12 +81,56 @@ function percent(used, total) {
   return bytes != null && capacity > 0 ? 100 * bytes / capacity : undefined;
 }
 
+// Treat names as literals. A numeric interval is compared directly, never expanded.
+function nameTest(raw, exact = false) {
+  const tests = [];
+  for (const part of raw.split(",")) {
+    if (!part) return;
+    if (/[\[\]]/.test(part)) {
+      const match = /^([^*\[\]]*)\[(\d+)-(\d+)\]([^*\[\]]*)$/.exec(part);
+      if (!match) return;
+      const [, prefix, first, last, suffix] = match;
+      if (!Number.isSafeInteger(+last) || +first > +last) return;
+      const padded = /^0\d/.test(first);
+      if (padded && first.length !== last.length) return;
+      tests.push(name => {
+        if (!name.startsWith(prefix) || !name.endsWith(suffix)) return false;
+        const number = name.slice(prefix.length, name.length - suffix.length);
+        return /^\d+$/.test(number) && (!padded || number.length === first.length) &&
+          +number >= +first && +number <= +last;
+      });
+    } else if (part.includes("*")) {
+      const pieces = part.split("*");
+      const first = pieces.shift(), last = pieces.pop();
+      tests.push(name => {
+        if (!name.startsWith(first) || !name.endsWith(last)) return false;
+        let offset = first.length;
+        for (const piece of pieces) {
+          const index = name.indexOf(piece, offset);
+          if (index < 0) return false;
+          offset = index + piece.length;
+        }
+        return offset <= name.length - last.length;
+      });
+    } else {
+      tests.push(name => exact || raw.includes(",") ? name === part : name.includes(part));
+    }
+  }
+  return value => !!value && tests.some(test => test(value.toLowerCase()));
+}
+
+function hostTest(value) {
+  const test = nameTest(value);
+  if (test) return name => test(name) || test(shortNode(name));
+}
+
 // Queue instances on the same host may expose the same cores. Never add them.
 export function freeSlots(node, queue, stale) {
   if (stale) return;
+  const accepts = typeof queue === "string" ? nameTest(queue, true) : queue;
   let best;
   for (const q of node.queues) {
-    if (queue && queueName(q).toLowerCase() !== queue) continue;
+    if (accepts && !accepts(queueName(q))) continue;
     if (q.state !== "" || q.used_slots == null || q.total_slots == null) continue;
     best = Math.max(best ?? 0, q.total_slots - q.used_slots - (q.reserved_slots ?? 0));
   }
@@ -104,21 +160,27 @@ export function parseSearch(text, selected, complexes, stale) {
   const events = {};
   const tokens = text.trim().split(/\s+/).filter(Boolean);
   for (const [index, token] of tokens.entries()) {
-    const match = /^([\w.-]+):(.*)$/.exec(token);
+    const match = /^([\w.-]+):(.*)$/.exec(token.replace(/^!/, ""));
     if (!match) words.push(token);
-    else fields.push({ index, token, key: match[1].toLowerCase(), value: match[2].toLowerCase() });
+    else fields.push({ index, token, exclude: token.startsWith("!"), key: match[1].toLowerCase(), value: match[2].toLowerCase() });
   }
   const explicit = fields.find(f => Object.hasOwn(prefixes, f.key));
   const has = key => fields.some(f => f.key === key);
   const job = has("status") || has("slots");
   const node = fields.some(f => resources.includes(f.key) || !builtins.includes(f.key));
-  const scope = explicit ? prefixes[explicit.key] : selected === "events" ? selected : has("result") || has("days") ? "history"
+  const failed = explicit?.key === "problem" && explicit.value === "failed";
+  if (failed) history.result = "error";
+  const scope = failed ? "history" : explicit ? prefixes[explicit.key]
+    : selected === "events" ? selected : has("result") || has("days") ? "history"
     : job ? "jobs" : node ? "nodes"
     : has("node") ? "nodes" : has("queue") ? "queues" : selected;
-  const queue = fields.find(f => f.key === "queue")?.value;
+  const queueField = fields.find(f => f.key === "queue");
+  const queue = queueField && nameTest(queueField.value, true);
+  let problemNode;
   let invalid;
   for (const field of fields) {
-    const { key, value } = field;
+    const { key, value, exclude } = field;
+    if (exclude && !(scope === "jobs" && key === "status")) invalid = field;
     if (key === "queue" && fields.filter(f => f.key === key).length > 1) invalid = field;
     if (Object.hasOwn(prefixes, key)) {
       if (field !== explicit) invalid = field;
@@ -126,32 +188,44 @@ export function parseSearch(text, selected, complexes, stale) {
         if (value && !problemModes.includes(value)) invalid = field;
       } else if (key === "event" && eventModes.includes(value)) events.mode = value;
       else if (value) words.unshift(value);
+    } else if (scope === "problems") {
+      if (key === "node" && !problemNode) problemNode = hostTest(value);
+      else if (key !== "queue") invalid = field;
+      if (key === "queue" ? !queue : !problemNode) invalid = field;
     } else if (scope === "history" || scope === "events") {
       const filters = scope === "events" ? events : history;
-      if (!value || Object.hasOwn(filters, key) ||
+      if (!value || /[*,\[\]]/.test(value) || Object.hasOwn(filters, key) ||
           !(key === "queue" || key === "node" || (scope === "history" && key === "result" && ["error", "success"].includes(value)) ||
             (key === "days" && /^\d+$/.test(value) && +value > 0 && +value <= 36500))) invalid = field;
       else filters[key] = value;
     } else if (scope === "jobs" && key === "status") {
       const status = Object.hasOwn(aliases, value) ? aliases[value] : value;
       if (!states.includes(status)) invalid = field;
-      checks.push(item => item.status === status || (status === "held" && item.on_hold) || (status === "deleting" && item.deleting));
+      checks.push(item => Boolean(item.status === status || (status === "held" && item.on_hold) || (status === "deleting" && item.deleting)) !== exclude);
     } else if (scope === "jobs" && key === "slots") {
       const test = comparison(value, "integer");
       if (!test) invalid = field;
       else checks.push(item => test(item.slots));
     } else if (scope === "jobs" && ["node", "queue"].includes(key)) {
-      if (!value) invalid = field;
-      checks.push(item => item[key]?.toLowerCase().includes(value));
+      const test = key === "node" ? hostTest(value) : nameTest(value);
+      if (!test) invalid = field;
+      else checks.push(item => test(item[key]));
     } else if (scope === "queues" && key === "queue") {
-      if (value) words.unshift(value);
+      if (/[*,\[\]]/.test(value)) {
+        if (!queue) invalid = field;
+        else checks.push(item => queue(item.name));
+      } else if (value) words.unshift(value);
     } else if (scope === "nodes" && key === "node") {
       if (value === "free") checks.push(item => freeSlots(item, queue, stale) > 0);
       else if (nodeStates.includes(value)) checks.push(item => nodeAvailability(item.queues, stale) === value);
-      else if (value) words.unshift(value);
+      else if (/[*,\[\]]/.test(value)) {
+        const test = hostTest(value);
+        if (!test) invalid = field;
+        else checks.push(item => test(item.name));
+      } else if (value) words.unshift(value);
     } else if (scope === "nodes" && key === "queue") {
-      if (!value) invalid = field;
-      checks.push(item => item.queues.some(q => queueName(q).toLowerCase() === value));
+      if (!queue) invalid = field;
+      else checks.push(item => item.queues.some(q => queue(queueName(q))));
     } else if (scope === "nodes" && key === "arch") {
       if (!value) invalid = field;
       checks.push(item => item.architecture?.toLowerCase() === value);
@@ -168,8 +242,9 @@ export function parseSearch(text, selected, complexes, stale) {
       else checks.push(item => test(item.extra_resources?.[name]?.value));
     }
   }
+  if (failed) history.days ??= "7";
   const q = fields.length ? words.join(" ") : text.trim();
-  return { scope, q, fields, tokens, history, events, queue, problem: explicit?.value, invalid, matches: item => checks.every(check => check(item)) };
+  return { scope, q, fields, tokens, history, events, queue, problemNode, problem: explicit?.value, invalid, matches: item => checks.every(check => check(item)) };
 }
 
 const latin = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
@@ -233,29 +308,48 @@ export function similarNames(items, term, names, protectNumbers = false) {
   return buckets.flat();
 }
 
-// Use the same high-usage boundary as the meters on node cards.
-export function problemResults(mode, jobs, nodes, queues, now = Date.now() / 1000) {
+export const defaultLimits = { cpu: 90, ram: 90, swap: 90, load: 1, waiting: 60 };
+export const jobProblems = ["jobs", "waiting", "held"];
+
+export function problemResults(mode, jobs, nodes, queues, now = Date.now() / 1000, limits = defaultLimits, filters = {}) {
   const results = { jobs: [], nodes: [], queues: [] };
-  if (!mode || mode === "jobs" || mode === "waiting") {
+  const accepts = key => !mode || mode === key;
+  if (!mode || jobProblems.includes(mode)) {
     for (const item of jobs) {
-      if (item.status === "error" && mode !== "waiting") {
+      if (filters.queue && !filters.queue(item.queue)) continue;
+      if (filters.problemNode && !filters.problemNode(item.node)) continue;
+      const held = item.status === "held" || item.on_hold || item.user_hold;
+      if (accepts("jobs") && item.status === "error") {
         results.jobs.push({ item, error: true });
-      } else if (mode !== "jobs" && item.status === "pending" && !item.on_hold && !item.user_hold &&
-          !item.deleting && item.submitted_at > 0 && now - item.submitted_at >= 3600) {
+      } else if (accepts("held") && held && !item.deleting) {
+        results.jobs.push({ item, held: true });
+      } else if (accepts("waiting") && item.status === "pending" && !held &&
+          !item.deleting && item.submitted_at > 0 && now - item.submitted_at >= limits.waiting * 60) {
         results.jobs.push({ item, minutes: Math.floor((now - item.submitted_at) / 60) });
       }
     }
-    results.jobs.sort((a, b) => (b.minutes ?? Number.MAX_SAFE_INTEGER) - (a.minutes ?? Number.MAX_SAFE_INTEGER));
+    results.jobs.sort((a, b) => Number(!!b.error) - Number(!!a.error) || (b.minutes ?? 0) - (a.minutes ?? 0));
+    if (mode) return results;
   }
-  if (!mode || mode === "cpu" || mode === "ram") {
-    const high = value => Number.isFinite(value) && usageLevel(value / 100) === "high";
+  if (filters.problemNode) nodes = nodes.filter(node => filters.problemNode(node.name));
+  if (mode !== "queue") {
     for (const item of nodes) {
-      const cpu = item.cpu_percent;
-      const ram = percent(item.memory_used, item.memory_total);
+      const instances = filters.queue ? item.queues.filter(q => filters.queue(queueName(q))) : item.queues;
+      if (filters.queue && !instances.length) continue;
       const metrics = [];
-      if (mode !== "ram" && high(cpu)) metrics.push(["CPU", cpu]);
-      if (mode !== "cpu" && high(ram)) metrics.push(["RAM", ram]);
-      if (metrics.length) results.nodes.push({ item, metrics });
+      for (const key of ["cpu", "ram", "swap"]) {
+        if (!accepts(key)) continue;
+        const value = metric(item, key);
+        if (Number.isFinite(value) && value >= limits[key]) metrics.push([key.toUpperCase(), value]);
+      }
+      const load = accepts("load") && item.processors > 0 && Number.isFinite(Number(item.load)) &&
+        Number(item.load) >= limits.load * item.processors;
+      const offline = accepts("offline") && instances.some(q => q.state?.includes("u"));
+      // Full only if no enabled instance can offer a slot. Missing counters are inconclusive.
+      const enabled = accepts("slots") ? instances.filter(q => q.state === "") : [];
+      const full = enabled.some(q => q.total_slots > 0) && enabled.every(q =>
+        q.used_slots != null && q.total_slots != null && q.used_slots + (q.reserved_slots ?? 0) >= q.total_slots);
+      if (metrics.length || load || offline || full) results.nodes.push({ item, metrics, load, offline, full, error: offline });
     }
   }
   if (!mode || mode === "queue") {
@@ -265,6 +359,7 @@ export function problemResults(mode, jobs, nodes, queues, now = Date.now() / 100
       for (const queue of node.queues) {
         if (!queue.state || queue.state === "-") continue;
         const name = queueName(queue);
+        if (filters.queue && !filters.queue(name)) continue;
         if (!affected.has(name)) affected.set(name, { item: catalog.get(name) ?? { name }, instances: [] });
         const problem = affected.get(name);
         const error = /[Eu]/.test(queue.state);

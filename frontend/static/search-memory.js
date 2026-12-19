@@ -47,3 +47,21 @@ export function rememberQuery(item) {
   recentQueries = item ? [item, ...recentQueries.filter(entry => !same(entry, item))].slice(0, 10) : [];
   write(recentQueriesKey, recentQueries, "sessionStorage");
 }
+
+const limitsKey = "ageui.diagnosticLimits." + owner;
+
+export function loadLimits() {
+  try {
+    if (profile) return JSON.parse(localStorage.getItem(limitsKey));
+  } catch {
+    // Use defaults when no valid settings are available.
+  }
+}
+
+export function saveLimits(limits) {
+  try {
+    if (profile) localStorage.setItem(limitsKey, JSON.stringify(limits));
+  } catch {
+    // In-memory thresholds still apply.
+  }
+}

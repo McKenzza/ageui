@@ -2079,3 +2079,9 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   #global-search .search-copyable { grid-template-columns: 1.25rem minmax(0, 1fr) 2rem; }
   .search-copy { grid-column: 3; grid-row: 1 / span 2; }
 }
+
+#problem-limits { padding: .5rem 1rem; border-bottom: 1px solid var(--divider); font-size: .85rem; max-height: 32dvh; overflow: auto; }
+#problem-limits summary { cursor: pointer; color: var(--utilization-history-line); }
+#problem-limits form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; padding-top: .5rem; }
+#problem-limits label { display: grid; gap: .25rem; flex: 1 1 6rem; }
+#problem-limits input { width: 100%; min-width: 0; }

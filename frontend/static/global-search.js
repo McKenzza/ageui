@@ -4,8 +4,8 @@ import { clearRecentViews, recentViews } from "./recent-views.js";
 import { queueStatus } from "./node-cards.js";
 import { jobsError, allJobs, showJobDetails } from "./jobs.js";
 import { historyEndpoint } from "./history.js";
-import { recentQueries, pinnedQueries, rememberQuery, isPinnedQuery, toggleQuery } from "./search-memory.js";
-import { problemResults, similarNames, completions, freeSlots, parseSearch, searchFields } from "./search-query.js";
+import { loadLimits, saveLimits, recentQueries, pinnedQueries, rememberQuery, isPinnedQuery, toggleQuery } from "./search-memory.js";
+import { defaultLimits, jobProblems, problemResults, similarNames, completions, freeSlots, parseSearch, searchFields } from "./search-query.js";
 import { loadEvents, eventLabel, openSearchEvent, searchEventRows } from "./events.js";
 import { loadCatalog, searchNodeInfo, searchCatalog, openCatalogResult } from "./cluster-views.js";
 import { memoryBytes } from "./memory-size.js";
@@ -563,6 +563,8 @@ function renderQuery() {
   const { complexes } = nodeInfo;
   if (input.value.trim() === "?") {
     const examples = [">", "problem:", "problem:cpu", "problem:ram", "problem:queue", "problem:jobs", "problem:waiting",
+      "problem:swap", "problem:load", "problem:offline", "problem:slots", "problem:held", "problem:failed days:7",
+      "node:node-c*", "node:node-c[01-10]", "cpu:70..90", "queue:all.q,gpu.q", "!status:running", "problem:cpu queue:all.q",
       "job: status:running slots:>=8", "history: result:error days:7",
       "node:down", "node: queue:all.q free:>=32 mem_free:>=256G cpu:<50", "queue:gpu", "filter:GPU", "event:active", "event:error node:c03 days:7", "event:slots queue:all.q", "event:load"];
     for (const example of examples) {
@@ -576,20 +578,50 @@ function renderQuery() {
     return;
   }
   const choices = completions(input.value, complexes, catalogs.get("nodes") ?? [], catalogs.get("queues") ?? []);
-  for (const value of choices.slice(0, 5)) {
+  for (const value of choices) {
     suggestions.append(queryButton(value, () => setQuery(input.value.replace(/[^\s]+$/, () => value))));
   }
 }
 
+const limitsPanel = document.querySelector("#problem-limits");
+const limitsForm = limitsPanel.querySelector("form");
+let limits = { ...defaultLimits };
+const savedLimits = loadLimits();
+for (const key of Object.keys(defaultLimits)) {
+  const field = limitsForm.elements.namedItem(key);
+  field.value = savedLimits?.[key] ?? "";
+  if (field.validity.valid) limits[key] = field.valueAsNumber;
+  field.value = limits[key];
+}
+
+function updateLimits(next) {
+  limits = next;
+  saveLimits(limits);
+  for (const [key, value] of Object.entries(limits)) limitsForm.elements.namedItem(key).value = value;
+  limitsPanel.open = false;
+  input.focus();
+  render();
+}
+
+limitsForm.addEventListener("submit", event => {
+  event.preventDefault();
+  updateLimits(Object.fromEntries([...new FormData(limitsForm)].map(([key, value]) => [key, Number(value)])));
+});
+limitsForm.addEventListener("reset", event => {
+  event.preventDefault();
+  updateLimits({ ...defaultLimits });
+});
+
 function renderProblems(format, messages) {
   const mode = query.problem;
-  const needsNodes = !mode || ["cpu", "ram", "queue"].includes(mode);
-  const needsJobs = !mode || ["jobs", "waiting"].includes(mode);
+  const needsNodes = !jobProblems.includes(mode);
+  const needsJobs = !mode || jobProblems.includes(mode);
   const nodes = catalogs.get("nodes");
   if (needsNodes && !nodes) messages.push(t("nodesTab") + " · " + t(nodes === null ? "catalogUnavailable" : "catalogLoading"));
   else if (needsNodes && nodeInfo.stale) messages.push(t("nodesTab") + " · " + t("queueResourceStale"));
   if (needsJobs && jobsError) messages.push(t(jobsError));
-  const groups = problemResults(mode, jobsError ? [] : allJobs, nodeInfo.stale ? [] : nodes ?? [], catalogs.get("queues") ?? []);
+  const groups = problemResults(mode, jobsError ? [] : allJobs, nodeInfo.stale ? [] : nodes ?? [], catalogs.get("queues") ?? [],
+    Date.now() / 1000, limits, query);
   const language = document.documentElement.lang;
   const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
   const minutes = new Intl.NumberFormat(language, { style: "unit", unit: "minute", unitDisplay: "short" });
@@ -607,7 +639,14 @@ function renderProblems(format, messages) {
       let error = problem.error;
       let reason = t("error");
       if (problem.minutes) reason = t("pending") + " · " + minutes.format(problem.minutes);
-      if (problem.metrics) reason = problem.metrics.map(([name, value]) => name + " " + percent.format(value / 100)).join(" · ");
+      if (problem.held) reason = t("held");
+      if (problem.metrics) {
+        const reasons = problem.metrics.map(([name, value]) => name + " " + percent.format(value / 100));
+        if (problem.load) reasons.push("LA " + Number(problem.item.load).toFixed(2) + " / " + problem.item.processors);
+        if (problem.offline) reasons.push(t("nodeQueueUnreachable"));
+        if (problem.full) reasons.push(t("noFreeSlots"));
+        reason = reasons.join(" · ");
+      }
       if (problem.instances) {
         const instance = problem.instances.find(i => i.host.toLowerCase().includes(term)) ?? problem.instances[0];
         const { host, state } = instance;
@@ -625,7 +664,6 @@ function renderProblems(format, messages) {
     results.append(group);
   }
   if (!messages.length && !options.length) messages.push(t("searchEmpty"));
-  messages.push(t("problemHint"));
 }
 
 function render() {
@@ -646,6 +684,11 @@ function render() {
     /^\d+$/.test(q) || !["history", "all"].includes(scope);
   range.textContent = t("searchAllTime");
   range.setAttribute("aria-pressed", String(fullRange));
+  limitsPanel.hidden = blocked || scope !== "problems";
+  if (limitsPanel.hidden && limitsPanel.open) {
+    limitsPanel.open = false;
+    for (const [key, value] of Object.entries(limits)) limitsForm.elements.namedItem(key).value = value;
+  }
   clearRecent.hidden = clearQueries.hidden = true;
   const item = currentQuery();
   pinQuery.hidden = !item;

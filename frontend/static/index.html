@@ -681,6 +681,18 @@
     </div>
     <div id="search-tokens"></div>
     <div id="search-suggestions"></div>
+    <details id="problem-limits" hidden>
+      <summary data-i18n="problemLimits">Diagnostic thresholds</summary>
+      <form>
+        <label>CPU %<input type="number" name="cpu" min="1" max="100" required></label>
+        <label>RAM %<input type="number" name="ram" min="1" max="100" required></label>
+        <label>Swap %<input type="number" name="swap" min="1" max="100" required></label>
+        <label>LA / CPU<input type="number" name="load" min="0.01" max="100" step="0.01" required></label>
+        <label><span data-i18n="waitingMinutes">Wait (min)</span><input type="number" name="waiting" min="1" max="525600" required></label>
+        <button type="submit" data-i18n="historyApplyFilters">Apply</button>
+        <button type="reset" data-i18n="resetFilters">Reset</button>
+      </form>
+    </details>
     <div id="search-results" role="listbox" data-i18n-aria="globalSearch"></div>
     <div id="search-status" role="status"></div>
     <div class="search-footer">
