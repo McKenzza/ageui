@@ -900,7 +900,7 @@ window.addEventListener("load", async () => {
       document.body.dataset.browserResult = "passed";
       return;
     }
-    if (new URLSearchParams(location.search).get("test") === "selection") {
+    if (["selection", "mobile-views"].includes(new URLSearchParams(location.search).get("test"))) {
       get('[aria-controls="nodes-view"]').click();
       await waitFor(() => get(".node-card"), "node selection fixture missing");
       const cards = () => [...document.querySelectorAll(".node-card-trigger")];
@@ -910,6 +910,29 @@ window.addEventListener("load", async () => {
         cards()[0].dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
         cards()[2].dispatchEvent(new MouseEvent("click", { shiftKey: true }));
         assert(checked() === 3 && !get("#node-details").open, "range selection failed");
+        get('[data-node-view="table"]').click();
+        assert(document.documentElement.scrollWidth <= innerWidth, "table overflow");
+        assert(checked() === 3 && get(".node-table tbody").rows.length === 3, "table lost selection");
+        get('[data-node-sort="cpu_percent"]').click();
+        assert(cards()[0].dataset.nodeName.startsWith("node2"), "ascending CPU sort failed");
+        get('[data-node-sort="cpu_percent"]').click();
+        assert(get("#node-sort-order").value === "desc" && cards()[0].dataset.nodeName.startsWith("node1"), "descending CPU sort failed");
+        get('[data-node-sort="name"]').click();
+        get('[data-node-view="heatmap"]').click();
+        assert(checked() === 3 && get('.node-heatmap [data-heat="down"]'), "heatmap lost selection or availability");
+        const size = get("#node-heat-size");
+        size.value = "small";
+        size.dispatchEvent(new Event("change"));
+        assert(get(".node-heatmap").dataset.size === "small", "heatmap size failed");
+        const metric = get("#node-heat-metric");
+        metric.value = "swap_utilization";
+        metric.dispatchEvent(new Event("change"));
+        assert(get('.node-heatmap [data-heat="high"]') && get('.node-heatmap [data-heat="missing"]'), "swap heat levels missing");
+        cards()[1].click();
+        assert(get("#node-details").open, "heatmap details failed");
+        get("#node-details").close();
+        get('[data-node-view="cards"]').click();
+        assert(checked() === 3, "cards lost selection");
         get("#node-selection [data-clear-nodes]").click();
         const search = get("#node-name-search");
         search.value = "node1, node2.example.org";
@@ -917,13 +940,22 @@ window.addEventListener("load", async () => {
         assert(cards().length === 2 && !get("#node-name-menu").hidden, "comma search failed");
         get("#node-select-all").click();
         assert(checked() === 2 && get("#node-selected-slots").textContent.includes("11 / 48"), "selection summary failed");
+        get('[data-node-view="heatmap"]').click();
+        assert(cards().length === 2 && checked() === 2, "heatmap lost filters");
         only.click();
         assert(!search.value && cards().length === 2, "show only selected failed");
         sessionStorage.setItem("test-node-selection", "1");
         location.reload();
         return;
       }
+      assert(get('.node-heatmap[data-size="small"]') && get("#node-heat-metric").value === "swap_utilization", "heatmap settings lost on reload");
+      get('[data-node-view="cards"]').click();
       assert(only.checked && checked() === 2 && cards().length === 2, "node selection lost on reload");
+      if (location.search.endsWith("mobile-views")) {
+        assert(document.documentElement.scrollWidth <= innerWidth, "node views overflow");
+        document.body.dataset.browserResult = "passed";
+        return;
+      }
       get('[data-compare="node_cpu"]').click();
       await waitFor(() => window.Chart.getChart(get("#utilization-history-plot canvas"))?.data.datasets.length === 2,
         "comparison did not use both nodes");

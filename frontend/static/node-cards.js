@@ -9,7 +9,7 @@ import { renderNodeUtilization } from "./node-utilization.js";
 import { createNodeTopologyView } from "./node-topology.js";
 import { shortNode } from "./host-name.js";
 import { dismissTooltipWithin, tooltipLabel } from "./tooltip.js";
-import { usageMeter } from "./usage-meter.js";
+import { usageLevel, usageMeter } from "./usage-meter.js";
 
 const queueStates = {
   a: "nodeQueueAlarm", A: "nodeQueueSuspendAlarm", C: "suspended",
@@ -43,6 +43,17 @@ function nodeLoadAverage(node) {
   return Number.isFinite(load) ? load : undefined;
 }
 
+function utilization(node, field) {
+  const ratio = (used, total) => Number.isFinite(used) && total > 0 ? used / total : undefined;
+  switch (field) {
+    case "cpu_percent": return ratio(node.cpu_percent, 100);
+    case "load_average": return ratio(nodeLoadAverage(node), node.processors);
+    case "slot_utilization": return ratio(sumQueueSlots(node.queues, "used_slots"), sumQueueSlots(node.queues, "total_slots"));
+    case "ram_utilization": return ratio(memoryBytes(node.memory_used), memoryBytes(node.memory_total));
+    case "swap_utilization": return ratio(memoryBytes(node.complexes?.swap_used), memoryBytes(node.complexes?.swap_total));
+  }
+}
+
 function filteredNodes(panel, nodes, language, availabilityByName, queuePicker) {
   const collator = new Intl.Collator(language);
   const architectureFilter = panel.querySelector("#node-architecture-filter");
@@ -68,23 +79,11 @@ function filteredNodes(panel, nodes, language, availabilityByName, queuePicker) 
       case "processors": return node.processors ?? undefined;
       case "cpu_percent": return node.cpu_percent ?? undefined;
       case "used_slots": return sumQueueSlots(node.queues, "used_slots");
-      case "slot_utilization": {
-        const used = sumQueueSlots(node.queues, "used_slots");
-        const total = sumQueueSlots(node.queues, "total_slots");
-        return used !== undefined && total > 0 ? used / total : undefined;
-      }
-      case "ram_utilization": {
-        const used = memoryBytes(node.memory_used);
-        const total = memoryBytes(node.memory_total);
-        return used !== undefined && total > 0 ? used / total : undefined;
-      }
+      case "slot_utilization":
+      case "ram_utilization":
+      case "swap_utilization": return utilization(node, field);
       case "swap_total": return memoryBytes(node.complexes?.swap_total);
       case "swap_used": return memoryBytes(node.complexes?.swap_used);
-      case "swap_utilization": {
-        const used = memoryBytes(node.complexes?.swap_used);
-        const total = memoryBytes(node.complexes?.swap_total);
-        return used !== undefined && total > 0 ? used / total : undefined;
-      }
       case "memory_total": return memoryBytes(node.memory_total);
       case "memory_free": return memoryBytes(node.m_mem_free?.value);
       default: return shortNode(node.name);
@@ -367,6 +366,38 @@ details.addEventListener("close", () => {
   nodeTopologyView = undefined;
 });
 
+function nodeTable(panel, rows, extras) {
+  const wrap = document.createElement("li");
+  wrap.className = "panel node-table-wrap";
+  const table = document.createElement("table");
+  table.className = "node-table";
+  const header = table.createTHead().insertRow();
+  const sort = panel.querySelector("#node-sort-by").value;
+  const ascending = panel.querySelector("#node-sort-order").value === "asc";
+  for (const [field, label] of [
+    ["name", t("nodeName")], ["status", t("status")], ["cpu_percent", "CPU"],
+    ["ram_utilization", "RAM"], ["slot_utilization", t("nodeSlotUsage")],
+    ["load_average", "LA"], ["swap_utilization", "Swap"], ["queue", t("queueSortName")],
+    ...extras.map(key => ["extra:" + key, key]),
+  ]) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.nodeSort = field;
+    button.textContent = label;
+    if (field === sort) {
+      th.setAttribute("aria-sort", ascending ? "ascending" : "descending");
+      button.textContent += ascending ? " ↑" : " ↓";
+    }
+    th.append(button);
+    header.append(th);
+  }
+  table.createTBody().append(...rows);
+  wrap.append(table);
+  return wrap;
+}
+
 export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailability, selectedMetrics, selection) {
   const language = document.documentElement.lang;
   const number = new Intl.NumberFormat(language);
@@ -397,9 +428,15 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
     renderNodeUtilization(overview, selection.selected.size ? selected : nodes);
   }
   panel.querySelector(".node-filter-empty").hidden = !snapshot.nodes.length || nodes.length > 0;
-  list.replaceChildren(...nodes.map(node => {
-    const card = document.createElement("li");
-    card.className = "panel node-card";
+  const view = panel.querySelector('[data-node-view][aria-pressed="true"]').dataset.nodeView;
+  const metric = panel.querySelector("#node-heat-metric").value;
+  const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
+  list.classList.toggle("node-cards", view === "cards");
+  list.classList.toggle("node-heatmap", view === "heatmap");
+  list.dataset.size = panel.querySelector("#node-heat-size").value;
+  const rows = nodes.map(node => {
+    const card = document.createElement(view === "table" ? "tr" : "li");
+    card.className = view === "cards" ? "panel node-card" : "node-card";
     const fullNode = fullNodes.get(node.name);
     const availability = availabilityByName.get(node.name);
     const heading = document.createElement("h2");
@@ -427,14 +464,54 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
       if (event.ctrlKey || event.metaKey || event.shiftKey) selection.toggle(node.name, event.shiftKey, button.className);
       else showNodeDetails(fullNode, snapshot);
     });
+    const slotsUsed = sumQueueSlots(node.queues, "used_slots");
+    const slotsTotal = sumQueueSlots(node.queues, "total_slots");
+    const slotText = slotsUsed === undefined && slotsTotal === undefined ? "—" : t("nodeMemoryUsage", {
+      used: slotsUsed === undefined ? "—" : number.format(slotsUsed),
+      total: slotsTotal === undefined ? "—" : number.format(slotsTotal),
+    });
+    const favorite = favoriteButton("node", node.name);
+    const average = nodeLoadAverage(node);
+    const value = average !== undefined ? loadNumber.format(average) : "—";
+    if (view === "table") {
+      const controls = document.createElement("div");
+      controls.className = "node-row-controls";
+      controls.append(check, favorite, button);
+      card.insertCell().append(controls);
+      const usage = field => {
+        const ratio = utilization(node, field);
+        return ratio == null ? "—" : percent.format(ratio);
+      };
+      const withUsage = (text, field) => text === "—" ? text : text + " · " + usage(field);
+      for (const text of [
+        t(availability === "limited" ? "nodeAvailabilityLimited" : availabilityLabels[availability]), usage("cpu_percent"),
+        withUsage(nodeMemoryText(node), "ram_utilization"),
+        withUsage(slotText, "slot_utilization"), value, usage("swap_utilization"),
+        node.queues.map(queueName).join(", ") || "—",
+        ...extras.map(key => node.extra_resources?.[key]?.value ?? "—"),
+      ]) card.insertCell().textContent = text;
+      return card;
+    }
+    if (view === "heatmap") {
+      const ratio = utilization(node, metric);
+      card.dataset.heat = availability === "down" ? "down" :
+        stale || ratio == null || ratio < 0 ? "missing" : usageLevel(ratio);
+      const reading = document.createElement("strong");
+      reading.textContent = card.dataset.heat === "down" ? "×" :
+        card.dataset.heat === "missing" ? "—" : percent.format(ratio);
+      button.append(reading);
+      button.title = [button.getAttribute("aria-label"), "CPU " + cpuText(node, language),
+        "RAM " + nodeMemoryText(node), t("nodeSlotUsage") + " " + slotText, "LA " + value].join("\n");
+      button.setAttribute("aria-label", button.title + " · " + reading.textContent);
+      card.append(favorite, button, check);
+      return card;
+    }
     heading.append(button);
     const header = document.createElement("div");
     header.className = "node-card-header";
     const load = document.createElement("span");
     load.className = "node-card-load";
-    const average = nodeLoadAverage(node);
     const high = average !== undefined && node.processors > 0 && average >= node.processors;
-    const value = average !== undefined ? loadNumber.format(average) : "—";
     load.textContent = `LA ${value}`;
     load.title = `${t("nodeLoad")} · ${value}`;
     if (high) {
@@ -445,15 +522,9 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
       warning.setAttribute("aria-hidden", "true");
       load.prepend(warning);
     }
-    header.append(favoriteButton("node", node.name), heading, load, check);
+    header.append(favorite, heading, load, check);
     card.append(header);
 
-    const slotsUsed = sumQueueSlots(node.queues, "used_slots");
-    const slotsTotal = sumQueueSlots(node.queues, "total_slots");
-    const slotText = slotsUsed === undefined && slotsTotal === undefined ? "—" : t("nodeMemoryUsage", {
-      used: slotsUsed === undefined ? "—" : number.format(slotsUsed),
-      total: slotsTotal === undefined ? "—" : number.format(slotsTotal),
-    });
     const memory = [
       ["nodeRAM", nodeMemoryText(node), memoryBytes(node.memory_used), memoryBytes(node.memory_total)],
     ];
@@ -495,7 +566,9 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
       card.append(metrics);
     }
     return card;
-  }));
+  });
+  if (view === "table" && rows.length) list.replaceChildren(nodeTable(panel, rows, extras));
+  else list.replaceChildren(...rows);
   list.hidden = nodes.length === 0;
   if (details.open && fullNodes.has(openNode)) renderNodeDetails(fullNodes.get(openNode), snapshot);
 }

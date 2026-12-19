@@ -411,6 +411,44 @@ function updateQueueUsage() {
   if (queueUsage !== undefined) renderQueueUsage();
 }
 
+const viewButtons = [...nodesPanel.querySelectorAll("[data-node-view]")];
+function setNodeView(mode) {
+  for (const button of viewButtons) {
+    button.setAttribute("aria-pressed", String(mode === button.dataset.nodeView));
+    button.title = t(button.dataset.i18nAria);
+  }
+  nodesPanel.querySelector("#node-heat-options").hidden = mode !== "heatmap";
+}
+
+const savedView = readFilter("node-view");
+setNodeView(viewButtons.some(button => button.dataset.nodeView === savedView) ? savedView : "cards");
+for (const button of viewButtons) {
+  button.addEventListener("click", () => {
+    setNodeView(button.dataset.nodeView);
+    saveFilter("node-view", button.dataset.nodeView);
+    updateNodes();
+  });
+}
+for (const select of nodesPanel.querySelectorAll("#node-heat-options select")) {
+  const saved = readFilter(select.id);
+  if ([...select.options].some(option => option.value === saved)) select.value = saved;
+  select.addEventListener("change", () => {
+    saveFilter(select.id, select.value);
+    updateNodes();
+  });
+}
+
+nodesPanel.addEventListener("click", event => {
+  const header = event.target.closest("[data-node-sort]");
+  if (!header) return;
+  const field = header.dataset.nodeSort;
+  nodeSortOrder.value = nodeSortBy.value === field && nodeSortOrder.value === "asc" ? "desc" : "asc";
+  saveFilter(nodeSortOrder.id, nodeSortOrder.value);
+  nodeSortBy.value = field;
+  nodeSortBy.dispatchEvent(new Event("change", { bubbles: true }));
+  nodesPanel.querySelector(`[data-node-sort="${CSS.escape(field)}"]`)?.focus({ preventScroll: true });
+});
+
 function updateNodes() {
   updateNodeReset(nodeSelection.selected.size > 0 || nodeSearch.value !== "" || nodeArchitecture.value !== "" ||
     nodeQueuePicker.selected.size > 0 || selectedNodeAvailability.size > 0 ||
@@ -455,6 +493,7 @@ setInterval(() => {
 }, 60000 + Math.random() * 15000);
 
 document.addEventListener("languagechange", () => {
+  for (const button of viewButtons) button.title = t(button.dataset.i18nAria);
   updatePageTitle();
   if (queueUsage !== undefined) renderQueueUsage();
   updateNodes();

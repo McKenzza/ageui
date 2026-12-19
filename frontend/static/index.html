@@ -420,6 +420,44 @@
             <span class="semantic-icon icon-eraser" aria-hidden="true"></span>
           </button>
         </div>
+        <div class="node-views">
+          <div id="node-heat-options" hidden>
+            <label><span data-i18n="heatMetric">Metric</span>
+              <select id="node-heat-metric">
+                <option value="cpu_percent">CPU</option>
+                <option value="ram_utilization">RAM</option>
+                <option value="swap_utilization">Swap</option>
+                <option value="slot_utilization" data-i18n="nodeSlotUsage">Queue slots</option>
+                <option value="load_average">LA / CPU</option>
+              </select>
+            </label>
+            <label><span data-i18n="heatSize">Cell size</span>
+              <select id="node-heat-size">
+                <option value="small" data-i18n="heatSmall">Compact</option>
+                <option value="normal" data-i18n="heatNormal" selected>Normal</option>
+                <option value="large" data-i18n="heatLarge">Large</option>
+              </select>
+            </label>
+            <div class="heat-key">
+              <span data-heat="low">&lt;70%</span>
+              <span data-heat="medium">70–&lt;90%</span>
+              <span data-heat="high">≥90%</span>
+              <span data-heat="missing" data-i18n="heatMissing">No data</span>
+              <span data-heat="down" data-i18n="nodeUnavailable">Unavailable</span>
+            </div>
+          </div>
+          <div class="node-switch" role="group" data-i18n-aria="nodeView">
+            <button type="button" class="icon-button" data-node-view="cards" data-i18n-aria="nodeCards">
+              <span class="semantic-icon" aria-hidden="true">&#xf00a;</span>
+            </button>
+            <button type="button" class="icon-button" data-node-view="table" data-i18n-aria="nodeTable">
+              <span class="semantic-icon" aria-hidden="true">&#xf0ce;</span>
+            </button>
+            <button type="button" class="icon-button" data-node-view="heatmap" data-i18n-aria="nodeHeatmap">
+              <span class="semantic-icon" aria-hidden="true">&#xf009;</span>
+            </button>
+          </div>
+        </div>
         <div id="node-selection" hidden>
           <div class="node-selection-actions">
             <strong id="node-selection-count" role="status"></strong>
