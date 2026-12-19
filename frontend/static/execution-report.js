@@ -1,3 +1,4 @@
+import { attachTooltip } from "./tooltip.js";
 import { wallTime, timeZone } from "./time-zone.js";
 import { eventTypes } from "./event-types.js";
 import { completionText } from "./history-codes.js";
@@ -265,7 +266,8 @@ export function executionDownload(job, record, signal) {
     icon.className = "semantic-icon icon-report";
     icon.setAttribute("aria-hidden", "true");
     button.append(icon, " ", t("reportCreate"), " · PDF");
-    button.title = t("executionPDF");
+    button.setAttribute("aria-description", t("executionPDF"));
+    attachTooltip(button, { label: () => t("executionPDF") });
   } else {
     button.textContent = t("executionPDF");
   }

@@ -1,3 +1,4 @@
+import { attachTooltip } from "./tooltip.js";
 import { mountFilterSets, field } from "./filter-sets.js";
 import { dateFormat, calendarDate } from "./time-zone.js";
 import { attachEventLoad } from "./event-load.js";
@@ -124,8 +125,8 @@ export function eventLabel(event) {
   icon.className = "event-indicator semantic-icon " + iconClass;
   icon.dataset.level = level;
   icon.setAttribute("role", "img");
-  icon.title = t(key);
-  icon.setAttribute("aria-label", icon.title);
+  icon.setAttribute("aria-label", t(key));
+  attachTooltip(icon);
   return [icon, eventMessage(event)];
 }
 

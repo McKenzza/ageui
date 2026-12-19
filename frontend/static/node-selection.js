@@ -1,3 +1,4 @@
+import { attachTooltip } from "./tooltip.js";
 import { readFilter, readSelection, saveFilter, saveSelection } from "./filter-state.js";
 import { shortNode } from "./host-name.js";
 import { t } from "./i18n.js";
@@ -136,7 +137,7 @@ export function createNodeSelection(search, resetSearch, render) {
     chips.replaceChildren(...Array.from(selected, name => {
       const button = document.createElement("button");
       button.type = "button";
-      button.title = name;
+      attachTooltip(button, { label: name });
       button.textContent = shortNode(name) + " ×";
       button.addEventListener("click", () => toggle(name));
       return button;

@@ -397,6 +397,13 @@ window.addEventListener("load", async () => {
     }
     throw new Error(message);
   };
+  function checkTooltip(button, container = document.body) {
+    button.dispatchEvent(new PointerEvent("pointerenter"));
+    const tip = container.querySelector(":scope > .table-tooltip:not([hidden])");
+    assert(!button.hasAttribute("title") && tip?.textContent === button.getAttribute("aria-label"),
+      "missing styled tooltip for " + button.outerHTML.slice(0, 100));
+    button.dispatchEvent(new PointerEvent("pointerleave"));
+  }
   const mobile = matchMedia("(max-width: 40rem)").matches;
   const assertMobileFilters = (paired, fullWidth) => {
     if (!mobile) return;
@@ -587,6 +594,7 @@ window.addEventListener("load", async () => {
       type("status:running slots:>10");
       get("#search-tokens button:last-child").click();
       assert(keys()[0] === "jobs/36//", "chip removal failed");
+      checkTooltip(get("#search-help"), get("#global-search"));
       get("#search-help").click();
       assert(field.value === "?", "help did not open");
       get("#search-help").click();
@@ -808,12 +816,14 @@ window.addEventListener("load", async () => {
           const bookmark = get('[aria-controls="' + menu.id + '"]');
           const eraser = bookmark.nextElementSibling;
           assert(bookmark.querySelector("svg path") && bookmark.hasAttribute("data-filter-active"), "missing active bookmark " + scope);
+          checkTooltip(bookmark);
           eraser.click();
           await Promise.resolve();
           assert(!field.value && !bookmark.hasAttribute("data-filter-active"), "eraser kept saved filter " + scope);
           if (scope === "history") assert(get('#history-calendar [data-calendar-preset="days30"]').getAttribute("aria-pressed") === "true", "saved dates not reset");
           if (scope === "nodes") assert(get("#node-sort-by").value === "name", "saved sort not reset");
           open();
+          checkTooltip(row().firstChild, menu);
           assert(row().firstChild.getAttribute("aria-pressed") === "true", "reset removed default " + scope);
           row().children[1].click();
           assert(field.value === scope, "filter lost after reset " + scope);
@@ -891,6 +901,9 @@ window.addEventListener("load", async () => {
         const star = () => document.querySelector(panel + ' [data-favorite="' + name + '"]');
         const first = () => get(panel + " [data-favorite]").dataset.favorite;
         await waitFor(star, "missing favorite control");
+        star().focus();
+        assert(!star().title && get(".table-tooltip:not([hidden])")?.textContent ===
+          star().getAttribute("aria-label").split(" · ")[0], "missing favorite tooltip");
         if (!reload) {
           star().click();
           await waitFor(() => first() === name && star().getAttribute("aria-pressed") === "true", "favorite not pinned");
@@ -969,6 +982,7 @@ window.addEventListener("load", async () => {
       await waitFor(() => get(".node-card"), "node selection fixture missing");
       const cards = () => [...document.querySelectorAll(".node-card-trigger")];
       const checked = () => document.querySelectorAll(".node-card-select:checked").length;
+      for (const button of document.querySelectorAll("[data-node-view]")) checkTooltip(button);
       const only = get("#node-only-selected");
       if (!sessionStorage.getItem("test-node-selection")) {
         cards()[0].dispatchEvent(new MouseEvent("click", { ctrlKey: true }));
@@ -1129,7 +1143,7 @@ window.addEventListener("load", async () => {
       assert(["info", "warning", "error", "recovery"].every(level => levels.includes(level)), "missing event levels");
       for (const icon of document.querySelectorAll("#events-feed summary .event-indicator")) {
         const glyph = getComputedStyle(icon, "::before");
-        assert(glyph.fontFamily.includes("Semantic UI Icons") && glyph.content !== "none" && icon.title,
+        assert(glyph.fontFamily.includes("Semantic UI Icons") && glyph.content !== "none" && icon.getAttribute("aria-label") && !icon.title,
           "event indicator missing Semantic UI glyph or label");
       }
       const chain = get('#events-feed code a[href="/?node=node6"]').closest("li");

@@ -1,3 +1,4 @@
+import { attachTooltip } from "./tooltip.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { copyText } from "./clipboard.js";
 import { isFavorite } from "./favorites.js";
@@ -33,6 +34,9 @@ const pinQuery = document.querySelector("#search-pin");
 const clearQueries = document.querySelector("#search-clear-queries");
 const actions = document.querySelector("#search-actions");
 const help = document.querySelector("#search-help");
+for (const button of [pinQuery, actions, help, ...scopes]) {
+  if (button === pinQuery || button.dataset.i18nAria) attachTooltip(button);
+}
 let selectedScope, query, nodeInfo, beforeHelp;
 let scope, fullRange, timer, request, page, historyMessage, target;
 let eventTimer, eventRequest, eventMessage, eventPage, eventCache;
@@ -95,7 +99,6 @@ function search() {
   results.scrollTop = 0;
   for (const button of scopes) {
     button.setAttribute("aria-pressed", String(button.dataset.scope === scope));
-    if (button.dataset.i18nAria) button.title = t(button.dataset.i18nAria);
   }
   const { q } = query;
   if (!query.invalid && q !== "?" && (q || Object.keys(query.history).length) &&
@@ -291,8 +294,8 @@ function copyButton(value) {
     }
   });
   button.className = "search-copy";
-  button.title = t("searchCopy") + " · " + value;
-  button.setAttribute("aria-label", button.title);
+  button.setAttribute("aria-label", t("searchCopy") + " · " + value);
+  attachTooltip(button);
   button.append(element("span", "", "semantic-icon icon-copy"));
   return button;
 }
@@ -408,7 +411,7 @@ function objectRow(group, kind, item, format, cursor, problem) {
     info = problem.reason;
   }
   const name = element("span", title);
-  name.title = title;
+  attachTooltip(name, { label: title, onlyWhenClipped: true });
   row.classList.add("search-copyable");
   row.append(icon, name, element("small", info ?? ""), copyButton(jobs ? String(item.id) : item.name));
   highlight(row);
@@ -554,7 +557,6 @@ function renderQuery() {
     chip.classList.toggle("invalid", query.invalid === field);
     tokens.append(chip);
   }
-  actions.title = t("searchActions");
   actions.setAttribute("aria-pressed", String(scope === "actions"));
   if (scope === "actions") return renderActions();
   const { complexes } = nodeInfo;
@@ -674,7 +676,6 @@ function render() {
   const format = dateFormat(document.documentElement.lang, { dateStyle: "short", timeStyle: "short" });
   const helpOpen = input.value.trim() === "?";
   help.setAttribute("aria-pressed", String(helpOpen));
-  help.title = t("searchHelp");
   const blocked = helpOpen || !!query.invalid;
   const hasTerms = !!q || query.fields.length > 0;
   range.hidden = blocked || (!q && !Object.keys(query.history).length) || !!query.history.days ||
@@ -692,8 +693,7 @@ function render() {
   if (item) {
     const saved = isPinnedQuery(item);
     pinQuery.setAttribute("aria-pressed", String(saved));
-    pinQuery.title = t(saved ? "favoriteRemove" : "favoriteAdd");
-    pinQuery.setAttribute("aria-label", pinQuery.title);
+    pinQuery.setAttribute("aria-label", t(saved ? "favoriteRemove" : "favoriteAdd"));
   }
   renderQuery();
   if (helpOpen) messages.push(t("searchGuide"));

@@ -1,3 +1,4 @@
+import { attachTooltip } from "./tooltip.js";
 import { profile } from "./time-zone.js";
 import { t } from "./i18n.js";
 
@@ -36,9 +37,10 @@ export function favoriteButton(kind, name) {
   button.dataset.favorite = name;
   button.setAttribute("aria-pressed", String(pinned));
   button.disabled = !profile || (profile.persistent && !profile.favorites) || pending.has(key);
-  button.title = t(!profile || (profile.persistent && !profile.favorites) ? "favoritesUnavailable"
+  const label = t(!profile || (profile.persistent && !profile.favorites) ? "favoritesUnavailable"
     : pinned ? "favoriteRemove" : "favoriteAdd");
-  button.setAttribute("aria-label", button.title + " · " + name);
+  button.setAttribute("aria-label", label + " · " + name);
+  attachTooltip(button, { label });
   const star = document.createElement("span");
   star.setAttribute("aria-hidden", "true");
   star.textContent = pinned ? "★" : "☆";

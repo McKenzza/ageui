@@ -9,7 +9,7 @@ import { memoryBytes } from "./memory-size.js";
 import { renderNodeUtilization } from "./node-utilization.js";
 import { createNodeTopologyView } from "./node-topology.js";
 import { shortNode } from "./host-name.js";
-import { dismissTooltipWithin, tooltipLabel } from "./tooltip.js";
+import { attachTooltip, dismissTooltipWithin, tooltipLabel } from "./tooltip.js";
 import { usageLevel, usageMeter } from "./usage-meter.js";
 
 const queueStates = {
@@ -501,9 +501,11 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
       reading.textContent = card.dataset.heat === "down" ? "×" :
         card.dataset.heat === "missing" ? "—" : percent.format(ratio);
       button.append(reading);
-      button.title = [button.getAttribute("aria-label"), "CPU " + cpuText(node, language),
+      const label = button.getAttribute("aria-label");
+      const content = ["CPU " + cpuText(node, language),
         "RAM " + nodeMemoryText(node), t("nodeSlotUsage") + " " + slotText, "LA " + value].join("\n");
-      button.setAttribute("aria-label", button.title + " · " + reading.textContent);
+      button.setAttribute("aria-label", [label, content, reading.textContent].join(" · "));
+      attachTooltip(button, { label, content });
       card.append(favorite, button, check);
       return card;
     }
@@ -514,7 +516,7 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
     load.className = "node-card-load";
     const high = average !== undefined && node.processors > 0 && average >= node.processors;
     load.textContent = `LA ${value}`;
-    load.title = `${t("nodeLoad")} · ${value}`;
+    attachTooltip(load, { label: `${t("nodeLoad")} · ${value}` });
     if (high) {
       load.dataset.high = "";
       const warning = document.createElement("span");

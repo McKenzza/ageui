@@ -1,3 +1,4 @@
+import { attachTooltip } from "./tooltip.js";
 import { syncResetButton } from "./filter-picker.js";
 import { profile } from "./time-zone.js";
 import { readFilter, saveFilter, saveSelection } from "./filter-state.js";
@@ -38,7 +39,7 @@ function button(label, action, text = label) {
   control.type = "button";
   control.textContent = text;
   control.setAttribute("aria-label", label);
-  control.title = label;
+  if (text !== label) attachTooltip(control);
   control.addEventListener("click", action);
   return control;
 }
@@ -69,6 +70,7 @@ export function mountFilterSets(scope, anchor, fields, refresh = () => {}, reset
   const trigger = document.createElement("button");
   trigger.className = "icon-button filter-apply filter-bookmark";
   trigger.type = "button";
+  attachTooltip(trigger);
   trigger.popoverTargetElement = menu;
   trigger.setAttribute("aria-controls", menu.id);
   const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -90,8 +92,7 @@ export function mountFilterSets(scope, anchor, fields, refresh = () => {}, reset
     eraser.setAttribute("aria-hidden", "true");
     clear.append(eraser);
     document.addEventListener("languagechange", () => {
-      clear.title = t("resetFilters");
-      clear.setAttribute("aria-label", clear.title);
+      clear.setAttribute("aria-label", t("resetFilters"));
     });
   } else {
     anchor.before(actions);
@@ -121,8 +122,7 @@ export function mountFilterSets(scope, anchor, fields, refresh = () => {}, reset
       clearButton.toggleAttribute("data-has-set", !!item);
       syncResetButton(clearButton);
     }
-    trigger.title = t("savedFilters") + (item ? " · " + item.name : "");
-    trigger.setAttribute("aria-label", trigger.title);
+    trigger.setAttribute("aria-label", t("savedFilters") + (item ? " · " + item.name : ""));
   }
   function markApplied() {
     cleared = false;
@@ -263,7 +263,10 @@ export function mountFilterSets(scope, anchor, fields, refresh = () => {}, reset
         trigger.focus();
       });
       use.setAttribute("aria-pressed", String(entry === current));
-      if (entry === current) use.title = t("resetFilters") + " · " + entry.name;
+      if (entry === current) {
+        use.setAttribute("aria-label", t("resetFilters") + " · " + entry.name);
+        attachTooltip(use);
+      }
       const more = button(t("filterManage") + " · " + entry.name, () => render("filterManage", i), "⋮");
       row.append(star, use, more);
       menu.append(row);

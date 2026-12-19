@@ -1,3 +1,4 @@
+import { attachTooltip } from "./tooltip.js";
 import { mountFilterSets, field, selection } from "./filter-sets.js";
 import { favoriteButton, favoriteOrder } from "./favorites.js";
 import { createNodeSelection } from "./node-selection.js";
@@ -411,11 +412,11 @@ function updateQueueUsage() {
   if (queueUsage !== undefined) renderQueueUsage();
 }
 
+attachTooltip(document.querySelector("#queue-jobs-trigger"), { label: () => t("queueJobsHistory") });
 const viewButtons = [...nodesPanel.querySelectorAll("[data-node-view]")];
 function setNodeView(mode) {
   for (const button of viewButtons) {
     button.setAttribute("aria-pressed", String(mode === button.dataset.nodeView));
-    button.title = t(button.dataset.i18nAria);
   }
   nodesPanel.querySelector("#node-heat-options").hidden = mode !== "heatmap";
 }
@@ -423,6 +424,7 @@ function setNodeView(mode) {
 const savedView = readFilter("node-view");
 setNodeView(viewButtons.some(button => button.dataset.nodeView === savedView) ? savedView : "cards");
 for (const button of viewButtons) {
+  attachTooltip(button);
   button.addEventListener("click", () => {
     setNodeView(button.dataset.nodeView);
     saveFilter("node-view", button.dataset.nodeView);
@@ -493,7 +495,6 @@ setInterval(() => {
 }, 60000 + Math.random() * 15000);
 
 document.addEventListener("languagechange", () => {
-  for (const button of viewButtons) button.title = t(button.dataset.i18nAria);
   updatePageTitle();
   if (queueUsage !== undefined) renderQueueUsage();
   updateNodes();

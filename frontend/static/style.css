@@ -911,6 +911,7 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
   font-size: .875rem;
   overflow-wrap: anywhere;
 }
+.table-tooltip > :last-child { white-space: pre-line; }
 .table-tooltip-heading { margin-bottom: .2rem; color: var(--tooltip-accent); font-weight: 700; }
 .table-tooltip[data-tone="success"] { --tooltip-accent: var(--running-text); }
 .table-tooltip[data-tone="warning"] { --tooltip-accent: var(--pending-text); }
