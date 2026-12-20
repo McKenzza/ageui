@@ -59,6 +59,8 @@ In node views, ↑ and ↓ compare the displayed utilization or load average wit
 
 CPU and RAM sparklines on visible node cards show the past hour on a 0–100% scale. Segments turn amber at 70% and red at 90%. The upper border reflects current usage. Gaps indicate missing samples. If history is unavailable, the cards still show current readings.
 
+Click **Events** in a node or queue card to see events for that object, including its queue instances. The date range and grouping stay in effect. The shortcut clears the type and text filters and turns off active problems only. Click × beside the object name to remove the restriction.
+
 In **Nodes**, select hosts from the node name list or use the checkboxes on cards. Paste comma-separated exact names and press Enter to select matches. Ctrl-click (⌘-click on macOS) toggles a host and Shift-click selects a range in the current order. A regular click opens details. Enable **Show selected only** to hide other cards. Resource totals, CPU and RAM comparisons and the Events shortcut use selected hosts matching the active filters. The selection survives a tab reload.
 
 Choose **Time zone** in the user menu. AgeUI defaults to the browser’s time zone. The page reloads after a change. Calendars, details, events, charts and reports use the selected zone. With SQLite or PostgreSQL the preference follows the user across devices on the same cluster. Without a database each browser stores a separate choice for each user.

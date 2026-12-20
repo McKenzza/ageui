@@ -1,3 +1,4 @@
+import { eventNodeNames } from "./cluster-views.js";
 import { attachTooltip } from "./tooltip.js";
 import { mountFilterSets, field } from "./filter-sets.js";
 import { dateFormat, calendarDate } from "./time-zone.js";
@@ -10,8 +11,9 @@ import { t } from "./i18n.js";
 
 const panel = document.querySelector("#events-view");
 const grouping = document.querySelector("#events-group");
-const selectedNodes = document.querySelector("#events-node-selection");
+const scopeButton = document.querySelector("#events-node-selection");
 let nodeScope;
+let queueScope;
 const eventType = document.querySelector("#events-type");
 const eventObject = document.querySelector("#events-object");
 const status = document.querySelector("#events-status");
@@ -179,12 +181,16 @@ function renderEvents() {
       .map((value, i) => units[i].format(value)).join(" ");
   }
   const content = document.createDocumentFragment();
-  if (nodeScope) selectedNodes.textContent = t("nodesSelected", { count: nodeScope.size }) + " ×";
+  const hosts = nodeScope && eventNodeNames(nodeScope);
+  if (queueScope) scopeButton.textContent = t("queue") + " · " + queueScope + " ×";
+  else if (nodeScope?.size === 1) scopeButton.textContent = t("node") + " · " + shortNode([...nodeScope][0]) + " ×";
+  else if (nodeScope) scopeButton.textContent = t("nodesSelected", { count: nodeScope.size }) + " ×";
   const visible = entries.filter(event => {
-    if (nodeScope) {
-      const kind = eventTypes[event.kind]?.[0];
+    const kind = eventTypes[event.kind]?.[0];
+    if (queueScope && (kind !== "queue" || event.object.split("@", 1)[0] !== queueScope)) return false;
+    if (hosts) {
       const host = kind === "node" ? event.object : kind === "queue" ? event.object.split("@")[1] : undefined;
-      if (!nodeScope.has(host)) return false;
+      if (!host || !hosts.has(host.toLowerCase())) return false;
     }
     const key = dateKey(calendarDate(Date.parse(event.at)));
     return key >= from && key <= to;
@@ -328,14 +334,34 @@ document.addEventListener("nodeevents", event => {
   eventObject.value = eventType.value = "";
   renderEvents();
 });
-selectedNodes.addEventListener("click", () => {
+for (const kind of ["node", "queue"]) {
+  const dialog = document.querySelector("#" + kind + "-details");
+  document.querySelector("#" + kind + "-details-events").addEventListener("click", () => {
+    const name = dialog.dataset.object;
+    dialog.close("events");
+    // A node card can be opened on top of a queue card.
+    const parent = document.querySelector("#queue-details[open]");
+    if (parent) parent.close("events");
+    setScope(kind === "node" ? [name] : [], kind === "queue" ? name : undefined);
+    eventObject.value = eventType.value = "";
+    active.checked = false;
+    resetFocus();
+    const tab = document.querySelector('[aria-controls="events-view"]');
+    tab.click();
+    tab.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  });
+}
+
+scopeButton.addEventListener("click", () => {
   setScope([]);
   renderEvents();
 });
 
-function setScope(nodes) {
+function setScope(nodes, queue) {
+  queueScope = queue;
   nodeScope = nodes.length ? new Set(nodes) : undefined;
-  selectedNodes.hidden = !nodeScope;
+  scopeButton.hidden = !nodeScope && !queueScope;
 }
 
 mountFilterSets("events", panel.querySelector(".history-filters"), {
@@ -343,7 +369,8 @@ mountFilterSets("events", panel.querySelector(".history-filters"), {
   object: field(eventObject),
   active: field(active),
   grouped: field(grouping),
-  nodes: { read: () => [...(nodeScope ?? [])].sort(), write: setScope },
+  nodes: { read: () => [...(nodeScope ?? [])].sort(), write: nodes => setScope(nodes) },
+  queue: { read: () => queueScope ? [queueScope] : [], write: ([name]) => { if (name) setScope([], name); } },
   range: calendarField(eventCalendar),
 }, () => {}, () => {
   setScope([]);

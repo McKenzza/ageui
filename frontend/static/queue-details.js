@@ -12,7 +12,7 @@ import { dismissTooltipWithin } from "./tooltip.js";
 import { usageMeter } from "./usage-meter.js";
 
 export const queueDetails = document.querySelector("#queue-details");
-const closeButton = queueDetails.querySelector("button");
+const closeButton = queueDetails.querySelector("button[type=submit]");
 const slotsList = document.querySelector("#queue-details-slots");
 const slotsStatus = document.querySelector("#queue-details-slots-status");
 const jobCount = document.querySelector("#queue-details-job-count");
@@ -49,7 +49,7 @@ document.querySelector("#queue-details-open-jobs").addEventListener("click", () 
 dismissOnBackdrop(queueDetails);
 queueDetails.addEventListener("close", () => {
   if (queueDetails.open) return;
-  if (queueDetails.returnValue !== "jobs") {
+  if (!["jobs", "events"].includes(queueDetails.returnValue)) {
     const trigger = document.querySelector(`.queue-usage-name[data-queue="${CSS.escape(selectedQueue)}"]`);
     if (returnTarget) returnTarget.focus({ preventScroll: true });
     else (trigger ?? document.querySelector("#queue-name-search")).focus();
@@ -63,6 +63,7 @@ queueDetails.addEventListener("close", () => {
 export function showQueueDetails(queue, snapshot, nodeMessage, target) {
   returnTarget = target;
   selectedQueue = queue.name;
+  queueDetails.dataset.object = queue.name;
   hostMembership = undefined;
   extraParameters.open = false;
   scheduling.open = false;

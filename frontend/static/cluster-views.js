@@ -1,3 +1,4 @@
+import { shortNode } from "./host-name.js";
 import { attachTooltip } from "./tooltip.js";
 import { mountFilterSets, field, selection } from "./filter-sets.js";
 import { favoriteButton, favoriteOrder } from "./favorites.js";
@@ -298,6 +299,20 @@ export function loadCatalog(panel) {
     pendingCatalogs.set(panel, fetchCatalog(panel).finally(() => pendingCatalogs.delete(panel)));
   }
   return pendingCatalogs.get(panel);
+}
+
+// A short event hostname can identify a selected FQDN only if it is unique.
+export function eventNodeNames(selected) {
+  const names = new Set([...selected].map(name => name.toLowerCase()));
+  const aliases = new Map();
+  for (const { name } of nodeSnapshot?.nodes ?? []) {
+    const key = shortNode(name).toLowerCase();
+    aliases.set(key, aliases.has(key) ? null : name.toLowerCase());
+  }
+  for (const [key, full] of aliases) {
+    if (full && names.has(full)) names.add(key);
+  }
+  return names;
 }
 
 export function searchNodeInfo() {

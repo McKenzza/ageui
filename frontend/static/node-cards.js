@@ -364,6 +364,8 @@ function renderNodeDetails(node, snapshot) {
 
 export function showNodeDetails(node, snapshot, returnFocus) {
   openNode = node.name;
+  details.returnValue = "";
+  details.dataset.object = node.name;
   detailsReturnFocus = returnFocus;
   nodeTopologyView = createNodeTopologyView(node.name);
   renderNodeDetails(node, snapshot);
@@ -374,9 +376,11 @@ export function showNodeDetails(node, snapshot, returnFocus) {
 dismissOnBackdrop(details);
 details.addEventListener("close", () => {
   if (details.open || !openNode) return;
-  const button = document.querySelector(`.node-card-trigger[data-node-name="${CSS.escape(openNode)}"]`);
-  const target = detailsReturnFocus?.();
-  (target ?? button ?? document.querySelector("#node-name-search")).focus({ preventScroll: !!target });
+  if (details.returnValue !== "events") {
+    const button = document.querySelector(`.node-card-trigger[data-node-name="${CSS.escape(openNode)}"]`);
+    const target = detailsReturnFocus?.();
+    (target ?? button ?? document.querySelector("#node-name-search")).focus({ preventScroll: !!target });
+  }
   openNode = undefined;
   detailsReturnFocus = undefined;
   nodeTopologyView.close();

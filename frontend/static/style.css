@@ -1582,7 +1582,9 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
   block-size: clamp(15rem, 52dvh, 34rem);
   margin-block-start: .65rem;
 }
-#queue-details-heading { overflow-wrap: anywhere; min-inline-size: 0; }
+.details-events { margin-inline-start: auto; display: flex; align-items: center; gap: .4rem; }
+.job-details-header:has(.details-events) { flex-wrap: wrap; gap: .25rem .6rem; }
+#node-details-heading, #queue-details-heading { overflow-wrap: anywhere; min-inline-size: 0; }
 #queue-details-hosts-heading, #queue-details-nodes-heading { margin-block-end: .3rem; }
 .queue-host-list:not([hidden]) {
   display: flex;

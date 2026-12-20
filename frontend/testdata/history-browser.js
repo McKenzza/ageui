@@ -96,6 +96,14 @@ window.fetch = async (input, options) => {
       }, {
         kind: "poll_recovered", object: "qstat", source: "qstat", at: slotTime, after: "3723",
       }];
+      if (location.search.endsWith("card-events")) {
+        entries.push(
+          { kind: "queue_added", at: slotTime, object: "compute.q-long", source: "qhost" },
+          { kind: "queue_changed", at: slotTime, object: "compute.q@node8", after: "a", source: "qhost" },
+          { kind: "node_added", at: slotTime, object: "node1.other.org", source: "qhost" },
+          { kind: "node_returned", at: slotTime, object: "node1.example.org", source: "qhost" },
+        );
+      }
       if (!searchParams.has("view")) {
         feedRequests++;
         return Response.json(entries);
@@ -951,6 +959,34 @@ window.addEventListener("load", async () => {
       document.body.dataset.browserResult = "passed";
       return;
     }
+    if (location.search.endsWith("card-events")) {
+      const openQueue = async () => {
+        get('[aria-controls="queues-view"]').click();
+        await waitFor(() => get('[data-queue="compute.q"].queue-usage-name'), "queue missing");
+        get('[data-queue="compute.q"].queue-usage-name').click();
+        await waitFor(() => get("#queue-details-nodes button"), "queue node missing");
+      };
+      const objects = () => [...document.querySelectorAll("#events-feed code a")].map(link => link.textContent).sort().join();
+      const scope = get("#events-node-selection");
+      get("#events-type").value = "poll";
+      get("#events-object").value = "old";
+      get("#events-active").checked = true;
+      await openQueue();
+      get("#queue-details-events").click();
+      await waitFor(() => get("#events-feed details"), "queue events missing");
+      assert(!get("#queue-details").open && !get("#events-view").hidden && !scope.hidden &&
+        scope.textContent.includes("compute.q") && objects() === "compute.q,node8", "incorrect queue scope: " + objects());
+      await openQueue();
+      get("#queue-details-nodes button").click();
+      get("#node-details-events").click();
+      assert(!get("#queue-details").open && !get("#node-details").open && !get("#events-view").hidden &&
+        scope.textContent.includes("node1") && objects() === "node1,node1" &&
+        get('#events-feed a[href="/?node=node1.example.org"]'), "incorrect nested node scope: " + objects());
+      scope.click();
+      assert(scope.hidden && objects().includes("compute.q-long"), "object scope did not clear");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (location.search.endsWith("trends")) {
       const { searchCatalog } = await import("/cluster-views.js");
       get('[aria-controls="nodes-view"]').click();
@@ -1162,7 +1198,7 @@ window.addEventListener("load", async () => {
       assert(get(`#${kind}-details-heading`).textContent === expected, `wrong linked ${kind} card opened`);
       assert(document.title === (kind === "queue" ? "Queues · AgeUI" : "Nodes · AgeUI"),
         "deep link did not set the browser tab title");
-      get(`#${kind}-details .job-details-header button`).click();
+      get(`#${kind}-details .job-details-header button[type=submit]`).click();
       get('[aria-controls="events-view"]').click();
       await waitFor(() => document.querySelector("#events-feed code a"), "event object did not render");
       assertGridText("#events-feed code a");
@@ -2319,9 +2355,9 @@ window.addEventListener("load", async () => {
     assert(get("#node-details > .table-tooltip:not([hidden])").textContent.includes("espacio de swap libre"),
       "node resource help did not open on keyboard focus");
 
-    get("#node-details button").click();
+    get("#node-details button[type=submit]").click();
     await waitFor(() => !get("#node-details").open && document.activeElement === queueNode(), "node dialog did not return to queue");
-    queueDialog.querySelector("form button").click();
+    queueDialog.querySelector("form button[type=submit]").click();
     await waitFor(() => !queueDialog.open && document.activeElement === queueTrigger, "queue details did not restore focus");
     queueHostConfigUnavailable = true;
     queueTrigger.click();
@@ -2526,7 +2562,7 @@ window.addEventListener("load", async () => {
     assert(!nodeGroup("extra").open && nodeGroup("memory").open &&
       document.activeElement === nodeGroup("memory").querySelector("summary"),
       "refreshing the node details reset the disclosure state or focus");
-    get("#node-details button").click();
+    get("#node-details button[type=submit]").click();
     await waitFor(() => !get("#node-details").open && document.activeElement === get(".node-card-trigger"), "node dialog did not restore focus");
     get('.node-card-trigger[data-node-name="node2.example.org"]').click();
     await waitFor(() => nodeGroup("cpu").querySelectorAll(".cpu-topology-core").length === 2,
@@ -2535,7 +2571,7 @@ window.addEventListener("load", async () => {
       "empty optional sections on a host without data");
     assert(!nodeGroup("cpu").querySelector('[data-assigned="true"]') &&
       nodeGroup("cpu").textContent.includes("0 de 2"), "the topology misreported an idle binding mask");
-    get("#node-details button").click();
+    get("#node-details button[type=submit]").click();
     await waitFor(() => !get("#node-details").open, "the second node dialog did not close");
     const names = () => [...document.querySelectorAll(".node-card h2")].map(heading => heading.textContent).join();
     const groups = [...document.querySelectorAll("#node-sort-by optgroup")];
