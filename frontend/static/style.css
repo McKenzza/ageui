@@ -1231,6 +1231,13 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
   white-space: nowrap;
 }
 .node-card-load[data-high] { color: var(--error-text); font-weight: 700; }
+.node-cards .node-trend, .node-heatmap .node-trend { position: relative; z-index: 1; cursor: pointer; }
+.node-trend {
+  margin-inline-start: .2em;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
 .node-card-load-warning { margin-inline-end: .3rem; }
 .node-card-swap { color: var(--muted); }
 .node-card-swap .usage-meter[data-usage="low"] {

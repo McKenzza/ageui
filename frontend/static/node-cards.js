@@ -55,6 +55,22 @@ function utilization(node, field) {
   }
 }
 
+function appendTrend(target, before, now, format, activate) {
+  if (!Number.isFinite(before) || !Number.isFinite(now) || before < 0 || now < 0) return;
+  const previous = format.format(before);
+  const current = format.format(now);
+  if (previous === current) return;
+  const arrow = document.createElement("span");
+  arrow.className = "node-trend";
+  arrow.textContent = now > before ? "↑" : "↓";
+  const label = previous + " → " + current;
+  arrow.setAttribute("role", "img");
+  arrow.setAttribute("aria-label", label);
+  attachTooltip(arrow, { label });
+  if (activate) arrow.addEventListener("click", activate);
+  target.append(arrow);
+}
+
 function filteredNodes(panel, nodes, language, availabilityByName, queuePicker) {
   const collator = new Intl.Collator(language);
   const architectureFilter = panel.querySelector("#node-architecture-filter");
@@ -399,7 +415,7 @@ function nodeTable(panel, rows, extras) {
   return wrap;
 }
 
-export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailability, selectedMetrics, selection) {
+export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailability, selectedMetrics, selection, previousNodes) {
   const language = document.documentElement.lang;
   const number = new Intl.NumberFormat(language);
   const loadNumber = new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -461,10 +477,11 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
     check.checked = selection.selected.has(node.name);
     check.setAttribute("aria-label", t("selectNodes") + " · " + node.name);
     check.addEventListener("click", event => selection.toggle(node.name, event.shiftKey, check.className));
-    button.addEventListener("click", event => {
+    function activate(event) {
       if (event.ctrlKey || event.metaKey || event.shiftKey) selection.toggle(node.name, event.shiftKey, button.className);
       else showNodeDetails(fullNode, snapshot);
-    });
+    }
+    button.addEventListener("click", activate);
     const slotsUsed = sumQueueSlots(node.queues, "used_slots");
     const slotsTotal = sumQueueSlots(node.queues, "total_slots");
     const slotText = slotsUsed === undefined && slotsTotal === undefined ? "—" : t("nodeMemoryUsage", {
@@ -473,6 +490,20 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
     });
     const favorite = favoriteButton("node", node.name);
     const average = nodeLoadAverage(node);
+    const previous = previousNodes?.get(node.name);
+    const activateTrend = view === "cards" ? activate : undefined;
+    function trend(target, field) {
+      if (!previous || stale) return;
+      if (field === "load_average" && view !== "heatmap") {
+        appendTrend(target, nodeLoadAverage(previous), average, loadNumber, activateTrend);
+        return;
+      }
+      let baseline = previous;
+      if (field === "slot_utilization" && queuePicker.selected.size) {
+        baseline = { queues: previous.queues.filter(queue => queuePicker.selected.has(queueName(queue))) };
+      }
+      appendTrend(target, utilization(baseline, field), utilization(node, field), percent, activateTrend);
+    }
     const value = average !== undefined ? loadNumber.format(average) : "—";
     if (view === "table") {
       const controls = document.createElement("div");
@@ -484,13 +515,19 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
         return ratio == null ? "—" : percent.format(ratio);
       };
       const withUsage = (text, field) => text === "—" ? text : text + " · " + usage(field);
-      for (const text of [
-        t(availability === "limited" ? "nodeAvailabilityLimited" : availabilityLabels[availability]), usage("cpu_percent"),
-        withUsage(nodeMemoryText(node), "ram_utilization"),
-        withUsage(slotText, "slot_utilization"), value, usage("swap_utilization"),
-        node.queues.map(queueName).join(", ") || "—",
-        ...extras.map(key => node.extra_resources?.[key]?.value ?? "—"),
-      ]) card.insertCell().textContent = text;
+      function metricCell(text, field) {
+        const cell = card.insertCell();
+        cell.textContent = text;
+        trend(cell, field);
+      }
+      card.insertCell().textContent = t(availability === "limited" ? "nodeAvailabilityLimited" : availabilityLabels[availability]);
+      metricCell(usage("cpu_percent"), "cpu_percent");
+      metricCell(withUsage(nodeMemoryText(node), "ram_utilization"), "ram_utilization");
+      metricCell(withUsage(slotText, "slot_utilization"), "slot_utilization");
+      metricCell(value, "load_average");
+      metricCell(usage("swap_utilization"), "swap_utilization");
+      card.insertCell().textContent = node.queues.map(queueName).join(", ") || "—";
+      for (const key of extras) card.insertCell().textContent = node.extra_resources?.[key]?.value ?? "—";
       return card;
     }
     if (view === "heatmap") {
@@ -500,6 +537,7 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
       const reading = document.createElement("strong");
       reading.textContent = card.dataset.heat === "down" ? "×" :
         card.dataset.heat === "missing" ? "—" : percent.format(ratio);
+      if (card.dataset.heat !== "down" && card.dataset.heat !== "missing") trend(reading, metric);
       button.append(reading);
       const label = button.getAttribute("aria-label");
       const content = ["CPU " + cpuText(node, language),
@@ -516,6 +554,7 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
     load.className = "node-card-load";
     const high = average !== undefined && node.processors > 0 && average >= node.processors;
     load.textContent = `LA ${value}`;
+    trend(load, "load_average");
     attachTooltip(load, { label: `${t("nodeLoad")} · ${value}` });
     if (high) {
       load.dataset.high = "";
@@ -566,11 +605,13 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
           text.textContent = percent.format(used / total);
           row.append(amount);
         }
+        if (!slots) trend(text, label === "nodeCPU" ? "cpu_percent" : label === "nodeRAM" ? "ram_utilization" : "swap_utilization");
         row.append(meter);
         if (slots && total > 0) {
           const ratio = document.createElement("span");
           ratio.className = "node-slot-percent";
           ratio.textContent = percent.format(used / total);
+          trend(ratio, "slot_utilization");
           row.append(ratio);
         }
       }

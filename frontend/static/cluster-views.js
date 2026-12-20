@@ -47,6 +47,7 @@ const queueOverview = queuesPanel.querySelector(".queue-overview");
 let queueUsage;
 let queueSummary;
 let nodeSnapshot;
+let previousNodes;
 const selectedNodeAvailability = readSelection("node-availability");
 const nodeArchitecture = nodesPanel.querySelector("#node-architecture-filter");
 const savedArchitecture = readFilter(nodeArchitecture.id);
@@ -338,6 +339,14 @@ async function fetchCatalog(panel) {
       if (!panel.hidden) renderQueueUsage();
       catalogs.set(panel, queueUsage.length === 0 ? "catalogEmpty" : "");
     } else {
+      // Repeated polls of the same snapshot must keep the original comparison.
+      const currentTime = Date.parse(entries.updated_at);
+      const lastTime = Date.parse(nodeSnapshot?.updated_at);
+      if (entries.stale || nodeSnapshot?.stale || !Number.isFinite(currentTime) || currentTime < lastTime) {
+        previousNodes = undefined;
+      } else if (currentTime > lastTime) {
+        previousNodes = new Map(nodeSnapshot.nodes.map(node => [node.name, node]));
+      }
       nodeSnapshot = entries;
       if (!panel.hidden) updateNodes();
       catalogs.set(panel, entries.updated_at ? (entries.nodes.length ? "" : "catalogEmpty") : "nodeSnapshotUnavailable");
@@ -346,6 +355,10 @@ async function fetchCatalog(panel) {
     openLinkedDetails(panel);
   } catch {
     catalogs.set(panel, "catalogUnavailable");
+    if (panel === nodesPanel && previousNodes) {
+      previousNodes = undefined;
+      if (!panel.hidden) updateNodes();
+    }
   }
   renderCatalogStatus(panel);
   refreshQueueDetails();
@@ -468,7 +481,7 @@ function updateNodes() {
     }
     nodeSortComplexes.hidden = !extras.length;
     nodeMetricPicker.update([...nodeMetricDefaults, "swap", ...extras.map(name => `extra:${name}`)]);
-    renderNodeCards(nodesPanel, nodeSnapshot, nodeQueuePicker, selectedNodeAvailability, nodeMetricPicker.selected, nodeSelection);
+    renderNodeCards(nodesPanel, nodeSnapshot, nodeQueuePicker, selectedNodeAvailability, nodeMetricPicker.selected, nodeSelection, previousNodes);
   }
 }
 

@@ -1,3 +1,4 @@
+let trendSample = 0;
 const historyRequests = [];
 const searchRequests = [];
 let feedRequests = 0;
@@ -170,6 +171,19 @@ window.fetch = async (input, options) => {
       if (searchParams.get("name") === "node2.example.org") return Response.json({ cpu: "SCTTCTT", in_use: "SCTTCTT" });
       return Response.json({ code: "node_topology_unavailable" }, { status: 404 });
     case "/api/nodes/status":
+      if (location.search.endsWith("trends")) {
+        return Response.json({
+          updated_at: new Date(1700000000000 + trendSample * 60000).toISOString(),
+          stale: trendSample === 3,
+          nodes: [{
+            name: "host.example.org", processors: 8, load: trendSample ? "1.25" : "2",
+            cpu_percent: trendSample === 3 ? 90 : trendSample ? 52 : 40, memory_total: "10G", memory_used: trendSample ? "2G" : "3G",
+            complexes: { swap_used: trendSample ? "1G" : "0G", swap_total: "4G" },
+            queues: [{ name: "a.q", state: "", used_slots: 1, total_slots: 4 },
+              { name: "b.q", state: "", used_slots: trendSample ? 3 : 1, total_slots: 4 }],
+          }],
+        });
+      }
       if (location.search.endsWith("sparklines")) {
         return Response.json({ updated_at: new Date().toISOString(),
           nodes: Array.from({ length: 60 }, (_, i) => ({
@@ -934,6 +948,40 @@ window.addEventListener("load", async () => {
         location.reload();
         return;
       }
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
+    if (location.search.endsWith("trends")) {
+      const { searchCatalog } = await import("/cluster-views.js");
+      get('[aria-controls="nodes-view"]').click();
+      await waitFor(() => get(".node-card"), "missing trend fixture");
+      const time = Date.now();
+      let polls = 0;
+      const refresh = async sample => {
+        trendSample = sample;
+        const now = time + ++polls * 90000;
+        Date.now = () => now;
+        await searchCatalog("nodes");
+      };
+      assert(!get(".node-trend"), "trend on first load");
+      await refresh(1);
+      const arrow = selector => get(selector + " .node-trend")?.textContent;
+      assert(arrow('[data-spark="node_cpu"]') === "↑" && arrow('[data-spark="node_ram"]') === "↓" &&
+        arrow(".node-slot-percent") === "↑" && arrow(".node-card-load") === "↓", "incorrect trends");
+      checkTooltip(get('[data-spark="node_cpu"] .node-trend'));
+      await refresh(1);
+      assert(arrow('[data-spark="node_cpu"]') === "↑", "duplicate poll erased comparison");
+      get('[data-node-view="table"]').click();
+      assert(arrow(".node-table td:nth-child(7)") === "↑", "table swap trend missing");
+      get('[data-node-view="heatmap"]').click();
+      assert(arrow(".node-heatmap") === "↑", "heatmap lost trend");
+      get('[data-node-view="cards"]').click();
+      get('#node-queue-filter input[value="a.q"]').click();
+      assert(!arrow(".node-slot-percent") && arrow(".node-card-load") === "↓", "queue filter changed baseline");
+      await refresh(2);
+      assert(!get(".node-trend"), "unchanged metrics have arrows");
+      await refresh(3);
+      assert(!get(".node-trend"), "stale snapshot has arrows");
       document.body.dataset.browserResult = "passed";
       return;
     }
