@@ -1,3 +1,4 @@
+import { renderQueueLoad } from "./overview-queues.js";
 import { updateOverviewJobs, closeOverviewJobs } from "./overview-jobs.js";
 import { updateClusterLoad, closeClusterLoad } from "./cluster-load.js";
 import { overview, renderOverview } from "./overview.js";
@@ -407,8 +408,9 @@ function updateOverview() {
     ? t("nodeSnapshotStale", { time: formatTime(nodes.updated_at) })
     : catalogStatus(nodesPanel);
   overview.dispatchEvent(new Event("snapshotsupdated"));
-  renderOverview(nodes, queues, nodeStatus,
-    catalogStatus(queuesPanel) || (queues ? t("queueUsageUnavailable") : ""));
+  const queueStatus = catalogStatus(queuesPanel) || (queues ? t("queueUsageUnavailable") : "");
+  renderOverview(nodes, queues, nodeStatus, queueStatus);
+  renderQueueLoad(nodes, queues, queueStatus, openQueueDetails);
 }
 
 function loadOverview(force, manual = false) {

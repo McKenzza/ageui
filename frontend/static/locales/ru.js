@@ -1,4 +1,7 @@
 export default {
+  "overviewQueueLoad": "Загруженность очередей",
+  "overviewUsed": "Занято",
+  "overviewAvailable": "Доступно",
   "activeProblems": "Активные проблемы",
   "recentEvents": "Последние события",
   "noActiveProblems": "Активных проблем не обнаружено.",

@@ -1,4 +1,7 @@
 export default {
+  "overviewQueueLoad": "कतार उपयोग",
+  "overviewUsed": "उपयोग में",
+  "overviewAvailable": "उपलब्ध",
   "activeProblems": "सक्रिय समस्याएँ",
   "recentEvents": "हाल की घटनाएँ",
   "noActiveProblems": "कोई सक्रिय समस्या नहीं मिली।",

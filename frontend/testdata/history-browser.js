@@ -1087,6 +1087,48 @@ window.addEventListener("load", async () => {
       document.body.dataset.browserResult = "passed";
       return;
     }
+    if (location.search.endsWith("queue-load")) {
+      const original = window.fetch;
+      let revision = 0;
+      window.fetch = async (input, options) => {
+        if (!String(input).startsWith("/api/queues/usage")) return original(input, options);
+        revision++;
+        return Response.json({
+          slot_snapshot: { updated_at: new Date(1700000000000 + revision * 60000).toISOString(), stale: revision > 2 },
+          queues: ["idle", "batch.q", "compute.q", "short", "long", "missing"].map((name, i) => ({
+            name, slots: i === 5 ? null : { used_slots: [0, 7, 8 + revision, 3, 5][i], total_slots: 10,
+              available_slots: 0, reserved_slots: 1 }, jobs: { count: i },
+          })),
+        });
+      };
+      get('[aria-controls="overview-view"]').click();
+      const names = () => document.querySelectorAll("#queue-load-list .load-name");
+      const refresh = get("#overview-refresh");
+      await waitFor(() => names().length && !refresh.disabled, "queue comparison missing");
+      assert(names().length === 5 && names()[0].textContent === "compute.q" &&
+        get(".load-history .usage-meter").dataset.usage === "high" && get(".load-reserved") &&
+        !document.querySelector(".load-history .node-trend"), "ranking, thresholds or initial trend");
+      get("#more-queues").click();
+      assert(names().length === 6 && names()[5].parentElement.querySelector("strong").textContent === "—" &&
+        get("#overview-view").scrollWidth <= innerWidth, "unknown queue or overflow");
+      refresh.click();
+      await waitFor(() => !refresh.disabled && document.querySelector(".load-history .node-trend"), "missing trend");
+      names()[0].click();
+      assert(get("#queue-details").open, "queue card missing");
+      get("#queue-details").close();
+      get(".load-history").click();
+      await waitFor(() => get("#utilization-history").open && queueHistoryRequests.some(q =>
+        q.get("view") === "queue_slots" && q.getAll("name").join() === "compute.q"), "wrong history scope");
+      get("#utilization-history .job-details-header button").click();
+      refresh.click();
+      await waitFor(() => !refresh.disabled && !document.querySelector(".load-history .node-trend"), "stale trend");
+      get("#more-queues").click();
+      assert(names().length === 5, "collapse failed");
+      get("#overview-all-queues").click();
+      assert(!get("#queues-view").hidden, "queues shortcut failed");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (location.search.endsWith("overview")) {
       const tab = get('[aria-controls="overview-view"]');
       const refresh = get("#overview-refresh");

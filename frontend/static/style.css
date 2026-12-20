@@ -2556,3 +2556,52 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   .overview-activity button > span:last-of-type:not(.semantic-icon) { grid-area: 2 / 2 / 3 / -1; }
   .activity-header h2 { font-size: 1rem; }
 }
+
+#overview-queues { margin-top: 1rem; padding: .8rem 1rem; }
+#overview-queues .settings-action { font-size: .875rem; color: var(--utilization-history-line); }
+#queue-load-list { font-variant-numeric: tabular-nums; font-size: .9rem; }
+.load-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 3fr) 1fr 1fr 1fr .65fr;
+  align-items: center;
+  gap: .75rem;
+  padding: .375rem 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.load-row + .load-row { border-top: 1px solid var(--divider); }
+.load-labels, .load-count small { font-size: .8125rem; color: var(--muted); }
+.load-labels > :nth-child(-n+2) { text-align: start; }
+.load-count small { display: none; }
+.load-name, .load-history {
+  background: transparent;
+  border: none;
+  padding: 0;
+  min-height: 2.25rem;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.load-name { text-align: start; font-weight: 600; overflow-wrap: anywhere; }
+.load-name:hover, .load-history:hover { color: var(--utilization-history-line); }
+.load-name .icon-star { color: #d99a10; margin-right: .4rem; }
+.load-history { display: flex; align-items: center; gap: .6rem; }
+.load-history strong { min-width: 5.5rem; text-align: end; white-space: nowrap; }
+.load-history .usage-meter { display: flex; min-width: 0; }
+.load-used { background: var(--usage-fill); flex-shrink: 0; }
+.load-reserved { background: repeating-linear-gradient(120deg, var(--muted) 0 2px, transparent 2px 5px); }
+.load-state { justify-self: center; color: var(--muted); }
+.load-state.icon-times-circle { color: #dc2626; }
+.load-state.icon-exclamation-triangle { color: #d99a10; }
+.load-state.icon-check-circle { color: #16a34a; }
+@media (max-width: 800px) {
+  #overview-queues { padding: .75rem; }
+  .load-labels { display: none; }
+  .load-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem; padding: .5rem 0; }
+  .load-row.load-labels + .load-row { border: 0; }
+  .load-name { grid-column: 1 / 3; }
+  .load-state { grid-area: 1 / 3; justify-self: end; }
+  .load-history { grid-column: 1 / -1; min-height: 1.75rem; }
+  .load-count small { display: block; margin-bottom: .2rem; }
+  .load-count { align-self: stretch; display: flex; flex-direction: column; justify-content: space-between; }
+}

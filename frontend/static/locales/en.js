@@ -1,4 +1,7 @@
 export default {
+  "overviewQueueLoad": "Queue utilization",
+  "overviewUsed": "Used",
+  "overviewAvailable": "Available",
   "activeProblems": "Active problems",
   "recentEvents": "Recent events",
   "noActiveProblems": "No active problems detected.",

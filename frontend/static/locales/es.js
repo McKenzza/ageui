@@ -1,4 +1,7 @@
 export default {
+  "overviewQueueLoad": "Uso de las colas",
+  "overviewUsed": "Ocupados",
+  "overviewAvailable": "Disponibles",
   "activeProblems": "Problemas activos",
   "recentEvents": "Eventos recientes",
   "noActiveProblems": "No se detectaron problemas activos.",

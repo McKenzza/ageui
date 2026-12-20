@@ -1,4 +1,7 @@
 export default {
+  "overviewQueueLoad": "队列利用率",
+  "overviewUsed": "已占用",
+  "overviewAvailable": "可用",
   "activeProblems": "当前问题",
   "recentEvents": "最近事件",
   "noActiveProblems": "未检测到当前问题。",

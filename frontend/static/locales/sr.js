@@ -1,4 +1,7 @@
 export default {
+  "overviewQueueLoad": "Opterećenje redova",
+  "overviewUsed": "Zauzeto",
+  "overviewAvailable": "Dostupno",
   "activeProblems": "Aktivni problemi",
   "recentEvents": "Nedavni događaji",
   "noActiveProblems": "Nema aktivnih problema.",
