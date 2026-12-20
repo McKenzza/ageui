@@ -148,6 +148,9 @@ func (a *application) runWorkers(ctx context.Context, cfg backendConfig, engine 
 		group.Add(1)
 		go func() { defer group.Done(); fn() }()
 	}
+	for name, probe := range a.providers.probes() {
+		run(func() { a.watchProvider(ctx, name, probe) })
+	}
 	if a.ha != nil {
 		run(func() { a.publishSnapshots(ctx) })
 		run(func() { a.ha.expireSessions(ctx) })

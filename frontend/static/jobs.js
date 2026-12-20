@@ -1,8 +1,9 @@
+import { watchAuthStatus } from "./auth-status.js";
 import { loginPath } from "./job-share-link.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { rememberView } from "./recent-views.js";
 import { mountFilterSets, selection } from "./filter-sets.js";
-import { dateFormat } from "./time-zone.js";
+import { dateFormat, timeZone } from "./time-zone.js";
 import { executionDownload } from "./execution-report.js";
 import { shortNode } from "./host-name.js";
 import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
@@ -18,6 +19,8 @@ import { clearFilterState, readSelection, saveSelection } from "./filter-state.j
 import { bindFilterReset, bindFilterSearch, createFilterPicker } from "./filter-picker.js";
 import { createJobActions } from "./job-actions.js";
 import { clearShareLinks, setShareTarget } from "./job-share-controls.js";
+
+watchAuthStatus({ timeZone });
 
 export let allJobs = [];
 let configuredQueues = [];

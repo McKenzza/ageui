@@ -111,18 +111,10 @@ func (s *oidcLogin) discover(ctx context.Context) (oauth2.Config, *oidc.IDTokenV
 	if time.Now().Before(s.retryAt) {
 		return s.oauth, s.verifier, s.discoveryErr
 	}
-	p, err := oidc.NewProvider(ctx, s.cfg.issuer)
+	p, err := s.loadProvider(ctx)
 	if err == nil {
-		var metadata struct {
-			Keys string `json:"jwks_uri"`
-		}
-		ep := p.Endpoint()
-		if p.Claims(&metadata) != nil || !httpsEndpoint(metadata.Keys) || !httpsEndpoint(ep.TokenURL) || !httpsEndpoint(ep.AuthURL) {
-			err = errors.New("invalid discovery metadata")
-		} else {
-			s.oauth.Endpoint = ep
-			s.verifier = p.Verifier(&oidc.Config{ClientID: s.cfg.clientID})
-		}
+		s.oauth.Endpoint = p.Endpoint()
+		s.verifier = p.Verifier(&oidc.Config{ClientID: s.cfg.clientID})
 	}
 	s.discoveryErr = err
 	s.retryAt = time.Now().Add(time.Hour)
@@ -130,4 +122,25 @@ func (s *oidcLogin) discover(ctx context.Context) (oauth2.Config, *oidc.IDTokenV
 		s.retryAt = time.Now().Add(15 * time.Second)
 	}
 	return s.oauth, s.verifier, err
+}
+
+func (s *oidcLogin) loadProvider(ctx context.Context) (*oidc.Provider, error) {
+	p, err := oidc.NewProvider(oidc.ClientContext(ctx, s.client), s.cfg.issuer)
+	if err != nil {
+		return nil, err
+	}
+	var metadata struct {
+		Keys string `json:"jwks_uri"`
+	}
+	ep := p.Endpoint()
+	if p.Claims(&metadata) != nil || !httpsEndpoint(metadata.Keys) || !httpsEndpoint(ep.TokenURL) || !httpsEndpoint(ep.AuthURL) {
+		return nil, errors.New("invalid discovery metadata")
+	}
+	return p, nil
+}
+
+func (s *oidcLogin) probe(ctx context.Context) error {
+	// A cached discovery response cannot establish current connectivity.
+	_, err := s.loadProvider(ctx)
+	return err
 }

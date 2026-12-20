@@ -150,6 +150,9 @@ func TestOIDCLogin(t *testing.T) {
 		return &application{origin: origin, secure: true, sso: s, sessionTTL: time.Hour}
 	}
 	app := replica()
+	if err := app.sso.probe(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	get := func(a *application, path string, cookies ...*http.Cookie) *http.Response {
 		req := httptest.NewRequest("GET", origin+path, nil)
 		for _, c := range cookies {

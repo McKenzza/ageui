@@ -79,6 +79,11 @@ func (f *eventFeed) observe(ctx context.Context, at time.Time, source string, no
 			f.attachContext(events, nodes, at)
 		}
 	}
+	f.appendEvents(ctx, events)
+}
+
+// Caller holds f.mu.
+func (f *eventFeed) appendEvents(ctx context.Context, events []clusterEvent) {
 	f.recent = append(f.recent, events...)
 	// Persist the complete snapshot. Only the in-memory fallback is capped.
 	if len(f.recent) > eventFeedLimit {

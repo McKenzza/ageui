@@ -36,6 +36,8 @@ window.fetch = async (input, options) => {
   if (String(input).startsWith("/vendor/pdfkit/") || input === "/ageui-mark.svg") return realFetch(input, options);
   const { pathname, searchParams } = new URL(input, location.origin);
   switch (pathname) {
+    case "/api/auth/status":
+      return Response.json({ ldap: { status: "available", checked_at: "2026-03-01T10:00:00Z", latency_ms: 21 }, oidc: { status: "slow" } });
     case "/api/profile":
       if (options?.method === "POST") {
         if (options.body.get("user") !== "alice") return new Response(null, {status:400});
@@ -1214,6 +1216,13 @@ window.addEventListener("load", async () => {
       return;
     }
     if (location.search.endsWith("overview")) {
+      const ldap = get('footer [data-auth-provider="ldap"]');
+      ldap.focus();
+      const tooltip = get(".table-tooltip:not([hidden])");
+      assert(ldap.dataset.status === "available" && tooltip.textContent.includes("LDAP") &&
+        tooltip.textContent.includes("21 ms") && tooltip.textContent.includes(new Intl.DateTimeFormat(document.documentElement.lang, {timeZone:fixtureZone, timeStyle:"medium"}).format(new Date("2026-03-01T10:00:00Z"))), "provider status tooltip");
+      ldap.blur();
+      assert(tooltip.hidden, "provider tooltip did not close");
       const tab = get('[aria-controls="overview-view"]');
       const refresh = get("#overview-refresh");
       const card = key => get('[data-summary="' + key + '"]');

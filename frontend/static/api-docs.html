@@ -233,6 +233,10 @@
           <div class="operation-body"><p>Returns mode, provider label, autoRedirect and signedIn. No credentials are required.</p></div>
         </details>
         <details class="operation" data-method="GET">
+          <summary><span class="verb">GET</span> <code>/api/auth/status</code> <span class="description">Read authentication service availability</span></summary>
+          <div class="operation-body"><p>Public cached results for enabled providers (ldap and oidc). Each includes status (checking, available, slow, unavailable or stale), latency_ms and the UTC checked_at timestamp after the first check. This request never initiates a probe.</p></div>
+        </details>
+        <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/auth/oidc/login</code> <span class="description">Start SSO</span></summary>
           <div class="operation-body"><p>Open in a browser to start Authorization Code Flow with PKCE. The browser follows a redirect to the provider.</p></div>
         </details>

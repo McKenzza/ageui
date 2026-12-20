@@ -47,3 +47,11 @@ Prometheus evaluates the rules. For notifications, connect your Alertmanager thr
 | Warning | HTTPS certificate expired or expiring within 14 days for five minutes |
 
 Tune thresholds in `ageui.rules.yml` for your workload. The certificate check covers HTTPS served by AgeUI itself. Monitor external load balancer certificates separately. Run `make monitoring-test` with `promtool` and Python 3 to validate configuration, alert scenarios and dashboard queries.
+
+## LDAP and SSO availability
+
+Hover over or tap a dot on the sign-in page or in the footer for check details. Green indicates success, yellow indicates a response taking at least one second or data older than two minutes, red indicates failure and grey indicates no result yet.
+
+The backend probes LDAP Root DSE and OIDC Discovery every minute with a five-second timeout. An access denial for anonymous reads can confirm LDAP connectivity. Probes use no password and cannot guarantee successful sign-in. Status changes appear in the event feed and do not block sign-in or affect healthz or readyz.
+
+In HA the leader probes providers and shares results through cluster snapshots. Metrics labelled by `provider` include `ageui_auth_provider_up` (1 for fresh successful checks), `ageui_auth_provider_latency_seconds`, `ageui_auth_provider_last_check_timestamp_seconds` and the per-instance counter `ageui_auth_provider_check_errors_total`.

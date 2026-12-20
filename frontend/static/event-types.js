@@ -1,4 +1,7 @@
 export const eventTypes = {
+  auth_failed: ["poll", "eventAuthFailed"],
+  auth_slow: ["poll", "eventAuthSlow"],
+  auth_recovered: ["poll", "eventAuthRecovered"],
   node_unreachable: ["node", "eventNodeUnreachable"],
   node_reachable: ["node", "eventNodeReachable"],
   queue_added: ["queue", "eventQueueAdded"],
@@ -22,14 +25,17 @@ export function eventLevel(event) {
       if (event.after) return "warning";
       return event.before ? "recovery" : "info";
     case "node_unreachable":
+    case "auth_failed":
     case "poll_failed":
     case "history_import_failed":
       return "error";
+    case "auth_slow":
     case "node_missing":
     case "queue_removed":
       return "warning";
     case "node_returned":
     case "node_reachable":
+    case "auth_recovered":
     case "poll_recovered":
     case "history_import_recovered":
       return "recovery";
@@ -39,6 +45,8 @@ export function eventLevel(event) {
 }
 
 const starts = new Map([
+  ["auth_recovered", "auth_failed"],
+  ["auth_slow", "auth_failed"],
   ["node_reachable", "node_unreachable"],
   ["node_returned", "node_missing"],
   ["poll_recovered", "poll_failed"],
@@ -64,10 +72,10 @@ export function groupRecoveries(events) {
       (event.kind !== "queue_changed" || (previous.after ?? "") === (event.before ?? ""));
     if (eventLevel(event) === "recovery") {
       if (continuous) groups.set(event, chain);
-    } else if (event.kind === "queue_changed" && continuous) {
+    } else if ((event.kind === "queue_changed" || event.source === "auth") && continuous) {
       chain.push(event);
       pending.set(key, chain);
-    } else if (problems.has(event.kind)) {
+    } else if (problems.has(event.kind) || event.kind === "auth_slow") {
       pending.set(key, [event]);
     }
   }

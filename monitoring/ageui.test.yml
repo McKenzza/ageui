@@ -178,3 +178,26 @@ tests:
             exp_annotations: {summary: 'Repeated origin rejections or login throttling on api'}
           - exp_labels: {instance: web, severity: warning}
             exp_annotations: {summary: 'Repeated origin rejections or login throttling on web'}
+
+  - name: Authentication probes distinguish slow responses from outages
+    interval: 15s
+    input_series:
+      - series: 'ageui_auth_provider_up{provider="ldap",instance="a"}'
+        values: '0x16'
+      - series: 'ageui_auth_provider_last_check_timestamp_seconds{provider="ldap",instance="a"}'
+        values: '0+15x16'
+      - series: 'ageui_auth_provider_up{provider="oidc",instance="a"}'
+        values: '1x16'
+      - series: 'ageui_auth_provider_latency_seconds{provider="oidc",instance="a"}'
+        values: '1.2x16'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: AgeUIAuthProviderUnavailable
+        exp_alerts:
+          - exp_labels: {provider: ldap, instance: a, severity: critical}
+            exp_annotations: {summary: 'ldap unavailable on a'}
+      - eval_time: 2m
+        alertname: AgeUIAuthProviderSlow
+        exp_alerts:
+          - exp_labels: {provider: oidc, instance: a, severity: warning}
+            exp_annotations: {summary: 'oidc responding slowly on a'}

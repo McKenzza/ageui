@@ -121,6 +121,25 @@ td:nth-child(2) { font-weight: 600; }
 }
 
 .account { display: flex; align-items: center; gap: .75rem; }
+.auth-option { display: flex; align-items: center; }
+.auth-option:not(:has(> :not([hidden]))) { display: none; }
+.login .auth-option { gap: .3rem; }
+.login .auth-option:has(.intro:not([hidden])) { margin: .65rem 0 1.75rem; }
+.login .auth-option .intro { margin: 0; }
+[data-auth-provider]:not([hidden]) {
+  display: grid; place-items: center; flex: none; width: 24px; height: 24px;
+  cursor: help; border-radius: 50%;
+}
+[data-auth-provider]::before {
+  content: ""; width: 10px; height: 10px; border-radius: 50%; background: #8995a8;
+}
+[data-auth-provider][data-status="available"]::before { background: #19a264; }
+[data-auth-provider][data-status="unavailable"]::before { background: #e24649; }
+[data-auth-provider]:is([data-status="slow"], [data-status="stale"])::before { background: #eaa512; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-auth-provider][data-status="checking"]::before { animation: auth-check 1s alternate infinite; }
+}
+@keyframes auth-check { to { opacity: .35; } }
 .login { max-width: 29rem; }
 #sso-login:not([hidden]) { display: flex; width: 100%; justify-content: center; align-items: center; gap: .6rem; margin-block: 1.25rem; min-height: 3rem; }
 #sso-error:not(:empty) { margin-top: 1rem; }

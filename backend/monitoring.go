@@ -21,7 +21,7 @@ type backendMetrics struct {
 	*monitoring.Metrics
 	dbReady                                        atomic.Bool
 	auth, ldapErrors                               *prometheus.CounterVec
-	oidcLogin                                      *prometheus.CounterVec
+	oidcLogin, providerErrors                      *prometheus.CounterVec
 	oidcDuration                                   prometheus.Histogram
 	logout, changes, elections, syncErrors, fenced prometheus.Counter
 	ldapActive, sessions, epoch, revision, size    prometheus.Gauge
@@ -55,6 +55,28 @@ func (a *application) initMonitoring(cfg backendConfig) *backendMetrics {
 	}
 	m.initCluster(f, a.historyArchive != nil, a.shares != nil)
 	m.auth = f.NewCounterVec(prometheus.CounterOpts{Name: "ageui_auth_attempts_total", Help: "Login attempts by outcome."}, []string{"result"})
+	m.providerErrors = f.NewCounterVec(prometheus.CounterOpts{Name: "ageui_auth_provider_check_errors_total", Help: "Failed authentication connectivity checks on this instance."}, []string{"provider"})
+	for name := range a.providers.probes() {
+		m.providerErrors.WithLabelValues(name)
+		gauge := func(suffix, help string, value func(providerState) float64) {
+			f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_auth_provider_" + suffix, Help: help, ConstLabels: prometheus.Labels{"provider": name}}, func() float64 {
+				return value(a.providers.status(time.Now())[name])
+			})
+		}
+		gauge("up", "Whether the last fresh probe succeeded.", func(s providerState) float64 {
+			if s.Status == "available" || s.Status == "slow" {
+				return 1
+			}
+			return 0
+		})
+		gauge("latency_seconds", "Duration of the latest connectivity check.", func(s providerState) float64 { return float64(s.LatencyMS) / 1000 })
+		gauge("last_check_timestamp_seconds", "Last completed connectivity check, or zero.", func(s providerState) float64 {
+			if s.CheckedAt.IsZero() {
+				return 0
+			}
+			return float64(s.CheckedAt.Unix())
+		})
+	}
 	m.oidcLogin = f.NewCounterVec(prometheus.CounterOpts{Name: "ageui_oidc_login_total", Help: "OIDC login outcomes."}, []string{"result"})
 	m.oidcDuration = hist("oidc_callback_duration_seconds", "Time spent processing OIDC responses and failed starts.")
 	m.logout = counter("auth_logout_total", "Completed logout requests.")

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -124,6 +125,34 @@ func (d *directory) authenticate(username, password string) (bool, error) {
 		return false, nil
 	}
 
+	dn := strings.Replace(d.userDN, "{username}", ldap.EscapeDN(username), 1)
+	var authenticated bool
+	err := d.withConnection(context.Background(), func(conn *ldap.Conn) error {
+		err := conn.Bind(dn, password)
+		if ldap.IsErrorWithCode(err, ldap.LDAPResultInvalidCredentials) {
+			return nil
+		}
+		if err != nil {
+			return &ldapFailure{stage: "bind", err: err}
+		}
+		authenticated = true
+		return nil
+	})
+	return authenticated, err
+}
+
+func (d *directory) probe(ctx context.Context) error {
+	return d.withConnection(ctx, func(conn *ldap.Conn) error {
+		_, err := conn.Search(ldap.NewSearchRequest("", ldap.ScopeBaseObject, ldap.NeverDerefAliases, 1, 4, false, "(objectClass=*)", []string{"supportedLDAPVersion"}, nil))
+		// A directory may forbid anonymous Root DSE reads but still accept binds.
+		if ldap.IsErrorWithCode(err, ldap.LDAPResultInsufficientAccessRights) || ldap.IsErrorWithCode(err, ldap.LDAPResultInappropriateAuthentication) {
+			return nil
+		}
+		return err
+	})
+}
+
+func (d *directory) withConnection(ctx context.Context, run func(*ldap.Conn) error) error {
 	port := d.endpoint.Port()
 	if port == "" {
 		port = "389"
@@ -131,21 +160,25 @@ func (d *directory) authenticate(username, password string) (bool, error) {
 			port = "636"
 		}
 	}
-	wire, err := net.DialTimeout("tcp", net.JoinHostPort(d.endpoint.Hostname(), port), ldapTimeout)
+	wire, err := (&net.Dialer{Timeout: ldapTimeout}).DialContext(ctx, "tcp", net.JoinHostPort(d.endpoint.Hostname(), port))
 	if err != nil {
-		return false, &ldapFailure{stage: "tcp_connect", err: err}
+		return &ldapFailure{stage: "tcp_connect", err: err}
 	}
 	defer wire.Close()
 	// Bound both the TLS handshake and the LDAP messages on this connection.
-	if err := wire.SetDeadline(time.Now().Add(ldapTimeout)); err != nil {
-		return false, &ldapFailure{stage: "set_deadline", err: err}
+	deadline := time.Now().Add(ldapTimeout)
+	if limit, ok := ctx.Deadline(); ok && limit.Before(deadline) {
+		deadline = limit
+	}
+	if err := wire.SetDeadline(deadline); err != nil {
+		return &ldapFailure{stage: "set_deadline", err: err}
 	}
 	var transport net.Conn = wire
 	implicitTLS := d.endpoint.Scheme == "ldaps"
 	if implicitTLS {
 		secured := tls.Client(wire, d.tls)
-		if err := secured.Handshake(); err != nil {
-			return false, &ldapFailure{stage: "ldaps_handshake", err: err}
+		if err := secured.HandshakeContext(ctx); err != nil {
+			return &ldapFailure{stage: "ldaps_handshake", err: err}
 		}
 		transport = secured
 	}
@@ -156,16 +189,8 @@ func (d *directory) authenticate(username, password string) (bool, error) {
 
 	if d.tls != nil && !implicitTLS {
 		if err := conn.StartTLS(d.tls); err != nil {
-			return false, &ldapFailure{stage: "starttls", err: err}
+			return &ldapFailure{stage: "starttls", err: err}
 		}
 	}
-	dn := strings.Replace(d.userDN, "{username}", ldap.EscapeDN(username), 1)
-	err = conn.Bind(dn, password)
-	if ldap.IsErrorWithCode(err, ldap.LDAPResultInvalidCredentials) {
-		return false, nil
-	}
-	if err != nil {
-		return false, &ldapFailure{stage: "bind", err: err}
-	}
-	return true, nil
+	return run(conn)
 }

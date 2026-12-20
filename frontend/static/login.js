@@ -1,3 +1,4 @@
+import { watchAuthStatus } from "./auth-status.js";
 import { clearFilterState } from "./filter-state.js";
 import { t } from "./i18n.js";
 import { shareToken } from "./job-share-link.js";
@@ -125,6 +126,7 @@ async function configureLogin() {
       finishLogin(saved?.token, saved?.search);
       return;
     }
+    watchAuthStatus({ mode: config.mode, provider });
     if (result) {
       const messages = new Map([
         ["denied", "ssoDenied"], ["unavailable", "ssoUnavailable"],

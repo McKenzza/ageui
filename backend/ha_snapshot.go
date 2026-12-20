@@ -12,6 +12,7 @@ import (
 // Snapshots are immutable after publication. Only encode when a source changes.
 // Topology is deliberately omitted from the public node JSON.
 type clusterSnapshot struct {
+	Providers  providerSnapshot
 	Jobs       map[string][]job
 	JobsAt     time.Time
 	JobsStale  bool
@@ -26,6 +27,7 @@ type clusterSnapshot struct {
 }
 
 type snapshotVersion struct {
+	providers                         providerSnapshot
 	jobs                              time.Time
 	nodes, slots                      *time.Time
 	hosts                             uint64
@@ -35,6 +37,7 @@ type snapshotVersion struct {
 
 func (a *application) captureSnapshot() (clusterSnapshot, snapshotVersion) {
 	var s clusterSnapshot
+	s.Providers = a.providers.snapshot()
 	a.jobs.mu.RLock()
 	s.Jobs, s.JobsAt, s.JobsStale = a.jobs.byOwner, a.jobs.updatedAt, a.jobs.stale
 	a.jobs.mu.RUnlock()
@@ -48,7 +51,7 @@ func (a *application) captureSnapshot() (clusterSnapshot, snapshotVersion) {
 	s.Nodes = a.nodeStatus.snapshot
 	a.nodeStatus.mu.RUnlock()
 	s.Archive = a.historyArchive.currentStatus()
-	v := snapshotVersion{jobs: s.JobsAt, nodes: s.Nodes.UpdatedAt, slots: s.SlotsAt, hosts: hosts, jobsStale: s.JobsStale, nodesStale: s.Nodes.Stale, slotsStale: s.SlotsStale}
+	v := snapshotVersion{providers: s.Providers, jobs: s.JobsAt, nodes: s.Nodes.UpdatedAt, slots: s.SlotsAt, hosts: hosts, jobsStale: s.JobsStale, nodesStale: s.Nodes.Stale, slotsStale: s.SlotsStale}
 	if s.Archive != nil {
 		v.archive = *s.Archive
 	}
@@ -56,6 +59,7 @@ func (a *application) captureSnapshot() (clusterSnapshot, snapshotVersion) {
 }
 
 func (a *application) installSnapshot(s clusterSnapshot) {
+	a.providers.install(s.Providers)
 	jobs := summarizeQueueJobs(s.Jobs)
 	a.jobs.mu.Lock()
 	if !s.JobsAt.Before(a.jobs.updatedAt) {

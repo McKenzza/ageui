@@ -100,3 +100,24 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: 'Repeated origin rejections or login throttling on {{ $labels.instance }}'
+
+      - alert: AgeUIAuthProviderUnavailable
+        expr: ageui_auth_provider_up == 0 and (time() - ageui_auth_provider_last_check_timestamp_seconds <= 120)
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: '{{ $labels.provider }} unavailable on {{ $labels.instance }}'
+
+      - alert: AgeUIAuthProviderStale
+        expr: time() - ageui_auth_provider_last_check_timestamp_seconds > 120
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: '{{ $labels.provider }} checks stale on {{ $labels.instance }}'
+
+      - alert: AgeUIAuthProviderSlow
+        expr: ageui_auth_provider_latency_seconds >= 1 and ageui_auth_provider_up == 1
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: '{{ $labels.provider }} responding slowly on {{ $labels.instance }}'

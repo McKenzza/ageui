@@ -238,6 +238,9 @@ func TestOIDCInBrowser(t *testing.T) {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.Write(login)
 			})
+			mux.HandleFunc("GET /api/auth/status", func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprint(w, `{"ldap":{"status":"available"},"oidc":{"status":"slow"}}`)
+			})
 			mux.HandleFunc("GET /api/auth/config", func(w http.ResponseWriter, r *http.Request) {
 				_, err := r.Cookie("test")
 				w.Header().Set("Content-Type", "application/json")
@@ -254,6 +257,9 @@ func TestOIDCInBrowser(t *testing.T) {
 			server := httptest.NewServer(mux)
 			defer server.Close()
 			page := dumpBrowserPage(t, server.URL+"/login?logout=1", 390)
+			if strings.Contains(page, `data-status="available"`) != (mode != "oidc") || strings.Contains(page, `data-status="slow"`) != (mode != "ldap") {
+				t.Fatal("missing or unexpected provider indicators")
+			}
 			if strings.Contains(page, `<form hidden`) != (mode == "oidc") || strings.Contains(page, "Sign in with Grid SSO") != (mode != "ldap") ||
 				strings.Contains(page, `id="sso-login" hidden`) != (mode == "ldap") || !strings.Contains(page, "login-form") {
 				t.Fatal("unexpected auth options")

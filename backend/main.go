@@ -32,6 +32,7 @@ const (
 )
 
 type application struct {
+	providers       providerHealth
 	sso             *oidcLogin
 	clusterID       string
 	monitor         *backendMetrics
@@ -110,6 +111,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if l.rateLimited(w, r, "ip", l.ips.take(ip, l.cfg.perIP, time.Now())) || l.sharedLimited(w, r, "ip", ip.String(), l.cfg.perIP) {
 			return
 		}
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/api/auth/status" {
+		writeJSON(w, 200, a.providers.status(time.Now()))
+		return
 	}
 	var token string
 	if cookie, err := r.Cookie(cookieName); err == nil {
@@ -421,6 +426,7 @@ func main() {
 	logger := logging.New("backend", cfg.logLevel)
 	slog.SetDefault(logger)
 	var authenticate func(string, string) (bool, error)
+	var directoryProbe func(context.Context) error
 	if cfg.oidc.mode != "oidc" {
 		directory, err := newDirectory(cfg.ldapURI, cfg.ldapUserDN, cfg.ldapCAFile, cfg.useTLS)
 		if err != nil {
@@ -428,6 +434,7 @@ func main() {
 			os.Exit(1)
 		}
 		authenticate = directory.authenticate
+		directoryProbe = directory.probe
 	}
 	origin, secure, err := weborigin.Parse(cfg.accessURL)
 	if err != nil {
@@ -475,6 +482,10 @@ func main() {
 		logins: loginLimiter{config: cfg.login}, authenticate: authenticate, sso: sso, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails,
 		liveJobs: engine.jobsFor, changeJob: engine.changeJob, queues: queues, queueCatalogOK: queueCatalogOK, nodes: nodes,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL, nodeExtraComplexes: cfg.nodeExtraComplexes}
+	app.providers.ldap = directoryProbe
+	if sso != nil {
+		app.providers.oidc = sso.probe
+	}
 	if cfg.haEnabled {
 		app.ha, err = newHA(cfg.metrics)
 		if err != nil {

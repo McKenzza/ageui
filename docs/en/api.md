@@ -15,6 +15,7 @@ API responses, the dashboard, login page and shared job page use `Cache-Control:
 [SSO configuration](oidc.md). Password login is disabled (403) in oidc mode. Logout ends only the AgeUI session.
 
 - `GET /api/auth/config` returns `mode`, `provider`, `autoRedirect` and `signedIn`.
+- `GET /api/auth/status` returns cached results for each enabled sign-in method (`ldap`, `oidc`) without authentication. Each entry contains `status` (`checking`, `available`, `slow`, `unavailable`, `stale`), `latency_ms` and, after the first check, `checked_at` in UTC.
 - `GET /api/auth/oidc/login` starts browser authorization with PKCE and redirects to the provider.
 - `GET /api/auth/oidc/callback` accepts the one-time authorization code and state, sets a session cookie after validation and redirects to the login page.
 - `POST /api/login` accepts `username` and `password` as `application/x-www-form-urlencoded` fields. On success it returns `204` and sets a session cookie. Set `remember_me=false` for a browser-session cookie. Set it to `true` or omit the field for a cookie that persists for `AGEUI_SESSION_TTL`. When throttled, the server returns `429` with code `login_rate_limited` and a `Retry-After` header in seconds.

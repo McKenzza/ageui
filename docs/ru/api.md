@@ -15,6 +15,7 @@
 [Настройка SSO](oidc.md). В режиме oidc вход по паролю отключён (403). Выход завершает только сеанс AgeUI.
 
 - `GET /api/auth/config` возвращает `mode`, `provider`, `autoRedirect`, `signedIn`.
+- `GET /api/auth/status` без авторизации возвращает последний результат проверки для каждого включённого способа входа (ключи `ldap` и `oidc`). Поле `status` принимает значения `checking`, `available`, `slow`, `unavailable`, `stale`. После проверки доступны время `checked_at` в UTC и длительность `latency_ms` в миллисекундах. Запрос читает кеш.
 - `GET /api/auth/oidc/login` начинает браузерный вход с PKCE и перенаправляет к провайдеру.
 - `GET /api/auth/oidc/callback` принимает одноразовый код и state, устанавливает cookie сессии при успешной проверке и возвращает браузер на страницу входа.
 - `POST /api/login` принимает поля `username` и `password` в формате `application/x-www-form-urlencoded`. При успехе возвращает `204` и устанавливает cookie. Поле `remember_me=false` выдаёт cookie на время сеанса браузера. Значение `true` или отсутствие поля выдаёт cookie со сроком `AGEUI_SESSION_TTL`. При превышении лимита сервер возвращает `429` с кодом `login_rate_limited` и временем ожидания в секундах в заголовке `Retry-After`.

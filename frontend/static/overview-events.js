@@ -77,7 +77,7 @@ function diagnostics(events, snapshot, queues) {
       removed.push(row);
     } else if (target.kind === "poll" || (event.kind === "node_missing" && !hosts.has(event.object))) {
       issues.push({ name: objectName(target), text: t(eventTypes[event.kind][1]),
-        error: target.kind === "poll", open: () => openSearchEvent(row) });
+        error: target.kind === "poll" && event.kind !== "auth_slow", open: () => openSearchEvent(row) });
     }
   }
   if (!snapshot?.updated_at || snapshot.stale) return issues;

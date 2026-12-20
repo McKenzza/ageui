@@ -133,6 +133,10 @@ func handleBind(conn net.Conn, mode string, config *tls.Config) {
 		return
 	}
 	bind := packet.Children[1]
+	if bind.Tag == ldap.ApplicationSearchRequest {
+		ldapReply(conn, packet, ldap.ApplicationSearchResultDone, ldap.LDAPResultSuccess)
+		return
+	}
 	if bind.Tag != ldap.ApplicationBindRequest || len(bind.Children) != 3 {
 		return
 	}
