@@ -15,6 +15,18 @@
   <main class="api-docs" aria-labelledby="changelog-heading">
     <a href="/">Back to AgeUI</a>
     <h1 id="changelog-heading">Changelog</h1>
+    <section class="panel api-docs-section" aria-labelledby="release-v1.9.0">
+      <h2 id="release-v1.9.0">AgeUI v1.9.0</h2>
+      <p><time datetime="2026-12-20">December 20, 2026</time></p>
+      <ul>
+        <li>Open Overview to see node availability, CPU and RAM usage, and occupied slots. Compare the three resource metrics on a shared timeline with event markers and zoom. The initial range covers 24 hours.</li>
+        <li>Select a job status to see your matching tasks, or open today's completed jobs using your profile time zone. Review active problems and recent events directly from Overview.</li>
+        <li>Compare queue utilization, reserved slots and active job counts. Select a queue name for details or its usage bar for slot history.</li>
+        <li>Choose a start tab, visible overview blocks and up to four primary mobile tabs in your profile. More keeps all remaining tabs accessible. The default start setting restores the last tab in the current browser session.</li>
+        <li>Keep the desktop account menu on one line and align node charts when headings wrap. Long problem lists scroll inside their panel.</li>
+        <li>Upgrade both services together. Existing accounting archives need no reimport. SQLite and PostgreSQL store these preferences per cluster and user in ageui_start_tabs and ageui_layouts. Allow table creation at setup and grant API replicas SELECT, INSERT and UPDATE on both tables. Without a database, preferences stay in the browser.</li>
+      </ul>
+    </section>
     <section class="panel api-docs-section" aria-labelledby="release-v1.8.0">
       <h2 id="release-v1.8.0">AgeUI v1.8.0</h2>
       <p><time datetime="2026-12-20">December 20, 2026</time></p>

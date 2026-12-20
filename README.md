@@ -117,6 +117,10 @@ In **Profile → Overview and menu**, select one or more overview blocks and up 
 
 The screenshots show fictional workloads on a sample Grid Engine cluster with 1,502 hosts (`cn1000`–`cn2000` and `gn1000`–`gn1500`).
 
+The **Overview** view brings together cluster load, your jobs, queue utilization, active problems and recent events.
+
+![Overview with resource trends, job totals, queue usage and incidents](docs/screenshots/overview.png)
+
 The **Jobs** view puts clickable status counts beside the active job table. Each row shows the job's queue, compute node, slot count, and elapsed run time when available.
 
 ![Desktop Jobs view with status counts, queue and node filters, and a table of active jobs](docs/screenshots/active-jobs.png)
@@ -142,6 +146,7 @@ Explore the expanded [node details](docs/screenshots/node-details.png) and [queu
 
 | View | Desktop light | Desktop dark | Mobile light | Mobile dark |
 | --- | --- | --- | --- | --- |
+| Overview | [PNG](docs/screenshots/overview.png) | [PNG](docs/screenshots/overview-dark.png) | [PNG](docs/screenshots/overview-mobile.png) | [PNG](docs/screenshots/overview-mobile-dark.png) |
 | Jobs | [PNG](docs/screenshots/active-jobs.png) | [PNG](docs/screenshots/active-jobs-dark.png) | [PNG](docs/screenshots/active-jobs-mobile.png) | [PNG](docs/screenshots/active-jobs-mobile-dark.png) |
 | Queues | [PNG](docs/screenshots/queues.png) | [PNG](docs/screenshots/queues-dark.png) | [PNG](docs/screenshots/queues-mobile.png) | [PNG](docs/screenshots/queues-mobile-dark.png) |
 | Nodes | [PNG](docs/screenshots/nodes.png) | [PNG](docs/screenshots/nodes-dark.png) | [PNG](docs/screenshots/nodes-mobile.png) | [PNG](docs/screenshots/nodes-mobile-dark.png) |
