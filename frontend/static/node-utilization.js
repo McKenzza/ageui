@@ -23,8 +23,11 @@ function summarizeNodes(nodes) {
   return { cpu, ram };
 }
 
-export function renderNodeUtilization(overview, nodes) {
-  updateUtilizationSelection("node", nodes.map(({ name }) => name));
+export function renderNodeUtilization(overview, nodes, snapshot) {
+  updateUtilizationSelection("node", nodes.map(({ name }) => name), {
+    nodes: new Map(nodes.map(node => [node.name, node])),
+    updated_at: snapshot.updated_at, stale: snapshot.stale,
+  });
   const number = new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 1 });
   const result = summarizeNodes(nodes);
   overview.hidden = false;

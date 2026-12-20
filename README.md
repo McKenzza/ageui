@@ -59,6 +59,10 @@ Use **Group by** in any node view to group by queue, architecture, status or a c
 
 In node views, ↑ and ↓ compare the displayed utilization or load average with the previous snapshot received in this tab. Hover over an arrow to see both values. Slot utilization uses the same queue filter for both snapshots.
 
+Select nodes and click **Compare CPU** or **Compare RAM**. In separate mode, the table below the chart shows average, peak and last utilization for each node on the current page. Zooming recalculates those values from the visible points. The average divides total usage by total capacity, weighting each point by its sample count. Missing history appears as a dash. Architecture, logical processors, CPU, RAM, slots and load average come from the latest snapshot.
+
+Enable **Events** on node and queue history charts to see changes during the selected period. Hover over, focus, or tap a marker for details. Nearby events share a marker until you zoom in. The chart checks up to 2,500 recent cluster events in the period and indicates when coverage is limited.
+
 Drag horizontally across a resource history or event chart to zoom in on a time interval. Drag again to narrow the interval, or press Esc during a drag to cancel. Double-click the plot or click **Reset zoom** to restore the full period. Zoom uses the loaded samples at their original resolution.
 
 CPU and RAM sparklines on visible node cards show the past hour on a 0–100% scale. Segments turn amber at 70% and red at 90%. The upper border reflects current usage. Gaps indicate missing samples. If history is unavailable, the cards still show current readings.

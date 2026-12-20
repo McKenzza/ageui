@@ -1,4 +1,9 @@
 export default {
+  "comparisonInterval": "Visible interval",
+  "comparisonSnapshot": "Latest snapshot",
+  "comparisonAverage": "Average",
+  "comparisonPeak": "Peak",
+  "comparisonLast": "Last",
   "zoomHint": "Drag across the chart to zoom in",
   "resetZoom": "Reset zoom",
   "nodeGroupBy": "Group by",
@@ -490,6 +495,7 @@ export default {
   "reportImporting": "Reports will be available after the initial history import.",
   "reportEmpty": "No matching records for this period.",
   "reportPDFError": "Could not create the PDF.",
+  "chartEventsPartial": "Only recent events shown",
   "eventsTab": "Events",
   "eventsScope": "Changes in the cluster and the status of data collection.",
   "historyCalendarDates": "Completion dates",

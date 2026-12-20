@@ -60,6 +60,24 @@ window.fetch = async (input, options) => {
       }
       return Response.json({ user: "alice", timezone: fixtureZone, persistent: !localFavorites, filterSets, favorites: fixtureFavorites });
     case "/api/events":
+      if (!location.search && searchParams.has("view")) {
+        const at = new Date((Math.floor(Number(searchParams.get("to")) / 60) * 60 - 120) * 1000).toISOString();
+        return Response.json({ events: [
+          { at, object: "compute.q@node1", kind: "queue_slots_changed", before: "12", after: "16" },
+          { at, object: "compute.q-long@node1", kind: "queue_removed" },
+          { at, object: "node1", kind: "node_missing" },
+        ] });
+      }
+      if (location.search.endsWith("comparison") && searchParams.has("view")) {
+        const latest = Math.floor(Number(searchParams.get("to")) / 60) * 60 - 60;
+        const at = offset => new Date((latest - offset) * 1000).toISOString();
+        return Response.json({ events: [
+          { at: at(0), object: "node1.example.org", kind: "node_reachable" },
+          { at: at(300), object: "compute.q@node1", kind: "queue_changed", after: "a" },
+          { at: at(301), object: "node1.example.org", kind: "node_unreachable" },
+          { at: at(550), object: "node1.other.org", kind: "node_missing" },
+        ] });
+      }
       if (searchParams.has("node")) {
         if (searchParams.get("node") === "missing") return new Response(null, {status:503});
         return Response.json([{ at: new Date(1700000120000).toISOString(), kind: "node_unreachable", object: "node2.example.org" }]);
@@ -290,6 +308,16 @@ window.fetch = async (input, options) => {
           })),
         })) });
       }
+      if (location.search.endsWith("comparison") && query.get("mode") === "separate") {
+        return Response.json({ step_seconds: 300, series: [
+          { name: "node1.example.org", points: [
+            { at: latest - 600, used: 10, total: 100, samples: 1 },
+            { at: latest - 300, used: 60, total: 100, samples: 3, peak_percent: 95 },
+            { at: latest, used: 80, total: 100, samples: 1 },
+          ] },
+          { name: "node2.example.org", points: [{ at: latest, used: 0, total: 100, samples: 1 }] },
+        ] });
+      }
       if (query.get("mode") === "separate") {
         const ram = query.get("view") === "node_ram";
         const values = {
@@ -429,7 +457,7 @@ window.addEventListener("load", async () => {
     }
     throw new Error(message);
   };
-  function checkZoom(chart) {
+  function checkZoom(chart, onZoom) {
     const { canvas, width, height, chartArea } = chart;
     const { min, max } = chart.scales.x;
     const reset = canvas.parentElement.nextElementSibling.querySelector("button");
@@ -451,6 +479,7 @@ window.addEventListener("load", async () => {
       pointer("pointermove", end);
       pointer("pointerup", end);
       assert(!reset.hidden && chart.scales.x.min > min && chart.scales.x.max < max, "time zoom failed");
+      onZoom?.();
       if (start < end) reset.click();
       else pointer("dblclick", .5);
       assert(reset.hidden && chart.scales.x.min === min && chart.scales.x.max === max, "zoom reset failed");
@@ -1022,6 +1051,41 @@ window.addEventListener("load", async () => {
         get('#events-feed a[href="/?node=node1.example.org"]'), "incorrect nested node scope: " + objects());
       scope.click();
       assert(scope.hidden && objects().includes("compute.q-long"), "object scope did not clear");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
+    if (location.search.endsWith("comparison")) {
+      get('[aria-controls="nodes-view"]').click();
+      await waitFor(() => get(".node-card"), "comparison fixture missing");
+      get("#node-select-all").click();
+      for (const view of ["node_cpu", "node_ram"]) {
+        get(`[data-compare="${view}"]`).click();
+        const comparison = get("#node-comparison");
+        await waitFor(() => comparison.querySelectorAll("tbody tr").length === 3, "missing comparison rows");
+        const markers = () => document.querySelectorAll(".chart-event-marker");
+        await waitFor(() => markers().length === 2, "wrong event filter");
+        assert(markers()[0].dataset.level === "error" && markers()[0].textContent === "2" &&
+          markers()[0].ariaLabel.includes("compute.q@node1"), "wrong event group");
+        get("#chart-events-toggle").click();
+        assert(!markers().length, "events still visible");
+        get("#chart-events-toggle").click();
+        const values = index => [...comparison.querySelectorAll("tbody tr")[index].cells]
+          .slice(1, 4).map(cell => cell.textContent).join();
+        const table = comparison.querySelector("table");
+        assert(values(0) === "54%,95%,80%" && values(1) === "0%,0%,0%" && values(2) === "—,—,—",
+          "incorrect weighted mean, peak, zero or missing history");
+        assert(table.textContent.includes("508.3G / 1T") && table.textContent.includes("11 / 32") &&
+          table.querySelector("thead").textContent.includes(view === "node_cpu" ? "CPU ·" : "RAM ·"), "snapshot or heading missing");
+        assert(comparison.closest("dialog").scrollWidth <= innerWidth, "comparison overflow");
+        checkZoom(window.Chart.getChart(get("#utilization-history-plot canvas")), () => {
+          assert(markers().length === 1, "events outside zoom window");
+          assert(values(0) === "60%,95%,60%" && values(1) === "—,—,—", "zoom did not update comparison");
+        });
+        assert(values(0) === "54%,95%,80%", "zoom reset lost average");
+        get("#utilization-history .job-details-header button").click();
+        assert(!markers().length, "event markers leaked on close");
+        assert(comparison.hidden && !comparison.childElementCount, "comparison leaked on close");
+      }
       document.body.dataset.browserResult = "passed";
       return;
     }
@@ -2246,6 +2310,9 @@ window.addEventListener("load", async () => {
     const slotHistoryCanvas = get("#utilization-history-plot canvas");
     await waitFor(() => Boolean(window.Chart.getChart(slotHistoryCanvas)), "queue slot history did not render");
     const historyChart = window.Chart.getChart(slotHistoryCanvas);
+    await waitFor(() => get(".chart-event-marker"), "queue event missing");
+    assert(get(".chart-event-marker").ariaLabel.includes("12 → 16") &&
+      get(".chart-event-marker").dataset.level === "info", "incorrect queue events");
     checkUsageBands(historyChart);
     checkZoom(historyChart);
     const historyRequest = queueHistoryRequests.at(-1);

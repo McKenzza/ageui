@@ -514,7 +514,7 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
     const available = selectedAvailability.size
       ? candidates.filter(node => selectedAvailability.has(availabilityByName.get(node.name))) : candidates;
     const selected = selection.update(available, visible);
-    renderNodeUtilization(overview, selection.selected.size ? selected : nodes);
+    renderNodeUtilization(overview, selection.selected.size ? selected : nodes, snapshot);
   }
   panel.querySelector(".node-filter-empty").hidden = !snapshot.nodes.length || nodes.length > 0;
   const view = panel.querySelector('[data-node-view][aria-pressed="true"]').dataset.nodeView;

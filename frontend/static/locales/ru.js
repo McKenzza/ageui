@@ -1,4 +1,9 @@
 export default {
+  "comparisonInterval": "Видимый интервал",
+  "comparisonSnapshot": "Снимок узлов",
+  "comparisonAverage": "Среднее",
+  "comparisonPeak": "Пик",
+  "comparisonLast": "Последнее",
   "zoomHint": "Выделите участок графика мышью, чтобы приблизить",
   "resetZoom": "Сбросить масштаб",
   "nodeGroupBy": "Группировать по",
@@ -490,6 +495,7 @@ export default {
   "reportImporting": "Отчеты будут доступны после первичного импорта истории.",
   "reportEmpty": "За этот период нет записей по заданным фильтрам.",
   "reportPDFError": "Не удалось создать PDF.",
+  "chartEventsPartial": "Показаны только последние события",
   "eventsTab": "События",
   "eventsScope": "Изменения в кластере и состояние сбора данных.",
   "historyCalendarDates": "Даты завершения",

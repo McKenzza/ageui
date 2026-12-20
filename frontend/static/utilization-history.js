@@ -1,3 +1,5 @@
+import { chartEvents, loadChartEvents } from "./chart-events.js";
+import { renderComparison } from "./node-comparison.js";
 import { timeZoom } from "./chart-zoom.js";
 import { usageAxis, usageBands } from "./usage-bands.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
@@ -51,8 +53,11 @@ let opener;
 let view;
 let metric;
 let request;
+let eventData;
 let range;
 let history;
+let nodeSnapshot;
+const comparison = document.querySelector("#node-comparison");
 let chart;
 let statusKey;
 
@@ -98,6 +103,8 @@ function setStatus(key) {
 }
 
 function clearChart() {
+  comparison.hidden = true;
+  comparison.replaceChildren();
   jobsStats.hidden = true;
   jobsStats.replaceChildren();
   chart?.destroy();
@@ -225,6 +232,20 @@ function jobLines(series, step, separate, number) {
   return lines.filter(line => line.data.some(point => point.y != null));
 }
 
+function pageNames() {
+  const selected = selections[metric.kind];
+  const start = Number(linePage.value) * linesPerPage;
+  return mode.value === "separate" ? selected.slice(start, start + linesPerPage) : selected;
+}
+
+function updateComparison(currentChart) {
+  if (!history || metric.kind !== "node" || mode.value !== "separate") return;
+  renderComparison(comparison, {
+    names: pageNames(), labels: seriesLabels(), snapshot: nodeSnapshot,
+    series: history.series ?? [], metric: view === "node_cpu" ? "CPU" : "RAM", chart: currentChart,
+  });
+}
+
 function renderChart() {
   clearChart();
   let step = history.step_seconds;
@@ -239,6 +260,7 @@ function renderChart() {
     : series.map(({ name, points }) => ({ name, data: chartPoints(points, step, separate) }))
       .filter(({ data }) => data.some(point => point.y !== null));
   if (!lines.length) {
+    updateComparison();
     setStatus(!jobs && series.some(({ points }) => points.length) ? "queueHistoryZeroCapacity" : "utilizationHistoryEmpty");
     return;
   }
@@ -265,6 +287,7 @@ function renderChart() {
       : field === "used_slots" ? colors[1] : color("--utilization-history-line");
     const visiblePoints = data.filter(point => point.y !== null).length;
     return {
+      nodeName: name,
       label: title ?? (separate ? labels.get(name) ?? name : t("utilizationHistorySum")),
       data,
       borderColor: lineColor,
@@ -277,13 +300,19 @@ function renderChart() {
       spanGaps: false,
     };
   });
+  const plugins = jobs ? [timeZoom()] : [usageBands, timeZoom()];
+  if (metric.kind === "node" && separate) {
+    plugins.push({ id: "nodeComparison", afterUpdate: updateComparison });
+  }
+  plugins.push(chartEvents(metric.kind, separate ? null : new Set(pageNames()), selections[metric.kind], () => eventData));
   plot.hidden = false;
   chart = new globalThis.Chart(canvas, {
     type: bars ? "bar" : "line",
-    plugins: jobs ? [timeZoom()] : [usageBands, timeZoom()],
+    plugins,
     data: { datasets },
     options: {
       animation: false,
+      layout: { padding: { top: 26 } },
       parsing: false,
       normalized: !separate,
       maintainAspectRatio: false,
@@ -361,14 +390,13 @@ function renderChart() {
 async function loadHistory(from, to) {
   focusedQueue = "";
   request?.abort();
+  eventData = undefined;
   request = undefined;
   range = { from, to };
   history = undefined;
   clearChart();
   const separate = mode.value === "separate";
-  const start = Number(linePage.value) * linesPerPage;
-  const selected = selections[metric.kind];
-  const names = separate ? selected.slice(start, start + linesPerPage) : selected;
+  const names = pageNames();
   if (!names.length) {
     setStatus(metric.kind === "node" ? "nodeHistoryNoNodes" : "queueHistoryNoQueues");
     return;
@@ -403,6 +431,11 @@ async function loadHistory(from, to) {
     }
     history = result;
     renderChart();
+    if (chart) void loadChartEvents(range, controller.signal).then(data => {
+      if (request !== controller) return;
+      eventData = data;
+      chart?.update("none");
+    });
   } catch {
     if (request === controller) {
       history = undefined;
@@ -461,10 +494,14 @@ function loadSelectedRange() {
   else loadPreset();
 }
 
-export function updateUtilizationSelection(kind, names) {
+export function updateUtilizationSelection(kind, names, snapshot) {
+  if (kind === "node") nodeSnapshot = snapshot;
   const next = [...names].sort();
   const previous = selections[kind];
-  if (next.length === previous.length && next.every((name, index) => name === previous[index])) return;
+  if (next.length === previous.length && next.every((name, index) => name === previous[index])) {
+    if (kind === "node" && dialog.open) updateComparison(chart);
+    return;
+  }
   selections[kind] = next;
   if (dialog.open && metric.kind === kind) {
     renderSelection();
@@ -502,6 +539,7 @@ function closeHistory(event) {
   periods.set(view, { value: period.value, mode: mode.value, range });
   dialog.close();
   request?.abort();
+  eventData = undefined;
   request = undefined;
   history = undefined;
   clearChart();

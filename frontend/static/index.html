@@ -929,9 +929,16 @@
         <button type="submit" class="settings-action" data-i18n="historyApplyFilters">Apply filters</button>
       </form>
       <p id="utilization-history-status" class="queue-overview-note" role="status" hidden></p>
+      <label class="chart-events-option" hidden>
+        <input type="checkbox" id="chart-events-toggle" checked>
+        <span data-i18n="eventsTab">Events</span>
+        <small id="chart-events-note" role="status"></small>
+      </label>
       <div id="utilization-history-plot" hidden>
         <canvas role="img" aria-labelledby="utilization-history-heading"></canvas>
+        <div id="chart-events"></div>
       </div>
+      <div id="node-comparison" hidden></div>
       <div id="queue-jobs-stats" hidden></div>
     </div>
   </dialog>

@@ -1,4 +1,9 @@
 export default {
+  "comparisonInterval": "可见时段",
+  "comparisonSnapshot": "最新快照",
+  "comparisonAverage": "平均值",
+  "comparisonPeak": "峰值",
+  "comparisonLast": "末值",
   "zoomHint": "在图表上拖动以放大",
   "resetZoom": "重置缩放",
   "nodeGroupBy": "分组依据",
@@ -490,6 +495,7 @@ export default {
   "reportImporting": "初次导入历史记录后即可查看报表。",
   "reportEmpty": "此时间段内没有符合筛选条件的记录。",
   "reportPDFError": "无法创建 PDF。",
+  "chartEventsPartial": "仅显示最近的事件",
   "eventsTab": "事件",
   "eventsScope": "集群变化和数据采集状态。",
   "historyCalendarDates": "完成日期",

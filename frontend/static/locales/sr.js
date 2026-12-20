@@ -1,4 +1,9 @@
 export default {
+  "comparisonInterval": "Видљиви интервал",
+  "comparisonSnapshot": "Снимак чворова",
+  "comparisonAverage": "Просек",
+  "comparisonPeak": "Врх",
+  "comparisonLast": "Последње",
   "zoomHint": "Превуците мишем преко графикона за увећање",
   "resetZoom": "Врати размеру",
   "nodeGroupBy": "Групиши по",
@@ -490,6 +495,7 @@ export default {
   "reportImporting": "Izveštaji će biti dostupni nakon početnog uvoza istorije.",
   "reportEmpty": "Nema odgovarajućih zapisa za ovaj period.",
   "reportPDFError": "Nije moguće napraviti PDF.",
+  "chartEventsPartial": "Prikazani su samo najnoviji događaji",
   "eventsTab": "Događaji",
   "eventsScope": "Promene u klasteru i stanje prikupljanja podataka.",
   "historyCalendarDates": "Datumi završetka",

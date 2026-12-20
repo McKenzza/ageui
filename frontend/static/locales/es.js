@@ -1,4 +1,9 @@
 export default {
+  "comparisonInterval": "Intervalo visible",
+  "comparisonSnapshot": "Última captura",
+  "comparisonAverage": "Media",
+  "comparisonPeak": "Pico",
+  "comparisonLast": "Último",
   "zoomHint": "Arrastra sobre el gráfico para ampliar",
   "resetZoom": "Restablecer zoom",
   "nodeGroupBy": "Agrupar por",
@@ -490,6 +495,7 @@ export default {
   "reportImporting": "Los informes estarán disponibles tras la importación inicial del historial.",
   "reportEmpty": "No hay registros coincidentes en este período.",
   "reportPDFError": "No se pudo crear el PDF.",
+  "chartEventsPartial": "Solo se muestran los eventos recientes",
   "eventsTab": "Eventos",
   "eventsScope": "Cambios en el clúster y estado de la recopilación de datos.",
   "historyCalendarDates": "Fechas de finalización",

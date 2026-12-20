@@ -1,4 +1,9 @@
 export default {
+  "comparisonInterval": "दृश्य अंतराल",
+  "comparisonSnapshot": "नवीनतम स्नैपशॉट",
+  "comparisonAverage": "औसत",
+  "comparisonPeak": "चरम",
+  "comparisonLast": "अंतिम",
   "zoomHint": "ज़ूम करने के लिए ग्राफ़ पर खींचें",
   "resetZoom": "ज़ूम रीसेट करें",
   "nodeGroupBy": "समूह बनाएँ",
@@ -490,6 +495,7 @@ export default {
   "reportImporting": "इतिहास का प्रारंभिक आयात पूरा होने पर रिपोर्ट उपलब्ध होंगी।",
   "reportEmpty": "इस अवधि में कोई मेल खाता रिकॉर्ड नहीं है।",
   "reportPDFError": "PDF नहीं बन सकी।",
+  "chartEventsPartial": "केवल हाल की घटनाएँ दिखाई गई हैं",
   "eventsTab": "इवेंट",
   "eventsScope": "क्लस्टर में बदलाव और डेटा संग्रह की स्थिति।",
   "historyCalendarDates": "समाप्ति की तारीखें",
