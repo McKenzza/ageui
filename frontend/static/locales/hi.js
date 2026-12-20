@@ -1,4 +1,12 @@
 export default {
+  "thresholds": "रंग की सीमाएँ",
+  "thresholdHint": "इस ब्राउज़र में प्रतिशत के पैमानों और ग्राफ़ के लिए।",
+  "thresholdWarning": "पीला शुरू (%)",
+  "thresholdCritical": "लाल शुरू (%)",
+  "thresholdInvalid": "पीले की सीमा लाल से कम होनी चाहिए।",
+  "thresholdTemporary": "पेज दोबारा लोड होने तक लागू।",
+  "thresholdDefaults": "डिफ़ॉल्ट मान",
+  "thresholdApply": "लागू करें",
   "comparisonInterval": "दृश्य अंतराल",
   "comparisonSnapshot": "नवीनतम स्नैपशॉट",
   "comparisonAverage": "औसत",

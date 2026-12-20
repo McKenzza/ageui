@@ -1,4 +1,12 @@
 export default {
+  "thresholds": "Pragovi boja",
+  "thresholdHint": "Procentualne skale i grafikoni u ovom pregledaču.",
+  "thresholdWarning": "Žuta od (%)",
+  "thresholdCritical": "Crvena od (%)",
+  "thresholdInvalid": "Prag za žutu mora biti niži od praga za crvenu.",
+  "thresholdTemporary": "Važi do ponovnog učitavanja stranice.",
+  "thresholdDefaults": "Podrazumevano",
+  "thresholdApply": "Primeni",
   "comparisonInterval": "Видљиви интервал",
   "comparisonSnapshot": "Снимак чворова",
   "comparisonAverage": "Просек",

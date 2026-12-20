@@ -1083,7 +1083,7 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
 .queue-metrics > div { display: flex; flex-wrap: wrap; gap: .25rem .4rem; }
 .queue-metrics dt { color: var(--muted); }
 .queue-metrics dd { margin: 0; font-variant-numeric: tabular-nums; }
-.usage-meter, .utilization-ring {
+.usage-meter, .utilization-ring, .threshold-preview {
   --usage-track: #e3eaf3;
   --usage-low: #16a34a;
   --usage-medium: #eab308;
@@ -1100,7 +1100,7 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
   border-radius: .375rem;
   background: var(--usage-track);
 }
-:root[data-theme="dark"] :is(.usage-meter, .utilization-ring) {
+:root[data-theme="dark"] :is(.usage-meter, .utilization-ring, .threshold-preview) {
   --usage-track: #2b3a51;
   --usage-low: #538573;
   --usage-medium: #a38a51;
@@ -2289,3 +2289,22 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
   pointer-events: none;
 }
 .chart-event-marker:is(:hover, :focus-visible)::after { opacity: 1; border-width: 2px; }
+
+#current-thresholds { white-space: nowrap; }
+#usage-thresholds p { margin: .75rem .5rem; color: var(--muted); }
+#usage-thresholds [role="alert"] { color: var(--error-text); }
+#usage-thresholds input {
+  width: 5rem;
+  padding: .4rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--field-border);
+  border-radius: .45rem;
+}
+.threshold-preview {
+  margin: .75rem .5rem;
+  height: .6rem;
+  border-radius: .3rem;
+  background: linear-gradient(to right, var(--usage-low) 0 var(--warning-at), var(--usage-medium) var(--warning-at) var(--critical-at), var(--usage-high) var(--critical-at));
+}

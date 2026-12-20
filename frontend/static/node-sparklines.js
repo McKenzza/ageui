@@ -4,6 +4,7 @@ import { t } from "./i18n.js";
 const batchSize = 12; // maxUtilizationSeries in backend/utilization_history.go
 const hour = 3600;
 const cache = new Map();
+document.addEventListener("thresholdchange", () => cache.clear());
 const visible = new Set();
 let observer;
 let pending;

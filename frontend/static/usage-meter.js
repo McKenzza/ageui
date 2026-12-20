@@ -1,5 +1,14 @@
-export const warningPercent = 70;
-export const criticalPercent = 90;
+export const defaultThresholds = { warning: 70, critical: 90 };
+export let warningPercent = defaultThresholds.warning;
+export let criticalPercent = defaultThresholds.critical;
+
+export function setThresholds(warning, critical) {
+  if (!Number.isInteger(warning) || !Number.isInteger(critical) ||
+      warning < 1 || warning >= critical || critical > 100) return false;
+  warningPercent = warning;
+  criticalPercent = critical;
+  return true;
+}
 
 export function usageLevel(ratio) {
   return ratio >= criticalPercent / 100 ? "high" : ratio >= warningPercent / 100 ? "medium" : "low";

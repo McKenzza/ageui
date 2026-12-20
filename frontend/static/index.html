@@ -644,6 +644,13 @@
         </span>
         <span id="current-timezone"></span>
       </button>
+      <button type="button" class="settings-option" data-open-panel="thresholds" aria-controls="thresholds-panel" aria-expanded="false">
+        <span class="settings-option-label">
+          <span class="semantic-icon icon-report" aria-hidden="true"></span>
+          <span data-i18n="thresholds">Color thresholds</span>
+        </span>
+        <span id="current-thresholds"></span>
+      </button>
       <div class="settings-row">
         <span class="settings-option-label" aria-hidden="true">
           <span class="semantic-icon icon-adjust" aria-hidden="true"></span>
@@ -681,6 +688,28 @@
         <ul class="language-options"></ul>
         <p class="language-empty" role="status" hidden data-i18n="languageNoMatches">No matching languages.</p>
       </div>
+    </section>
+    <section id="thresholds-panel" class="settings-panel settings-submenu" aria-labelledby="thresholds-heading" hidden>
+      <div class="settings-panel-header">
+        <h2 id="thresholds-heading" data-i18n="thresholds">Color thresholds</h2>
+        <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
+      </div>
+      <form id="usage-thresholds">
+        <p data-i18n="thresholdHint">Percentage scales and charts on this browser.</p>
+        <label class="settings-row"><span data-i18n="thresholdWarning">Yellow from (%)</span>
+          <input type="number" name="warning" min="1" max="99" required>
+        </label>
+        <label class="settings-row"><span data-i18n="thresholdCritical">Red from (%)</span>
+          <input type="number" name="critical" min="2" max="100" required>
+        </label>
+        <div class="threshold-preview" aria-hidden="true"></div>
+        <p role="alert" hidden data-i18n="thresholdInvalid">Yellow must start below red.</p>
+        <p role="status" hidden data-i18n="thresholdTemporary">Applied for this page only.</p>
+        <div class="settings-row">
+          <button type="button" class="settings-action" data-i18n="thresholdDefaults">Restore defaults</button>
+          <button type="submit" data-i18n="thresholdApply">Apply</button>
+        </div>
+      </form>
     </section>
     <section id="timezone-panel" class="settings-panel settings-submenu" aria-labelledby="timezone-heading" hidden>
       <div class="settings-panel-header">

@@ -1,5 +1,6 @@
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { browserZone, profile, saveZone, timeZone } from "./time-zone.js";
+import { defaultThresholds, warningPercent, criticalPercent, setThresholds } from "./usage-meter.js";
 import { t } from "./i18n.js";
 
 const settings = document.querySelector("#settings");
@@ -55,13 +56,14 @@ function openPanel(button) {
   menu.hidden = true;
   settings.setAttribute("aria-labelledby", activePanel.getAttribute("aria-labelledby"));
   button.setAttribute("aria-expanded", "true");
+  if (activeButton.dataset.openPanel === "thresholds") fillThresholds(warningPercent, criticalPercent);
   if (activeButton.dataset.openPanel === "timezone") prepareZones();
   const search = activePanel.querySelector(".language-search input");
   if (search) {
     search.value = "";
     search.dispatchEvent(new Event("input"));
   }
-  (search ?? activePanel.querySelector('[aria-current="true"]') ?? activePanel.querySelector("[data-back-settings]")).focus();
+  (search ?? activePanel.querySelector("input[type=number]") ?? activePanel.querySelector('[aria-current="true"]') ?? activePanel.querySelector("[data-back-settings]")).focus();
 }
 
 for (const button of panelButtons) button.addEventListener("click", () => openPanel(button));
@@ -163,4 +165,61 @@ zonePicker.addEventListener("click", async event => {
     zoneError.hidden = false;
     button.focus();
   }
+});
+
+const thresholds = document.querySelector("#usage-thresholds");
+const { warning, critical } = thresholds.elements;
+const preview = thresholds.querySelector(".threshold-preview");
+const invalid = thresholds.querySelector('[role="alert"]');
+const temporary = thresholds.querySelector('[role="status"]');
+const thresholdKey = profile && "ageui.thresholds." + profile.user;
+try {
+  const saved = thresholdKey && JSON.parse(localStorage.getItem(thresholdKey));
+  if (saved) setThresholds(saved.warning, saved.critical);
+} catch {
+  // Keep the defaults if browser storage is unavailable or malformed.
+}
+
+function showThresholds() {
+  document.querySelector("#current-thresholds").textContent = warningPercent + "% / " + criticalPercent + "%";
+}
+
+function previewThresholds() {
+  const ordered = warning.valueAsNumber < critical.valueAsNumber;
+  const valid = warning.validity.valid && critical.validity.valid;
+  invalid.hidden = ordered || !valid;
+  preview.hidden = !ordered || !valid;
+  preview.style.setProperty("--warning-at", warning.value + "%");
+  preview.style.setProperty("--critical-at", critical.value + "%");
+}
+
+function fillThresholds(low, high) {
+  warning.value = low;
+  critical.value = high;
+  temporary.hidden = true;
+  previewThresholds();
+}
+
+showThresholds();
+thresholds.addEventListener("input", previewThresholds);
+thresholds.querySelector('button[type="button"]').addEventListener("click", () => {
+  fillThresholds(defaultThresholds.warning, defaultThresholds.critical);
+});
+thresholds.addEventListener("submit", event => {
+  event.preventDefault();
+  const values = { warning: warning.valueAsNumber, critical: critical.valueAsNumber };
+  if (!setThresholds(values.warning, values.critical)) {
+    previewThresholds();
+    warning.focus();
+    return;
+  }
+  showThresholds();
+  document.dispatchEvent(new Event("thresholdchange"));
+  try {
+    if (thresholdKey) localStorage.setItem(thresholdKey, JSON.stringify(values));
+    temporary.hidden = Boolean(thresholdKey);
+  } catch {
+    temporary.hidden = false;
+  }
+  if (temporary.hidden) closePanel();
 });

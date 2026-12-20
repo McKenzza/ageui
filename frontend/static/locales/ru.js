@@ -1,4 +1,12 @@
 export default {
+  "thresholds": "Цветовые пороги",
+  "thresholdHint": "Для процентных шкал и графиков в этом браузере.",
+  "thresholdWarning": "Жёлтый от (%)",
+  "thresholdCritical": "Красный от (%)",
+  "thresholdInvalid": "Порог жёлтого должен быть ниже порога красного.",
+  "thresholdTemporary": "Изменения действуют до перезагрузки страницы.",
+  "thresholdDefaults": "По умолчанию",
+  "thresholdApply": "Применить",
   "comparisonInterval": "Видимый интервал",
   "comparisonSnapshot": "Снимок узлов",
   "comparisonAverage": "Среднее",

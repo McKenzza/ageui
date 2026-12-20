@@ -545,11 +545,16 @@ setInterval(() => {
   }
 }, 60000 + Math.random() * 15000);
 
-document.addEventListener("languagechange", () => {
-  updatePageTitle();
+function refreshUsage() {
   if (queueUsage !== undefined) renderQueueUsage();
   updateNodes();
   refreshQueueDetails();
+}
+
+document.addEventListener("thresholdchange", refreshUsage);
+document.addEventListener("languagechange", () => {
+  updatePageTitle();
+  refreshUsage();
   for (const panel of catalogs.keys()) renderCatalogStatus(panel);
 });
 

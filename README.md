@@ -53,7 +53,9 @@ In **Nodes** and **Queues**, click ☆ to pin an item at the top or ★ to unpin
 
 Use the bookmark next to Reset to save the current filters separately for active jobs, history, queues, nodes, events and reports. Click a name to apply it, ☆ to set a default or ⋮ to rename, replace or delete it. Click the active name again or use Reset to clear the selection. This keeps the saved set and node card metrics. Reloading the same browser tab respects the reset even if a default is configured. Relative periods are recalculated on use. Reports still require **Show report**. Defaults apply on a fresh page when no session state has been restored. With a database, sets follow your profile across devices. Otherwise they stay in the current browser for that user and cluster.
 
-In **Nodes**, switch between cards, a sortable table and a heatmap without losing filters or selection. The heatmap shows CPU, RAM, swap, slot usage or load average divided by logical CPU count. Yellow starts at 70% and red at 90%. Gray indicates missing or stale data and stripes indicate unavailable hosts. Choose a cell size, hover for details or click to open a host. The tab remembers your view and heatmap settings on reload.
+In **Settings → Color thresholds**, set the yellow and red thresholds for percentage meters, heatmaps and charts. Enter whole percentages from 1 to 100, with yellow below red. Click **Apply** to save them for your account in this browser. Search diagnostics and Grid Engine limits are independent.
+
+In **Nodes**, switch between cards, a sortable table and a heatmap without losing filters or selection. The heatmap shows CPU, RAM, swap, slot usage or load average divided by logical CPU count. By default, yellow starts at 70% and red at 90%. Gray indicates missing or stale data and stripes indicate unavailable hosts. Choose a cell size, hover for details or click to open a host. The tab remembers your view and heatmap settings on reload.
 
 Use **Group by** in any node view to group by queue, architecture, status or a configured extra resource. Click a group heading to collapse it. Hosts in several queues appear under each queue with its own slot counts, but selection and cluster totals count each host once. The tab remembers the grouping on reload.
 
@@ -65,7 +67,7 @@ Enable **Events** on node and queue history charts to see changes during the sel
 
 Drag horizontally across a resource history or event chart to zoom in on a time interval. Drag again to narrow the interval, or press Esc during a drag to cancel. Double-click the plot or click **Reset zoom** to restore the full period. Zoom uses the loaded samples at their original resolution.
 
-CPU and RAM sparklines on visible node cards show the past hour on a 0–100% scale. Segments turn amber at 70% and red at 90%. The upper border reflects current usage. Gaps indicate missing samples. If history is unavailable, the cards still show current readings.
+CPU and RAM sparklines on visible node cards show the past hour on a 0–100% scale. By default, segments turn amber at 70% and red at 90%. The upper border reflects current usage. Gaps indicate missing samples. If history is unavailable, the cards still show current readings.
 
 Click **Events** in a node or queue card to see events for that object, including its queue instances. The date range and grouping stay in effect. The shortcut clears the type and text filters and turns off active problems only. Click × beside the object name to remove the restriction.
 

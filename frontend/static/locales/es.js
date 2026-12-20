@@ -1,4 +1,12 @@
 export default {
+  "thresholds": "Umbrales de color",
+  "thresholdHint": "Escalas y gráficos porcentuales en este navegador.",
+  "thresholdWarning": "Amarillo desde (%)",
+  "thresholdCritical": "Rojo desde (%)",
+  "thresholdInvalid": "El umbral amarillo debe ser inferior al rojo.",
+  "thresholdTemporary": "Solo se aplica hasta recargar la página.",
+  "thresholdDefaults": "Restablecer valores",
+  "thresholdApply": "Aplicar",
   "comparisonInterval": "Intervalo visible",
   "comparisonSnapshot": "Última captura",
   "comparisonAverage": "Media",

@@ -1,4 +1,12 @@
 export default {
+  "thresholds": "Color thresholds",
+  "thresholdHint": "Percentage scales and charts in this browser.",
+  "thresholdWarning": "Yellow from (%)",
+  "thresholdCritical": "Red from (%)",
+  "thresholdInvalid": "Yellow must start below red.",
+  "thresholdTemporary": "Applied for this page only.",
+  "thresholdDefaults": "Restore defaults",
+  "thresholdApply": "Apply",
   "comparisonInterval": "Visible interval",
   "comparisonSnapshot": "Latest snapshot",
   "comparisonAverage": "Average",

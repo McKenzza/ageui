@@ -1,4 +1,12 @@
 export default {
+  "thresholds": "颜色阈值",
+  "thresholdHint": "适用于此浏览器中的百分比刻度和图表。",
+  "thresholdWarning": "黄色起点 (%)",
+  "thresholdCritical": "红色起点 (%)",
+  "thresholdInvalid": "黄色阈值必须低于红色阈值。",
+  "thresholdTemporary": "仅在刷新页面前有效。",
+  "thresholdDefaults": "恢复默认值",
+  "thresholdApply": "应用",
   "comparisonInterval": "可见时段",
   "comparisonSnapshot": "最新快照",
   "comparisonAverage": "平均值",

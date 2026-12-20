@@ -316,6 +316,7 @@ new MutationObserver(updateRefresh).observe(panel, { attributes: true, attribute
 document.addEventListener("visibilitychange", updateRefresh);
 document.addEventListener("languagechange", renderEvents);
 document.addEventListener("themechange", renderEvents);
+document.addEventListener("thresholdchange", renderEvents);
 const eventCalendar = mountDateRangeCalendar(document.querySelector("#events-calendar"),
   document.querySelector("#events-calendar-status"), "eventsDate", resetFocus, { preset: "week" });
 function resetFocus() {

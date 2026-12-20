@@ -1057,11 +1057,32 @@ window.addEventListener("load", async () => {
     if (location.search.endsWith("comparison")) {
       get('[aria-controls="nodes-view"]').click();
       await waitFor(() => get(".node-card"), "comparison fixture missing");
+      get("#open-settings").click();
+      const openThresholds = get('[data-open-panel="thresholds"]');
+      openThresholds.click();
+      const form = get("#usage-thresholds");
+      const { warning, critical } = form.elements;
+      assert(warning.value === "70" && critical.value === "90", "wrong threshold defaults");
+      warning.value = "90";
+      form.requestSubmit();
+      assert(!form.querySelector('[role="alert"]').hidden, "equal thresholds accepted");
+      warning.value = "5";
+      critical.value = "40";
+      form.requestSubmit();
+      assert(JSON.parse(localStorage.getItem("ageui.thresholds.alice")).critical === 40, "thresholds not saved");
+      get("[data-close-settings]").click();
+      for (const meter of document.querySelectorAll(".node-card meter")) {
+        const ratio = meter.value / meter.max;
+        assert(meter.dataset.usage === (ratio >= .4 ? "high" : ratio >= .05 ? "medium" : "low"), "stale meter");
+      }
       get("#node-select-all").click();
       for (const view of ["node_cpu", "node_ram"]) {
         get(`[data-compare="${view}"]`).click();
         const comparison = get("#node-comparison");
         await waitFor(() => comparison.querySelectorAll("tbody tr").length === 3, "missing comparison rows");
+        const axis = window.Chart.getChart(get("#utilization-history-plot canvas")).scales.y;
+        assert(axis.ticks.some(tick => tick.value === 5) && axis.ticks.some(tick => tick.value === 40) &&
+          comparison.querySelector("tbody td[data-usage=high]"), "custom chart thresholds missing");
         const markers = () => document.querySelectorAll(".chart-event-marker");
         await waitFor(() => markers().length === 2, "wrong event filter");
         assert(markers()[0].dataset.level === "error" && markers()[0].textContent === "2" &&
@@ -1086,6 +1107,11 @@ window.addEventListener("load", async () => {
         assert(!markers().length, "event markers leaked on close");
         assert(comparison.hidden && !comparison.childElementCount, "comparison leaked on close");
       }
+      get("#open-settings").click();
+      openThresholds.click();
+      form.querySelector('button[type="button"]').click();
+      form.requestSubmit();
+      assert(get("#current-thresholds").textContent === "70% / 90%", "default thresholds not restored");
       document.body.dataset.browserResult = "passed";
       return;
     }
