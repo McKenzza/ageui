@@ -1,4 +1,7 @@
 export default {
+  "startTab": "Стартовая вкладка",
+  "lastTab": "Последняя открытая",
+  "startTabError": "Не удалось сохранить стартовую вкладку.",
   "overviewQueueLoad": "Загруженность очередей",
   "overviewUsed": "Занято",
   "overviewAvailable": "Доступно",

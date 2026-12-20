@@ -1,4 +1,7 @@
 export default {
+  "startTab": "Pestaña inicial",
+  "lastTab": "Última abierta",
+  "startTabError": "No se pudo guardar la pestaña inicial.",
   "overviewQueueLoad": "Uso de las colas",
   "overviewUsed": "Ocupados",
   "overviewAvailable": "Disponibles",

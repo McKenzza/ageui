@@ -8,7 +8,7 @@ import { attachTooltip } from "./tooltip.js";
 import { mountFilterSets, field, selection } from "./filter-sets.js";
 import { favoriteButton, favoriteOrder } from "./favorites.js";
 import { createNodeSelection } from "./node-selection.js";
-import { dateFormat } from "./time-zone.js";
+import { profile, dateFormat } from "./time-zone.js";
 import { formatMemory } from "./memory-size.js";
 import { t } from "./i18n.js";
 import { renderNodeCards, showNodeDetails } from "./node-cards.js";
@@ -692,6 +692,9 @@ mountFilterSets("nodes", document.querySelector("#reset-node-filters"), {
   metrics: selection("node-card-metrics", nodeMetricPicker.selected, [""]),
 }, updateNodes);
 
-const initialPanel = pendingDetails?.panel.id || readFilter("cluster-view");
+const preferred = profile?.startTab;
+const startPanel = preferred === "jobs" ? "my-jobs-view" : preferred + "-view";
+const initialPanel = pendingDetails?.panel.id ||
+  ([...tabs].some(tab => tab.getAttribute("aria-controls") === startPanel) ? startPanel : readFilter("cluster-view"));
 updatePageTitle();
 [...tabs].find(tab => tab.getAttribute("aria-controls") === initialPanel)?.click();

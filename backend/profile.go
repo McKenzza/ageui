@@ -27,13 +27,29 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 		Favorites  *favorites                   `json:"favorites,omitempty"`
 		User       string                       `json:"user"`
 		Zone       string                       `json:"timezone"`
+		StartTab   string                       `json:"startTab"`
 		Compact    bool                         `json:"compact"`
 		Persistent bool                         `json:"persistent"`
-	}{Cluster: a.clusterID, User: owner, Persistent: a.shares != nil}
+	}{StartTab: "last", Cluster: a.clusterID, User: owner, Persistent: a.shares != nil}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 104<<10)
 		if r.ParseForm() != nil || r.PostForm.Get("user") != owner {
 			writeError(w, 400, "invalid_profile", "Некорректный профиль.")
+			return
+		}
+		if r.PostForm.Has("startTab") {
+			tab := r.PostForm.Get("startTab")
+			if len(r.PostForm) != 2 || len(r.PostForm["user"]) != 1 || len(r.PostForm["startTab"]) != 1 || !validStartTab(tab) {
+				writeError(w, 400, "invalid_profile", "Некорректная стартовая вкладка.")
+				return
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+			defer cancel()
+			if _, err := a.shares.profileStartTab(ctx, owner, tab); err != nil {
+				writeError(w, 503, "profile_unavailable", "Настройки профиля недоступны.")
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		if r.PostForm.Has("compact") {
@@ -84,6 +100,9 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 			return
 		}
 		if r.Method == http.MethodGet {
+			if tab, err := s.profileStartTab(ctx, owner, ""); err == nil && validStartTab(tab) {
+				profile.StartTab = tab
+			}
 			profile.Compact, _ = s.profileDensity(ctx, owner, nil)
 			if sets, err := s.filterSets(ctx, owner); err == nil {
 				profile.FilterSets = &sets
@@ -146,6 +165,43 @@ func (s *jobShareStore) profileDensity(ctx context.Context, owner string, save *
  cluster_id TEXT NOT NULL, owner TEXT NOT NULL, compact BOOLEAN NOT NULL,
  PRIMARY KEY(cluster_id,owner))`); err != nil {
 		return false, err
+	}
+	return run()
+}
+
+func validStartTab(tab string) bool {
+	switch tab {
+	case "last", "overview", "jobs", "queues", "nodes", "events", "reports":
+		return true
+	}
+	return false
+}
+
+// An empty value reads the preference. "last" explicitly restores session navigation.
+func (s *jobShareStore) profileStartTab(ctx context.Context, owner, value string) (string, error) {
+	if s == nil {
+		return "", errors.New("profile storage unavailable")
+	}
+	run := func() (string, error) {
+		if value != "" {
+			_, err := s.db.ExecContext(ctx, `INSERT INTO ageui_start_tabs (cluster_id,owner,tab) VALUES ($1,$2,$3)
+ ON CONFLICT(cluster_id,owner) DO UPDATE SET tab=excluded.tab`, s.cluster, owner, value)
+			return value, err
+		}
+		var tab string
+		err := s.db.QueryRowContext(ctx, "SELECT tab FROM ageui_start_tabs WHERE cluster_id=$1 AND owner=$2", s.cluster, owner).Scan(&tab)
+		if err == sql.ErrNoRows {
+			return "last", nil
+		}
+		return tab, err
+	}
+	if result, err := run(); err == nil {
+		return result, nil
+	}
+	if _, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS ageui_start_tabs (
+ cluster_id TEXT NOT NULL, owner TEXT NOT NULL, tab TEXT NOT NULL,
+ PRIMARY KEY(cluster_id,owner))`); err != nil {
+		return "", err
 	}
 	return run()
 }

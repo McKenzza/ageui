@@ -70,6 +70,18 @@ func TestProfileAPI(t *testing.T) {
 			}
 			request("GET", "", "", "", 401)
 			defer func() { _, _ = s.db.Exec("DELETE FROM ageui_density WHERE cluster_id=$1", cfg.clusterID) }()
+			defer func() { _, _ = s.db.Exec("DELETE FROM ageui_start_tabs WHERE cluster_id=$1", cfg.clusterID) }()
+			for _, form := range []string{"user=alice&startTab=other", "user=bob&startTab=nodes", "user=alice&startTab=jobs&compact=1", "user=alice&startTab=jobs&startTab=nodes"} {
+				request("POST", "session", localOrigin, form, 400)
+			}
+			app.sessions.start("other", "bob", time.Now().Add(time.Hour))
+			for _, tab := range []string{"overview", "jobs", "queues", "nodes", "events", "reports", "last"} {
+				request("POST", "session", localOrigin, "user=alice&startTab="+tab, 204)
+				if !strings.Contains(request("GET", "session", "", "", 200), `"startTab":"`+tab+`"`) ||
+					!strings.Contains(request("GET", "other", "", "", 200), `"startTab":"last"`) {
+					t.Fatal("incorrect start tab", tab)
+				}
+			}
 			request("POST", "session", localOrigin, "user=alice&compact=2", 400)
 			request("POST", "session", localOrigin, "user=alice&compact=1&timezone=UTC", 400)
 			request("POST", "session", localOrigin, "user=bob&compact=1", 400)

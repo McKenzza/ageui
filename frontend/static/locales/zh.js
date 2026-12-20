@@ -1,4 +1,7 @@
 export default {
+  "startTab": "启动标签页",
+  "lastTab": "上次打开的标签页",
+  "startTabError": "无法保存启动标签页。",
   "overviewQueueLoad": "队列利用率",
   "overviewUsed": "已占用",
   "overviewAvailable": "可用",

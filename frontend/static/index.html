@@ -769,6 +769,13 @@
         </span>
         <img class="locale-flag" src="/flags/gb.png" alt="">
       </button>
+      <button class="settings-option" type="button" data-open-panel="start-tab" aria-controls="start-tab-panel" aria-expanded="false">
+        <span class="settings-option-label">
+          <span class="semantic-icon icon-home" aria-hidden="true"></span>
+          <span data-i18n="startTab">Start tab</span>
+        </span>
+        <span id="current-start-tab"></span>
+      </button>
       <button class="settings-option" type="button" data-open-panel="interval" aria-controls="interval-panel" aria-expanded="false">
         <span class="settings-option-label">
           <span class="semantic-icon icon-sync" aria-hidden="true"></span>
@@ -870,6 +877,14 @@
       <p id="profile-timezone-error" role="alert" data-i18n="zoneError" hidden>Time zone settings unavailable</p>
       <ul id="profile-timezone" class="zone-options"></ul>
       <p class="language-empty" role="status" hidden data-i18n="zoneNoMatches">No matching time zones.</p>
+    </section>
+    <section id="start-tab-panel" class="settings-panel settings-submenu" aria-labelledby="start-tab-heading" hidden>
+      <div class="settings-panel-header">
+        <h2 id="start-tab-heading" data-i18n="startTab">Start tab</h2>
+        <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
+      </div>
+      <p role="alert" data-i18n="startTabError" hidden>Could not save the start tab.</p>
+      <button class="settings-option" type="button" data-start-tab="last" data-i18n="lastTab">Last opened</button>
     </section>
     <section id="interval-panel" class="settings-panel settings-submenu" aria-labelledby="interval-heading" hidden>
       <div class="settings-panel-header">

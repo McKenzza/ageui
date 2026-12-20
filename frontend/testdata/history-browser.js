@@ -39,6 +39,11 @@ window.fetch = async (input, options) => {
     case "/api/profile":
       if (options?.method === "POST") {
         if (options.body.get("user") !== "alice") return new Response(null, {status:400});
+        if (options.body.has("startTab")) {
+          if (localFavorites) return new Response(null, {status:503});
+          sessionStorage.setItem("fixture-tab", options.body.get("startTab"));
+          return new Response(null, {status:204});
+        }
         if (options.body.has("compact")) {
           if (localDensity) return new Response(null, {status:503});
           compact = options.body.get("compact") === "1";
@@ -65,7 +70,7 @@ window.fetch = async (input, options) => {
         }
         sessionStorage.setItem("profile-fixture", options.body.get("timezone"));
       }
-      return Response.json({ user: "alice", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
+      return Response.json({ user: "alice", startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
     case "/api/events":
       if (location.search.endsWith("overview") && !searchParams.has("view")) {
         feedRequests++;
@@ -567,6 +572,36 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#open-settings").hidden, "jobs did not finish loading");
+    if (location.search.endsWith("start-tab")) {
+      const phase = sessionStorage.getItem("start-phase");
+      const choose = async tab => {
+        get("#open-settings").click();
+        get('[data-open-panel="start-tab"]').click();
+        assert(document.querySelectorAll("[data-start-tab]").length === 7, "missing start options");
+        get('[data-start-tab="' + tab + '"]').click();
+        await waitFor(() => get("#start-tab-panel").hidden, "start tab not saved");
+        get("[data-close-settings]").click();
+      };
+      if (!phase) {
+        await choose("nodes");
+        assert(get("#nodes-view").hidden, "preference changed the current view");
+        get('[aria-controls="queues-view"]').click();
+        sessionStorage.setItem("start-phase", "fixed");
+        location.reload();
+        return;
+      }
+      if (phase === "fixed") {
+        assert(!get("#nodes-view").hidden && get("#current-start-tab").textContent === "Nodes", "wrong preferred tab");
+        await choose("last");
+        get('[aria-controls="queues-view"]').click();
+        sessionStorage.setItem("start-phase", "last");
+        location.reload();
+        return;
+      }
+      assert(!get("#queues-view").hidden && get("#current-start-tab").textContent === "Last opened", "last tab not restored");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (location.search.endsWith("advanced")) {
       get("#open-search").click();
       const field = get("#search-query");

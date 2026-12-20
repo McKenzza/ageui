@@ -1,4 +1,7 @@
 export default {
+  "startTab": "आरंभिक टैब",
+  "lastTab": "पिछली बार खुला टैब",
+  "startTabError": "आरंभिक टैब सहेजा नहीं जा सका।",
   "overviewQueueLoad": "कतार उपयोग",
   "overviewUsed": "उपयोग में",
   "overviewAvailable": "उपलब्ध",

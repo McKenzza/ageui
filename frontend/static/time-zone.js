@@ -6,6 +6,7 @@ async function loadProfile() {
     const profile = await response.json();
     if (!profile.user) return;
     if (!profile.persistent) {
+      profile.startTab = localStorage.getItem(startTabKey(profile)) || "last";
       profile.timezone = localStorage.getItem("ageui.timezone." + profile.user) || "";
     }
     if (profile.timezone) new Intl.DateTimeFormat("en", { timeZone: profile.timezone });
@@ -13,6 +14,10 @@ async function loadProfile() {
   } catch {
     // The rest of the application remains usable if preferences are unavailable.
   }
+}
+
+export function startTabKey({ cluster, user }) {
+  return "ageui.startTab." + JSON.stringify([cluster, user]);
 }
 
 export const profile = await loadProfile();

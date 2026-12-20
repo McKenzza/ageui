@@ -1,5 +1,5 @@
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
-import { browserZone, profile, saveZone, timeZone } from "./time-zone.js";
+import { browserZone, profile, startTabKey, saveZone, timeZone } from "./time-zone.js";
 import { defaultThresholds, warningPercent, criticalPercent, setThresholds } from "./usage-meter.js";
 import { t } from "./i18n.js";
 
@@ -85,8 +85,55 @@ for (const button of intervalButtons) {
   });
 }
 
+const startPanel = settings.querySelector("#start-tab-panel");
+const startError = startPanel.querySelector('[role="alert"]');
+const startLabel = settings.querySelector("#current-start-tab");
+settings.querySelector('[data-open-panel="start-tab"]').disabled = !profile;
+for (const tab of document.querySelectorAll(".cluster-nav button[aria-pressed]")) {
+  const button = startPanel.querySelector("[data-start-tab]").cloneNode(false);
+  button.dataset.i18n = tab.querySelector("[data-i18n]").dataset.i18n;
+  button.dataset.startTab = tab.getAttribute("aria-controls").replace(/-view$/, "").replace(/^my-jobs$/, "jobs");
+  button.textContent = t(button.dataset.i18n);
+  startPanel.append(button);
+}
+const startOptions = [...startPanel.querySelectorAll("[data-start-tab]")];
+
+function showStartTab() {
+  const current = startOptions.find(item => item.dataset.startTab === profile?.startTab) ?? startOptions[0];
+  for (const item of startOptions) item.setAttribute("aria-current", String(item === current));
+  startLabel.textContent = t(current.dataset.i18n);
+}
+
+showStartTab();
+startPanel.addEventListener("click", async event => {
+  const button = event.target.closest("[data-start-tab]");
+  if (!button || !profile || startPanel.hasAttribute("aria-busy")) return;
+  const startTab = button.dataset.startTab;
+  startError.hidden = true;
+  startPanel.setAttribute("aria-busy", "true");
+  try {
+    if (profile.persistent) {
+      const response = await fetch("/api/profile", {
+        method: "POST", body: new URLSearchParams({ user: profile.user, startTab }),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) throw new Error("Profile update failed");
+    } else {
+      localStorage.setItem(startTabKey(profile), startTab);
+    }
+    profile.startTab = startTab;
+    showStartTab();
+    if (activePanel === startPanel) closePanel();
+  } catch {
+    startError.hidden = false;
+  } finally {
+    startPanel.removeAttribute("aria-busy");
+  }
+});
+
 document.addEventListener("languagechange", () => {
   showInterval();
+  showStartTab();
   if (activeButton?.dataset.openPanel === "language") closePanel();
 });
 

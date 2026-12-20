@@ -1,4 +1,7 @@
 export default {
+  "startTab": "Početna kartica",
+  "lastTab": "Poslednja otvorena",
+  "startTabError": "Čuvanje početne kartice nije uspelo.",
   "overviewQueueLoad": "Opterećenje redova",
   "overviewUsed": "Zauzeto",
   "overviewAvailable": "Dostupno",

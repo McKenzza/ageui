@@ -123,7 +123,9 @@ For retention longer than one day, estimate up to 1,440 minute samples per objec
 
 #### Job sharing
 
-The `ageui_profiles` and `ageui_density` tables store time zone and compact mode preferences respectively, per cluster and user. Initial setup requires table creation privileges. API replicas need `SELECT`, `INSERT` and `UPDATE`. Set the backend’s local time zone to match Grid Engine for qstat timestamps without an offset.
+Choose **Start tab** in your profile to open a specific view on launch and reload. The default restores the last view in the browser session and opens Jobs in a new session. Direct node and queue links take priority. Without a database, the browser stores this preference.
+
+The `ageui_profiles`, `ageui_density` and `ageui_start_tabs` tables store time zone, compact mode and start tab preferences respectively, per cluster and user. Initial setup requires table creation privileges. API replicas need `SELECT`, `INSERT` and `UPDATE`. Set the backend’s local time zone to match Grid Engine for qstat timestamps without an offset.
 
 Pinned nodes and queues use `ageui_favorites`. Initial setup requires table creation privileges. API replicas need `SELECT`, `INSERT` and `DELETE` on this table.
 

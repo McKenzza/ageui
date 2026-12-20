@@ -1881,7 +1881,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   background: var(--queue-color, currentColor);
 }
 .queue-bars-key span:last-child::before { opacity: .5; }
-#current-timezone { min-width: 0; overflow-wrap: anywhere; text-align: end; color: var(--muted); font-size: .875rem; }
+#current-start-tab, #current-timezone { min-width: 0; overflow-wrap: anywhere; text-align: end; color: var(--muted); font-size: .875rem; }
 [data-open-panel="timezone"] .settings-option-label { flex-shrink: 0; }
 #timezone-panel:not([hidden]) { display: flex; flex-direction: column; }
 #profile-timezone { overflow-y: auto; overscroll-behavior: contain; }
@@ -2605,3 +2605,5 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   .load-count small { display: block; margin-bottom: .2rem; }
   .load-count { align-self: stretch; display: flex; flex-direction: column; justify-content: space-between; }
 }
+
+.icon-home::before { content: "\f015"; }

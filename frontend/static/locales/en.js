@@ -1,4 +1,7 @@
 export default {
+  "startTab": "Start tab",
+  "lastTab": "Last opened",
+  "startTabError": "Could not save the start tab.",
   "overviewQueueLoad": "Queue utilization",
   "overviewUsed": "Used",
   "overviewAvailable": "Available",
