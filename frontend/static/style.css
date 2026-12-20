@@ -1488,6 +1488,17 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   grid-template-columns: repeat(2, minmax(0, 12rem));
   gap: clamp(.5rem, 3vw, 1.5rem);
 }
+@media (width < 72rem) {
+  .node-overview:not([hidden]) { row-gap: 0; }
+  .node-overview .status-filters { margin-block-end: clamp(.5rem, 3vw, 1.5rem); }
+  .node-overview .utilization-chart {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    align-items: start;
+  }
+  .node-overview h2 { align-self: end; }
+}
 .status-filters:not([hidden]) {
   grid-column: 1 / -1;
   display: grid;

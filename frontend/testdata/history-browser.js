@@ -1330,6 +1330,15 @@ window.addEventListener("load", async () => {
     if (["selection", "mobile-views"].includes(new URLSearchParams(location.search).get("test"))) {
       get('[aria-controls="nodes-view"]').click();
       await waitFor(() => get(".node-card"), "node selection fixture missing");
+      if (mobile) {
+        const heading = get("#node-overview-ram");
+        const original = heading.textContent;
+        heading.replaceChildren("RAM", document.createElement("br"), "utilization");
+        const cpu = get("#node-cpu-history-trigger").getBoundingClientRect();
+        const ram = get("#node-ram-history-trigger").getBoundingClientRect();
+        assert(cpu.height > 0 && cpu.top === ram.top && cpu.bottom === ram.bottom, "misaligned node charts");
+        heading.textContent = original;
+      }
       const cards = () => [...document.querySelectorAll(".node-card-trigger")];
       const checked = () => document.querySelectorAll(".node-card-select:checked").length;
       for (const button of document.querySelectorAll("[data-node-view]")) checkTooltip(button);
