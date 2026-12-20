@@ -179,6 +179,16 @@ window.fetch = async (input, options) => {
       if (searchParams.get("name") === "node2.example.org") return Response.json({ cpu: "SCTTCTT", in_use: "SCTTCTT" });
       return Response.json({ code: "node_topology_unavailable" }, { status: 404 });
     case "/api/nodes/status":
+      if (location.search.endsWith("grouping")) {
+        const node = (name, architecture, version, queues) => ({
+          name, architecture, cpu_percent: 60, memory_used: "2G", memory_total: "4G",
+          extra_resources: version ? { versionOS: { value: version }, gpu: { value: "2" } } : {},
+          queues: queues.map(([name, used]) => ({ name, used_slots: used, total_slots: 10, state: "" })),
+        });
+        return Response.json({ updated_at: new Date().toISOString(), extra_complexes: ["gpu", "versionOS"],
+          nodes: [node("node1", "x86", "10", [["a.q", 3], ["b.q", 8]]),
+            node("node2", "arm", "9", [["a.q", 4]]), node("node3", "arm", null, [])] });
+      }
       if (location.search.endsWith("trends")) {
         return Response.json({
           updated_at: new Date(1700000000000 + trendSample * 60000).toISOString(),
@@ -985,6 +995,53 @@ window.addEventListener("load", async () => {
       scope.click();
       assert(scope.hidden && objects().includes("compute.q-long"), "object scope did not clear");
       document.body.dataset.browserResult = "passed";
+      return;
+    }
+    if (location.search.endsWith("grouping")) {
+      get('[aria-controls="nodes-view"]').click();
+      await waitFor(() => get(".node-card"), "grouping fixture missing");
+      const picker = get("#node-group-by");
+      const group = value => {
+        picker.value = value;
+        picker.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      const headings = () => [...document.querySelectorAll("[data-node-group]")];
+      const names = () => [...document.querySelectorAll(".node-card-trigger")].map(b => b.dataset.nodeName).join();
+      if (sessionStorage.getItem("test-grouping")) {
+        assert(picker.value === "extra:versionOS" && headings().length === 3, "grouping lost on reload");
+        group("");
+        assert(!headings().length && names() === "node1,node2,node3", "ungroup failed");
+        document.body.dataset.browserResult = "passed";
+        return;
+      }
+      assert(!headings().length, "grouping should be optional");
+      group("queue");
+      assert(headings().length === 3 && names() === "node1,node2,node1,node3", "queue membership or missing group");
+      const copies = [...document.querySelectorAll('[data-node-name="node1"]')].map(b => b.closest(".node-card"));
+      assert(copies.map(card => card.querySelector(".node-card-slots meter").value).join() === "3,8", "incorrect queue slots");
+      copies[1].querySelector(".node-card-select").click();
+      assert(document.querySelectorAll(".node-card-select:checked").length === 2 &&
+        get("#node-selected-slots").textContent.includes("11 / 20"), "repeated node counted twice");
+      get('[data-node-name="node3"]').dispatchEvent(new MouseEvent("click", { shiftKey: true }));
+      assert(!get('[data-node-name="node2"]').closest(".node-card").querySelector("input").checked, "wrong range anchor");
+      headings()[0].click();
+      assert(names() === "node1,node3", "collapse failed");
+      get('[data-node-view="table"]').click();
+      assert(get(".node-table .node-group-heading th").colSpan === 8 && names() === "node1,node3", "table lost groups");
+      headings()[0].click();
+      get('[data-node-view="heatmap"]').click();
+      group("status");
+      assert(headings().length === 2 && names() === "node3,node1,node2", "status grouping failed");
+      group("architecture");
+      assert(names() === "node2,node3,node1", "architecture grouping failed");
+      group("extra:gpu");
+      assert(headings().length === 2, "complex grouping failed");
+      assert([...get("#node-group-complexes").children].every(option => option.value === "extra:" + option.text),
+        "grouping must preserve configured complex names");
+      group("extra:versionOS");
+      assert(names() === "node2,node1,node3" && document.documentElement.scrollWidth <= innerWidth, "numeric complex order or layout");
+      sessionStorage.setItem("test-grouping", "1");
+      location.reload();
       return;
     }
     if (location.search.endsWith("trends")) {

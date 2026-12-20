@@ -1,4 +1,6 @@
 export default {
+  "nodeGroupBy": "समूह बनाएँ",
+  "nodeUngrouped": "कोई समूह नहीं",
   "nodeSparkHour": "1 घंटा",
   "nodeView": "नोड दृश्य",
   "nodeCards": "कार्ड",

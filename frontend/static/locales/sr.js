@@ -1,4 +1,6 @@
 export default {
+  "nodeGroupBy": "Групиши по",
+  "nodeUngrouped": "Без груписања",
   "nodeSparkHour": "1 ч",
   "nodeView": "Приказ чворова",
   "nodeCards": "Картице",

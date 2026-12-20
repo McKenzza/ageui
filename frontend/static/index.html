@@ -421,6 +421,15 @@
           </button>
         </div>
         <div class="node-views">
+          <label class="node-group-picker"><span data-i18n="nodeGroupBy">Group by</span>
+            <select id="node-group-by">
+              <option value="" data-i18n="nodeUngrouped">No grouping</option>
+              <option value="queue" data-i18n="queue">Queue</option>
+              <option value="architecture" data-i18n="nodeArchitecture">Architecture</option>
+              <option value="status" data-i18n="status">Status</option>
+              <optgroup id="node-group-complexes" label="Additional resources" data-i18n-label="nodeDetailExtraResources" hidden></optgroup>
+            </select>
+          </label>
           <div id="node-heat-options" hidden>
             <label><span data-i18n="heatMetric">Metric</span>
               <select id="node-heat-metric">

@@ -1,4 +1,6 @@
 export default {
+  "nodeGroupBy": "分组依据",
+  "nodeUngrouped": "不分组",
   "nodeSparkHour": "1 小时",
   "nodeView": "节点视图",
   "nodeCards": "卡片",

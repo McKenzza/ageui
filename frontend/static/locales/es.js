@@ -1,4 +1,6 @@
 export default {
+  "nodeGroupBy": "Agrupar por",
+  "nodeUngrouped": "Sin agrupar",
   "nodeSparkHour": "1 h",
   "nodeView": "Vista de nodos",
   "nodeCards": "Tarjetas",

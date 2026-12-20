@@ -2180,3 +2180,32 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
 .node-heatmap .node-card-trigger { flex-wrap: wrap; justify-content: center; gap: .2rem; font-size: inherit; }
 .node-heatmap .node-card-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .node-heatmap strong { width: 100%; text-align: center; }
+
+.node-group-picker { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; min-width: 0; }
+#node-group-by { max-width: min(15rem, 100%); margin: 0; }
+.cluster-list .node-group-heading { grid-column: 1 / -1; padding: 0; }
+.node-group-heading:not(:first-child) { margin-top: .6rem; }
+.node-group-heading button, .node-table .node-group-heading button {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  width: 100%;
+  padding: .35rem .2rem;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.node-group-heading button::before { content: "▸"; color: var(--muted); }
+.node-group-heading button[aria-expanded="true"]::before { content: "▾"; }
+.node-group-heading button::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.node-group-heading button:hover { color: var(--job-tab-active); }
+.node-group-heading span {
+  border-radius: 1rem;
+  background: var(--selected);
+  padding: .15rem .5rem;
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}

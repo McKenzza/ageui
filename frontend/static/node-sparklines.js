@@ -102,8 +102,8 @@ async function loadVisible() {
         draw(row, saved.path);
         continue;
       }
-      if (!groups.has(view)) groups.set(view, []);
-      groups.get(view).push(name);
+      if (!groups.has(view)) groups.set(view, new Set());
+      groups.get(view).add(name);
     }
   }
   if (retryAt > now || !groups.size) return;
@@ -113,7 +113,7 @@ async function loadVisible() {
   const from = to - hour;
   try {
     await Promise.all([...groups].map(async ([view, names]) => {
-      const batch = names.slice(0, batchSize);
+      const batch = [...names].slice(0, batchSize);
       const body = new URLSearchParams({ kind: "node", mode: "separate", view, from, to });
       for (const name of batch) body.append("name", name);
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]);

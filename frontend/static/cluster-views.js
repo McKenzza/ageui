@@ -441,6 +441,25 @@ function updateQueueUsage() {
 }
 
 attachTooltip(document.querySelector("#queue-jobs-trigger"), { label: () => t("queueJobsHistory") });
+const groupBy = nodesPanel.querySelector("#node-group-by");
+const groupExtras = nodesPanel.querySelector("#node-group-complexes");
+let grouping = readFilter(groupBy.id);
+const collapsedGroups = new Set();
+groupBy.addEventListener("change", () => {
+  grouping = groupBy.value;
+  saveFilter(groupBy.id, grouping);
+  collapsedGroups.clear();
+  updateNodes();
+});
+nodesPanel.addEventListener("click", event => {
+  const toggle = event.target.closest("[data-node-group]");
+  if (!toggle) return;
+  const key = toggle.dataset.nodeGroup;
+  if (!collapsedGroups.delete(key)) collapsedGroups.add(key);
+  updateNodes();
+  nodesPanel.querySelector(`[data-node-group="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+});
+
 const viewButtons = [...nodesPanel.querySelectorAll("[data-node-view]")];
 function setNodeView(mode) {
   for (const button of viewButtons) {
@@ -487,16 +506,20 @@ function updateNodes() {
     const extras = nodeSnapshot.extra_complexes ??
       [...new Set(nodeSnapshot.nodes.flatMap(node => Object.keys(node.extra_resources ?? {})))];
     const complexOptions = extras.map(name => `extra:${name}`);
-    if (complexOptions.length !== nodeSortComplexes.children.length ||
-        complexOptions.some((value, i) => value !== nodeSortComplexes.children[i].value)) {
-      const sort = nodeSortComplexes.parentElement;
-      const selectedSort = sort.value;
-      nodeSortComplexes.replaceChildren(...extras.map((name, i) => new Option(name, complexOptions[i])));
-      if (complexOptions.includes(selectedSort)) sort.value = selectedSort;
+    for (const group of [nodeSortComplexes, groupExtras]) {
+      if (complexOptions.length !== group.children.length ||
+          complexOptions.some((value, i) => value !== group.children[i].value)) {
+        const select = group.parentElement;
+        const selected = select.value;
+        group.replaceChildren(...extras.map((name, i) => new Option(name, complexOptions[i])));
+        if (complexOptions.includes(selected)) select.value = selected;
+      }
+      group.hidden = !extras.length;
     }
-    nodeSortComplexes.hidden = !extras.length;
+    groupBy.value = grouping;
+    if (groupBy.selectedIndex < 0) groupBy.value = "";
     nodeMetricPicker.update([...nodeMetricDefaults, "swap", ...extras.map(name => `extra:${name}`)]);
-    renderNodeCards(nodesPanel, nodeSnapshot, nodeQueuePicker, selectedNodeAvailability, nodeMetricPicker.selected, nodeSelection, previousNodes);
+    renderNodeCards(nodesPanel, nodeSnapshot, nodeQueuePicker, selectedNodeAvailability, nodeMetricPicker.selected, nodeSelection, previousNodes, collapsedGroups);
   }
 }
 

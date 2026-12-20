@@ -1,4 +1,6 @@
 export default {
+  "nodeGroupBy": "Группировать по",
+  "nodeUngrouped": "Без группировки",
   "nodeSparkHour": "1 ч",
   "nodeView": "Представление узлов",
   "nodeCards": "Плитки",

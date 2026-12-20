@@ -50,6 +50,7 @@ func TestHistoryInBrowser(t *testing.T) {
 		{"sets", "/?test=sets", 1366}, {"local sets", "/?test=local-sets", 500},
 		{"favorites", "/?test=favorites", 1366}, {"local favorites", "/?test=local-favorites", 500},
 		{"card events", "/?test=card-events", 1366}, {"mobile card events", "/?test=card-events", 390},
+		{"grouping", "/?test=grouping", 1366}, {"mobile grouping", "/?test=grouping", 390},
 		{"sparklines", "/?test=sparklines", 1366}, {"trends", "/?test=trends", 1366},
 		{"node selection", "/?test=selection", 1366}, {"mobile node views", "/?test=mobile-views", 390},
 		{"profile zone", "/?test=zone", 500}, {"archive report", "/?test=archive", 500}, {"queue link", "/?queue=compute.q&source=events", 1366}, {"node link", "/?node=node1.example.org&source=events", 500},

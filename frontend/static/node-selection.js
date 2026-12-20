@@ -59,19 +59,24 @@ export function createNodeSelection(search, resetSearch, render) {
     render();
   }
 
-  function toggle(name, shift, focusClass) {
+  function toggle(name, shift, focusClass, groupKey) {
     const order = focusClass ? visible : candidates;
-    const start = order.findIndex(node => node.name === anchor);
-    const end = order.findIndex(node => node.name === name);
+    const indexOf = (host, key) => {
+      const match = order.findIndex(node => node.name === host && node.groupKey === key);
+      return match >= 0 ? match : order.findIndex(node => node.name === host);
+    };
+    const start = shift && anchor ? indexOf(anchor.name, anchor.groupKey) : -1;
+    const end = start >= 0 ? indexOf(name, groupKey) : -1;
     if (shift && start >= 0 && end >= 0 && start !== end) {
       for (const node of order.slice(Math.min(start, end), Math.max(start, end) + 1)) selected.add(node.name);
     } else {
       if (!selected.delete(name)) selected.add(name);
-      anchor = name;
+      anchor = { name, groupKey };
     }
     changed();
     if (focusClass) {
-      const button = document.querySelector(`.node-card-trigger[data-node-name="${CSS.escape(name)}"]`);
+      const group = groupKey ? `[data-group-key="${CSS.escape(groupKey)}"]` : "";
+      const button = document.querySelector(`.node-card-trigger[data-node-name="${CSS.escape(name)}"]${group}`);
       (button?.closest(".node-card").querySelector("." + focusClass) ?? search).focus({ preventScroll: true });
     }
   }

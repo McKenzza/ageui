@@ -55,6 +55,8 @@ Use the bookmark next to Reset to save the current filters separately for active
 
 In **Nodes**, switch between cards, a sortable table and a heatmap without losing filters or selection. The heatmap shows CPU, RAM, swap, slot usage or load average divided by logical CPU count. Yellow starts at 70% and red at 90%. Gray indicates missing or stale data and stripes indicate unavailable hosts. Choose a cell size, hover for details or click to open a host. The tab remembers your view and heatmap settings on reload.
 
+Use **Group by** in any node view to group by queue, architecture, status or a configured extra resource. Click a group heading to collapse it. Hosts in several queues appear under each queue with its own slot counts, but selection and cluster totals count each host once. The tab remembers the grouping on reload.
+
 In node views, ↑ and ↓ compare the displayed utilization or load average with the previous snapshot received in this tab. Hover over an arrow to see both values. Slot utilization uses the same queue filter for both snapshots.
 
 CPU and RAM sparklines on visible node cards show the past hour on a 0–100% scale. Segments turn amber at 70% and red at 90%. The upper border reflects current usage. Gaps indicate missing samples. If history is unavailable, the cards still show current readings.

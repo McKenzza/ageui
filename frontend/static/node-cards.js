@@ -71,7 +71,7 @@ function appendTrend(target, before, now, format, activate) {
   target.append(arrow);
 }
 
-function filteredNodes(panel, nodes, language, availabilityByName, queuePicker) {
+function filteredNodes(panel, nodes, language, queuePicker) {
   const collator = new Intl.Collator(language);
   const architectureFilter = panel.querySelector("#node-architecture-filter");
   queuePicker.update(nodes.flatMap(node => node.queues.map(queueName)));
@@ -81,12 +81,22 @@ function filteredNodes(panel, nodes, language, availabilityByName, queuePicker) 
   const names = search.includes(",") ? new Set(search.split(",").map(name => name.trim()).filter(Boolean)) : null;
   const matches = name => names ? names.has(name.toLowerCase()) || names.has(shortNode(name).toLowerCase())
     : name.toLowerCase().includes(search);
+  const selectedQueues = queuePicker.selected;
+  const architecture = architectureFilter.value;
+  return nodes.filter(node => matches(node.name) &&
+    (!architecture || node.architecture === architecture))
+    .map(node => selectedQueues.size
+      ? { ...node, queues: node.queues.filter(item => selectedQueues.has(queueName(item))) }
+      : node)
+    .filter(node => !selectedQueues.size || node.queues.length);
+}
+
+function nodeSorter(panel, language, availabilityByName) {
+  const collator = new Intl.Collator(language);
   const field = panel.querySelector("#node-sort-by").value;
   const complex = field.startsWith("extra:") ? field.slice(6) : "";
   const compareValues = complex ? new Intl.Collator(language, { numeric: true }).compare : collator.compare;
   const direction = panel.querySelector("#node-sort-order").value === "desc" ? -1 : 1;
-  const selectedQueues = queuePicker.selected;
-  const architecture = architectureFilter.value;
   const valueFor = node => {
     if (complex) return complexSortValue(node.extra_resources?.[complex]?.value);
     switch (field) {
@@ -107,12 +117,7 @@ function filteredNodes(panel, nodes, language, availabilityByName, queuePicker) 
     }
   };
 
-  return nodes.filter(node => matches(node.name) &&
-    (!architecture || node.architecture === architecture))
-    .map(node => selectedQueues.size
-      ? { ...node, queues: node.queues.filter(item => selectedQueues.has(queueName(item))) }
-      : node)
-    .filter(node => !selectedQueues.size || node.queues.length)
+  return nodes => nodes
     .map(node => ({ node, value: valueFor(node) }))
     .sort((a, b) => {
       const priority = favoriteOrder("node", a.node.name, b.node.name);
@@ -387,6 +392,60 @@ details.addEventListener("close", () => {
   nodeTopologyView = undefined;
 });
 
+function nodeGroups(nodes, field, availability, language, sortNodes) {
+  if (!field) return [{ nodes }];
+  const groups = new Map();
+  function add(value, node) {
+    if (!groups.has(value)) groups.set(value, []);
+    groups.get(value).push(node);
+  }
+  for (const node of nodes) {
+    if (field === "queue") {
+      const byQueue = new Map();
+      for (const queue of node.queues) {
+        const name = queueName(queue);
+        if (!byQueue.has(name)) byQueue.set(name, []);
+        byQueue.get(name).push(queue);
+      }
+      for (const [name, queues] of byQueue) add(name, { ...node, queues });
+      if (!byQueue.size) add(null, node);
+    } else if (field === "status") {
+      add(availability.get(node.name), node);
+    } else {
+      const value = field === "architecture" ? node.architecture : node.extra_resources?.[field.slice(6)]?.value;
+      const name = value?.trim();
+      add(!name || /^(?:NONE|-NA-|-)$/i.test(name) ? null : name, node);
+    }
+  }
+  const compare = new Intl.Collator(language, { numeric: true }).compare;
+  return [...groups.keys()].sort((a, b) => {
+    if (a === null || b === null) return a === null ? 1 : -1;
+    return field === "status" ? availabilityRank[a] - availabilityRank[b] : compare(a, b);
+  }).map(value => ({
+    key: JSON.stringify([field, value]),
+    label: field === "status" ? t(availabilityLabels[value]) : value ?? t("heatMissing"),
+    nodes: field === "queue" ? sortNodes(groups.get(value)) : groups.get(value),
+  }));
+}
+
+function groupHeading(group, table, number) {
+  const row = document.createElement(table ? "tr" : "li");
+  row.className = "node-group-heading";
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.dataset.nodeGroup = group.key;
+  toggle.setAttribute("aria-expanded", String(!group.collapsed));
+  const count = document.createElement("span");
+  count.textContent = number.format(group.nodes.length);
+  toggle.append(group.label, count);
+  if (table) {
+    const cell = document.createElement("th");
+    cell.append(toggle);
+    row.append(cell);
+  } else row.append(toggle);
+  return row;
+}
+
 function nodeTable(panel, rows, extras) {
   const wrap = document.createElement("li");
   wrap.className = "panel node-table-wrap";
@@ -414,12 +473,15 @@ function nodeTable(panel, rows, extras) {
     th.append(button);
     header.append(th);
   }
+  for (const row of rows) {
+    if (row.classList.contains("node-group-heading")) row.firstChild.colSpan = header.cells.length;
+  }
   table.createTBody().append(...rows);
   wrap.append(table);
   return wrap;
 }
 
-export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailability, selectedMetrics, selection, previousNodes) {
+export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailability, selectedMetrics, selection, previousNodes, collapsedGroups) {
   const language = document.documentElement.lang;
   const number = new Intl.NumberFormat(language);
   const loadNumber = new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -428,11 +490,17 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
   const fullNodes = new Map(snapshot.nodes.map(node => [node.name, node]));
   const stale = snapshot.stale || !snapshot.updated_at;
   const availabilityByName = new Map(snapshot.nodes.map(node => [node.name, nodeAvailability(node.queues, stale)]));
-  const candidates = filteredNodes(panel, snapshot.nodes, language, availabilityByName, queuePicker);
+  const sortNodes = nodeSorter(panel, language, availabilityByName);
+  const candidates = sortNodes(filteredNodes(panel, snapshot.nodes, language, queuePicker));
   const matching = selection.only() ? candidates.filter(node => selection.selected.has(node.name)) : candidates;
   const nodes = selectedAvailability.size
     ? matching.filter(node => selectedAvailability.has(availabilityByName.get(node.name)))
     : matching;
+  const groupBy = panel.querySelector("#node-group-by").value;
+  const groups = nodeGroups(nodes, groupBy, availabilityByName, language, sortNodes);
+  for (const group of groups) group.collapsed = collapsedGroups.has(group.key);
+  const visible = groupBy ? groups.flatMap(group => group.collapsed ? [] :
+    group.nodes.map(node => ({ name: node.name, groupKey: group.key }))) : nodes;
   if (!panel.hidden) {
     const overview = panel.querySelector(".node-overview");
     const counts = { up: 0, limited: 0, down: 0 };
@@ -445,7 +513,7 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
     }
     const available = selectedAvailability.size
       ? candidates.filter(node => selectedAvailability.has(availabilityByName.get(node.name))) : candidates;
-    const selected = selection.update(available, nodes);
+    const selected = selection.update(available, visible);
     renderNodeUtilization(overview, selection.selected.size ? selected : nodes);
   }
   panel.querySelector(".node-filter-empty").hidden = !snapshot.nodes.length || nodes.length > 0;
@@ -455,7 +523,7 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
   list.classList.toggle("node-cards", view === "cards");
   list.classList.toggle("node-heatmap", view === "heatmap");
   list.dataset.size = panel.querySelector("#node-heat-size").value;
-  const rows = nodes.map(node => {
+  function renderNode(node, groupKey) {
     const card = document.createElement(view === "table" ? "tr" : "li");
     card.className = view === "cards" ? "panel node-card" : "node-card";
     const fullNode = fullNodes.get(node.name);
@@ -465,6 +533,7 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
     button.type = "button";
     button.className = "node-card-trigger";
     button.dataset.nodeName = node.name;
+    if (groupKey) button.dataset.groupKey = groupKey;
     button.setAttribute("aria-haspopup", "dialog");
     button.setAttribute("aria-label", `${shortNode(node.name)} · ${t(availabilityLabels[availability])}`);
     const dot = document.createElement("span");
@@ -480,10 +549,11 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
     check.className = "node-card-select";
     check.checked = selection.selected.has(node.name);
     check.setAttribute("aria-label", t("selectNodes") + " · " + node.name);
-    check.addEventListener("click", event => selection.toggle(node.name, event.shiftKey, check.className));
+    check.addEventListener("click", event => selection.toggle(node.name, event.shiftKey, check.className, groupKey));
     function activate(event) {
-      if (event.ctrlKey || event.metaKey || event.shiftKey) selection.toggle(node.name, event.shiftKey, button.className);
-      else showNodeDetails(fullNode, snapshot);
+      if (event.ctrlKey || event.metaKey || event.shiftKey) selection.toggle(node.name, event.shiftKey, button.className, groupKey);
+      else showNodeDetails(fullNode, snapshot, groupKey ? () =>
+        list.querySelector(`.node-card-trigger[data-node-name="${CSS.escape(node.name)}"][data-group-key="${CSS.escape(groupKey)}"]`) : undefined);
     }
     button.addEventListener("click", activate);
     const slotsUsed = sumQueueSlots(node.queues, "used_slots");
@@ -493,6 +563,7 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
       total: slotsTotal === undefined ? "—" : number.format(slotsTotal),
     });
     const favorite = favoriteButton("node", node.name);
+    if (groupKey) favorite.dataset.groupKey = groupKey;
     const average = nodeLoadAverage(node);
     const previous = previousNodes?.get(node.name);
     const activateTrend = view === "cards" ? activate : undefined;
@@ -503,7 +574,9 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
         return;
       }
       let baseline = previous;
-      if (field === "slot_utilization" && queuePicker.selected.size) {
+      if (field === "slot_utilization" && groupBy === "queue" && node.queues.length) {
+        baseline = { queues: previous.queues.filter(queue => queueName(queue) === queueName(node.queues[0])) };
+      } else if (field === "slot_utilization" && queuePicker.selected.size) {
         baseline = { queues: previous.queues.filter(queue => queuePicker.selected.has(queueName(queue))) };
       }
       appendTrend(target, utilization(baseline, field), utilization(node, field), percent, activateTrend);
@@ -635,10 +708,21 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
       card.append(metrics);
     }
     return card;
-  });
+  }
+  const rows = [];
+  const cards = [];
+  for (const group of groups) {
+    if (group.key) rows.push(groupHeading(group, view === "table", number));
+    if (group.collapsed) continue;
+    for (const node of group.nodes) {
+      const row = renderNode(node, group.key);
+      rows.push(row);
+      if (view === "cards") cards.push(row);
+    }
+  }
   if (view === "table" && rows.length) list.replaceChildren(nodeTable(panel, rows, extras));
   else list.replaceChildren(...rows);
   list.hidden = nodes.length === 0;
-  observeNodeCards(view === "cards" ? rows : []);
+  observeNodeCards(cards);
   if (details.open && fullNodes.has(openNode)) renderNodeDetails(fullNodes.get(openNode), snapshot);
 }

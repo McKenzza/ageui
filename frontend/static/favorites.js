@@ -72,8 +72,10 @@ export function favoriteButton(kind, name) {
     } finally {
       pending.delete(key);
       const focused = document.activeElement === button;
+      const group = button.dataset.groupKey;
       panel.dispatchEvent(new Event("favoriteschange"));
-      if (focused) panel.querySelector(`[data-favorite="${CSS.escape(name)}"]`)?.focus({ preventScroll: true });
+      const scope = group ? `[data-group-key="${CSS.escape(group)}"]` : "";
+      if (focused) panel.querySelector(`[data-favorite="${CSS.escape(name)}"]${scope}`)?.focus({ preventScroll: true });
     }
   });
   return button;
