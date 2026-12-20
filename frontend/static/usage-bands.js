@@ -3,17 +3,17 @@ import { warningPercent, criticalPercent } from "./usage-meter.js";
 // Paint behind the grid so comparison lines, event markers and tooltips stay distinct.
 export const usageBands = {
   id: "usageBands",
-  beforeDraw({ ctx, chartArea: { left, right, top, bottom }, scales: { y } }) {
+  beforeDraw({ ctx, chartArea: { left, right, top, bottom } }) {
     const dark = document.documentElement.dataset.theme === "dark";
-    const warning = y.getPixelForValue(warningPercent);
-    const critical = y.getPixelForValue(criticalPercent);
+    const gradient = ctx.createLinearGradient(0, bottom, 0, top);
+    gradient.addColorStop(0, dark ? "#34d3990c" : "#16a34a08");
+    gradient.addColorStop(warningPercent / 100 - .15, dark ? "#34d39920" : "#16a34a19");
+    gradient.addColorStop(warningPercent / 100, dark ? "#fbbf2429" : "#eab30826");
+    gradient.addColorStop(criticalPercent / 100, dark ? "#fb718535" : "#dc262622");
+    gradient.addColorStop(1, dark ? "#fb71854a" : "#dc262634");
     ctx.save();
-    ctx.fillStyle = dark ? "#34d39914" : "#16a34a10";
-    ctx.fillRect(left, warning, right - left, bottom - warning);
-    ctx.fillStyle = dark ? "#fbbf2429" : "#eab30826";
-    ctx.fillRect(left, critical, right - left, warning - critical);
-    ctx.fillStyle = dark ? "#fb718535" : "#dc262622";
-    ctx.fillRect(left, top, right - left, critical - top);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(left, top, right - left, bottom - top);
     ctx.restore();
   },
 };
