@@ -23,6 +23,7 @@ export AGEUI_OIDC_USERNAME_CLAIM=preferred_username
 export AGEUI_OIDC_SCOPES="openid profile"
 export AGEUI_OIDC_PROVIDER_NAME=Keycloak
 # export AGEUI_OIDC_CA_FILE=/etc/ageui/corporate-ca.pem
+# export AGEUI_OIDC_REFRESH=true
 # export AGEUI_OIDC_LOGOUT_MODE=optional
 # export AGEUI_OIDC_AUTO_REDIRECT=true  # только для режима oidc
 ```
@@ -38,6 +39,16 @@ export AGEUI_OIDC_PROVIDER_NAME=Keycloak
 AgeUI устанавливает HttpOnly Secure cookie на сеанс браузера. Серверный срок задаёт AGEUI_SESSION_TTL. Блокировка пользователя в провайдере не завершает уже открытую сессию AgeUI. Учитывайте это при выборе срока. После выхода и ошибок автоматическое перенаправление приостановлено.
 
 В журнале ищите oidc_login и поле result. Метрики — ageui_oidc_login_total по результатам и ageui_oidc_callback_duration_seconds для обработки callback и неудачного начала входа.
+
+## Обновление сессии через Refresh Token
+
+По умолчанию `AGEUI_OIDC_REFRESH=true` (ключ `--oidc-refresh=true`). Разрешите выдачу Refresh Token клиенту у провайдера. AgeUI не добавляет `offline_access` автоматически. Если провайдер не выдал Refresh Token или обновление отключено, срок сессии по-прежнему определяется `AGEUI_SESSION_TTL`. LDAP работает как раньше.
+
+Когда истечёт срок Access Token или ID Token, первый запрос к защищённому API запустит [обновление](https://openid.net/specs/openid-connect-core-1_0.html#RefreshTokens). При открытой вкладке это может быть автоматический запрос данных. Если провайдер вернул новый Refresh Token, AgeUI заменит предыдущий. Если в ответе нет ни срока Access Token, ни нового ID Token, следующая проверка запланирована через пять минут. Общий срок сессии с момента входа ограничен `AGEUI_SESSION_TTL`, даже при непрерывной работе.
+
+При `invalid_grant` или несовпадении личности пользователя AgeUI завершает сеанс. При временной недоступности провайдера защищённый API возвращает `503` с `Retry-After: 10`. Выход остаётся доступен. Для диагностики ищите событие `oidc_refresh` с результатом `success`, `rejected` или `unavailable`.
+
+Бэкенд хранит зашифрованные данные в памяти, а в HA — в `ageui_ha_session` PostgreSQL. При обновлении нужны права на добавление столбцов `refresh_at` и `refresh_data`. На всех репликах задайте одинаковые параметры OIDC и секрет клиента. Смена секрета или отключение обновления потребует повторного входа при следующей ротации существующего токена. Для сессий, созданных до обновления AgeUI, войдите заново.
 
 ## Выход через SSO
 

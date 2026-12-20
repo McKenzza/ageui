@@ -206,7 +206,11 @@ func (a *application) completeOIDC(ctx context.Context, w http.ResponseWriter, r
 	if _, present := claims["sid"]; present && (!valid || sid == "") {
 		return "invalid_token"
 	}
-	if !a.issueSession(w, r, old, user, s.binding(id.Subject, sid), false) {
+	var grant *refreshGrant
+	if s.cfg.refresh && token.RefreshToken != "" {
+		grant = &refreshGrant{Token: token.RefreshToken, Nonce: id.Nonce, Audience: id.Audience, HasAZP: present, Due: refreshDeadline(token.Expiry, id.Expiry)}
+	}
+	if !a.issueSession(w, r, old, user, s.binding(id.Subject, sid), grant, false) {
 		return "session_error"
 	}
 	return "success"

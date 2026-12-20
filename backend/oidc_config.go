@@ -25,7 +25,7 @@ const oidcCallback = "/api/auth/oidc/callback"
 type oidcConfig struct {
 	logoutMode                                                      string
 	mode, issuer, clientID, secretFile, claim, scopes, caFile, name string
-	auto                                                            bool
+	auto, refresh                                                   bool
 }
 
 func (c *oidcConfig) register(f *flag.FlagSet) {
@@ -38,6 +38,7 @@ func (c *oidcConfig) register(f *flag.FlagSet) {
 	f.StringVar(&c.caFile, "oidc-ca-file", os.Getenv("AGEUI_OIDC_CA_FILE"), "Additional PEM CA for OIDC")
 	f.StringVar(&c.name, "oidc-provider-name", cmp.Or(os.Getenv("AGEUI_OIDC_PROVIDER_NAME"), "SSO"), "Sign-in provider label")
 	f.StringVar(&c.logoutMode, "oidc-logout-mode", cmp.Or(os.Getenv("AGEUI_OIDC_LOGOUT_MODE"), "optional"), "OIDC logout: local, optional or always")
+	f.BoolVar(&c.refresh, "oidc-refresh", true, "Renew OIDC tokens during active sessions when a refresh token is issued")
 	f.BoolVar(&c.auto, "oidc-auto-redirect", false, "Redirect automatically in oidc mode")
 }
 
@@ -66,6 +67,13 @@ func (c *oidcConfig) validate(access string, explicit map[string]bool) error {
 	}
 	if strings.TrimSpace(c.clientID) == "" || c.secretFile == "" || strings.TrimSpace(c.claim) == "" || !slices.Contains(strings.Fields(c.scopes), "openid") {
 		return errors.New("OIDC requires a client ID, secret file, username claim and openid scope")
+	}
+	if v := os.Getenv("AGEUI_OIDC_REFRESH"); v != "" && !explicit["oidc-refresh"] {
+		enabled, err := strconv.ParseBool(v)
+		if err != nil {
+			return errors.New("AGEUI_OIDC_REFRESH must be a boolean")
+		}
+		c.refresh = enabled
 	}
 	if v := os.Getenv("AGEUI_OIDC_AUTO_REDIRECT"); v != "" && !explicit["oidc-auto-redirect"] {
 		b, err := strconv.ParseBool(v)

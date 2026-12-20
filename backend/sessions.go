@@ -9,13 +9,16 @@ import (
 const defaultSessionTTL = 24 * time.Hour
 
 type session struct {
+	refreshAt time.Time
+	refresh   string // sealed refresh credentials
 	binding   oidcBinding
 	username  string
 	expiresAt time.Time
 }
 
 type sessionStore struct {
-	entries sync.Map
+	entries    sync.Map
+	refreshing sync.Map
 }
 
 func (s *sessionStore) start(token, username string, expiresAt time.Time) {
@@ -23,16 +26,20 @@ func (s *sessionStore) start(token, username string, expiresAt time.Time) {
 }
 
 func (s *sessionStore) owner(token string) (string, bool) {
+	entry, ok := s.load(token)
+	return entry.username, ok
+}
+func (s *sessionStore) load(token string) (session, bool) {
 	value, ok := s.entries.Load(token)
 	if !ok {
-		return "", false
+		return session{}, false
 	}
 	entry := value.(session)
 	if !time.Now().Before(entry.expiresAt) {
 		s.entries.CompareAndDelete(token, entry)
-		return "", false
+		return session{}, false
 	}
-	return entry.username, true
+	return entry, true
 }
 
 func (s *sessionStore) delete(token string) {

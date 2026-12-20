@@ -15,6 +15,8 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,6 +26,7 @@ import (
 
 func TestOIDCConfig(t *testing.T) {
 	t.Setenv("AGEUI_AUTH_MODE", "oidc")
+	t.Setenv("AGEUI_OIDC_REFRESH", "")
 	t.Setenv("AGEUI_ACCESS_URL", "https://ui.example.org")
 	t.Setenv("AGEUI_OIDC_ISSUER", "https://id.example.org/realms/grid")
 	t.Setenv("AGEUI_OIDC_CLIENT_ID", "ageui")
@@ -33,8 +36,11 @@ func TestOIDCConfig(t *testing.T) {
 		return parseBackendConfig(flag.NewFlagSet("backend", flag.ContinueOnError), args)
 	}
 	cfg, err := parse()
-	if err != nil || !cfg.oidc.auto || cfg.oidc.logoutMode != "optional" || cfg.oidc.claim != "preferred_username" {
+	if err != nil || !cfg.oidc.auto || !cfg.oidc.refresh || cfg.oidc.logoutMode != "optional" || cfg.oidc.claim != "preferred_username" {
 		t.Fatal(err)
+	}
+	if disabled, err := parse("--oidc-refresh=false"); err != nil || disabled.oidc.refresh {
+		t.Fatal("refresh flag", err)
 	}
 	if _, err := newOIDCLogin(cfg.oidc, cfg.accessURL); err == nil {
 		t.Fatal("missing secret")
@@ -79,8 +85,42 @@ func TestOIDCLogin(t *testing.T) {
 	mux.HandleFunc("GET /keys", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, Use: "sig", Algorithm: "RS256"}}})
 	})
+	var rotations atomic.Int32
+	refreshing := make(chan struct{})
+	proceed := make(chan struct{})
 	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
 		client, secret, _ := r.BasicAuth()
+		if r.FormValue("grant_type") == "refresh_token" && client == "ageui" && secret == "test-secret" {
+			rotations.Add(1)
+			switch r.FormValue("refresh_token") {
+			case "rotate":
+				writeJSON(w, 200, map[string]any{"access_token": "access", "refresh_token": "rotated", "expires_in": 120})
+			case "rotated":
+				writeJSON(w, 200, map[string]any{"access_token": "new-access", "expires_in": 120})
+			case "offline":
+				writeJSON(w, 503, map[string]string{"error": "temporarily_unavailable"})
+			case "blocked":
+				close(refreshing)
+				select {
+				case <-proceed:
+				case <-time.After(4 * time.Second):
+				}
+				writeJSON(w, 200, map[string]any{"access_token": "access", "expires_in": 120})
+			case "changed", "valid":
+				subject := "other"
+				if r.FormValue("refresh_token") == "valid" {
+					subject = "subject"
+				}
+				now := time.Now()
+				raw, _ := json.Marshal(map[string]any{"iss": issuer, "aud": "ageui", "sub": subject, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix()})
+				obj, _ := signer.Sign(raw)
+				signed, _ := obj.CompactSerialize()
+				writeJSON(w, 200, map[string]any{"access_token": "access", "id_token": signed})
+			default:
+				writeJSON(w, 400, map[string]string{"error": "invalid_grant"})
+			}
+			return
+		}
 		parts := strings.Split(r.FormValue("code"), ".")
 		if client != "ageui" || secret != "test-secret" || len(parts) != 3 || parts[1] != oauth2.S256ChallengeFromVerifier(r.FormValue("code_verifier")) || r.FormValue("redirect_uri") != origin+oidcCallback {
 			http.Error(w, "invalid exchange", 400)
@@ -116,6 +156,10 @@ func TestOIDCLogin(t *testing.T) {
 		if parts[0] == "signature" {
 			token = strings.Split(token, ".")[0] + "." + strings.Split(token, ".")[1] + ".AA"
 		}
+		if parts[0] == "renew" {
+			writeJSON(w, 200, map[string]any{"id_token": token, "access_token": "unused", "refresh_token": "rotate", "expires_in": 120})
+			return
+		}
 		writeJSON(w, 200, map[string]string{"id_token": token, "access_token": "unused", "token_type": "Bearer"})
 	})
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -124,7 +168,7 @@ func TestOIDCLogin(t *testing.T) {
 	}
 	issuer = "https://issuer.example.org"
 	dir := t.TempDir()
-	cfg := oidcConfig{mode: "oidc", logoutMode: "optional", issuer: issuer, secretFile: dir + "/secret", caFile: dir + "/ca.pem", clientID: "ageui", claim: "sge_uid", scopes: "openid profile", name: "Test"}
+	cfg := oidcConfig{mode: "oidc", refresh: true, logoutMode: "optional", issuer: issuer, secretFile: dir + "/secret", caFile: dir + "/ca.pem", clientID: "ageui", claim: "sge_uid", scopes: "openid profile", name: "Test"}
 	if err = os.WriteFile(cfg.secretFile, []byte("test-secret\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -281,6 +325,109 @@ func TestOIDCLogin(t *testing.T) {
 			t.Fatalf("backchannel status %d, want %d", w.Code, want)
 		}
 	}
+	t.Run("Refresh", func(t *testing.T) {
+		a := replica()
+		path, c := start(a, "renew")
+		cookie := get(a, path, c).Cookies()[1]
+		token := cookie.Value
+		load := func() session {
+			v, ok := a.sessions.entries.Load(token)
+			if !ok {
+				t.Fatal("missing session")
+			}
+			return v.(session)
+		}
+		original := load()
+		if original.refresh == "" || strings.Contains(original.refresh, "rotate") || original.refreshAt.After(time.Now().Add(121*time.Second)) {
+			t.Fatal("missing sealed grant")
+		}
+		if _, err := a.sso.openGrant("different", original); err == nil {
+			t.Fatal("grant not bound to cookie")
+		}
+		before := rotations.Load()
+		if _, ok, err := a.lookupSession(t.Context(), token); err != nil || !ok || before != rotations.Load() {
+			t.Fatal("early refresh")
+		}
+		force := func(value string) {
+			entry := load()
+			g, err := a.sso.openGrant(token, entry)
+			if err != nil {
+				t.Fatal(err)
+			}
+			g.Due = time.Now().Add(-time.Second)
+			g.Token = value
+			g.Retry = time.Time{}
+			if err = a.sso.sealGrant(token, &entry, g); err != nil {
+				t.Fatal(err)
+			}
+			a.sessions.entries.Store(token, entry)
+		}
+		force("rotate")
+		var wg sync.WaitGroup
+		for range 12 {
+			wg.Go(func() {
+				if user, ok, err := a.lookupSession(t.Context(), token); err != nil || !ok || user != "alice" {
+					t.Error("refresh failed", err)
+				}
+			})
+		}
+		wg.Wait()
+		if rotations.Load() != before+1 {
+			t.Fatal("concurrent rotation")
+		}
+		for range 2 {
+			entry := load()
+			g, err := a.sso.openGrant(token, entry)
+			if err != nil || g.Token != "rotated" || entry.due() || entry.expiresAt != original.expiresAt {
+				t.Fatal("rotation or deadline", err)
+			}
+			force("rotated")
+			if _, ok, err := a.lookupSession(t.Context(), token); err != nil || !ok {
+				t.Fatal("missing replacement", err)
+			}
+		}
+		force("valid")
+		if _, ok, err := a.lookupSession(t.Context(), token); err != nil || !ok {
+			t.Fatal("valid ID token rejected", err)
+		}
+		force("offline")
+		before = rotations.Load()
+		for range 2 {
+			if _, ok, err := a.lookupSession(t.Context(), token); ok || !errors.Is(err, errRefreshUnavailable) {
+				t.Fatal("outage", err)
+			}
+		}
+		if rotations.Load() != before+1 {
+			t.Fatal("cooldown")
+		}
+		if res := get(a, "/api/profile", cookie); res.StatusCode != 503 || res.Header.Get("Retry-After") != "10" {
+			t.Fatal("outage response")
+		}
+		force("blocked")
+		wg.Go(func() {
+			if _, ok, err := a.lookupSession(t.Context(), token); err != nil || ok {
+				t.Error("session restored after logout", err)
+			}
+		})
+		select {
+		case <-refreshing:
+		case <-time.After(3 * time.Second):
+			t.Fatal("refresh did not start")
+		}
+		notify(t, a, logoutToken(nil), 200)
+		close(proceed)
+		wg.Wait()
+		for _, value := range []string{"changed", "invalid"} {
+			a.sessions.entries.Store(token, original)
+			force(value)
+			if _, ok, err := a.lookupSession(t.Context(), token); err != nil || ok {
+				t.Fatal("invalid grant accepted")
+			}
+			if _, ok := a.sessions.owner(token); ok {
+				t.Fatal("rejected session retained")
+			}
+		}
+	})
 	t.Run("Backchannel", func(t *testing.T) {
 		a := replica()
 		path, c := start(a, "ok")
@@ -329,7 +476,7 @@ func TestOIDCLogin(t *testing.T) {
 		}
 		defer db.Close()
 		db.SetMaxOpenConns(1)
-		if _, err = db.Exec("CREATE TEMP TABLE ageui_ha_oidc(cluster text,digest bytea,expires timestamptz, PRIMARY KEY(cluster,digest)); CREATE TEMP TABLE ageui_ha_session(cluster text,digest bytea,username text,expires timestamptz,oidc_sub text,oidc_sid text)"); err != nil {
+		if _, err = db.Exec("CREATE TEMP TABLE ageui_ha_oidc(cluster text,digest bytea,expires timestamptz, PRIMARY KEY(cluster,digest)); CREATE TEMP TABLE ageui_ha_session(cluster text,digest bytea,username text,expires timestamptz,oidc_sub text,oidc_sid text,refresh_at timestamptz,refresh_data text)"); err != nil {
 			t.Fatal(err)
 		}
 		a, b := replica(), replica()
@@ -337,13 +484,26 @@ func TestOIDCLogin(t *testing.T) {
 			r.ha = &haCluster{db: db, cluster: "test"}
 			r.ha.markSynced()
 		}
-		path, c := start(a, "ok")
+		path, c := start(a, "renew")
 		res := get(b, path, c)
 		if len(res.Cookies()) != 2 {
 			t.Fatalf("HA callback: %s", res.Header.Get("Location"))
 		}
 		if owner, ok, err := a.lookupSession(context.Background(), res.Cookies()[1].Value); err != nil || !ok || owner != "alice" {
 			t.Fatal("HA session")
+		}
+		var stored string
+		if err = db.QueryRow("UPDATE ageui_ha_session SET refresh_at=now()-interval '1 second' RETURNING refresh_data").Scan(&stored); err != nil || strings.Contains(stored, "rotate") || stored == "" {
+			t.Fatal("stored refresh", err)
+		}
+		before := rotations.Load()
+		for _, instance := range []*application{a, b} {
+			if _, ok, err := instance.lookupSession(t.Context(), res.Cookies()[1].Value); err != nil || !ok {
+				t.Fatal("shared refresh", err)
+			}
+		}
+		if rotations.Load() != before+1 {
+			t.Fatal("HA rotation count")
 		}
 		if get(a, path, c).Header.Get("Location") != "/login?sso=invalid_state" {
 			t.Fatal("HA replay")

@@ -125,9 +125,11 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		token = cookie.Value
 	}
 
-	owner, signedIn, err := a.lookupSession(r.Context(), token)
+	// Login and logout must remain usable when the token endpoint is down.
+	skipRefresh := logout || r.URL.Path == "/api/login" || r.URL.Path == oidcCallback || r.URL.Path == "/api/auth/oidc/login"
+	owner, signedIn, err := a.readSession(r.Context(), token, !skipRefresh)
 	if err != nil {
-		haUnavailable(w)
+		sessionUnavailable(w, err)
 		return
 	}
 	if signedIn {
@@ -393,7 +395,7 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 		return
 	}
 
-	if !a.issueSession(w, r, oldToken, user[0], oidcBinding{}, remember) {
+	if !a.issueSession(w, r, oldToken, user[0], oidcBinding{}, nil, remember) {
 		return
 	}
 	a.monitor.login("success")
@@ -401,7 +403,7 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (a *application) issueSession(w http.ResponseWriter, r *http.Request, oldToken, owner string, binding oidcBinding, remember bool) bool {
+func (a *application) issueSession(w http.ResponseWriter, r *http.Request, oldToken, owner string, binding oidcBinding, refresh *refreshGrant, remember bool) bool {
 	var raw [32]byte
 	if _, err := rand.Read(raw[:]); err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "Внутренняя ошибка сервера.")
@@ -415,7 +417,14 @@ func (a *application) issueSession(w http.ResponseWriter, r *http.Request, oldTo
 	token := method + "." + base64.RawURLEncoding.EncodeToString(raw[:])
 
 	expiresAt := time.Now().Add(a.sessionTTL)
-	if err := a.rotateSession(r.Context(), oldToken, token, session{username: owner, expiresAt: expiresAt, binding: binding}); err != nil {
+	entry := session{username: owner, expiresAt: expiresAt, binding: binding}
+	if refresh != nil && refresh.Due.Before(expiresAt) {
+		if err := a.sso.sealGrant(token, &entry, *refresh); err != nil {
+			writeError(w, 500, "internal_error", "Внутренняя ошибка сервера.")
+			return false
+		}
+	}
+	if err := a.rotateSession(r.Context(), oldToken, token, entry); err != nil {
 		haUnavailable(w)
 		return false
 	}

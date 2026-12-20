@@ -10,7 +10,11 @@ import (
 	"time"
 )
 
-func (a *application) lookupSession(ctx context.Context, token string) (username string, authenticated bool, opErr error) {
+func (a *application) lookupSession(ctx context.Context, token string) (string, bool, error) {
+	return a.readSession(ctx, token, true)
+}
+
+func (a *application) readSession(ctx context.Context, token string, renew bool) (username string, authenticated bool, opErr error) {
 	if a.ha != nil && a.monitor != nil {
 		defer a.monitor.observeDB("session_read", time.Now(), &opErr)
 	}
@@ -18,24 +22,43 @@ func (a *application) lookupSession(ctx context.Context, token string) (username
 		return "", false, nil
 	}
 	if a.ha == nil {
-		owner, ok := a.sessions.owner(token)
-		return owner, ok, nil
+		entry, ok := a.sessions.load(token)
+		if !ok {
+			return "", false, nil
+		}
+		if renew && entry.due() {
+			return a.refreshSession(ctx, token)
+		}
+		return entry.username, true, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	dbCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	digest := sha256.Sum256([]byte(token))
 	var owner string
-	err := a.ha.db.QueryRowContext(ctx, `SELECT username FROM ageui_ha_session WHERE cluster=$1 AND digest=$2 AND expires>now()`, a.ha.cluster, digest[:]).Scan(&owner)
+	var due sql.NullTime
+	err := a.ha.db.QueryRowContext(dbCtx, `SELECT username,refresh_at FROM ageui_ha_session WHERE cluster=$1 AND digest=$2 AND expires>now()`, a.ha.cluster, digest[:]).Scan(&owner, &due)
+	if err == nil && renew && due.Valid && !time.Now().Before(due.Time) {
+		return a.refreshSession(ctx, token)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
 	return owner, err == nil, err
 }
 
+func sessionUnavailable(w http.ResponseWriter, err error) {
+	if errors.Is(err, errRefreshUnavailable) {
+		w.Header().Set("Retry-After", "10")
+		writeError(w, 503, "oidc_unavailable", "Сервис SSO временно недоступен.")
+		return
+	}
+	haUnavailable(w)
+}
+
 func (a *application) sessionValid(w http.ResponseWriter, r *http.Request, token string) bool {
 	_, ok, err := a.lookupSession(r.Context(), token)
 	if err != nil {
-		haUnavailable(w)
+		sessionUnavailable(w, err)
 		return false
 	}
 	if !ok {
@@ -70,8 +93,12 @@ func (a *application) rotateSession(ctx context.Context, old, next string, entry
 		}
 	}
 	if next != "" {
+		var due sql.NullTime
+		if entry.refresh != "" {
+			due = sql.NullTime{Time: entry.refreshAt, Valid: true}
+		}
 		digest := sha256.Sum256([]byte(next))
-		if _, err = tx.ExecContext(ctx, "INSERT INTO ageui_ha_session(cluster,digest,username,expires,oidc_sub,oidc_sid) VALUES($1,$2,$3,$4,NULLIF($5,''),NULLIF($6,''))", a.ha.cluster, digest[:], entry.username, entry.expiresAt, entry.binding.subject, entry.binding.sid); err != nil {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO ageui_ha_session(cluster,digest,username,expires,oidc_sub,oidc_sid,refresh_at,refresh_data) VALUES($1,$2,$3,$4,NULLIF($5,''),NULLIF($6,''),$7,NULLIF($8,''))", a.ha.cluster, digest[:], entry.username, entry.expiresAt, entry.binding.subject, entry.binding.sid, due, entry.refresh); err != nil {
 			return err
 		}
 	}

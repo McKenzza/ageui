@@ -23,6 +23,7 @@ export AGEUI_OIDC_USERNAME_CLAIM=preferred_username
 export AGEUI_OIDC_SCOPES="openid profile"
 export AGEUI_OIDC_PROVIDER_NAME=Keycloak
 # export AGEUI_OIDC_CA_FILE=/etc/ageui/corporate-ca.pem
+# export AGEUI_OIDC_REFRESH=true
 # export AGEUI_OIDC_LOGOUT_MODE=optional
 # export AGEUI_OIDC_AUTO_REDIRECT=true  # oidc mode only
 ```
@@ -38,6 +39,16 @@ Forward callback parameters but omit query strings and cookies from proxy logs. 
 AgeUI issues a Secure HttpOnly browser session cookie with a server-side AGEUI_SESSION_TTL limit. Disabling an identity at the provider does not revoke existing AgeUI sessions. Choose TTL accordingly. Automatic redirects pause after logout and errors.
 
 Look for oidc_login and its result field in the logs. Monitor ageui_oidc_login_total by result and ageui_oidc_callback_duration_seconds for callback processing and failed starts.
+
+## Session renewal with refresh tokens
+
+`AGEUI_OIDC_REFRESH=true` is the default (flag `--oidc-refresh=true`). Enable refresh token issuance for the client at your provider. AgeUI does not add `offline_access` automatically. If no refresh token is issued or renewal is disabled, the existing `AGEUI_SESSION_TTL` policy applies. LDAP is unchanged.
+
+The first protected API request after the earlier of access token and ID token expiry triggers [renewal](https://openid.net/specs/openid-connect-core-1_0.html#RefreshTokens). An open tab may trigger renewal by polling. AgeUI replaces the refresh token when the provider rotates it. If the response includes neither an access token lifetime nor an ID token, the next check is due in five minutes. `AGEUI_SESSION_TTL` remains the absolute lifetime measured from sign-in.
+
+An `invalid_grant` response or an identity mismatch ends the session. A transient provider failure returns `503` with `Retry-After: 10` on protected requests. Sign-out remains available. Look for `oidc_refresh` with result `success`, `rejected` or `unavailable` in the logs.
+
+The backend stores encrypted refresh data in memory or, in HA, in the PostgreSQL table `ageui_ha_session`. Upgrades require permission to add `refresh_at` and `refresh_data`. Use the same OIDC settings and client secret on all replicas. Changing the secret or disabling renewal requires a new sign-in when an existing token next needs rotation. Sign in again to enable renewal for sessions created before the upgrade.
 
 ## SSO logout
 
