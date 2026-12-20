@@ -5,10 +5,6 @@ import { dateFormat } from "./time-zone.js";
 import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 
 const levels = ["info", "recovery", "warning", "error"];
-const toggle = document.querySelector("#chart-events-toggle");
-const note = document.querySelector("#chart-events-note");
-const layer = document.querySelector("#chart-events");
-
 // Bound work on busy clusters, even for a 90-day history.
 export async function loadChartEvents(range, parent) {
   const events = [];
@@ -68,12 +64,16 @@ function marker(group, area, time) {
   return button;
 }
 
-function clear() {
+function clear(layer) {
   dismissTooltipWithin(layer);
   layer.replaceChildren();
 }
 
 export function chartEvents(kind, selected, allNames, read) {
+  const id = kind === "cluster" ? "cluster-events" : "chart-events";
+  const layer = document.getElementById(id);
+  const toggle = document.getElementById(id + "-toggle");
+  const note = document.getElementById(id + "-note");
   return {
     id: "chartEvents",
     afterInit(chart) {
@@ -81,7 +81,7 @@ export function chartEvents(kind, selected, allNames, read) {
       toggle.onchange = () => chart.update("none");
     },
     afterUpdate(chart) {
-      clear();
+      clear(layer);
       const result = read();
       note.textContent = toggle.checked && result?.note ? t(result.note) : "";
       if (!toggle.checked || !result) return;
@@ -90,7 +90,9 @@ export function chartEvents(kind, selected, allNames, read) {
         if (chart.isDatasetVisible(i)) visible.add(nodeName);
       });
       if (!visible.size) return;
-      const relevant = matches(kind, selected ?? visible, allNames);
+      const relevant = kind === "cluster"
+        ? event => Boolean(eventTypes[event.kind])
+        : matches(kind, selected ?? visible, allNames);
       const axis = chart.scales.x;
       const groups = [];
       for (const event of result.events) {
@@ -109,7 +111,7 @@ export function chartEvents(kind, selected, allNames, read) {
       for (const group of groups.reverse()) layer.append(marker(group, chart.chartArea, time));
     },
     afterDestroy() {
-      clear();
+      clear(layer);
       toggle.onchange = null;
       toggle.parentElement.hidden = true;
       note.textContent = "";

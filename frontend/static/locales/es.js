@@ -1,4 +1,5 @@
 export default {
+  "clusterLoad": "Carga del clúster",
   "overviewTab": "Resumen",
   "overviewHeading": "Resumen del clúster",
   "moreTab": "Más",

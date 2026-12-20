@@ -1,3 +1,4 @@
+import { updateClusterLoad, closeClusterLoad } from "./cluster-load.js";
 import { overview, renderOverview } from "./overview.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { shortNode } from "./host-name.js";
@@ -403,15 +404,19 @@ function updateOverview() {
     catalogStatus(queuesPanel) || (queues ? t("queueUsageUnavailable") : ""));
 }
 
-function loadOverview(force) {
+function loadOverview(force, refreshChart = false) {
+  const pending = [];
   for (const panel of [nodesPanel, queuesPanel]) {
     if (force || !catalogTimes.has(panel) || Date.now() - catalogTimes.get(panel) >= 60000 ||
-        catalogs.get(panel) === "catalogUnavailable") void loadCatalog(panel);
+        catalogs.get(panel) === "catalogUnavailable") pending.push(loadCatalog(panel));
   }
   updateOverview();
+  Promise.all(pending).then(() => {
+    if (!overview.hidden) updateClusterLoad(nodeSnapshot?.nodes ?? [], queueUsage ?? [], refreshChart);
+  });
 }
 
-overviewRefresh.addEventListener("click", () => loadOverview(true));
+overviewRefresh.addEventListener("click", () => loadOverview(true, true));
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && !overview.hidden) loadOverview(false);
 });
@@ -479,6 +484,7 @@ for (const tab of tabs) {
     }
     if (!pendingDetails) saveFilter("cluster-view", panel.id);
     if (panel === overview) loadOverview(false);
+    else if (changed) closeClusterLoad();
     if (panel === nodesPanel) updateNodes();
     if (panel === queuesPanel) updateQueueUsage();
     if (panel.dataset.catalog && (!catalogs.has(panel) || ["catalogUnavailable", "nodeSnapshotUnavailable"].includes(catalogs.get(panel)))) {

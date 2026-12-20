@@ -1,4 +1,5 @@
 export default {
+  "clusterLoad": "क्लस्टर लोड",
   "overviewTab": "अवलोकन",
   "overviewHeading": "क्लस्टर अवलोकन",
   "moreTab": "और",

@@ -1,4 +1,5 @@
 export default {
+  "clusterLoad": "集群负载",
   "overviewTab": "概览",
   "overviewHeading": "集群概览",
   "moreTab": "更多",

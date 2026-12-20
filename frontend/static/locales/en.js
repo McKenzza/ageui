@@ -1,4 +1,5 @@
 export default {
+  "clusterLoad": "Cluster load",
   "overviewTab": "Overview",
   "overviewHeading": "Cluster overview",
   "moreTab": "More",

@@ -467,7 +467,9 @@ window.addEventListener("load", async () => {
   function checkZoom(chart, onZoom) {
     const { canvas, width, height, chartArea } = chart;
     const { min, max } = chart.scales.x;
-    const reset = canvas.parentElement.nextElementSibling.querySelector("button");
+    const controls = canvas.parentElement.nextElementSibling;
+    const reset = controls.querySelector("button");
+    if (mobile) assert(getComputedStyle(controls).display === "none", "mouse hint on mobile");
     const count = queueHistoryRequests.length;
     function pointer(type, fraction) {
       const rect = canvas.getBoundingClientRect();
@@ -486,6 +488,7 @@ window.addEventListener("load", async () => {
       pointer("pointermove", end);
       pointer("pointerup", end);
       assert(!reset.hidden && chart.scales.x.min > min && chart.scales.x.max < max, "time zoom failed");
+      assert(getComputedStyle(controls).display !== "none", "zoom reset controls hidden");
       onZoom?.();
       if (start < end) reset.click();
       else pointer("dblclick", .5);
@@ -1084,13 +1087,51 @@ window.addEventListener("load", async () => {
         get("#overview-queues-status").classList.contains("overview-stale"), "missing coverage or stale status");
       assert(get("#overview-view").scrollWidth <= innerWidth && card("cpu").offsetTop === card("nodes").offsetTop &&
         (card("ram").offsetTop > card("cpu").offsetTop) === mobile, "incorrect overview grid");
+      const loadChart = () => window.Chart.getChart(get("#cluster-plot canvas"));
+      await waitFor(loadChart, "cluster load missing");
+      const graph = loadChart();
+      const lines = graph.data.datasets;
+      assert(lines.length === 3 && lines[0].label === "CPU" && lines[1].label === "RAM" &&
+        lines[2].label === "Slots" && Math.abs(lines[0].data[0].y - 100 * 40 / 192) < .001 &&
+        lines[1].data[0].y === 37.5 && lines[2].data.map(point => point.y).join() === "25,,45",
+        "incorrect percentages or gap");
+      assert(graph.scales.x.max - graph.scales.x.min === 86400 &&
+        queueHistoryRequests.slice(-3).every(q => Number(q.get("to")) === graph.scales.x.max &&
+          Number(q.get("from")) === graph.scales.x.min), "mismatched cluster history intervals");
+      checkUsageBands(graph);
+      checkZoom(graph);
+      graph.options.plugins.legend.onClick(null, {datasetIndex: 1}, graph.legend);
+      assert(!graph.isDatasetVisible(1), "cluster legend toggle failed");
+      const period = get("#cluster-period");
+      period.value = "21600";
+      period.dispatchEvent(new Event("change"));
+      await waitFor(() => loadChart() && loadChart() !== graph, "period change failed");
+      assert(!loadChart().isDatasetVisible(1) && loadChart().scales.x.max - loadChart().scales.x.min === 21600,
+        "changed period lost visibility or time range");
       for (const [key, view] of [["cpu","node_cpu"], ["ram","node_ram"], ["slots","queue_slots"]]) {
         card(key).click();
         await waitFor(() => queueHistoryRequests.at(-1)?.get("view") === view, "missing cluster chart " + key);
         assert(queueHistoryRequests.at(-1).getAll("name").length === 3, "chart scope");
         get("#utilization-history .job-details-header button").click();
       }
+      const fetchMetrics = window.fetch;
+      window.fetch = (input, options) => input === "/api/metrics/history" && options.body.get("view") === "node_ram"
+        ? Promise.resolve(new Response(null, {status:503})) : fetchMetrics(input, options);
+      period.value = "604800";
+      period.dispatchEvent(new Event("change"));
+      await waitFor(() => loadChart()?.data.datasets.length === 2, "one failed metric blocked other series");
+      assert(get("#cluster-load-status").textContent.includes("RAM"), "missing partial history warning");
+      window.fetch = (input, options) => input === "/api/metrics/history"
+        ? Promise.resolve(Response.json({code:"metrics_disabled"}, {status:503})) : fetchMetrics(input, options);
+      period.value = "86400";
+      period.dispatchEvent(new Event("change"));
+      await waitFor(() => get("#cluster-load-status").textContent.includes("disabled"), "disabled history not handled");
+      assert(get("#cluster-plot").hidden && !card("nodes").disabled, "disabled metrics blocked overview");
+      window.fetch = fetchMetrics;
+      period.dispatchEvent(new Event("change"));
+      await waitFor(loadChart, "cluster load did not recover");
       card("nodes").click();
+      assert(!loadChart() && !get("#cluster-load .chart-zoom"), "cluster chart leaked on exit");
       assert(!get("#nodes-view").hidden, "nodes did not open");
       get("#node-name-search").value = "node1";
       get("#node-name-search").dispatchEvent(new Event("input"));

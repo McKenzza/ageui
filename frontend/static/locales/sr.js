@@ -1,4 +1,5 @@
 export default {
+  "clusterLoad": "Opterećenje klastera",
   "overviewTab": "Pregled",
   "overviewHeading": "Pregled klastera",
   "moreTab": "Još",

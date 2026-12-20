@@ -1,3 +1,4 @@
+import { chartPoints } from "./usage-points.js";
 import { chartEvents, loadChartEvents } from "./chart-events.js";
 import { renderComparison } from "./node-comparison.js";
 import { timeZoom } from "./chart-zoom.js";
@@ -49,9 +50,9 @@ function selectedNames() {
 const periods = new Map();
 const metrics = {
   queue_jobs: { kind: "queue", heading: "queueJobsHistory" },
-  queue_slots: { kind: "queue", heading: "queueHistoryHeading", counts: "queueOverviewSlotCount", used: "used_slots", total: "total_slots" },
-  node_cpu: { kind: "node", heading: "nodeCPUHistoryHeading", counts: "nodeOverviewCPUCount", used: "used", total: "total" },
-  node_ram: { kind: "node", heading: "nodeRAMHistoryHeading", counts: "nodeMemoryUsage", used: "used", total: "total" },
+  queue_slots: { kind: "queue", heading: "queueHistoryHeading", counts: "queueOverviewSlotCount" },
+  node_cpu: { kind: "node", heading: "nodeCPUHistoryHeading", counts: "nodeOverviewCPUCount" },
+  node_ram: { kind: "node", heading: "nodeRAMHistoryHeading", counts: "nodeMemoryUsage" },
 };
 let opener;
 let view;
@@ -114,21 +115,6 @@ function clearChart() {
   chart?.destroy();
   chart = undefined;
   plot.hidden = true;
-}
-
-function chartPoints(points, step, separate) {
-  const values = [];
-  for (const point of points) {
-    const previous = values.at(-1);
-    if (previous && point.at - previous.x > step) {
-      values.push({ x: previous.x + step, y: null });
-    }
-    const used = separate ? point.used : point[metric.used];
-    const total = separate ? point.total : point[metric.total];
-    const y = total > 0 ? Math.min(100, 100 * used / total) : null;
-    values.push({ x: point.at, y, used, total, peak: point.peak_percent });
-  }
-  return values;
 }
 
 function seriesLabels() {
@@ -261,7 +247,7 @@ function renderChart() {
   const language = document.documentElement.lang;
   const counts = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
   const lines = jobs ? jobLines(series, step, separate, counts)
-    : series.map(({ name, points }) => ({ name, data: chartPoints(points, step, separate) }))
+    : series.map(({ name, points }) => ({ name, data: chartPoints(points, step, !separate && view === "queue_slots") }))
       .filter(({ data }) => data.some(point => point.y !== null));
   if (!lines.length) {
     updateComparison();
