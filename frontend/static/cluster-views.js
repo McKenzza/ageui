@@ -1,3 +1,4 @@
+import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { shortNode } from "./host-name.js";
 import { attachTooltip } from "./tooltip.js";
 import { mountFilterSets, field, selection } from "./filter-sets.js";
@@ -14,7 +15,7 @@ import { renderQueueSlotChart } from "./queue-slot-chart.js";
 import { updateUtilizationSelection } from "./utilization-history.js";
 import { usageMeter } from "./usage-meter.js";
 
-const tabs = document.querySelectorAll(".cluster-nav button");
+const tabs = document.querySelectorAll(".cluster-nav button[aria-pressed]");
 const mobileTitle = document.querySelector(".mobile-view-title");
 const mobile = matchMedia("(max-width: 40rem)");
 const catalogs = new Map();
@@ -391,6 +392,34 @@ window.addEventListener("scroll", updateMobileTitleSize, { passive: true });
 mobile.addEventListener("change", updateMobileTitleSize);
 updateMobileTitleSize();
 
+const more = document.querySelector("#mobile-more");
+const moreTrigger = document.querySelector("#open-more");
+const settingsTrigger = document.querySelector("#open-settings");
+const secondaryTabs = new Map([...tabs].map(tab => [tab.getAttribute("aria-controls"), tab]));
+
+dismissOnBackdrop(more);
+moreTrigger.addEventListener("click", () => {
+  more.querySelector('[data-target="settings"]').hidden = settingsTrigger.hidden;
+  more.querySelector("small").textContent = document.querySelector("#build-id").textContent;
+  moreTrigger.setAttribute("aria-expanded", "true");
+  more.showModal();
+});
+more.querySelector(".settings-action").addEventListener("click", () => more.close());
+more.addEventListener("close", () => {
+  if (!more.open) moreTrigger.setAttribute("aria-expanded", "false");
+});
+mobile.addEventListener("change", () => {
+  if (!mobile.matches && more.open) more.close();
+});
+for (const button of more.querySelectorAll("[data-target]")) {
+  const target = button.dataset.target;
+  const trigger = target === "settings" ? settingsTrigger : secondaryTabs.get(target);
+  button.addEventListener("click", () => {
+    more.close();
+    trigger.click();
+  });
+}
+
 for (const tab of tabs) {
   tab.addEventListener("click", () => {
     const changed = tab.getAttribute("aria-pressed") !== "true";
@@ -398,6 +427,10 @@ for (const tab of tabs) {
       const selected = candidate === tab;
       candidate.setAttribute("aria-pressed", String(selected));
       document.getElementById(candidate.getAttribute("aria-controls")).hidden = !selected;
+    }
+    for (const item of more.querySelectorAll("[data-target]")) {
+      if (secondaryTabs.get(item.dataset.target) === tab) item.setAttribute("aria-current", "page");
+      else item.removeAttribute("aria-current");
     }
     const panel = document.getElementById(tab.getAttribute("aria-controls"));
     if (linkedPanel && panel !== linkedPanel) {

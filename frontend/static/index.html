@@ -19,11 +19,11 @@
       <img class="mark" src="/ageui-mark.svg" width="32" height="32" alt="">
       <span class="brand-name">AgeUI</span>
     </a>
+    <span class="mobile-view-title" data-i18n="jobsTab" aria-hidden="true">Jobs</span>
     <button id="open-search" type="button" aria-haspopup="dialog" aria-controls="global-search" data-i18n-aria="globalSearch" aria-label="Search">
       <span class="semantic-icon icon-search" aria-hidden="true"></span>
       <span data-i18n="globalSearch">Search</span><kbd>Ctrl K</kbd>
     </button>
-    <span class="mobile-view-title" data-i18n="jobsTab" aria-hidden="true">Jobs</span>
     <div class="cluster-toolbar">
       <nav class="cluster-nav" aria-label="Cluster views" data-i18n-aria="clusterViews">
         <button type="button" aria-controls="my-jobs-view" aria-pressed="true">
@@ -38,22 +38,26 @@
           <span class="semantic-icon icon-server" aria-hidden="true"></span>
           <span data-i18n="nodesTab">Nodes</span>
         </button>
-        <button type="button" aria-controls="events-view" aria-pressed="false">
+        <button type="button" class="secondary-tab" aria-controls="events-view" aria-pressed="false">
           <span class="semantic-icon icon-clock" aria-hidden="true"></span>
           <span data-i18n="eventsTab">Events</span>
         </button>
-        <button type="button" aria-controls="reports-view" aria-pressed="false">
+        <button type="button" class="secondary-tab" aria-controls="reports-view" aria-pressed="false">
           <span class="semantic-icon icon-report" aria-hidden="true"></span>
           <span data-i18n="reportsTab">Reports</span>
         </button>
-      </nav>
-      <div class="account">
-        <button type="button" id="open-settings" class="settings-trigger" aria-haspopup="dialog"
-                aria-controls="settings" aria-describedby="settings-heading" hidden>
-          <span id="current-user" class="current-user"></span>
-          <span class="semantic-icon icon-user" aria-hidden="true"></span>
+        <button type="button" id="open-more" aria-haspopup="dialog" aria-controls="mobile-more" aria-expanded="false">
+          <span class="more-dots" aria-hidden="true"></span>
+          <span data-i18n="moreTab">More</span>
         </button>
-      </div>
+      </nav>
+    </div>
+    <div class="account">
+      <button type="button" id="open-settings" class="settings-trigger" aria-haspopup="dialog"
+              aria-controls="settings" aria-labelledby="settings-heading current-user" hidden>
+        <span id="current-user" class="current-user"></span>
+        <span class="semantic-icon icon-user" aria-hidden="true"></span>
+      </button>
     </div>
   </header>
   <main>
@@ -617,6 +621,36 @@
       </a>
     </div>
   </footer>
+  <dialog id="mobile-more" aria-labelledby="more-heading">
+    <div class="settings-panel-header">
+      <h2 id="more-heading" data-i18n="moreTab">More</h2>
+      <button type="button" class="settings-action" data-i18n-aria="close" aria-label="Close">
+        <span class="semantic-icon icon-close" aria-hidden="true"></span>
+      </button>
+    </div>
+    <button type="button" class="settings-option" data-target="events-view">
+      <span class="semantic-icon icon-clock" aria-hidden="true"></span>
+      <span data-i18n="eventsTab">Events</span>
+    </button>
+    <button type="button" class="settings-option" data-target="reports-view">
+      <span class="semantic-icon icon-report" aria-hidden="true"></span>
+      <span data-i18n="reportsTab">Reports</span>
+    </button>
+    <hr>
+    <button type="button" class="settings-option" data-target="settings">
+      <span class="semantic-icon icon-user" aria-hidden="true"></span>
+      <span data-i18n="settings">Settings</span>
+    </button>
+    <a class="settings-option settings-link" href="/docs/api">
+      <span class="semantic-icon icon-code" aria-hidden="true"></span>
+      <span data-i18n="apiDocs">API reference</span>
+    </a>
+    <a class="settings-option settings-link" href="/changelog">
+      <span class="semantic-icon icon-list" aria-hidden="true"></span>
+      <span data-i18n="changelog">Changelog</span>
+      <small></small>
+    </a>
+  </dialog>
   <dialog id="settings" aria-labelledby="settings-heading">
     <section class="settings-panel settings-menu" aria-labelledby="settings-heading">
       <div class="settings-panel-header">

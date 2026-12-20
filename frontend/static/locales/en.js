@@ -1,4 +1,5 @@
 export default {
+  "moreTab": "More",
   "compactMode": "Compact cards and tables",
   "compactError": "Could not save display density.",
   "thresholds": "Color thresholds",

@@ -1,4 +1,5 @@
 export default {
+  "moreTab": "और",
   "compactMode": "कॉम्पैक्ट कार्ड और तालिकाएँ",
   "compactError": "डिस्प्ले का घनत्व सहेजा नहीं जा सका।",
   "thresholds": "रंग की सीमाएँ",

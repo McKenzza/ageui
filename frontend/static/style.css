@@ -612,7 +612,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .job-details-fields dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .job-cell-label { display: none; }
 
-body:has(#settings[open], #global-search[open]) { overflow: hidden; }
+body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: hidden; }
 @media (max-width: 40rem) {
   .settings-menu { padding-inline: .5rem; }
   .settings-menu :is(.settings-option, .settings-row) { gap: .4rem; font-size: .9375rem; }
@@ -932,7 +932,7 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
   .cluster-content > .catalog-status { margin-block-start: 0; }
 }
 
-.mobile-view-title { display: none; }
+.mobile-view-title, #open-more { display: none; }
 .cluster-toolbar { display: contents; }
 .cluster-nav {
   display: grid;
@@ -973,9 +973,18 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
     flex-wrap: nowrap;
   }
   .jobs-page .brand-name { display: none; }
+  .jobs-page #open-search { margin-inline-start: auto; }
+  .jobs-page .topbar > .account { margin-inline-start: 0; }
+  .jobs-page #open-search, .jobs-page .settings-trigger:not([hidden]) {
+    justify-content: center;
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    padding: .5rem;
+    flex-shrink: 0;
+  }
+  .jobs-page .current-user { display: none; }
   .mobile-view-title {
     display: block;
-    margin-inline-start: auto;
     min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1003,8 +1012,7 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
     z-index: 4;
     inset-inline: 0;
     inset-block-end: 0;
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    display: block;
     block-size: var(--mobile-nav-height);
     padding: .25rem max(.25rem, env(safe-area-inset-right))
              calc(.25rem + env(safe-area-inset-bottom)) max(.25rem, env(safe-area-inset-left));
@@ -1012,32 +1020,31 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
     border-block-start: 1px solid #7889ad66;
   }
   .cluster-nav {
-    grid-column: span 5;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    block-size: 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0;
   }
-  .cluster-toolbar .account { display: block; min-inline-size: 0; margin-inline-start: 0; }
-  .cluster-toolbar .settings-trigger { inline-size: 100%; }
-  .cluster-nav button, .cluster-toolbar .settings-trigger {
+  .cluster-nav .secondary-tab { display: none; }
+  #open-more { display: flex; }
+  .cluster-nav:has(.secondary-tab[aria-pressed="true"]) #open-more,
+  #open-more[aria-expanded="true"] { background: #335cc1; }
+  .cluster-nav button {
     flex-direction: column;
-    justify-content: center;
     gap: .3rem;
     block-size: 100%;
     padding: .25rem;
     font-size: .75rem;
     line-height: 1.15;
   }
-  .cluster-toolbar .settings-trigger { border-color: transparent; }
-  .cluster-toolbar .settings-trigger:hover { background: #335cc1; }
-  .cluster-nav button > .semantic-icon,
-  .cluster-toolbar .settings-trigger > .semantic-icon { font-size: 1.125rem; }
-  .cluster-toolbar .settings-trigger .semantic-icon { order: -1; }
-  .cluster-toolbar .current-user {
-    max-inline-size: 100%;
-    font-size: inherit;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .cluster-nav button > .semantic-icon { font-size: 1.125rem; }
+  .more-dots { display: grid; place-items: center; height: 1.125rem; }
+  .more-dots::before {
+    content: "";
+    width: .3rem;
+    height: .3rem;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: -.45rem 0 currentColor, .45rem 0 currentColor;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1784,7 +1791,7 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
 @media (max-width: 40rem) {
   #report-form, #report-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cluster-nav button > span:last-child { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
-  .cluster-nav button { font-size: clamp(.6rem, 2.7vw, .75rem); }
+  .cluster-nav button { font-size: clamp(.6875rem, 3.2vw, .75rem); }
 }
 #report-period, #report-form label { overflow-wrap: anywhere; }
 @media (min-width: 40.01rem) {
@@ -1985,7 +1992,7 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
 #open-search kbd { font: .78rem system-ui; color: #d7e3fc; white-space: nowrap; }
 @media (min-width: 40.01rem) {
   #open-search { order: 1; margin-inline-start: auto; }
-  .cluster-toolbar .account { order: 2; margin-inline-start: 0; }
+  .jobs-page .topbar > .account { order: 2; margin-inline-start: 0; }
 }
 @media (max-width: 65rem) {
   #open-search > :not(.semantic-icon) { display: none; }
@@ -2362,4 +2369,36 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
 }
 @media (width <= 40rem) {
   .compact .jobs-table tbody tr { padding: .45rem .6rem; gap: .2rem .5rem; }
+}
+
+#mobile-more {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: 90dvh;
+  margin: 0;
+  padding: .75rem max(.75rem, env(safe-area-inset-right)) calc(.75rem + env(safe-area-inset-bottom)) max(.75rem, env(safe-area-inset-left));
+  border: 0;
+  border-radius: 1.125rem 1.125rem 0 0;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 -1rem 3rem #08142b24;
+}
+#mobile-more::backdrop { background: #07152b88; }
+#mobile-more .settings-option { justify-content: start; gap: .9rem; min-height: 3rem; }
+#mobile-more .settings-option[hidden] { display: none; }
+#mobile-more .settings-option .semantic-icon { width: 1.25rem; text-align: center; }
+#mobile-more .settings-action { min-width: 2.75rem; }
+#mobile-more [aria-current] { background: var(--selected); font-weight: 600; }
+#mobile-more [aria-current]::after {
+  content: "\f00c";
+  font: normal 1rem/1 "Semantic UI Icons";
+  margin-inline-start: auto;
+}
+#mobile-more small { color: var(--muted); margin-inline-start: auto; }
+#mobile-more hr { border: 0; border-top: 1px solid var(--divider); }
+@media (prefers-reduced-motion: no-preference) {
+  #mobile-more[open] { animation: more-enter .18s ease-out; }
+  @keyframes more-enter { from { transform: translateY(100%); } }
 }

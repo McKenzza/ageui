@@ -1,4 +1,5 @@
 export default {
+  "moreTab": "Más",
   "compactMode": "Tarjetas y tablas compactas",
   "compactError": "No se pudo guardar la densidad de la interfaz.",
   "thresholds": "Umbrales de color",

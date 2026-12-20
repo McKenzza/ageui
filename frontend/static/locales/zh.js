@@ -1,4 +1,5 @@
 export default {
+  "moreTab": "更多",
   "compactMode": "紧凑卡片和表格",
   "compactError": "无法保存显示密度。",
   "thresholds": "颜色阈值",

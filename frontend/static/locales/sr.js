@@ -1,4 +1,5 @@
 export default {
+  "moreTab": "Još",
   "compactMode": "Kompaktne kartice i tabele",
   "compactError": "Čuvanje gustine prikaza nije uspelo.",
   "thresholds": "Pragovi boja",

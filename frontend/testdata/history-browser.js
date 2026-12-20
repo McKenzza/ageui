@@ -1067,6 +1067,33 @@ window.addEventListener("load", async () => {
       document.body.dataset.browserResult = "passed";
       return;
     }
+    if (location.search.endsWith("mobile-more")) {
+      const open = get("#open-more");
+      const menu = get("#mobile-more");
+      open.focus();
+      open.click();
+      assert(menu.matches(":modal") && menu.scrollWidth <= menu.clientWidth, "more menu missing or overflowing");
+      clickBackdrop(menu);
+      assert(!menu.open && document.activeElement === open, "more backdrop or focus");
+      for (const view of ["events", "reports"]) {
+        open.click();
+        const item = menu.querySelector('[data-target="' + view + '-view"]');
+        item.click();
+        assert(!menu.open && !get("#" + view + "-view").hidden &&
+          get(".mobile-view-title").textContent === item.textContent.trim(), "wrong secondary view");
+        open.click();
+        assert(menu.querySelector('[aria-current="page"]') === item, "missing current view");
+        menu.querySelector(".settings-action").click();
+      }
+      open.click();
+      menu.querySelector('[data-target="settings"]').click();
+      assert(!menu.open && get("#settings").open, "settings did not open from more");
+      get("[data-close-settings]").click();
+      get('[aria-controls="nodes-view"]').click();
+      assert(!menu.querySelector("[aria-current]") && !get("#nodes-view").hidden, "secondary selection leaked");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (location.search.endsWith("density")) {
       const toggle = get("#compact-mode");
       const changeDensity = async enabled => {
@@ -1834,23 +1861,27 @@ window.addEventListener("load", async () => {
       const expandedFont = parseFloat(getComputedStyle(mobileTitle).fontSize);
       const mark = get(".topbar .mark").getBoundingClientRect();
       const titleBounds = mobileTitle.getBoundingClientRect();
-      const rightPadding = parseFloat(getComputedStyle(topbar).paddingRight);
-      assert(mark.width > 0 && mark.right < titleBounds.left &&
-        Math.abs(topbarBounds.right - rightPadding - titleBounds.right) <= 1,
-        "the mobile header did not align the GE mark left and tab title right");
+      const searchBounds = get("#open-search").getBoundingClientRect();
+      const profileBounds = settingsTrigger.getBoundingClientRect();
+      assert(mark.width > 0 && mark.right < titleBounds.left && titleBounds.right < searchBounds.left &&
+        searchBounds.right < profileBounds.left && profileBounds.right <= topbarBounds.right &&
+        profileBounds.bottom <= topbarBounds.bottom && profileBounds.height >= 44 && searchBounds.height >= 44,
+        "mobile title, search and profile do not fit in the header");
       assert(getComputedStyle(topbar).position === "sticky" && mobileTitle.textContent === "Jobs" &&
         get("#jobs-heading").getBoundingClientRect().height <= 1 &&
         get('meta[name="viewport"]').content.includes("viewport-fit=cover"),
         "the mobile header did not replace the in-page heading or opt into the safe area");
       assert(Math.abs(bounds.bottom - innerHeight) <= 1 && topbarBounds.bottom < bounds.top,
         "mobile navigation did not move from the header to the bottom edge");
-      for (const control of [...toolbar.querySelectorAll(".cluster-nav button"), settingsTrigger]) {
-        const icon = control.querySelector(".semantic-icon");
-        const label = control.querySelector("span:not(.semantic-icon)");
+      const controls = [...toolbar.querySelectorAll(".cluster-nav button")].filter(button => button.offsetWidth);
+      assert(controls.length === 4 && controls.at(-1).id === "open-more", "wrong mobile navigation items");
+      for (const control of controls) {
+        const icon = control.firstElementChild;
+        const label = control.lastElementChild;
         const button = control.getBoundingClientRect();
         const hit = document.elementFromPoint(button.x + button.width / 2, button.y + button.height / 2);
         assert(icon.getBoundingClientRect().bottom <= label.getBoundingClientRect().top &&
-          parseFloat(getComputedStyle(label).fontSize) < parseFloat(getComputedStyle(icon).fontSize) &&
+          parseFloat(getComputedStyle(label).fontSize) < icon.getBoundingClientRect().height &&
           button.height >= 44 && hit && control.contains(hit), "a mobile navigation control was misaligned or obstructed");
       }
       window.scrollTo(0, 320);

@@ -1,4 +1,5 @@
 export default {
+  "moreTab": "Ещё",
   "compactMode": "Компактные плитки и таблицы",
   "compactError": "Не удалось сохранить плотность интерфейса.",
   "thresholds": "Цветовые пороги",
