@@ -1,3 +1,4 @@
+import { timeZoom } from "./chart-zoom.js";
 import { usageAxis, usageBands } from "./usage-bands.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { dateFormat, wallTime, wallSeconds } from "./time-zone.js";
@@ -279,7 +280,7 @@ function renderChart() {
   plot.hidden = false;
   chart = new globalThis.Chart(canvas, {
     type: bars ? "bar" : "line",
-    plugins: jobs ? [] : [usageBands],
+    plugins: jobs ? [timeZoom()] : [usageBands, timeZoom()],
     data: { datasets },
     options: {
       animation: false,

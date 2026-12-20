@@ -1,4 +1,6 @@
 export default {
+  "zoomHint": "ज़ूम करने के लिए ग्राफ़ पर खींचें",
+  "resetZoom": "ज़ूम रीसेट करें",
   "nodeGroupBy": "समूह बनाएँ",
   "nodeUngrouped": "कोई समूह नहीं",
   "nodeSparkHour": "1 घंटा",

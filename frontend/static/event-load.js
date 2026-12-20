@@ -1,3 +1,4 @@
+import { timeZoom } from "./chart-zoom.js";
 import { usageAxis, usageBands } from "./usage-bands.js";
 import { dateFormat } from "./time-zone.js";
 import "./vendor/chart.js/chart.umd.min.js";
@@ -116,9 +117,10 @@ function plot(canvas, data, markers, clock, format) {
         } },
       },
     },
-    plugins: [usageBands, { id: "eventMarkers", afterDatasetsDraw({ ctx, scales, chartArea }) {
+    plugins: [usageBands, timeZoom(), { id: "eventMarkers", afterDatasetsDraw({ ctx, scales, chartArea }) {
       ctx.save();
       for (const marker of markers) {
+        if (marker.at < scales.x.min || marker.at > scales.x.max) continue;
         const x = scales.x.getPixelForValue(marker.at);
         ctx.strokeStyle = ctx.fillStyle = marker.color;
         ctx.lineWidth = 2;

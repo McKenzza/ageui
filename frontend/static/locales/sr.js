@@ -1,4 +1,6 @@
 export default {
+  "zoomHint": "Превуците мишем преко графикона за увећање",
+  "resetZoom": "Врати размеру",
   "nodeGroupBy": "Групиши по",
   "nodeUngrouped": "Без груписања",
   "nodeSparkHour": "1 ч",

@@ -1,4 +1,6 @@
 export default {
+  "zoomHint": "Drag across the chart to zoom in",
+  "resetZoom": "Reset zoom",
   "nodeGroupBy": "Group by",
   "nodeUngrouped": "No grouping",
   "nodeSparkHour": "1 h",

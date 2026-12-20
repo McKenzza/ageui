@@ -1,4 +1,6 @@
 export default {
+  "zoomHint": "Arrastra sobre el gráfico para ampliar",
+  "resetZoom": "Restablecer zoom",
   "nodeGroupBy": "Agrupar por",
   "nodeUngrouped": "Sin agrupar",
   "nodeSparkHour": "1 h",

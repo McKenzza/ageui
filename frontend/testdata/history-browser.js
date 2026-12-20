@@ -429,6 +429,34 @@ window.addEventListener("load", async () => {
     }
     throw new Error(message);
   };
+  function checkZoom(chart) {
+    const { canvas, width, height, chartArea } = chart;
+    const { min, max } = chart.scales.x;
+    const reset = canvas.parentElement.nextElementSibling.querySelector("button");
+    const count = queueHistoryRequests.length;
+    function pointer(type, fraction) {
+      const rect = canvas.getBoundingClientRect();
+      canvas.dispatchEvent(new PointerEvent(type, {
+        pointerId: 7, pointerType: "mouse", button: 0,
+        clientX: rect.left + (chartArea.left + chartArea.width * fraction) * rect.width / width,
+        clientY: rect.top + (chartArea.top + chartArea.height / 2) * rect.height / height,
+      }));
+    }
+    pointer("pointerdown", .25);
+    pointer("pointermove", .7);
+    pointer("pointercancel", .7);
+    assert(reset.hidden && chart.scales.x.min === min, "cancel changed zoom");
+    for (const [start, end] of [[.2, .8], [.8, .2]]) {
+      pointer("pointerdown", start);
+      pointer("pointermove", end);
+      pointer("pointerup", end);
+      assert(!reset.hidden && chart.scales.x.min > min && chart.scales.x.max < max, "time zoom failed");
+      if (start < end) reset.click();
+      else pointer("dblclick", .5);
+      assert(reset.hidden && chart.scales.x.min === min && chart.scales.x.max === max, "zoom reset failed");
+    }
+    assert(queueHistoryRequests.length === count, "zoom requested new history");
+  }
   function checkUsageBands(chart) {
     const ticks = chart.scales.y.ticks.map(tick => tick.value);
     assert(chart.isPluginEnabled("usageBands") && ticks.includes(70) && ticks.includes(90),
@@ -1317,6 +1345,7 @@ window.addEventListener("load", async () => {
         markers[0].textContent.includes("- → au") && markers[1].textContent.includes("au → a") &&
         markers[2].textContent.includes("a → -") && markers[2].classList.contains("recovery"),
         "incorrect grouped chart limits or transition markers");
+      checkZoom(incidentChart);
       grouped.open = false;
       const recovery = get("#events-feed .event-start").closest("details");
       assert(recovery.querySelector('.event-start [data-level="error"]') && recovery.querySelector(".event-load") &&
@@ -2218,6 +2247,7 @@ window.addEventListener("load", async () => {
     await waitFor(() => Boolean(window.Chart.getChart(slotHistoryCanvas)), "queue slot history did not render");
     const historyChart = window.Chart.getChart(slotHistoryCanvas);
     checkUsageBands(historyChart);
+    checkZoom(historyChart);
     const historyRequest = queueHistoryRequests.at(-1);
     assert(historyRequest.getAll("name").join() === "compute.q,compute.q-idle,unavailable.q" && historyRequest.get("view") === "queue_slots" &&
       historyRequest.get("to") - historyRequest.get("from") === 86400,
@@ -2333,6 +2363,7 @@ window.addEventListener("load", async () => {
     assert(window.Chart.getChart(slotHistoryCanvas).config.type === "bar" &&
       plottedLines()[0].data.length <= 36 && plottedLines()[0].data[0].peak === 155,
       "expected grouped bars preserving peak counts");
+    checkZoom(window.Chart.getChart(slotHistoryCanvas));
     changeHistoryMode("separate");
     const queueRows = () => slotHistoryDialog.querySelectorAll("#queue-jobs-stats button");
     await waitFor(() => queueRows().length > 1, "queue rows missing");

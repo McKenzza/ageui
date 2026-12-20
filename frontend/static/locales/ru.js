@@ -1,4 +1,6 @@
 export default {
+  "zoomHint": "Выделите участок графика мышью, чтобы приблизить",
+  "resetZoom": "Сбросить масштаб",
   "nodeGroupBy": "Группировать по",
   "nodeUngrouped": "Без группировки",
   "nodeSparkHour": "1 ч",

@@ -2209,3 +2209,18 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
   font-size: .8rem;
   font-variant-numeric: tabular-nums;
 }
+
+.chart-zoom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  margin-block-start: .4rem;
+  color: var(--muted);
+  font-size: .8125rem;
+}
+.chart-zoom .settings-action { padding: .3rem .6rem; font-size: inherit; }
+@media (hover: none) and (pointer: coarse) {
+  .chart-zoom:has(button[hidden]) { display: none; }
+}

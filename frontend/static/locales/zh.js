@@ -1,4 +1,6 @@
 export default {
+  "zoomHint": "在图表上拖动以放大",
+  "resetZoom": "重置缩放",
   "nodeGroupBy": "分组依据",
   "nodeUngrouped": "不分组",
   "nodeSparkHour": "1 小时",

@@ -59,6 +59,8 @@ Use **Group by** in any node view to group by queue, architecture, status or a c
 
 In node views, ↑ and ↓ compare the displayed utilization or load average with the previous snapshot received in this tab. Hover over an arrow to see both values. Slot utilization uses the same queue filter for both snapshots.
 
+Drag horizontally across a resource history or event chart to zoom in on a time interval. Drag again to narrow the interval, or press Esc during a drag to cancel. Double-click the plot or click **Reset zoom** to restore the full period. Zoom uses the loaded samples at their original resolution.
+
 CPU and RAM sparklines on visible node cards show the past hour on a 0–100% scale. Segments turn amber at 70% and red at 90%. The upper border reflects current usage. Gaps indicate missing samples. If history is unavailable, the cards still show current readings.
 
 Click **Events** in a node or queue card to see events for that object, including its queue instances. The date range and grouping stay in effect. The shortcut clears the type and text filters and turns off active problems only. Click × beside the object name to remove the restriction.
