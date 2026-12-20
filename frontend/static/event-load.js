@@ -1,3 +1,4 @@
+import { usageAxis, usageBands } from "./usage-bands.js";
 import { dateFormat } from "./time-zone.js";
 import "./vendor/chart.js/chart.umd.min.js";
 import { eventLevel, eventTypes } from "./event-types.js";
@@ -105,7 +106,7 @@ function plot(canvas, data, markers, clock, format) {
       scales: {
         x: { type: "linear", min: data.from, max: data.end, grid: { color: grid },
           ticks: { color, maxTicksLimit: 7, maxRotation: 0, callback: n => tickTime.format(n * 1000) } },
-        y: { min: 0, max: 100, grid: { color: grid }, ticks: { color, stepSize: 25, callback: n => n + "%" } },
+        y: usageAxis(color, grid, n => n + "%"),
       },
       plugins: {
         legend: { labels: { color, boxWidth: 14, boxHeight: 3 } },
@@ -115,7 +116,7 @@ function plot(canvas, data, markers, clock, format) {
         } },
       },
     },
-    plugins: [{ id: "eventMarkers", afterDatasetsDraw({ ctx, scales, chartArea }) {
+    plugins: [usageBands, { id: "eventMarkers", afterDatasetsDraw({ ctx, scales, chartArea }) {
       ctx.save();
       for (const marker of markers) {
         const x = scales.x.getPixelForValue(marker.at);

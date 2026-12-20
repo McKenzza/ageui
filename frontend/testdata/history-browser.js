@@ -397,6 +397,11 @@ window.addEventListener("load", async () => {
     }
     throw new Error(message);
   };
+  function checkUsageBands(chart) {
+    const ticks = chart.scales.y.ticks.map(tick => tick.value);
+    assert(chart.isPluginEnabled("usageBands") && ticks.includes(70) && ticks.includes(90),
+      "missing utilization bands or threshold labels");
+  }
   function checkTooltip(button, container = document.body) {
     button.dispatchEvent(new PointerEvent("pointerenter"));
     const tip = container.querySelector(":scope > .table-tooltip:not([hidden])");
@@ -1188,6 +1193,7 @@ window.addEventListener("load", async () => {
       alarm.dispatchEvent(new Event("toggle"));
       await waitFor(() => alarm.querySelector("canvas") && window.Chart.getChart(alarm.querySelector("canvas")), "event chart not rendered");
       const graph = window.Chart.getChart(alarm.querySelector("canvas"));
+      checkUsageBands(graph);
       assert(graph.data.datasets[0].data[0].y === 91 && graph.data.datasets[1].data[0].y === 80 &&
         alarm.querySelector("dd").textContent === "17" && alarm.querySelector(".event-markers .outage"),
         "incorrect node context or missing outage marker");
@@ -2070,6 +2076,7 @@ window.addEventListener("load", async () => {
     const slotHistoryCanvas = get("#utilization-history-plot canvas");
     await waitFor(() => Boolean(window.Chart.getChart(slotHistoryCanvas)), "queue slot history did not render");
     const historyChart = window.Chart.getChart(slotHistoryCanvas);
+    checkUsageBands(historyChart);
     const historyRequest = queueHistoryRequests.at(-1);
     assert(historyRequest.getAll("name").join() === "compute.q,compute.q-idle,unavailable.q" && historyRequest.get("view") === "queue_slots" &&
       historyRequest.get("to") - historyRequest.get("from") === 86400,
@@ -2173,6 +2180,7 @@ window.addEventListener("load", async () => {
     await waitFor(() => plottedLines()[0]?.data[0].y === 150, "queue job history should show counts above 100");
     assert(queueHistoryRequests.at(-1).get("view") === "queue_jobs" &&
       get("#queue-jobs-stats").textContent.includes("155"), "queue peak missing");
+    assert(!window.Chart.getChart(slotHistoryCanvas).isPluginEnabled("usageBands"), "percentage bands on job counts");
     const jobsMetric = get("#queue-jobs-metric");
     jobsMetric.value = "used_slots";
     jobsMetric.dispatchEvent(new Event("change"));
@@ -2581,6 +2589,7 @@ window.addEventListener("load", async () => {
       await waitFor(() => slotHistoryDialog.open && window.Chart.getChart(slotHistoryCanvas)?.data.datasets[0].data[0].y === utilization,
         `${view} history did not use filtered nodes`);
       const request = queueHistoryRequests.at(-1);
+      checkUsageBands(window.Chart.getChart(slotHistoryCanvas));
       assert(request.get("kind") === "node" && request.get("view") === view &&
         request.getAll("name").join() === "node1.example.org" &&
         request.get("to") - request.get("from") === 86400 &&

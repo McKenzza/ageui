@@ -1,3 +1,4 @@
+import { usageAxis, usageBands } from "./usage-bands.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { dateFormat, wallTime, wallSeconds } from "./time-zone.js";
 import "./vendor/chart.js/chart.umd.min.js";
@@ -278,6 +279,7 @@ function renderChart() {
   plot.hidden = false;
   chart = new globalThis.Chart(canvas, {
     type: bars ? "bar" : "line",
+    plugins: jobs ? [] : [usageBands],
     data: { datasets },
     options: {
       animation: false,
@@ -300,10 +302,7 @@ function renderChart() {
         y: jobs ? {
           min: 0, suggestedMax: 1, grid: { color: gridColor },
           ticks: { color: tickColor, precision: 2, callback: value => counts.format(value) },
-        } : {
-          min: 0, max: 100, grid: { color: gridColor },
-          ticks: { color: tickColor, stepSize: 25, callback: value => percent.format(value / 100) },
-        },
+        } : usageAxis(tickColor, gridColor, value => percent.format(value / 100)),
       },
       plugins: {
         legend: {

@@ -1,5 +1,8 @@
+export const warningPercent = 70;
+export const criticalPercent = 90;
+
 export function usageLevel(ratio) {
-  return ratio >= .9 ? "high" : ratio >= .7 ? "medium" : "low";
+  return ratio >= criticalPercent / 100 ? "high" : ratio >= warningPercent / 100 ? "medium" : "low";
 }
 
 export function usageMeter(used, total, label, { showZeroCapacity = false } = {}) {
