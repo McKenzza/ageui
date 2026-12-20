@@ -896,6 +896,7 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
 :root[data-theme="dark"] .history-code-signal { background: #392852; color: #e5d2ff; }
 
 .table-tooltip {
+  pointer-events: none;
   --tooltip-accent: var(--table-label);
   position: fixed;
   z-index: 20;

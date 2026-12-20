@@ -503,7 +503,13 @@ window.addEventListener("load", async () => {
     const tip = container.querySelector(":scope > .table-tooltip:not([hidden])");
     assert(!button.hasAttribute("title") && tip?.textContent === button.getAttribute("aria-label"),
       "missing styled tooltip for " + button.outerHTML.slice(0, 100));
+    assert(getComputedStyle(tip).pointerEvents === "none", "tooltip captures pointer");
     button.dispatchEvent(new PointerEvent("pointerleave"));
+    assert(tip.hidden, "tooltip stayed visible after pointer left");
+    button.dispatchEvent(new FocusEvent("focus"));
+    assert(!tip.hidden, "tooltip missing on focus");
+    button.dispatchEvent(new FocusEvent("blur"));
+    assert(tip.hidden, "tooltip stayed visible after blur");
   }
   const mobile = matchMedia("(max-width: 40rem)").matches;
   const assertMobileFilters = (paired, fullWidth) => {
@@ -2554,8 +2560,8 @@ window.addEventListener("load", async () => {
     const runtimeTooltip = get("#queue-details > .table-tooltip:not([hidden])");
     const tooltipBounds = runtimeTooltip.getBoundingClientRect();
     const tooltipTarget = document.elementFromPoint(tooltipBounds.left + 5, tooltipBounds.top + 5);
-    assert(runtimeTooltip.textContent.includes("tiempo transcurrido") && runtimeTooltip.contains(tooltipTarget),
-      "queue runtime help was not visible on hover");
+    assert(runtimeTooltip.textContent.includes("tiempo transcurrido") && tooltipBounds.height > 0 && !runtimeTooltip.contains(tooltipTarget),
+      "queue runtime help missing or intercepting pointer");
     const runtimeBounds = runtimeHelp.getBoundingClientRect();
     assert(mobile
       ? tooltipBounds.bottom <= runtimeBounds.top || tooltipBounds.top >= runtimeBounds.bottom

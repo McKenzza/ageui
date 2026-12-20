@@ -1,9 +1,7 @@
 let tooltip;
 let anchor;
-let closeTimer;
 
 function closeTooltip() {
-  clearTimeout(closeTimer);
   if (!anchor) return;
   tooltip.hidden = true;
   anchor = undefined;
@@ -13,20 +11,12 @@ export function dismissTooltipWithin(container) {
   if (anchor && container.contains(anchor)) closeTooltip();
 }
 
-function scheduleClose() {
-  clearTimeout(closeTimer);
-  closeTimer = setTimeout(closeTooltip, 150);
-}
-
 function showTooltip(trigger, label, content, tone) {
-  clearTimeout(closeTimer);
   if (!tooltip) {
     tooltip = document.createElement("div");
     tooltip.className = "table-tooltip";
     // The trigger already exposes the same text to assistive technology.
     tooltip.setAttribute("aria-hidden", "true");
-    tooltip.addEventListener("pointerenter", () => clearTimeout(closeTimer));
-    tooltip.addEventListener("pointerleave", scheduleClose);
     const heading = document.createElement("div");
     heading.className = "table-tooltip-heading";
     tooltip.append(heading, document.createElement("div"));
@@ -74,7 +64,7 @@ export function attachTooltip(trigger, {
     }
   }
   function leave() {
-    if (anchor === trigger) scheduleClose();
+    if (anchor === trigger) closeTooltip();
   }
   trigger.addEventListener("pointerenter", show);
   trigger.addEventListener("pointerleave", leave);
