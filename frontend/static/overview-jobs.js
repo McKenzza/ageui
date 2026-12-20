@@ -34,7 +34,6 @@ function render() {
   for (const job of allJobs) counts.set(job.status, (counts.get(job.status) ?? 0) + 1);
   for (const [status, row] of rows) {
     const count = counts.get(status) ?? 0;
-    row.hidden = !count && !["running", "pending", "error"].includes(status);
     row.disabled = !jobsLoaded;
     row.querySelector("strong").textContent = jobsLoaded ? number.format(count) : "—";
   }

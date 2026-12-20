@@ -45,7 +45,9 @@ function showAvailability(nodes, snapshot, number) {
     part.className = "node-status-dot";
     part.dataset.state = state;
     const item = document.createElement("span");
-    item.append(part.cloneNode(), t(label) + " " + number.format(counts[state]));
+    const count = document.createElement("b");
+    count.append(part.cloneNode(), number.format(counts[state]));
+    item.append(t(label) + " ", count);
     legend.append(item);
     part.style.flexGrow = counts[state];
     bar.append(part);

@@ -1253,6 +1253,34 @@ window.addEventListener("load", async () => {
         "overview activity overflow");
       const loadChart = () => window.Chart.getChart(get("#cluster-plot canvas"));
       await waitFor(loadChart, "cluster load missing");
+      if (!mobile) {
+        const name = get("#current-user");
+        const originalName = name.textContent;
+        name.textContent = "long.username.".repeat(5);
+        const account = get("#open-settings").getBoundingClientRect();
+        const nav = get(".cluster-nav").getBoundingClientRect();
+        assert(account.top >= nav.top && account.bottom <= nav.bottom && account.right <= innerWidth,
+          "desktop account wrapped");
+        name.textContent = originalName;
+        const counts = [...card("nodes").querySelectorAll(".overview-count b")];
+        assert(counts.length === 3 && counts.every(count => count.offsetTop === counts[0].offsetTop),
+          "node counts misaligned");
+        const jobsTile = get("#overview-jobs");
+        const chartTile = get("#cluster-load");
+        assert(jobsTile.offsetLeft < chartTile.offsetLeft && jobsTile.offsetHeight === chartTile.offsetHeight,
+          "misaligned overview tiles");
+        const todayTop = () => get("#overview-today").getBoundingClientRect().top;
+        const before = todayTop();
+        chartTile.style.minHeight = (chartTile.offsetHeight + 150) + "px";
+        assert(Math.abs(todayTop() - before - 150) <= 1 && pendingJobs.offsetHeight < 60,
+          "today did not follow the bottom of the jobs tile");
+        chartTile.style.removeProperty("min-height");
+      }
+      const extra = Array.from({length: 30}, () => problems.firstElementChild.cloneNode(true));
+      problems.append(...extra);
+      assert(problems.scrollHeight > problems.clientHeight && getComputedStyle(problems).overflowY === "auto",
+        "long problem list expanded the page");
+      for (const item of extra) item.remove();
       const graph = loadChart();
       const lines = graph.data.datasets;
       assert(lines.length === 3 && lines[0].label === "CPU" && lines[1].label === "RAM" &&
@@ -1343,6 +1371,14 @@ window.addEventListener("load", async () => {
       assert(!get("#events-view").hidden && !get("#events-object").value && !get("#events-active").checked,
         "all events shortcut retained filters");
       tab.click();
+      for (const [status, count] of [["held", 0], ["suspended", 1], ["unknown", 0]]) {
+        const button = get('#overview-active [data-i18n="' + status + '"]').parentElement;
+        assert(button.offsetHeight && button.querySelector("strong").textContent === String(count), "missing " + status);
+        button.click();
+        assert(!get("#active-jobs-view").hidden && get('[data-job-status="' + status + '"]').getAttribute("aria-pressed") === "true" &&
+          document.querySelectorAll("#jobs tr").length === count, "wrong shortcut for " + status);
+        tab.click();
+      }
       pendingJobs.click();
       assert(!get("#my-jobs-view").hidden && !get("#active-jobs-view").hidden &&
         get('[data-job-status="pending"]').getAttribute("aria-pressed") === "true" &&
