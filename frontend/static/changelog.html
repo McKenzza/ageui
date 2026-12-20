@@ -15,6 +15,18 @@
   <main class="api-docs" aria-labelledby="changelog-heading">
     <a href="/">Back to AgeUI</a>
     <h1 id="changelog-heading">Changelog</h1>
+    <section class="panel api-docs-section" aria-labelledby="release-v1.8.0">
+      <h2 id="release-v1.8.0">AgeUI v1.8.0</h2>
+      <p><time datetime="2026-12-20">December 20, 2026</time></p>
+      <ul>
+        <li>Switch between node cards, a sortable table and a heatmap. Group nodes by queue, architecture, status or a configured complex value. Follow load trends and review the past hour of CPU and RAM usage on each card.</li>
+        <li>Drag across resource history and incident charts to zoom in. Compare average, peak and last recorded usage for the visible interval alongside the latest node snapshot. Double-click to reset the zoom.</li>
+        <li>Open filtered events from a node or queue card. Hover over event markers on history charts to see what changed and when. Zoom in to separate nearby events. Charts check up to 2,500 recent cluster events in the selected period.</li>
+        <li>Adjust yellow and red thresholds for percentage meters, heatmaps and charts in Settings. These values stay in the current browser and do not change search diagnostics or Grid Engine limits.</li>
+        <li>Enable compact cards and tables to fit more information on screen. Tooltips now close as soon as the pointer leaves the control.</li>
+        <li>Upgrade both services together. Existing accounting archives need no reimport. SQLite and PostgreSQL store compact mode per cluster and user in ageui_density. Allow table creation at setup and grant API replicas SELECT, INSERT and UPDATE on this table. Without a database, compact mode stays in the browser.</li>
+      </ul>
+    </section>
     <section class="panel api-docs-section" aria-labelledby="release-v1.7.0">
       <h2 id="release-v1.7.0">AgeUI v1.7.0</h2>
       <p><time datetime="2026-12-19">December 19, 2026</time></p>
