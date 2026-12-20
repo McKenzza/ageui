@@ -1283,20 +1283,31 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
   grid-column: 1 / -1;
   margin-block-start: .25rem;
   color: var(--job-tab-active);
+  --spark-medium: #bc7900;
+  --spark-high: #dc2626;
+  --spark-edge: var(--field-border);
+}
+:root[data-theme="dark"] .node-spark {
+  --spark-medium: #ffcb57;
+  --spark-high: #ff747e;
 }
 :root[data-theme="dark"] .node-spark { color: #80aeff; }
 [data-spark="node_ram"] .node-spark { color: #098672; }
 :root[data-theme="dark"] [data-spark="node_ram"] .node-spark { color: #51d5b9; }
+.node-spark stop { stop-color: currentColor; }
+.node-spark stop[data-usage="medium"] { stop-color: var(--spark-medium); }
+.node-spark stop[data-usage="high"] { stop-color: var(--spark-high); }
+.node-spark:has(+ meter[data-usage="medium"]) { --spark-edge: var(--spark-medium); }
+.node-spark:has(+ meter[data-usage="high"]) { --spark-edge: var(--spark-high); }
 .node-spark svg {
-  background: linear-gradient(var(--field-border), var(--field-border)) top / 100% 1px no-repeat, var(--page);
+  background: linear-gradient(var(--spark-edge), var(--spark-edge)) top / 100% 1px no-repeat, var(--page);
   display: block;
   width: 100%;
   height: 1.75rem;
 }
-.spark-area { fill: currentColor; fill-opacity: .22; }
+.spark-area { fill-opacity: .25; }
 .spark-line {
   fill: none;
-  stroke: currentColor;
   stroke-width: 1.6;
   stroke-linejoin: round;
   stroke-linecap: round;

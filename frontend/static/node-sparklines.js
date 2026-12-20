@@ -1,3 +1,4 @@
+import { usageLevel } from "./usage-meter.js";
 import { t } from "./i18n.js";
 
 const batchSize = 12; // maxUtilizationSeries in backend/utilization_history.go
@@ -8,15 +9,27 @@ let observer;
 let pending;
 let retryAt = 0;
 let timer;
+let gradientID = 0;
+const rendered = new WeakMap();
 
 function pathFor(points, from, step) {
   let path = "";
   let previous;
+  let level;
+  const stops = [];
   let start;
   let area = "";
   for (const { at, used, total } of points) {
     if (!Number.isFinite(at) || !Number.isFinite(used) || used < 0 || !(total > 0) || at < from || at >= from + hour) continue;
     const x = ((at - from) / hour * 120).toFixed(2);
+    const next = usageLevel(used / total);
+    if (level !== next) {
+      // Split the interval between samples without blending threshold colors.
+      const offset = level ? ((previous + at) / 2 - from) / hour : 0;
+      if (level) stops.push({ offset, level });
+      stops.push({ offset, level: next });
+      level = next;
+    }
     const y = (23 - 22 * Math.min(1, used / total)).toFixed(2);
     // Keep gaps in collection visible, including isolated samples.
     const gap = previous == null || at - previous > step * 1.5;
@@ -28,30 +41,38 @@ function pathFor(points, from, step) {
     path += gap ? `M${x} ${y}h0.01` : `L${x} ${y}`;
     previous = at;
   }
-  return path ? { line: path, area: area + `V24H${start}Z` } : null;
+  return path ? { stops, line: path, area: area + `V24H${start}Z` } : null;
 }
 
 function draw(row, path) {
   const current = row.querySelector(".node-spark");
   if (!path) {
+    rendered.delete(row);
     current?.remove();
     return;
   }
-  if (current) {
-    for (const key of ["area", "line"]) {
-      const curve = current.querySelector(".spark-" + key);
-      if (curve.getAttribute("d") !== path[key]) curve.setAttribute("d", path[key]);
-    }
-    return;
-  }
+  if (rendered.get(row) === path) return;
+  rendered.set(row, path);
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 120 24");
   svg.setAttribute("preserveAspectRatio", "none");
   svg.setAttribute("aria-hidden", "true");
+  const gradient = document.createElementNS(svg.namespaceURI, "linearGradient");
+  gradient.id = "spark-usage-" + ++gradientID;
+  gradient.setAttribute("gradientUnits", "userSpaceOnUse");
+  gradient.setAttribute("x2", "120");
+  for (const { offset, level } of path.stops) {
+    const stop = document.createElementNS(svg.namespaceURI, "stop");
+    stop.setAttribute("offset", offset);
+    stop.dataset.usage = level;
+    gradient.append(stop);
+  }
+  svg.append(gradient);
   for (const key of ["area", "line"]) {
     const curve = document.createElementNS(svg.namespaceURI, "path");
     curve.classList.add("spark-" + key);
     curve.setAttribute("d", path[key]);
+    curve.setAttribute(key === "area" ? "fill" : "stroke", `url(#${gradient.id})`);
     svg.append(curve);
   }
   const spark = document.createElement("span");
@@ -59,7 +80,8 @@ function draw(row, path) {
   spark.setAttribute("role", "img");
   spark.setAttribute("aria-label", row.firstElementChild.textContent + " · " + t("nodeSparkHour") + " · 0–100%");
   spark.append(svg);
-  row.insertBefore(spark, row.querySelector("meter"));
+  if (current) current.replaceWith(spark);
+  else row.insertBefore(spark, row.querySelector("meter"));
 }
 
 function schedule() {

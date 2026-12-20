@@ -242,7 +242,7 @@ window.fetch = async (input, options) => {
         const end = Number(query.get("to"));
         return Response.json({ step_seconds: 60, series: query.getAll("name").map(name => ({
           name, points: name === "host-01" ? [] : [300, 240, 60].map(offset => ({
-            at: end - offset, used: query.get("view") === "node_cpu" ? 0 : 1, total: 4,
+            at: end - offset, used: query.get("view") === "node_cpu" ? ({ 300: 0, 240: 70, 60: 90 })[offset] : 25, total: 100,
           })),
         })) });
       }
@@ -963,6 +963,12 @@ window.addEventListener("load", async () => {
         const bar = graph.nextElementSibling.getBoundingClientRect();
         assert(bounds.bottom === bar.top && bounds.width === bar.width, "graph and utilization bar are misaligned");
       }
+      const cpuGraph = cards[0].querySelector('[data-spark="node_cpu"] .node-spark');
+      const stops = [...cpuGraph.querySelectorAll("stop")];
+      assert(stops.map(stop => stop.dataset.usage).join() === "low,low,medium,medium,high" &&
+        new Set(stops.map(stop => getComputedStyle(stop).stopColor)).size === 3, "missing CPU threshold colors");
+      assert(cpuGraph.querySelector(".spark-area").getAttribute("fill") ===
+        cpuGraph.querySelector(".spark-line").getAttribute("stroke"), "threshold colors differ between fill and line");
       const line = metric => cards[0].querySelector(`[data-spark="node_${metric}"] .spark-line`).getAttribute("d");
       assert(line("cpu").includes("L") && line("cpu").split("M").length === 3 &&
         line("cpu") !== line("ram"), "incorrect sparkline values or gaps");
