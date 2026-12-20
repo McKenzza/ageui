@@ -77,7 +77,7 @@ window.fetch = async (input, options) => {
         }
         sessionStorage.setItem("profile-fixture", options.body.get("timezone"));
       }
-      return Response.json({ user: "alice", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
+      return Response.json({ user: "alice", authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
     case "/api/events":
       if (location.search.endsWith("overview") && !searchParams.has("view")) {
         feedRequests++;
@@ -1216,6 +1216,17 @@ window.addEventListener("load", async () => {
       return;
     }
     if (location.search.endsWith("overview")) {
+      get("#open-settings").click();
+      assert(get("#profile-auth").textContent.includes("Keycloak (OIDC)"), "missing authentication method");
+      get("#open-logout").click();
+      assert(!get("#forget-option").hidden && !get("#forget-me").checked &&
+        get("#forget-details").textContent.includes("Keycloak"), "unexpected logout options");
+      get("#forget-me").click();
+      get("#cancel-logout").click();
+      get("#open-logout").click();
+      assert(!get("#forget-me").checked, "remembered logout choice");
+      get("#cancel-logout").click();
+      get("#settings").close();
       const ldap = get('footer [data-auth-provider="ldap"]');
       ldap.focus();
       const tooltip = get(".table-tooltip:not([hidden])");

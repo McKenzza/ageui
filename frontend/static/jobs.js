@@ -3,7 +3,7 @@ import { loginPath } from "./job-share-link.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { rememberView } from "./recent-views.js";
 import { mountFilterSets, selection } from "./filter-sets.js";
-import { dateFormat, timeZone } from "./time-zone.js";
+import { dateFormat, profile, timeZone } from "./time-zone.js";
 import { executionDownload } from "./execution-report.js";
 import { shortNode } from "./host-name.js";
 import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
@@ -599,7 +599,28 @@ const logoutError = document.querySelector("#logout-error");
 const cancelLogout = document.querySelector("#cancel-logout");
 const confirmLogout = document.querySelector("#confirm-logout");
 
+const forget = document.querySelector("#forget-me");
+const optionalLogout = profile?.authMethod === "oidc" && profile.logoutMode === "optional";
+function renderAuthMethod() {
+  const caption = document.querySelector("#profile-auth");
+  const provider = profile?.authProvider || "SSO";
+  caption.hidden = !profile?.authMethod;
+  const method = profile?.authMethod === "ldap" ? "LDAP" : provider + " (OIDC)";
+  caption.textContent = t("authVia", { method });
+  document.querySelector("#forget-option").hidden = !optionalLogout;
+  const details = document.querySelector("#forget-details");
+  details.hidden = !optionalLogout && profile?.logoutMode !== "always";
+  details.textContent = t(optionalLogout ? "forgetDetails" : "logoutAlways", { provider });
+}
+renderAuthMethod();
+document.addEventListener("languagechange", renderAuthMethod);
+
 document.querySelector("#open-logout").addEventListener("click", () => {
+  forget.checked = false;
+  if (profile?.authMethod === "ldap") {
+    void signOut();
+    return;
+  }
   logoutError.hidden = true;
   logoutDialog.showModal();
 });
@@ -608,28 +629,38 @@ logoutDialog.addEventListener("cancel", event => {
   if (confirmLogout.disabled) event.preventDefault();
 });
 
-logoutForm.addEventListener("submit", async event => {
+logoutForm.addEventListener("submit", event => {
   event.preventDefault();
-  if (!logoutDialog.open || confirmLogout.disabled) return;
+  if (logoutDialog.open) void signOut();
+});
+
+async function signOut() {
+  if (confirmLogout.disabled) return;
+  forget.disabled = true;
   confirmLogout.disabled = true;
   cancelLogout.disabled = true;
   logoutError.hidden = true;
 
   try {
-    const response = await fetch(logoutForm.action, { method: "POST", signal: AbortSignal.timeout(15000) });
+    const url = new URL(logoutForm.action);
+    if (optionalLogout && forget.checked) url.searchParams.set("forget", "1");
+    const response = await fetch(url.href, { method: "POST", signal: AbortSignal.timeout(15000) });
     if (!response.ok) throw new Error("Cannot log out");
     clearFilterState();
     signedOut = true;
     clearTimeout(timer);
     updateRefreshClock();
-    location.replace("/login?logout=1");
+    const result = response.status === 200 ? await response.json().catch(() => null) : null;
+    location.replace(result?.redirect?.startsWith("https://") ? result.redirect : "/login?logout=1");
   } catch {
     logoutError.hidden = false;
+    if (!logoutDialog.open) logoutDialog.showModal();
   } finally {
+    forget.disabled = false;
     confirmLogout.disabled = false;
     cancelLogout.disabled = false;
   }
-});
+}
 
 mountFilterSets("jobs", document.querySelector("#reset-job-filters"), {
   search: { read: () => [jobSearch.value], write: ([value]) => setJobSearch(value) },

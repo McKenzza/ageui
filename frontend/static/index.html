@@ -752,7 +752,10 @@
   <dialog id="settings" aria-labelledby="settings-heading">
     <section class="settings-panel settings-menu" aria-labelledby="settings-heading">
       <div class="settings-panel-header">
-        <h2 id="settings-heading" data-i18n="settings">Settings</h2>
+        <div>
+          <h2 id="settings-heading" data-i18n="settings">Settings</h2>
+          <small id="profile-auth" hidden></small>
+        </div>
         <button class="settings-action" type="button" data-close-settings data-i18n-aria="closeSettings" aria-label="Close" autofocus><span class="semantic-icon icon-close" aria-hidden="true"></span></button>
       </div>
       <button class="settings-option" type="button" data-open-panel="language" aria-controls="language-panel" aria-expanded="false">
@@ -1174,6 +1177,11 @@
   <dialog id="logout-confirmation" class="confirmation" aria-labelledby="logout-heading">
     <form id="logout" method="post" action="/api/logout">
       <h2 id="logout-heading" data-i18n="confirmSignOut">Sign out of your account?</h2>
+      <label id="forget-option" hidden>
+        <input type="checkbox" id="forget-me" aria-describedby="forget-details">
+        <span data-i18n="forgetMe">Forget me</span>
+      </label>
+      <p id="forget-details" hidden></p>
       <p id="logout-error" class="login-error" role="alert" data-i18n="logoutFailed" hidden>Could not sign out. Try again.</p>
       <div class="confirmation-actions">
         <button id="cancel-logout" class="settings-action" type="button" data-i18n="cancel" autofocus>Cancel</button>

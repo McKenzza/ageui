@@ -211,7 +211,7 @@
         <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/profile</code> <span class="description">Read profile preferences</span></summary>
           <div class="operation-body">
-            <p>Returns the session user, IANA time zone, <code>startTab</code>, <code>compact</code> display preference, <code>persistent</code> flag and, when available, <code>layout</code>, <code>favorites</code> with node and queue lists. Also includes <code>cluster</code> and, when available, <code>filterSets</code> by scope with revision and items.</p>
+            <p>Returns the session user, <code>authMethod</code> for new sessions, <code>authProvider</code> and <code>logoutMode</code> when applicable, IANA time zone, <code>startTab</code>, <code>compact</code> display preference, <code>persistent</code> flag and, when available, <code>layout</code>, <code>favorites</code> with node and queue lists. Also includes <code>cluster</code> and, when available, <code>filterSets</code> by scope with revision and items.</p>
           </div>
         </details>
         <details class="operation" data-method="POST">
@@ -253,7 +253,7 @@
         <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/api/logout</code> <span class="description">Sign out</span></summary>
           <div class="operation-body">
-            <p>Ends the local AgeUI session and clears its cookie. The provider session stays active. Returns <code>204</code>.</p>
+            <p>Ends the local AgeUI session and clears its cookie. Local logout returns <code>204</code>. In optional mode add <code>?forget=1</code> to request SSO logout. Always mode requests it automatically for OIDC sessions. On <code>200</code>, navigate the browser to the returned <code>redirect</code> URL.</p>
           </div>
         </details>
       </section>

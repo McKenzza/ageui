@@ -1,4 +1,8 @@
 export default {
+  "authVia": "Signed in via {method}",
+  "forgetMe": "Forget me",
+  "forgetDetails": "Also sign out of {provider}. You may need to authenticate again next time.",
+  "logoutAlways": "AgeUI will also request sign-out from {provider}.",
   "authStatus_available": "Available",
   "authStatus_slow": "Slow response",
   "authStatus_unavailable": "Unavailable",
@@ -736,7 +740,7 @@ export default {
   "loginRememberMe": "Remember me",
   "loginTitle": "Sign in · AgeUI",
   "loginHeading": "Sign in",
-  "loginIntro": "Use your LDAP account.",
+  "loginIntro": "Use your LDAP account",
   "username": "Username",
   "password": "Password",
   "signIn": "Sign in",

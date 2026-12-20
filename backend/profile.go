@@ -20,8 +20,11 @@ func profileLocation(name string) (*time.Location, error) {
 	return time.LoadLocation(name)
 }
 
-func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner string) {
+func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner, token string) {
 	profile := struct {
+		Method     string                       `json:"authMethod,omitempty"`
+		Provider   string                       `json:"authProvider,omitempty"`
+		LogoutMode string                       `json:"logoutMode,omitempty"`
 		FilterSets *map[string]filterCollection `json:"filterSets,omitempty"`
 		Cluster    string                       `json:"cluster"`
 		Favorites  *favorites                   `json:"favorites,omitempty"`
@@ -116,6 +119,17 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 			// A missing grant for favorites must not disable time zone preferences.
 			if saved, err := s.favorites(ctx, owner); err == nil {
 				profile.Favorites = saved
+			}
+		}
+	}
+	if strings.HasPrefix(token, "ldap.") {
+		profile.Method = "ldap"
+	} else if strings.HasPrefix(token, "oidc.") {
+		profile.Method = "oidc"
+		if a.sso != nil {
+			profile.Provider = a.sso.cfg.name
+			if a.sso.logoutURL(r.Context()) != "" {
+				profile.LogoutMode = a.sso.cfg.logoutMode
 			}
 		}
 	}

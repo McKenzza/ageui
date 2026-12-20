@@ -1,4 +1,8 @@
 export default {
+  "authVia": "Начин пријаве · {method}",
+  "forgetMe": "Заборави ме",
+  "forgetDetails": "Одјави ме и са сервиса {provider}. Следећи пут ће можда бити потребна поновна пријава.",
+  "logoutAlways": "AgeUI ће затражити одјаву и са сервиса {provider}.",
   "authStatus_available": "Доступно",
   "authStatus_slow": "Спор одговор",
   "authStatus_unavailable": "Недоступно",
@@ -736,7 +740,7 @@ export default {
   "loginRememberMe": "Zapamti me",
   "loginTitle": "Пријава · AgeUI",
   "loginHeading": "Пријава",
-  "loginIntro": "Користите свој LDAP налог.",
+  "loginIntro": "Користите свој LDAP налог",
   "username": "Корисничко име",
   "password": "Лозинка",
   "signIn": "Пријави се",

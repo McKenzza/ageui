@@ -181,7 +181,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if profile {
-			a.serveProfile(w, r, owner)
+			a.serveProfile(w, r, owner, token)
 			return
 		}
 		if events {
@@ -311,6 +311,15 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			expired := a.cookie("", -1)
 			expired.Expires = time.Unix(1, 0).UTC()
 			http.SetCookie(w, expired)
+			if signedIn && strings.HasPrefix(token, "oidc.") && a.sso != nil {
+				mode := a.sso.cfg.logoutMode
+				if mode == "always" || (mode == "optional" && r.URL.Query().Get("forget") == "1") {
+					if target := a.sso.logoutURL(r.Context()); target != "" {
+						writeJSON(w, 200, map[string]string{"redirect": target})
+						return
+					}
+				}
+			}
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
@@ -380,7 +389,7 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 		return
 	}
 
-	if !a.issueSession(w, r, oldToken, user[0], remember) {
+	if !a.issueSession(w, r, oldToken, user[0], "ldap", remember) {
 		return
 	}
 	a.monitor.login("success")
@@ -388,13 +397,14 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (a *application) issueSession(w http.ResponseWriter, r *http.Request, oldToken, owner string, remember bool) bool {
+func (a *application) issueSession(w http.ResponseWriter, r *http.Request, oldToken, owner, method string, remember bool) bool {
 	var raw [32]byte
 	if _, err := rand.Read(raw[:]); err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "Внутренняя ошибка сервера.")
 		return false
 	}
-	token := base64.RawURLEncoding.EncodeToString(raw[:])
+	// Both session stores validate the entire token, including its method prefix.
+	token := method + "." + base64.RawURLEncoding.EncodeToString(raw[:])
 
 	expiresAt := time.Now().Add(a.sessionTTL)
 	if err := a.rotateSession(r.Context(), oldToken, token, owner, expiresAt); err != nil {

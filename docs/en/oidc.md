@@ -23,6 +23,7 @@ export AGEUI_OIDC_USERNAME_CLAIM=preferred_username
 export AGEUI_OIDC_SCOPES="openid profile"
 export AGEUI_OIDC_PROVIDER_NAME=Keycloak
 # export AGEUI_OIDC_CA_FILE=/etc/ageui/corporate-ca.pem
+# export AGEUI_OIDC_LOGOUT_MODE=optional
 # export AGEUI_OIDC_AUTO_REDIRECT=true  # oidc mode only
 ```
 
@@ -34,6 +35,20 @@ Check `GET /api/auth/config`, sign in from a private browser window, then compar
 
 Forward callback parameters but omit query strings and cookies from proxy logs. Allow outbound HTTPS to discovery, JWKS and token endpoints. Discovery runs on demand and retries after a 15-second failure cooldown. HA replicas must share the same configuration and cluster ID. Allow creation of ageui_ha_oidc and its index at startup. HA supports cross-replica callbacks. Otherwise use the same backend throughout login. Sign-in attempts expire after five minutes and a new attempt replaces the previous browser cookie.
 
-AgeUI issues a Secure HttpOnly browser session cookie with a server-side AGEUI_SESSION_TTL limit. Logout is local. Disabling an identity at the provider does not revoke existing AgeUI sessions. Choose TTL accordingly. Automatic redirects pause after logout and errors.
+AgeUI issues a Secure HttpOnly browser session cookie with a server-side AGEUI_SESSION_TTL limit. Disabling an identity at the provider does not revoke existing AgeUI sessions. Choose TTL accordingly. Automatic redirects pause after logout and errors.
 
 Look for oidc_login and its result field in the logs. Monitor ageui_oidc_login_total by result and ageui_oidc_callback_duration_seconds for callback processing and failed starts.
+
+## SSO logout
+
+Register the exact post-logout redirect URI `https://ageui.example.org/login?logout=1` with the provider using your public AgeUI origin. The `logout=1` parameter prevents automatic sign-in.
+
+Set `AGEUI_OIDC_LOGOUT_MODE` or `--oidc-logout-mode` on all replicas.
+
+- `optional` (default) shows an initially unchecked “Forget me” checkbox.
+- `local` ends only the AgeUI session.
+- `always` requests provider logout for every OIDC session sign-out.
+
+AgeUI ends the local session first. For [RP-Initiated Logout](https://openid.net/specs/openid-connect-rpinitiated-1_0.html), the browser opens the HTTPS `end_session_endpoint` from Discovery with `client_id` and `post_logout_redirect_uri`. AgeUI does not retain ID tokens for `id_token_hint`. The provider may require confirmation or lack support for this flow. Without an endpoint only local logout is available. If navigation fails, the provider session may remain active.
+
+LDAP sign-out is local and skips the dialog. Settings show the sign-in method for sessions created after the upgrade. Saved filter sets, favorites and preferences are preserved.

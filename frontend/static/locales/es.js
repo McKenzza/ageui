@@ -1,4 +1,8 @@
 export default {
+  "authVia": "Acceso mediante {method}",
+  "forgetMe": "Olvidarme",
+  "forgetDetails": "Cerrar también la sesión de {provider}. Es posible que debas identificarte de nuevo.",
+  "logoutAlways": "AgeUI también solicitará cerrar la sesión de {provider}.",
   "authStatus_available": "Disponible",
   "authStatus_slow": "Respuesta lenta",
   "authStatus_unavailable": "No disponible",
@@ -736,7 +740,7 @@ export default {
   "loginRememberMe": "Recordarme",
   "loginTitle": "Iniciar sesión · AgeUI",
   "loginHeading": "Iniciar sesión",
-  "loginIntro": "Usa tu cuenta LDAP.",
+  "loginIntro": "Usa tu cuenta LDAP",
   "username": "Usuario",
   "password": "Contraseña",
   "signIn": "Iniciar sesión",

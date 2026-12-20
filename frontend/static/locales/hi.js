@@ -1,4 +1,8 @@
 export default {
+  "authVia": "लॉगिन विधि · {method}",
+  "forgetMe": "मुझे भूल जाएँ",
+  "forgetDetails": "{provider} से भी साइन आउट करें। अगली बार फिर से लॉगिन करना पड़ सकता है।",
+  "logoutAlways": "AgeUI, {provider} से भी साइन आउट का अनुरोध करेगा।",
   "authStatus_available": "उपलब्ध",
   "authStatus_slow": "धीमी प्रतिक्रिया",
   "authStatus_unavailable": "अनुपलब्ध",
@@ -736,7 +740,7 @@ export default {
   "loginRememberMe": "मुझे याद रखें",
   "loginTitle": "साइन इन · AgeUI",
   "loginHeading": "साइन इन",
-  "loginIntro": "अपने LDAP खाते का उपयोग करें।",
+  "loginIntro": "अपने LDAP खाते का उपयोग करें",
   "username": "उपयोगकर्ता नाम",
   "password": "पासवर्ड",
   "signIn": "साइन इन करें",

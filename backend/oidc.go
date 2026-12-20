@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -22,6 +23,8 @@ const (
 )
 
 type oidcLogin struct {
+	returnURL    string
+	logoutTarget atomic.Pointer[string] // nil until the first successful discovery on this replica
 	cfg          oidcConfig
 	client       *http.Client
 	discovery    sync.Mutex
@@ -198,7 +201,7 @@ func (a *application) completeOIDC(ctx context.Context, w http.ResponseWriter, r
 	if !oidcUsername.MatchString(user) {
 		return "invalid_username"
 	}
-	if !a.issueSession(w, r, old, user, false) {
+	if !a.issueSession(w, r, old, user, "oidc", false) {
 		return "session_error"
 	}
 	return "success"

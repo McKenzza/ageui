@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -32,13 +33,13 @@ func TestOIDCConfig(t *testing.T) {
 		return parseBackendConfig(flag.NewFlagSet("backend", flag.ContinueOnError), args)
 	}
 	cfg, err := parse()
-	if err != nil || !cfg.oidc.auto || cfg.oidc.claim != "preferred_username" {
+	if err != nil || !cfg.oidc.auto || cfg.oidc.logoutMode != "optional" || cfg.oidc.claim != "preferred_username" {
 		t.Fatal(err)
 	}
 	if _, err := newOIDCLogin(cfg.oidc, cfg.accessURL); err == nil {
 		t.Fatal("missing secret")
 	}
-	for _, arg := range []string{"--auth-mode=invalid", "--auth-mode=both", "--oidc-issuer=http://issuer", "--oidc-issuer=https://issuer/?a=b", "--access-url=http://ui", "--oidc-scopes=profile", "--oidc-client-id="} {
+	for _, arg := range []string{"--oidc-logout-mode=unexpected", "--auth-mode=invalid", "--auth-mode=both", "--oidc-issuer=http://issuer", "--oidc-issuer=https://issuer/?a=b", "--access-url=http://ui", "--oidc-scopes=profile", "--oidc-client-id="} {
 		if _, err := parse(arg); err == nil {
 			t.Fatal(arg)
 		}
@@ -73,7 +74,7 @@ func TestOIDCLogin(t *testing.T) {
 	var issuer string
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]string{"issuer": issuer, "authorization_endpoint": issuer + "/auth", "token_endpoint": issuer + "/token", "jwks_uri": issuer + "/keys"})
+		writeJSON(w, 200, map[string]string{"issuer": issuer, "end_session_endpoint": issuer + "/end?tenant=grid", "authorization_endpoint": issuer + "/auth", "token_endpoint": issuer + "/token", "jwks_uri": issuer + "/keys"})
 	})
 	mux.HandleFunc("GET /keys", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, Use: "sig", Algorithm: "RS256"}}})
@@ -123,7 +124,7 @@ func TestOIDCLogin(t *testing.T) {
 	}
 	issuer = "https://issuer.example.org"
 	dir := t.TempDir()
-	cfg := oidcConfig{mode: "oidc", issuer: issuer, secretFile: dir + "/secret", caFile: dir + "/ca.pem", clientID: "ageui", claim: "sge_uid", scopes: "openid profile", name: "Test"}
+	cfg := oidcConfig{mode: "oidc", logoutMode: "optional", issuer: issuer, secretFile: dir + "/secret", caFile: dir + "/ca.pem", clientID: "ageui", claim: "sge_uid", scopes: "openid profile", name: "Test"}
 	if err = os.WriteFile(cfg.secretFile, []byte("test-secret\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -211,6 +212,15 @@ func TestOIDCLogin(t *testing.T) {
 			if owner, ok := app.sessions.owner(session.Value); !ok || owner != "alice" || session.Name != cookieName || session.MaxAge != 0 {
 				t.Fatal("invalid owner or cookie")
 			}
+			profile := get(app, "/api/profile", session)
+			var details struct{ AuthMethod, AuthProvider, LogoutMode string }
+			if json.NewDecoder(profile.Body).Decode(&details) != nil || details.AuthMethod != "oidc" || details.AuthProvider != "Test" || details.LogoutMode != "optional" {
+				t.Fatal(details)
+			}
+			target, err := url.Parse(app.sso.logoutURL(context.Background()))
+			if err != nil || target.Path != "/end" || target.Query().Get("tenant") != "grid" || target.Query().Get("client_id") != "ageui" || target.Query().Get("post_logout_redirect_uri") != origin+"/login?logout=1" || len(target.Query()) != 3 {
+				t.Fatal(target, err)
+			}
 			if _, ok := app.sessions.owner("old"); ok {
 				t.Fatal("old session active")
 			}
@@ -280,5 +290,50 @@ func TestOIDCLogin(t *testing.T) {
 	}
 	if res := post(both); res.Code != 204 {
 		t.Fatal(res.Code)
+	}
+}
+
+func TestLogoutModes(t *testing.T) {
+	const origin = "https://ageui.example.org"
+	for _, tc := range []struct {
+		mode, method               string
+		forget, endpoint, redirect bool
+	}{
+		{"optional", "oidc", false, true, false},
+		{"optional", "oidc", true, true, true},
+		{"local", "oidc", true, true, false},
+		{"always", "oidc", false, true, true},
+		{"always", "ldap", true, true, false},
+		{"always", "oidc", true, false, false},
+		{"optional", "oidc", true, false, false},
+	} {
+		app := &application{origin: origin, sso: &oidcLogin{cfg: oidcConfig{logoutMode: tc.mode}}}
+		target := ""
+		if tc.endpoint {
+			target = "https://id.example.org/logout"
+		}
+		app.sso.logoutTarget.Store(&target)
+		token := tc.method + ".session"
+		app.sessions.start(token, "alice", time.Now().Add(time.Hour))
+		path := "/api/logout"
+		if tc.forget {
+			path += "?forget=1"
+		}
+		r := httptest.NewRequest("POST", origin+path, nil)
+		r.Header.Set("Origin", origin)
+		r.AddCookie(app.cookie(token, 0))
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, r)
+		if _, ok := app.sessions.owner(token); ok || len(w.Result().Cookies()) != 1 || w.Result().Cookies()[0].MaxAge != -1 {
+			t.Fatal("local session not cleared", tc)
+		}
+		if tc.redirect {
+			var data struct{ Redirect string }
+			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &data) != nil || data.Redirect != target {
+				t.Fatal(tc, w.Code, w.Body.String())
+			}
+		} else if w.Code != 204 {
+			t.Fatal(tc, w.Code)
+		}
 	}
 }

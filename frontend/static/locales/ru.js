@@ -1,4 +1,8 @@
 export default {
+  "authVia": "Способ входа · {method}",
+  "forgetMe": "Забыть меня",
+  "forgetDetails": "Завершить также сеанс в {provider}. При следующем входе может потребоваться повторная авторизация.",
+  "logoutAlways": "После выхода AgeUI запросит завершение сеанса в {provider}.",
   "authStatus_available": "Сервис доступен",
   "authStatus_slow": "Сервис отвечает медленно",
   "authStatus_unavailable": "Сервис недоступен",
@@ -736,7 +740,7 @@ export default {
   "loginRememberMe": "Запомнить меня",
   "loginTitle": "Вход · AgeUI",
   "loginHeading": "Вход",
-  "loginIntro": "Используйте свою учётную запись LDAP.",
+  "loginIntro": "Используйте свою учётную запись LDAP",
   "username": "Имя пользователя",
   "password": "Пароль",
   "signIn": "Войти",

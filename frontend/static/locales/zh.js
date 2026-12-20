@@ -1,4 +1,8 @@
 export default {
+  "authVia": "登录方式 · {method}",
+  "forgetMe": "忘记我",
+  "forgetDetails": "同时退出 {provider}。下次登录时可能需要重新验证身份。",
+  "logoutAlways": "AgeUI 也将请求退出 {provider}。",
   "authStatus_available": "可用",
   "authStatus_slow": "响应缓慢",
   "authStatus_unavailable": "不可用",
@@ -736,7 +740,7 @@ export default {
   "loginRememberMe": "记住我",
   "loginTitle": "登录 · AgeUI",
   "loginHeading": "登录",
-  "loginIntro": "请使用 LDAP 账户。",
+  "loginIntro": "请使用 LDAP 账户",
   "username": "用户名",
   "password": "密码",
   "signIn": "登录",

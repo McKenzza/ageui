@@ -23,6 +23,7 @@ import (
 const oidcCallback = "/api/auth/oidc/callback"
 
 type oidcConfig struct {
+	logoutMode                                                      string
 	mode, issuer, clientID, secretFile, claim, scopes, caFile, name string
 	auto                                                            bool
 }
@@ -36,6 +37,7 @@ func (c *oidcConfig) register(f *flag.FlagSet) {
 	f.StringVar(&c.scopes, "oidc-scopes", cmp.Or(os.Getenv("AGEUI_OIDC_SCOPES"), "openid profile"), "Space-separated OIDC scopes")
 	f.StringVar(&c.caFile, "oidc-ca-file", os.Getenv("AGEUI_OIDC_CA_FILE"), "Additional PEM CA for OIDC")
 	f.StringVar(&c.name, "oidc-provider-name", cmp.Or(os.Getenv("AGEUI_OIDC_PROVIDER_NAME"), "SSO"), "Sign-in provider label")
+	f.StringVar(&c.logoutMode, "oidc-logout-mode", cmp.Or(os.Getenv("AGEUI_OIDC_LOGOUT_MODE"), "optional"), "OIDC logout: local, optional or always")
 	f.BoolVar(&c.auto, "oidc-auto-redirect", false, "Redirect automatically in oidc mode")
 }
 
@@ -45,6 +47,11 @@ func httpsEndpoint(raw string) bool {
 }
 
 func (c *oidcConfig) validate(access string, explicit map[string]bool) error {
+	switch c.logoutMode {
+	case "local", "optional", "always":
+	default:
+		return errors.New("--oidc-logout-mode must be local, optional or always")
+	}
 	if c.mode == "ldap" {
 		return nil
 	}
@@ -96,7 +103,7 @@ func newOIDCLogin(c oidcConfig, origin string) (*oidcLogin, error) {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	return &oidcLogin{
-		cfg: c, client: client, pending: make(map[[32]byte]time.Time),
+		cfg: c, returnURL: origin + "/login?logout=1", client: client, pending: make(map[[32]byte]time.Time),
 		oauth: oauth2.Config{
 			ClientID: c.clientID, ClientSecret: strings.TrimSpace(string(raw)),
 			RedirectURL: origin + oidcCallback, Scopes: strings.Fields(c.scopes),
@@ -136,6 +143,19 @@ func (s *oidcLogin) loadProvider(ctx context.Context) (*oidc.Provider, error) {
 	if p.Claims(&metadata) != nil || !httpsEndpoint(metadata.Keys) || !httpsEndpoint(ep.TokenURL) || !httpsEndpoint(ep.AuthURL) {
 		return nil, errors.New("invalid discovery metadata")
 	}
+	var logout struct {
+		Endpoint string `json:"end_session_endpoint"`
+	}
+	var target string
+	if p.Claims(&logout) == nil && httpsEndpoint(logout.Endpoint) {
+		u, _ := url.Parse(logout.Endpoint)
+		q := u.Query()
+		q.Set("client_id", s.cfg.clientID)
+		q.Set("post_logout_redirect_uri", s.returnURL)
+		u.RawQuery = q.Encode()
+		target = u.String()
+	}
+	s.logoutTarget.Store(&target)
 	return p, nil
 }
 
@@ -143,4 +163,20 @@ func (s *oidcLogin) probe(ctx context.Context) error {
 	// A cached discovery response cannot establish current connectivity.
 	_, err := s.loadProvider(ctx)
 	return err
+}
+
+// A standby can receive a session created by another replica before its first discovery.
+func (s *oidcLogin) logoutURL(ctx context.Context) string {
+	if s.cfg.logoutMode == "local" {
+		return ""
+	}
+	if s.logoutTarget.Load() == nil {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		_, _, _ = s.discover(ctx)
+	}
+	if target := s.logoutTarget.Load(); target != nil {
+		return *target
+	}
+	return ""
 }
