@@ -69,6 +69,11 @@ func TestHistoryReadsBoundedWindowAndPagesByOwner(t *testing.T) {
 	request("result=unknown", true, http.StatusBadRequest)
 	request("cursor=123.1", true, http.StatusConflict)
 
+	request("pagination=count&page=1", true, http.StatusBadRequest)
+	stats := request(fmt.Sprintf("pagination=count&owner=bob&ended_from=%d&ended_before=%d", now, now+1), true, http.StatusOK)
+	if stats.TotalJobs == nil || *stats.TotalJobs != 23 || len(stats.Jobs) != 0 || !stats.Truncated {
+		t.Fatalf("unexpected daily count: %+v", stats)
+	}
 	first := request("limit=10&owner=bob", true, http.StatusOK)
 	if !first.Truncated || first.TotalPages != 3 || len(first.Jobs) != 10 || first.Jobs[0].ID != 23 || first.Jobs[9].ID != 14 || first.NextCursor == "" {
 		t.Fatalf("unexpected first page: %+v", first)

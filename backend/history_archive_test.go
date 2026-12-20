@@ -271,6 +271,16 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	fetchPage(secondPage.PreviousCursor, 0, 1052, 20)
 	direct := fetchPage(initial.SnapshotCursor, 3, 1012, 13)
 	fetchPage(direct.PreviousCursor, 0, 1032, 20)
+	for _, want := range []int64{53, 0} {
+		query := "page"
+		if want == 0 {
+			query = "no-such-job"
+		}
+		summary, err := a.page(ctx, "alice", "", 20, historyFilters{query: query, countOnly: true}, 0, false)
+		if err != nil || summary.TotalJobs == nil || *summary.TotalJobs != want || len(summary.Jobs) != 0 {
+			t.Fatalf("invalid count-only response: %+v, %v", summary, err)
+		}
+	}
 	counted, err := a.page(ctx, "alice", initial.SnapshotCursor, 20, historyFilters{query: "page"}, 0, false)
 	if err != nil || counted.TotalPages != 3 || counted.LastCursor == "" {
 		t.Fatalf("archive count did not provide a last page cursor: %+v, %v", counted, err)

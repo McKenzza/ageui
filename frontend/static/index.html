@@ -106,22 +106,35 @@
         <span id="overview-nodes-status"></span>
         <span id="overview-queues-status"></span>
       </div>
-      <section id="cluster-load" class="panel" aria-labelledby="cluster-load-heading">
-        <div class="cluster-load-header">
-          <h2 id="cluster-load-heading" data-i18n="clusterLoad">Cluster load</h2>
-          <label class="chart-events-option" hidden>
-            <input id="cluster-events-toggle" type="checkbox" checked>
-            <span data-i18n="eventsTab">Events</span>
-            <small id="cluster-events-note" role="status"></small>
-          </label>
-          <select id="cluster-period" data-i18n-aria="queueHistoryPeriod" aria-label="Period"></select>
-        </div>
-        <p id="cluster-load-status" role="status" hidden></p>
-        <div id="cluster-plot" hidden>
-          <canvas role="img" aria-labelledby="cluster-load-heading"></canvas>
-          <div id="cluster-events"></div>
-        </div>
-      </section>
+      <div class="overview-details">
+        <section id="overview-jobs" class="panel" aria-labelledby="overview-jobs-heading">
+          <h2 id="overview-jobs-heading" data-i18n="jobsHeading">My jobs</h2>
+          <div id="overview-active"></div>
+          <p id="overview-active-note" hidden></p>
+          <button type="button" id="overview-today">
+            <span data-i18n="completedToday">Completed today</span>
+            <strong>—</strong>
+          </button>
+          <small id="overview-day"></small>
+          <p id="overview-today-note" role="status" hidden></p>
+        </section>
+        <section id="cluster-load" class="panel" aria-labelledby="cluster-load-heading">
+          <div class="cluster-load-header">
+            <h2 id="cluster-load-heading" data-i18n="clusterLoad">Cluster load</h2>
+            <label class="chart-events-option" hidden>
+              <input id="cluster-events-toggle" type="checkbox" checked>
+              <span data-i18n="eventsTab">Events</span>
+              <small id="cluster-events-note" role="status"></small>
+            </label>
+            <select id="cluster-period" data-i18n-aria="queueHistoryPeriod" aria-label="Period"></select>
+          </div>
+          <p id="cluster-load-status" role="status" hidden></p>
+          <div id="cluster-plot" hidden>
+            <canvas role="img" aria-labelledby="cluster-load-heading"></canvas>
+            <div id="cluster-events"></div>
+          </div>
+        </section>
+      </div>
     </section>
     <section id="my-jobs-view" class="cluster-view" aria-labelledby="jobs-heading">
       <div class="cluster-intro">

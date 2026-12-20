@@ -1,4 +1,5 @@
 export default {
+  "completedToday": "Finalizadas hoy",
   "clusterLoad": "Carga del clúster",
   "overviewTab": "Resumen",
   "overviewHeading": "Resumen del clúster",

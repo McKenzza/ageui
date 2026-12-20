@@ -30,7 +30,7 @@ if (location.search.endsWith("shortcuts")) {
 }
 const localDensity = location.search.endsWith("local-density");
 let compact = false;
-const fixtureZone = sessionStorage.getItem("profile-fixture") || "";
+const fixtureZone = location.search.endsWith("overview") ? "Asia/Kathmandu" : sessionStorage.getItem("profile-fixture") || "";
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, options) => {
   if (String(input).startsWith("/vendor/pdfkit/") || input === "/ageui-mark.svg") return realFetch(input, options);
@@ -394,6 +394,9 @@ window.fetch = async (input, options) => {
     }
     case "/api/jobs/history": {
       historyRequests.push(searchParams);
+      if (searchParams.get("pagination") === "count") {
+        return Response.json({ total_jobs: 123, truncated: true, jobs: [] });
+      }
       if (archiveFixture) {
         if (!searchParams.has("pagination")) {
           return new Promise(resolve => {
@@ -1077,6 +1080,16 @@ window.addEventListener("load", async () => {
       tab.click();
       await waitFor(() => !refresh.disabled && card("cpu").querySelector("meter"), "overview missing");
       assert(!get("#overview-view").hidden && document.title === "Overview · AgeUI", "wrong overview title");
+      await waitFor(() => get("#overview-today strong").textContent === "123", "today total missing");
+      const daily = historyRequests.find(q => q.get("pagination") === "count");
+      const from = Number(daily.get("ended_from")), until = Number(daily.get("ended_before"));
+      assert(from <= Date.now()/1000 && until > Date.now()/1000 && (from + 20700) % 86400 === 0 &&
+        until - from === 86400 && !get("#overview-today-note").hidden &&
+        get("#overview-day").textContent.includes(fixtureZone), "incorrect profile day or partial history");
+      const pendingJobs = get('#overview-active [data-i18n="pending"]').parentElement;
+      assert(pendingJobs.querySelector("strong").textContent === "3" &&
+        get('#overview-active [data-i18n="running"]').nextElementSibling.textContent === "1",
+        "incorrect active job counts");
       assert(card("nodes").querySelector("strong").textContent === "3" &&
         [...card("nodes").querySelectorAll(".overview-count > span")].every(item => item.textContent.endsWith("1")),
         "node availability mismatch");
@@ -1139,6 +1152,7 @@ window.addEventListener("load", async () => {
       assert(card("nodes").querySelector("strong").textContent === "3", "catalog filter leaked into overview");
       const originalFetch = window.fetch;
       window.fetch = async (input, options) => {
+        if (String(input).includes("pagination=count")) return new Response(null, {status:503});
         if (input === "/api/nodes/status") return new Response(null, {status:503});
         if (String(input).startsWith("/api/queues/usage")) return Response.json({
           slot_snapshot: { updated_at: "2026-12-08T10:01:00Z", stale: false },
@@ -1148,6 +1162,8 @@ window.addEventListener("load", async () => {
       };
       refresh.click();
       await waitFor(() => !refresh.disabled, "overview refresh stuck");
+      assert(get("#overview-today strong").textContent === "—" && !get("#overview-today-note").hidden &&
+        pendingJobs.querySelector("strong").textContent === "3", "history failure affected active jobs or showed zero");
       assert(card("cpu").querySelector("strong").textContent === "20.8%" &&
         get("#overview-nodes-status").classList.contains("overview-stale") &&
         card("slots").querySelector("strong").textContent === "60%", "partial refresh lost data");
@@ -1155,6 +1171,16 @@ window.addEventListener("load", async () => {
       refresh.click();
       await waitFor(() => !refresh.disabled && !get("#overview-nodes-status").classList.contains("overview-stale"),
         "stale state not cleared on recovery");
+      await waitFor(() => get("#overview-today strong").textContent === "123", "count did not recover");
+      pendingJobs.click();
+      assert(!get("#my-jobs-view").hidden && !get("#active-jobs-view").hidden &&
+        get('[data-job-status="pending"]').getAttribute("aria-pressed") === "true" &&
+        document.querySelectorAll("#jobs tr").length === 3, "pending jobs shortcut failed");
+      tab.click();
+      get("#overview-today").click();
+      await waitFor(() => !get("#job-history").hidden && historyRequests.some(q =>
+        q.get("pagination") === "cursor" && Number(q.get("ended_from")) === from &&
+        Number(q.get("ended_before")) === until), "today shortcut and count use different dates");
       document.body.dataset.browserResult = "passed";
       return;
     }

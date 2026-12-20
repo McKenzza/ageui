@@ -21,7 +21,7 @@ import { clearShareLinks, setShareTarget } from "./job-share-controls.js";
 export let allJobs = [];
 let configuredQueues = [];
 let queueCatalogLoaded = false;
-let jobsLoaded = false;
+export let jobsLoaded = false;
 const statusOverview = document.querySelector("#job-status-overview");
 const statusButtons = [...statusOverview.querySelectorAll("[data-job-status]")];
 const selectedStatuses = readSelection("job-status");
@@ -337,6 +337,17 @@ function clearJobFilters() {
   slotsFilter.reset();
 }
 
+export function showOwnStatus(status) {
+  clearJobFilters();
+  queueFilter.reset();
+  selectedStatuses.add(status);
+  saveSelection("job-status", selectedStatuses);
+  document.querySelector('.cluster-nav [aria-controls="my-jobs-view"]').click();
+  document.querySelector("#show-active-jobs").click();
+  render();
+  statusButtons.find(button => button.dataset.jobStatus === status)?.focus();
+}
+
 export function showOwnQueueJobs(name) {
   clearJobFilters();
   queueFilter.selected.clear();
@@ -495,7 +506,7 @@ async function loadQueueCatalog() {
   }
 }
 
-function refreshJobs(manual = false) {
+export function refreshJobs(manual = false) {
   if ((!manual && document.hidden) || refreshing || signedOut) return;
   jobsRefreshInFlight = loadJobs(manual);
   return jobsRefreshInFlight;

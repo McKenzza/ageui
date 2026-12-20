@@ -1,4 +1,5 @@
 export default {
+  "completedToday": "今日已完成",
   "clusterLoad": "集群负载",
   "overviewTab": "概览",
   "overviewHeading": "集群概览",

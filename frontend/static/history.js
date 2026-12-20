@@ -245,7 +245,10 @@ function showHistory(show) {
 }
 
 function historyRequestParams() {
-  const params = new URLSearchParams(appliedFilters);
+  return historyDates(dateRange, new URLSearchParams(appliedFilters));
+}
+
+export function historyDates(dateRange, params = new URLSearchParams()) {
   if (dateRange.from) params.set("ended_from", String(Math.max(1, dayStart(dateRange.from))));
   if (dateRange.to) {
     const end = new Date(dateRange.to);
@@ -449,6 +452,16 @@ mountFilterSets("history", document.querySelector("#history-clear-filters"), {
 });
 
 if (readFilter("jobs-view") === "history") showHistory(true);
+
+export function showTodayHistory() {
+  filtersForm.reset();
+  storeHistoryFilters();
+  loadedSnapshot = "";
+  dateRange.setRange({ preset: "today" });
+  document.querySelector('.cluster-nav [aria-controls="my-jobs-view"]').click();
+  historyButton.click();
+  historyButton.focus();
+}
 
 export function historyEndpoint(job, cursor) {
   const params = new URLSearchParams({ submission_time: job.submission_time, cursor });

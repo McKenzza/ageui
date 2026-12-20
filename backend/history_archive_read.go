@@ -173,6 +173,10 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 		if err := a.db.QueryRowContext(ctx, "SELECT COUNT(*)"+where, args...).Scan(&count); err != nil {
 			return historyPage{}, err
 		}
+		if filters.countOnly {
+			result.TotalJobs = &count
+			return result, nil
+		}
 		result.TotalPages = int(max(1, (count+int64(limit)-1)/int64(limit)))
 		if result.TotalPages > 1 {
 			lastSize := (count-1)%int64(limit) + 1

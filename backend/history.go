@@ -54,6 +54,7 @@ type historyPage struct {
 	LastCursor       string         `json:"last_cursor,omitempty"`
 	PreviousCursor   string         `json:"previous_cursor,omitempty"`
 	CursorPagination bool           `json:"cursor_pagination,omitempty"`
+	TotalJobs        *int64         `json:"total_jobs,omitempty"`
 	TotalPages       int            `json:"total_pages"`
 	Truncated        bool           `json:"truncated"`
 	Import           *archiveStatus `json:"archive_import,omitempty"`
@@ -145,6 +146,7 @@ func (idx *accountingIndex) historySnapshot(cursor string, records []accountingR
 }
 
 type historyFilters struct {
+	countOnly                  bool
 	global                     bool
 	search                     string
 	exactID                    int64
@@ -301,7 +303,7 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 				before := skipForPage || snapshot.alreadyShown(record.offset, isOlder)
 				var line string
 				var job historyJob
-				needsRow := !before && len(page.Jobs) < limit
+				needsRow := !filters.countOnly && !before && len(page.Jobs) < limit
 				if needsRow || hasTextOrResultFilter {
 					line, job, err = readIndexedJob(file, record, owner)
 					if err != nil {
@@ -312,6 +314,9 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 					}
 				}
 				matching++
+				if filters.countOnly {
+					continue
+				}
 				if skipForPage {
 					start, startOlder = record.offset, isOlder
 				}
@@ -336,6 +341,11 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 			if snapshot.cutoff == 0 {
 				break
 			}
+		}
+		if filters.countOnly {
+			count := int64(matching)
+			page.TotalJobs = &count
+			return nil
 		}
 		page.TotalPages = max(1, (matching+limit-1)/limit)
 		if pageNumber > page.TotalPages {
@@ -395,6 +405,11 @@ func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, to
 			writeError(w, http.StatusBadRequest, "invalid_history_page", "Укажите допустимый номер страницы истории.")
 			return
 		}
+	}
+	filters.countOnly = query.Get("pagination") == "count"
+	if filters.countOnly && (cursor != "" || older || pageNumber > 0) {
+		writeError(w, 400, "invalid_history_page", "Для подсчёта задач укажите только фильтры.")
+		return
 	}
 	var page historyPage
 	if a.historyArchive.useIndex(cursor) {

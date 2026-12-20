@@ -1,4 +1,5 @@
 export default {
+  "completedToday": "Completed today",
   "clusterLoad": "Cluster load",
   "overviewTab": "Overview",
   "overviewHeading": "Cluster overview",

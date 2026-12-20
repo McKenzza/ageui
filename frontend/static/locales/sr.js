@@ -1,4 +1,5 @@
 export default {
+  "completedToday": "Završeno danas",
   "clusterLoad": "Opterećenje klastera",
   "overviewTab": "Pregled",
   "overviewHeading": "Pregled klastera",

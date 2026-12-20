@@ -99,6 +99,8 @@ The interface supports English, Russian, Serbian, Hindi, Spanish, and Simplified
 
 **Overview** shows node availability, CPU usage weighted by logical processor count, RAM usage and queue slot occupancy across the whole cluster. Filters on Nodes and Queues do not affect these totals. Open a resource card for its history. Arrows compare successive snapshots. The view refreshes about once a minute while visible and marks stale or partial data.
 
+**My jobs** shows your current job counts by status. Select a status to open the corresponding jobs. **Completed today** opens the history for the calendar day in your profile time zone. These shortcuts replace filters on the destination view. The daily count refreshes about every five minutes and at midnight. A notice indicates when only a limited accounting window is available.
+
 The **Cluster load** chart compares CPU, RAM and queue slot usage over the last 24 hours. Select 1, 6 or 24 hours, 7 or 30 days. Click legend labels to hide lines, toggle event markers or drag to zoom. Gaps mean no measurements were available. The chart refreshes about every five minutes while visible unless zoomed in.
 
 On phones, the bottom bar opens Overview, Jobs, Queues, Nodes and **More**. Open **More** for Events, Reports, Settings, the API reference and the changelog. Search and profile settings are also available in the header.
