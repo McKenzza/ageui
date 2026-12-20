@@ -2308,3 +2308,57 @@ body:has(#settings[open], #global-search[open]) { overflow: hidden; }
   border-radius: .3rem;
   background: linear-gradient(to right, var(--usage-low) 0 var(--warning-at), var(--usage-medium) var(--warning-at) var(--critical-at), var(--usage-high) var(--critical-at));
 }
+
+.density-option { cursor: pointer; font-weight: inherit; }
+.density-option:hover { background: var(--selected); border-radius: .45rem; }
+.density-error { margin: .25rem .5rem; color: var(--error-text); }
+#compact-mode {
+  appearance: none;
+  flex: none;
+  margin: 0;
+  width: 2.75rem;
+  height: 1.5rem;
+  padding: .1875rem;
+  border-radius: 1rem;
+  background: var(--muted);
+  cursor: pointer;
+}
+#compact-mode::before {
+  content: "";
+  display: block;
+  width: 1.125rem;
+  height: 1.125rem;
+  background: white;
+  border-radius: 50%;
+}
+#compact-mode:checked { background: #335cc1; }
+#compact-mode:checked::before { transform: translateX(1.25rem); }
+#compact-mode:disabled { opacity: .6; cursor: default; }
+
+.compact .node-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: .4rem;
+}
+.compact .node-cards > .node-card, .compact .queue-cards > .queue-usage { padding: .45rem .65rem; }
+.compact .node-card-header { gap: .35rem; margin-block-end: 0; }
+.compact .node-card-header h2 { font-size: 1rem; }
+.compact .node-card-metric, .compact .node-card-extra-metrics {
+  margin-block-start: .3rem;
+  padding-block-start: .3rem;
+  column-gap: .35rem;
+}
+.compact .node-card-swap { padding-block-start: 0; }
+.compact .node-spark { margin-block-start: .125rem; }
+.compact .node-spark svg { height: 1.125rem; }
+.compact .queue-cards:not([hidden]) { gap: .35rem; }
+.compact .queue-usage, .compact .queue-usage-details, .compact .queue-metrics { row-gap: .1rem; }
+.compact .queue-metrics { margin-top: 0; }
+.compact .queue-usage .usage-meter { block-size: .5rem; }
+.compact :is(.node-table, .node-load-table, #node-comparison) :is(td, th) { padding: .2rem .4rem; }
+@media (width > 40rem) {
+  .compact .jobs-table :is(th, td) { padding: .35rem .45rem; }
+  .compact .jobs-table { font-size: .9rem; }
+}
+@media (width <= 40rem) {
+  .compact .jobs-table tbody tr { padding: .45rem .6rem; gap: .2rem .5rem; }
+}

@@ -123,7 +123,7 @@ For retention longer than one day, estimate up to 1,440 minute samples per objec
 
 #### Job sharing
 
-The `ageui_profiles` table stores time zone choices per cluster and user. Initial setup requires table creation privileges. API replicas need `SELECT`, `INSERT` and `UPDATE`. Set the backend’s local time zone to match Grid Engine for qstat timestamps without an offset.
+The `ageui_profiles` and `ageui_density` tables store time zone and compact mode preferences respectively, per cluster and user. Initial setup requires table creation privileges. API replicas need `SELECT`, `INSERT` and `UPDATE`. Set the backend’s local time zone to match Grid Engine for qstat timestamps without an offset.
 
 Pinned nodes and queues use `ageui_favorites`. Initial setup requires table creation privileges. API replicas need `SELECT`, `INSERT` and `DELETE` on this table.
 

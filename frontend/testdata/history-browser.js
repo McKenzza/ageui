@@ -28,6 +28,8 @@ if (location.search.endsWith("shortcuts")) {
   filterSets.history = { revision: 1, items: [{name:"Build", values: { q:["verify"], range:["week"] }}] };
   filterSets.nodes = { revision: 1, items: [{name:"Build", values: { search:["node2"] }}] };
 }
+const localDensity = location.search.endsWith("local-density");
+let compact = false;
 const fixtureZone = sessionStorage.getItem("profile-fixture") || "";
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, options) => {
@@ -37,6 +39,11 @@ window.fetch = async (input, options) => {
     case "/api/profile":
       if (options?.method === "POST") {
         if (options.body.get("user") !== "alice") return new Response(null, {status:400});
+        if (options.body.has("compact")) {
+          if (localDensity) return new Response(null, {status:503});
+          compact = options.body.get("compact") === "1";
+          return new Response(null, {status:204});
+        }
         if (options.body.has("filters")) {
           const scope = options.body.get("scope");
           const revision = filterSets[scope]?.revision ?? 0;
@@ -58,7 +65,7 @@ window.fetch = async (input, options) => {
         }
         sessionStorage.setItem("profile-fixture", options.body.get("timezone"));
       }
-      return Response.json({ user: "alice", timezone: fixtureZone, persistent: !localFavorites, filterSets, favorites: fixtureFavorites });
+      return Response.json({ user: "alice", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
     case "/api/events":
       if (!location.search && searchParams.has("view")) {
         const at = new Date((Math.floor(Number(searchParams.get("to")) / 60) * 60 - 120) * 1000).toISOString();
@@ -1051,6 +1058,46 @@ window.addEventListener("load", async () => {
         get('#events-feed a[href="/?node=node1.example.org"]'), "incorrect nested node scope: " + objects());
       scope.click();
       assert(scope.hidden && objects().includes("compute.q-long"), "object scope did not clear");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
+    if (location.search.endsWith("density")) {
+      const toggle = get("#compact-mode");
+      const changeDensity = async enabled => {
+        get("#open-settings").click();
+        toggle.click();
+        await waitFor(() => !toggle.disabled, "density update timed out");
+        assert(toggle.checked === enabled && document.documentElement.classList.contains("compact") === enabled,
+          "density switch did not apply");
+        assert(localDensity ? localStorage.getItem('ageui.compact.[null,"alice"]') === (enabled ? "1" : "0") :
+          compact === enabled, "density not saved");
+        get("[data-close-settings]").click();
+      };
+      await waitFor(() => get("#jobs tr"), "missing job row");
+      const job = get("#jobs tr");
+      const jobHeight = job.offsetHeight;
+      await changeDensity(true);
+      assert(job.offsetHeight < jobHeight, "job row height did not change");
+      await changeDensity(false);
+      get('[aria-controls="nodes-view"]').click();
+      await waitFor(() => get(".node-card"), "missing node card");
+      const card = get(".node-card");
+      const height = card.offsetHeight;
+      const meters = card.querySelectorAll("meter").length;
+      await changeDensity(true);
+      assert(card.offsetHeight < height && card.querySelectorAll("meter").length === meters &&
+        card.scrollWidth <= card.clientWidth, "compact card size or readings");
+      get('[data-node-view="table"]').click();
+      const row = get(".node-table tbody tr");
+      const compactHeight = row.offsetHeight;
+      await changeDensity(false);
+      assert(row.offsetHeight > compactHeight, "table height did not change");
+      get('[aria-controls="queues-view"]').click();
+      await waitFor(() => get(".queue-usage"), "queue missing");
+      const queue = get(".queue-usage");
+      const queueHeight = queue.offsetHeight;
+      await changeDensity(true);
+      assert(queue.offsetHeight < queueHeight, "queue height did not change");
       document.body.dataset.browserResult = "passed";
       return;
     }

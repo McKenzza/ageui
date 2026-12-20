@@ -27,12 +27,33 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 		Favorites  *favorites                   `json:"favorites,omitempty"`
 		User       string                       `json:"user"`
 		Zone       string                       `json:"timezone"`
+		Compact    bool                         `json:"compact"`
 		Persistent bool                         `json:"persistent"`
 	}{Cluster: a.clusterID, User: owner, Persistent: a.shares != nil}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 104<<10)
 		if r.ParseForm() != nil || r.PostForm.Get("user") != owner {
 			writeError(w, 400, "invalid_profile", "Некорректный профиль.")
+			return
+		}
+		if r.PostForm.Has("compact") {
+			value := r.PostForm.Get("compact")
+			if len(r.PostForm) != 2 || len(r.PostForm["compact"]) != 1 || (value != "0" && value != "1") {
+				writeError(w, 400, "invalid_profile", "Некорректный режим отображения.")
+				return
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+			defer cancel()
+			compact := value == "1"
+			if a.shares == nil {
+				writeError(w, 503, "profile_unavailable", "Настройки профиля недоступны.")
+				return
+			}
+			if _, err := a.shares.profileDensity(ctx, owner, &compact); err != nil {
+				writeError(w, 503, "profile_unavailable", "Настройки профиля недоступны.")
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		if r.PostForm.Has("filters") {
@@ -63,6 +84,7 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 			return
 		}
 		if r.Method == http.MethodGet {
+			profile.Compact, _ = s.profileDensity(ctx, owner, nil)
 			if sets, err := s.filterSets(ctx, owner); err == nil {
 				profile.FilterSets = &sets
 			}
@@ -98,6 +120,32 @@ func (s *jobShareStore) profileZone(ctx context.Context, owner, zone string, sav
  cluster_id TEXT NOT NULL, owner TEXT NOT NULL, timezone TEXT NOT NULL,
  PRIMARY KEY(cluster_id,owner))`); err != nil {
 		return "", err
+	}
+	return run()
+}
+
+// Keep existing time zone profiles usable without an ALTER TABLE grant.
+func (s *jobShareStore) profileDensity(ctx context.Context, owner string, save *bool) (bool, error) {
+	run := func() (bool, error) {
+		if save != nil {
+			_, err := s.db.ExecContext(ctx, `INSERT INTO ageui_density (cluster_id,owner,compact) VALUES ($1,$2,$3)
+ ON CONFLICT(cluster_id,owner) DO UPDATE SET compact=excluded.compact`, s.cluster, owner, *save)
+			return *save, err
+		}
+		var compact bool
+		err := s.db.QueryRowContext(ctx, "SELECT compact FROM ageui_density WHERE cluster_id=$1 AND owner=$2", s.cluster, owner).Scan(&compact)
+		if err == sql.ErrNoRows {
+			return false, nil
+		}
+		return compact, err
+	}
+	if result, err := run(); err == nil {
+		return result, nil
+	}
+	if _, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS ageui_density (
+ cluster_id TEXT NOT NULL, owner TEXT NOT NULL, compact BOOLEAN NOT NULL,
+ PRIMARY KEY(cluster_id,owner))`); err != nil {
+		return false, err
 	}
 	return run()
 }

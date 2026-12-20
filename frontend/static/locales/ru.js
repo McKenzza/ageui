@@ -1,4 +1,6 @@
 export default {
+  "compactMode": "Компактные плитки и таблицы",
+  "compactError": "Не удалось сохранить плотность интерфейса.",
   "thresholds": "Цветовые пороги",
   "thresholdHint": "Для процентных шкал и графиков в этом браузере.",
   "thresholdWarning": "Жёлтый от (%)",

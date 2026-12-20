@@ -1,4 +1,6 @@
 export default {
+  "compactMode": "Tarjetas y tablas compactas",
+  "compactError": "No se pudo guardar la densidad de la interfaz.",
   "thresholds": "Umbrales de color",
   "thresholdHint": "Escalas y gráficos porcentuales en este navegador.",
   "thresholdWarning": "Amarillo desde (%)",

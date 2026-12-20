@@ -210,13 +210,14 @@
         <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/profile</code> <span class="description">Read profile preferences</span></summary>
           <div class="operation-body">
-            <p>Returns the session user, IANA time zone, <code>persistent</code> flag and, when available, <code>favorites</code> with node and queue lists. Also includes <code>cluster</code> and, when available, <code>filterSets</code> by scope with revision and items.</p>
+            <p>Returns the session user, IANA time zone, <code>compact</code> display preference, <code>persistent</code> flag and, when available, <code>favorites</code> with node and queue lists. Also includes <code>cluster</code> and, when available, <code>filterSets</code> by scope with revision and items.</p>
           </div>
         </details>
         <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/api/profile</code> <span class="description">Update profile preferences</span></summary>
           <div class="operation-body">
             <p>Send form fields <code>user</code> and <code>timezone</code> with a matching Origin. Use an empty time zone to restore the browser default.</p>
+            <p>To set display density, send <code>user</code> and <code>compact=1</code> (compact) or <code>compact=0</code> (default) in a separate form when <code>persistent</code> is true. Returns <code>204</code>.</p>
             <p>To pin or unpin a catalog item, send a separate form with <code>user</code>, <code>kind=node|queue</code>, the full <code>name</code> and <code>favorite=1</code> or <code>favorite=0</code>. Returns <code>204</code>.</p>
             <p>To replace saved filters, send <code>user</code>, <code>scope</code> (jobs, history, queues, nodes, events or reports), <code>revision</code> (initially 0) and <code>filters</code> as a JSON array of named sets. Success returns <code>204</code>. Reload the profile on <code>409</code>.</p>
           </div>

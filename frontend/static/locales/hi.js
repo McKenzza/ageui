@@ -1,4 +1,6 @@
 export default {
+  "compactMode": "कॉम्पैक्ट कार्ड और तालिकाएँ",
+  "compactError": "डिस्प्ले का घनत्व सहेजा नहीं जा सका।",
   "thresholds": "रंग की सीमाएँ",
   "thresholdHint": "इस ब्राउज़र में प्रतिशत के पैमानों और ग्राफ़ के लिए।",
   "thresholdWarning": "पीला शुरू (%)",

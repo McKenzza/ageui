@@ -223,3 +223,45 @@ thresholds.addEventListener("submit", event => {
   }
   if (temporary.hidden) closePanel();
 });
+
+const compactMode = document.querySelector("#compact-mode");
+const densityError = settings.querySelector(".density-error");
+const densityKey = profile && "ageui.compact." + JSON.stringify([profile.cluster, profile.user]);
+
+function setCompact(enabled) {
+  compactMode.checked = enabled;
+  document.documentElement.classList.toggle("compact", enabled);
+}
+
+compactMode.disabled = !profile;
+if (profile) {
+  try {
+    setCompact(profile.persistent ? profile.compact === true : localStorage.getItem(densityKey) === "1");
+  } catch {
+    setCompact(false);
+  }
+}
+
+compactMode.addEventListener("change", async () => {
+  const enabled = compactMode.checked;
+  const compact = enabled ? "1" : "0";
+  densityError.hidden = true;
+  compactMode.disabled = true;
+  setCompact(enabled);
+  try {
+    if (profile.persistent) {
+      const response = await fetch("/api/profile", {
+        method: "POST", body: new URLSearchParams({ user: profile.user, compact }),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) throw new Error("Profile update failed");
+    } else {
+      localStorage.setItem(densityKey, compact);
+    }
+  } catch {
+    setCompact(!enabled);
+    densityError.hidden = false;
+  } finally {
+    compactMode.disabled = false;
+  }
+});

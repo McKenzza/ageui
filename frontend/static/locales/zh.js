@@ -1,4 +1,6 @@
 export default {
+  "compactMode": "紧凑卡片和表格",
+  "compactError": "无法保存显示密度。",
   "thresholds": "颜色阈值",
   "thresholdHint": "适用于此浏览器中的百分比刻度和图表。",
   "thresholdWarning": "黄色起点 (%)",

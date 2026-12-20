@@ -69,6 +69,19 @@ func TestProfileAPI(t *testing.T) {
 				return w.Body.String()
 			}
 			request("GET", "", "", "", 401)
+			defer func() { _, _ = s.db.Exec("DELETE FROM ageui_density WHERE cluster_id=$1", cfg.clusterID) }()
+			request("POST", "session", localOrigin, "user=alice&compact=2", 400)
+			request("POST", "session", localOrigin, "user=alice&compact=1&timezone=UTC", 400)
+			request("POST", "session", localOrigin, "user=bob&compact=1", 400)
+			for _, value := range []string{"1", "0"} {
+				request("POST", "session", localOrigin, "user=alice&compact="+value, 204)
+				if !strings.Contains(request("GET", "session", "", "", 200), fmt.Sprintf(`"compact":%t`, value == "1")) {
+					t.Fatal("density not saved")
+				}
+				if got, err := s.profileDensity(context.Background(), "bob", nil); err != nil || got {
+					t.Fatal("density leaked")
+				}
+			}
 			defer func() { _, _ = s.db.Exec("DELETE FROM ageui_filter_sets WHERE cluster_id=$1", cfg.clusterID) }()
 			sets := "user=alice&scope=jobs&revision=0&filters=" + url.QueryEscape(`[{"name":"Build","default":true,"values":{"queue":["batch.q","gpu.q"]}}]`)
 			request("POST", "session", "", sets, 403)

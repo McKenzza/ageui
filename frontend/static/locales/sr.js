@@ -1,4 +1,6 @@
 export default {
+  "compactMode": "Kompaktne kartice i tabele",
+  "compactError": "Čuvanje gustine prikaza nije uspelo.",
   "thresholds": "Pragovi boja",
   "thresholdHint": "Procentualne skale i grafikoni u ovom pregledaču.",
   "thresholdWarning": "Žuta od (%)",

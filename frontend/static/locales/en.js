@@ -1,4 +1,6 @@
 export default {
+  "compactMode": "Compact cards and tables",
+  "compactError": "Could not save display density.",
   "thresholds": "Color thresholds",
   "thresholdHint": "Percentage scales and charts in this browser.",
   "thresholdWarning": "Yellow from (%)",
