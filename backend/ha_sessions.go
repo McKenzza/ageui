@@ -45,14 +45,14 @@ func (a *application) sessionValid(w http.ResponseWriter, r *http.Request, token
 	return ok
 }
 
-func (a *application) rotateSession(ctx context.Context, old, next, owner string, expires time.Time) (opErr error) {
+func (a *application) rotateSession(ctx context.Context, old, next string, entry session) (opErr error) {
 	if a.ha != nil && a.monitor != nil {
 		defer a.monitor.observeDB("session_write", time.Now(), &opErr)
 	}
 	if a.ha == nil {
 		a.sessions.delete(old)
 		if next != "" {
-			a.sessions.start(next, owner, expires)
+			a.sessions.entries.Store(next, entry)
 		}
 		return nil
 	}
@@ -71,7 +71,7 @@ func (a *application) rotateSession(ctx context.Context, old, next, owner string
 	}
 	if next != "" {
 		digest := sha256.Sum256([]byte(next))
-		if _, err = tx.ExecContext(ctx, "INSERT INTO ageui_ha_session(cluster,digest,username,expires) VALUES($1,$2,$3,$4)", a.ha.cluster, digest[:], owner, expires); err != nil {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO ageui_ha_session(cluster,digest,username,expires,oidc_sub,oidc_sid) VALUES($1,$2,$3,$4,NULLIF($5,''),NULLIF($6,''))", a.ha.cluster, digest[:], entry.username, entry.expiresAt, entry.binding.subject, entry.binding.sid); err != nil {
 			return err
 		}
 	}

@@ -245,6 +245,12 @@
           <div class="operation-body"><p>The provider returns a code and state. A successful response rotates the AgeUI session and redirects to the sign-in page.</p></div>
         </details>
         <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/api/auth/oidc/backchannel-logout</code> <span class="description">End sessions from the OIDC provider</span></summary>
+          <div class="operation-body">
+            <p>Provider POST with a signed <code>logout_token</code> in an <code>application/x-www-form-urlencoded</code> body up to 64 KiB. No cookie or Origin required. Matches by sid, sub or both. Returns <code>200</code> on success or duplicate delivery and <code>400</code> on invalid tokens.</p>
+          </div>
+        </details>
+        <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/api/login</code> <span class="description">Sign in with LDAP</span></summary>
           <div class="operation-body">
             <p>Send <code>username</code> and <code>password</code> as <code>application/x-www-form-urlencoded</code>. Returns <code>204</code> and sets the session cookie. When throttled, returns <code>429</code> with <code>Retry-After</code> in seconds.</p>
@@ -281,7 +287,7 @@
     </div>
     <section class="panel api-docs-section" aria-labelledby="authentication">
       <h2 id="authentication">Authentication</h2>
-      <p>Use <code>GET /api/auth/config</code> to discover available modes. For SSO, open <code>/api/auth/oidc/login</code> in a browser. In ldap or both mode, send LDAP credentials as form fields to <code>POST /api/login</code>. Use the session cookie returned by the server for subsequent requests. For <code>POST</code> and <code>DELETE</code> requests, set the <code>Origin</code> header to the public AgeUI origin configured with <code>--access-url</code> or <code>AGEUI_ACCESS_URL</code>.</p>
+      <p>Use <code>GET /api/auth/config</code> to discover available modes. For SSO, open <code>/api/auth/oidc/login</code> in a browser. In ldap or both mode, send LDAP credentials as form fields to <code>POST /api/login</code>. Use the session cookie returned by the server for subsequent requests. For browser <code>POST</code> and <code>DELETE</code> requests, set the <code>Origin</code> header to the public AgeUI origin configured with <code>--access-url</code> or <code>AGEUI_ACCESS_URL</code>.</p>
       <p>API throttling or exhausted history capacity returns 429 api_rate_limited with Retry-After in seconds. History and report timeouts return 504 history_timeout.</p>
       <p>The jobs endpoints return only jobs owned by the LDAP user in that session.</p>
     </section>

@@ -87,7 +87,7 @@ func TestOIDCLogin(t *testing.T) {
 			return
 		}
 		now := time.Now()
-		claims := map[string]any{"iss": issuer, "aud": "ageui", "sub": "subject", "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(), "nonce": parts[2], "sge_uid": "alice", "preferred_username": "other"}
+		claims := map[string]any{"iss": issuer, "aud": "ageui", "sub": "subject", "sid": "browser", "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(), "nonce": parts[2], "sge_uid": "alice", "preferred_username": "other"}
 		switch parts[0] {
 		case "hash":
 			claims["at_hash"] = "wrong"
@@ -250,6 +250,74 @@ func TestOIDCLogin(t *testing.T) {
 	if get(app, path, c).Header.Get("Location") != "/login?sso=invalid_state" {
 		t.Fatal("expired state")
 	}
+	logoutToken := func(overrides map[string]any) string {
+		now := time.Now()
+		claims := map[string]any{"iss": issuer, "aud": "ageui", "iat": now.Unix(), "exp": now.Add(time.Minute).Unix(), "jti": "logout-1", "sid": "browser", "events": map[string]any{logoutEvent: map[string]any{}}}
+		for k, v := range overrides {
+			if v == nil {
+				delete(claims, k)
+			} else {
+				claims[k] = v
+			}
+		}
+		data, _ := json.Marshal(claims)
+		obj, err := signer.Sign(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := obj.CompactSerialize()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	notify := func(t *testing.T, a *application, raw string, want int) {
+		t.Helper()
+		r := httptest.NewRequest("POST", origin+backchannelPath, strings.NewReader(url.Values{"logout_token": {raw}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		if w.Code != want || len(w.Result().Cookies()) != 0 {
+			t.Fatalf("backchannel status %d, want %d", w.Code, want)
+		}
+	}
+	t.Run("Backchannel", func(t *testing.T) {
+		a := replica()
+		path, c := start(a, "ok")
+		token := get(a, path, c).Cookies()[1].Value
+		a.sessions.start("ldap", "alice", time.Now().Add(time.Hour))
+		add := func(key, subject, sid string) {
+			a.sessions.entries.Store(key, session{username: "alice", expiresAt: time.Now().Add(time.Hour), binding: a.sso.binding(subject, sid)})
+		}
+		add("second", "subject", "other")
+		add("different", "bob", "third")
+		active := func(key string, want bool) {
+			t.Helper()
+			if _, ok := a.sessions.owner(key); ok != want {
+				t.Fatalf("session active=%t, want %t", ok, want)
+			}
+		}
+		for _, bad := range []map[string]any{
+			{"nonce": ""}, {"events": nil}, {"events": map[string]any{logoutEvent: true}}, {"iat": time.Now().Add(-time.Hour).Unix()}, {"iat": nil}, {"aud": "wrong"}, {"iss": "wrong"}, {"exp": nil}, {"exp": 1}, {"sid": nil}, {"jti": nil}, {"sub": "subject", "sid": 123},
+		} {
+			notify(t, a, logoutToken(bad), 400)
+		}
+		raw := logoutToken(nil)
+		notify(t, a, raw[:strings.LastIndex(raw, ".")]+".AA", 400)
+		notify(t, a, logoutToken(map[string]any{"sub": "bob", "jti": "mismatch"}), 200)
+		active(token, true)
+		notify(t, a, raw, 200)
+		active(token, false)
+		active("second", true)
+		add("new", "subject", "browser")
+		notify(t, a, raw, 200)
+		active("new", true)
+		notify(t, a, logoutToken(map[string]any{"sid": nil, "sub": "subject", "jti": "all"}), 200)
+		active("second", false)
+		active("new", false)
+		active("different", true)
+		active("ldap", true)
+	})
 	t.Run("HA", func(t *testing.T) {
 		dsn := os.Getenv("AGEUI_TEST_HA_DSN")
 		if dsn == "" {
@@ -261,7 +329,7 @@ func TestOIDCLogin(t *testing.T) {
 		}
 		defer db.Close()
 		db.SetMaxOpenConns(1)
-		if _, err = db.Exec("CREATE TEMP TABLE ageui_ha_oidc(cluster text,digest bytea,expires timestamptz); CREATE TEMP TABLE ageui_ha_session(cluster text,digest bytea,username text,expires timestamptz)"); err != nil {
+		if _, err = db.Exec("CREATE TEMP TABLE ageui_ha_oidc(cluster text,digest bytea,expires timestamptz, PRIMARY KEY(cluster,digest)); CREATE TEMP TABLE ageui_ha_session(cluster text,digest bytea,username text,expires timestamptz,oidc_sub text,oidc_sid text)"); err != nil {
 			t.Fatal(err)
 		}
 		a, b := replica(), replica()
@@ -279,6 +347,17 @@ func TestOIDCLogin(t *testing.T) {
 		}
 		if get(a, path, c).Header.Get("Location") != "/login?sso=invalid_state" {
 			t.Fatal("HA replay")
+		}
+		raw := logoutToken(map[string]any{"sub": "subject"})
+		notify(t, a, raw, 200)
+		if _, ok, err := b.lookupSession(context.Background(), res.Cookies()[1].Value); err != nil || ok {
+			t.Fatal("HA logout", err)
+		}
+		path, c = start(b, "ok")
+		next := get(a, path, c).Cookies()[1].Value
+		notify(t, b, raw, 200)
+		if _, ok, err := a.lookupSession(context.Background(), next); err != nil || !ok {
+			t.Fatal("HA logout replay", err)
 		}
 	})
 	cfg.mode = "both"

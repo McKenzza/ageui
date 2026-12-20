@@ -34,6 +34,7 @@ type oidcLogin struct {
 	discoveryErr error
 	attempts     requestCounter[string]
 	mu           sync.Mutex
+	revoked      map[string]time.Time
 	pending      map[[32]byte]time.Time
 	sweep        time.Time
 }
@@ -201,7 +202,11 @@ func (a *application) completeOIDC(ctx context.Context, w http.ResponseWriter, r
 	if !oidcUsername.MatchString(user) {
 		return "invalid_username"
 	}
-	if !a.issueSession(w, r, old, user, "oidc", false) {
+	sid, valid := claims["sid"].(string)
+	if _, present := claims["sid"]; present && (!valid || sid == "") {
+		return "invalid_token"
+	}
+	if !a.issueSession(w, r, old, user, s.binding(id.Subject, sid), false) {
 		return "session_error"
 	}
 	return "success"

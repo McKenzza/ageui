@@ -112,6 +112,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if r.URL.Path == backchannelPath && r.Method == http.MethodPost && a.sso != nil {
+		a.backchannelLogout(w, r)
+		return
+	}
 	if r.Method == http.MethodGet && r.URL.Path == "/api/auth/status" {
 		writeJSON(w, 200, a.providers.status(time.Now()))
 		return
@@ -300,7 +304,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.URL.Path == "/api/logout" {
-			if err := a.rotateSession(r.Context(), token, "", "", time.Time{}); err != nil {
+			if err := a.rotateSession(r.Context(), token, "", session{}); err != nil {
 				haUnavailable(w)
 				return
 			}
@@ -389,7 +393,7 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 		return
 	}
 
-	if !a.issueSession(w, r, oldToken, user[0], "ldap", remember) {
+	if !a.issueSession(w, r, oldToken, user[0], oidcBinding{}, remember) {
 		return
 	}
 	a.monitor.login("success")
@@ -397,17 +401,21 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (a *application) issueSession(w http.ResponseWriter, r *http.Request, oldToken, owner, method string, remember bool) bool {
+func (a *application) issueSession(w http.ResponseWriter, r *http.Request, oldToken, owner string, binding oidcBinding, remember bool) bool {
 	var raw [32]byte
 	if _, err := rand.Read(raw[:]); err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "Внутренняя ошибка сервера.")
 		return false
 	}
 	// Both session stores validate the entire token, including its method prefix.
+	method := "ldap"
+	if binding.subject != "" {
+		method = "oidc"
+	}
 	token := method + "." + base64.RawURLEncoding.EncodeToString(raw[:])
 
 	expiresAt := time.Now().Add(a.sessionTTL)
-	if err := a.rotateSession(r.Context(), oldToken, token, owner, expiresAt); err != nil {
+	if err := a.rotateSession(r.Context(), oldToken, token, session{username: owner, expiresAt: expiresAt, binding: binding}); err != nil {
 		haUnavailable(w)
 		return false
 	}

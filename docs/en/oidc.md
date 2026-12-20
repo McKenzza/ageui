@@ -52,3 +52,13 @@ Set `AGEUI_OIDC_LOGOUT_MODE` or `--oidc-logout-mode` on all replicas.
 AgeUI ends the local session first. For [RP-Initiated Logout](https://openid.net/specs/openid-connect-rpinitiated-1_0.html), the browser opens the HTTPS `end_session_endpoint` from Discovery with `client_id` and `post_logout_redirect_uri`. AgeUI does not retain ID tokens for `id_token_hint`. The provider may require confirmation or lack support for this flow. Without an endpoint only local logout is available. If navigation fails, the provider session may remain active.
 
 LDAP sign-out is local and skips the dialog. Settings show the sign-in method for sessions created after the upgrade. Saved filter sets, favorites and preferences are preserved.
+
+## Provider-initiated logout
+
+In `oidc` and `both` modes AgeUI supports [Back-Channel Logout](https://openid.net/specs/openid-connect-backchannel-1_0.html) independently of `AGEUI_OIDC_LOGOUT_MODE`.
+
+1. Register `https://ageui.example.org/api/auth/oidc/backchannel-logout` as the client's backchannel logout URL using your AgeUI domain. Allow the provider to POST to this URL without browser authentication. Exclude request bodies from logs.
+2. For session-specific logout, include the same `sid` in the ID token and Logout Token. If both `sid` and `sub` are present, both must match. A lone `sub` revokes all OIDC sessions for that subject, issuer and client in the cluster. LDAP sessions remain active.
+3. Sign in again after upgrading. End the session at the provider and check the `oidc_backchannel_logout` log entry. The next protected request with the old cookie should return `401`. Open pages detect logout when refreshing data.
+
+AgeUI verifies the signature, issuer, audience, `iat`, `exp`, `jti`, logout event and absence of `nonce`. Signed JWTs must be at most five minutes old with up to one minute of forward clock skew. Duplicate deliveries cannot revoke new sessions. HA upgrades require permission to alter `ageui_ha_session` and create indexes. This table stores hashed identifiers. Older sessions without identifiers remain valid until logout or expiry.

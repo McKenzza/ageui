@@ -9,6 +9,7 @@ import (
 const defaultSessionTTL = 24 * time.Hour
 
 type session struct {
+	binding   oidcBinding
 	username  string
 	expiresAt time.Time
 }
