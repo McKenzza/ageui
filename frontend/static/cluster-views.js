@@ -1,3 +1,4 @@
+import { loginPath } from "./job-share-link.js";
 import { tabKey } from "./profile-layout.js";
 import { renderQueueLoad } from "./overview-queues.js";
 import { updateOverviewJobs, closeOverviewJobs } from "./overview-jobs.js";
@@ -355,7 +356,7 @@ async function fetchCatalog(panel) {
   try {
     const response = await fetch(panel.dataset.catalog, { signal: AbortSignal.timeout(10000) });
     if (response.status === 401) {
-      location.replace("/login");
+      location.replace(loginPath());
       return;
     }
     if (!response.ok) throw new Error("Cluster catalog unavailable");

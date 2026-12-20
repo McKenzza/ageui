@@ -1,4 +1,10 @@
 export default {
+  "ssoSignIn": "Войти через {provider}",
+  "ssoDenied": "Вход отменён или доступ запрещён.",
+  "ssoInvalid": "Не удалось подтвердить вход. Повторите попытку.",
+  "ssoUsername": "В профиле SSO отсутствует допустимый логин Grid Engine.",
+  "ssoUnavailable": "Сервис SSO временно недоступен.",
+  "ssoRate": "Слишком много попыток входа. Повторите через минуту.",
   "layoutSettings": "Обзор и меню",
   "overviewBlocks": "Блоки обзора",
   "overviewMetrics": "Основные показатели",

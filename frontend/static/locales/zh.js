@@ -1,4 +1,10 @@
 export default {
+  "ssoSignIn": "使用 {provider} 登录",
+  "ssoDenied": "已取消登录或拒绝访问。",
+  "ssoInvalid": "登录验证失败，请重试。",
+  "ssoUsername": "SSO 配置中没有有效的 Grid Engine 用户名。",
+  "ssoUnavailable": "SSO 暂时不可用。",
+  "ssoRate": "尝试次数过多，请在一分钟后重试。",
   "layoutSettings": "概览和菜单",
   "overviewBlocks": "概览模块",
   "overviewMetrics": "主要指标",

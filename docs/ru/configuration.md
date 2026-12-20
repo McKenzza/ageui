@@ -4,10 +4,12 @@
 
 ## Бэкенд
 
+Вход по умолчанию — LDAP. Для SSO выберите `AGEUI_AUTH_MODE=oidc` или `both`. [Настройка Keycloak и authentik](oidc.md).
+
 | Переменная | Флаг | Обязательность | Пример | Назначение |
 | --- | --- | --- | --- | --- |
-| `AGEUI_LDAP_URI` | `--ldap-uri` | Да | `ldap://ldap.example.org` | Адрес каталога. Для `ldaps://` требуется включить TLS. |
-| `AGEUI_LDAP_USER_DN` | `--ldap-user-dn` | Да | `uid={username},ou=People,dc=example,dc=org` | Шаблон DN. Бэкенд подставляет имя из формы вместо `{username}` и выполняет LDAP bind от имени пользователя. |
+| `AGEUI_LDAP_URI` | `--ldap-uri` | `ldap`, `both` | `ldap://ldap.example.org` | Адрес каталога. Для `ldaps://` требуется включить TLS. |
+| `AGEUI_LDAP_USER_DN` | `--ldap-user-dn` | `ldap`, `both` | `uid={username},ou=People,dc=example,dc=org` | Шаблон DN. Бэкенд подставляет имя из формы вместо `{username}` и выполняет LDAP bind от имени пользователя. |
 | `AGEUI_LDAP_CA_FILE` | `--ldap-ca-file` | Нет | `/path/to/ldap-ca.pem` | PEM-файл доверенного центра сертификации LDAP. По умолчанию используется системное хранилище сертификатов. |
 | `AGEUI_LOGIN_ATTEMPTS_PER_IP` | `--login-attempts-per-ip` | Нет | `10` | Попытки входа с одного IP за минуту, включая успешные. |
 | `AGEUI_LOGIN_FAILURES_PER_USER` | `--login-failures-per-user` | Нет | `5` | Неудачные попытки за минуту на одно имя пользователя со всех адресов. |

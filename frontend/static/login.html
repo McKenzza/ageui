@@ -30,8 +30,13 @@
   </header>
   <main class="login">
     <h1 data-i18n="loginHeading">Sign in</h1>
-    <p class="intro" data-i18n="loginIntro">Use your LDAP account.</p>
-    <form class="panel login-form" method="post" action="/api/login" novalidate>
+    <p id="sso-error" role="alert"></p>
+    <button type="button" id="sso-login" hidden>
+      <span class="semantic-icon icon-lock" aria-hidden="true"></span>
+      <span></span>
+    </button>
+    <p hidden class="intro" data-i18n="loginIntro">Use your LDAP account.</p>
+    <form hidden class="panel login-form" method="post" action="/api/login" novalidate>
       <div class="login-field">
         <span class="semantic-icon icon-user" aria-hidden="true"></span>
         <input id="username" name="username" autocomplete="username" required

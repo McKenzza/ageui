@@ -4,10 +4,12 @@ Configure the services with command-line flags or environment variables. Flags t
 
 ## Backend
 
+LDAP is the default. Choose `AGEUI_AUTH_MODE=oidc` or `both` for SSO. [Keycloak and authentik setup](oidc.md).
+
 | Variable | Flag | Required | Example | Purpose |
 | --- | --- | --- | --- | --- |
-| `AGEUI_LDAP_URI` | `--ldap-uri` | Yes | `ldap://ldap.example.org` | Directory endpoint. `ldaps://` requires TLS to be enabled. |
-| `AGEUI_LDAP_USER_DN` | `--ldap-user-dn` | Yes | `uid={username},ou=People,dc=example,dc=org` | DN template. The backend substitutes the submitted username for `{username}` and binds as that user. |
+| `AGEUI_LDAP_URI` | `--ldap-uri` | `ldap`, `both` | `ldap://ldap.example.org` | Directory endpoint. `ldaps://` requires TLS to be enabled. |
+| `AGEUI_LDAP_USER_DN` | `--ldap-user-dn` | `ldap`, `both` | `uid={username},ou=People,dc=example,dc=org` | DN template. The backend substitutes the submitted username for `{username}` and binds as that user. |
 | `AGEUI_LDAP_CA_FILE` | `--ldap-ca-file` | No | `/path/to/ldap-ca.pem` | PEM file for the trusted LDAP certificate authority. Defaults to the system trust store. |
 | `AGEUI_LOGIN_ATTEMPTS_PER_IP` | `--login-attempts-per-ip` | No | `10` | Login attempts per IP per minute, including successful ones. |
 | `AGEUI_LOGIN_FAILURES_PER_USER` | `--login-failures-per-user` | No | `5` | Failed sign-ins per username per minute across all addresses. |

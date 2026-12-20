@@ -220,3 +220,53 @@ func TestLoginThrottleInBrowser(t *testing.T) {
 		t.Fatal("login did not show the countdown and re-enable submission")
 	}
 }
+
+func TestOIDCInBrowser(t *testing.T) {
+	files, err := fs.Sub(assets, "static")
+	if err != nil {
+		t.Fatal(err)
+	}
+	login, err := fs.ReadFile(files, "login.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"ldap", "both", "oidc"} {
+		t.Run(mode, func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.Handle("/", http.FileServer(http.FS(files)))
+			mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.Write(login)
+			})
+			mux.HandleFunc("GET /api/auth/config", func(w http.ResponseWriter, r *http.Request) {
+				_, err := r.Cookie("test")
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprintf(w, `{"mode":%q,"provider":"Grid SSO","autoRedirect":%t,"signedIn":%t}`, mode, mode == "oidc", err == nil)
+			})
+			mux.HandleFunc("GET /api/auth/oidc/login", func(w http.ResponseWriter, r *http.Request) {
+				http.SetCookie(w, &http.Cookie{Name: "test", Value: "ok", Path: "/"})
+				http.Redirect(w, r, "/login?sso=success", 303)
+			})
+			mux.HandleFunc("GET /s", func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/html")
+				fmt.Fprint(w, `<body><script>document.body.textContent=location.hash</script></body>`)
+			})
+			server := httptest.NewServer(mux)
+			defer server.Close()
+			page := dumpBrowserPage(t, server.URL+"/login?logout=1", 390)
+			if strings.Contains(page, `<form hidden`) != (mode == "oidc") || strings.Contains(page, "Sign in with Grid SSO") != (mode != "ldap") ||
+				strings.Contains(page, `id="sso-login" hidden`) != (mode == "ldap") || !strings.Contains(page, "login-form") {
+				t.Fatal("unexpected auth options")
+			}
+			if mode == "oidc" {
+				token := strings.Repeat("x", 22)
+				if !strings.Contains(dumpBrowserPage(t, server.URL+"/login#"+token, 1366), "<body>#"+token) {
+					t.Fatal("lost shared link")
+				}
+				if !strings.Contains(dumpBrowserPage(t, server.URL+"/login?sso=denied", 500), "Sign-in cancelled") {
+					t.Fatal("error redirect loop")
+				}
+			}
+		})
+	}
+}

@@ -1,4 +1,10 @@
 export default {
+  "ssoSignIn": "Sign in with {provider}",
+  "ssoDenied": "Sign-in cancelled or access denied.",
+  "ssoInvalid": "Could not verify sign-in. Please try again.",
+  "ssoUsername": "The SSO profile has no valid Grid Engine username.",
+  "ssoUnavailable": "SSO is temporarily unavailable.",
+  "ssoRate": "Too many sign-in attempts. Try again in a minute.",
   "layoutSettings": "Overview and menu",
   "overviewBlocks": "Overview blocks",
   "overviewMetrics": "Key metrics",

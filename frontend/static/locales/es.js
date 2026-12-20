@@ -1,4 +1,10 @@
 export default {
+  "ssoSignIn": "Entrar con {provider}",
+  "ssoDenied": "Inicio cancelado o acceso denegado.",
+  "ssoInvalid": "No se pudo verificar el acceso. Inténtalo de nuevo.",
+  "ssoUsername": "El perfil SSO no contiene un usuario válido de Grid Engine.",
+  "ssoUnavailable": "SSO no está disponible temporalmente.",
+  "ssoRate": "Demasiados intentos. Espera un minuto.",
   "layoutSettings": "Resumen y menú",
   "overviewBlocks": "Bloques del resumen",
   "overviewMetrics": "Indicadores principales",

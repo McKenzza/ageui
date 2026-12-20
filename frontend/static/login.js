@@ -55,9 +55,7 @@ form.addEventListener("submit", async event => {
       body: data,
     });
     if (response.ok) {
-      clearFilterState();
-      const token = shareToken();
-      location.replace(token ? `/s#${token}` : "/");
+      finishLogin(shareToken(), location.search);
       return;
     }
     if (response.status === 429) {
@@ -73,3 +71,74 @@ form.addEventListener("submit", async event => {
     if (!retryUntil) submit.disabled = false;
   }
 });
+
+const sso = document.querySelector("#sso-login");
+const ssoError = document.querySelector("#sso-error");
+const params = new URLSearchParams(location.search);
+const result = params.get("sso");
+const returnKey = "ageui.oidc.return";
+let provider = "SSO";
+
+function finishLogin(token, search) {
+  clearFilterState();
+  const target = new URLSearchParams(search);
+  const object = ["queue", "node"].find(key => target.get(key));
+  const path = object ? "/?" + new URLSearchParams({ [object]: target.get(object) }) : "/";
+  location.replace(/^[A-Za-z0-9_-]{22}$/.test(token) ? "/s#" + token : path);
+}
+
+function readReturn() {
+  try {
+    return JSON.parse(sessionStorage.getItem(returnKey));
+  } catch {
+    return null;
+  }
+}
+
+function beginLogin() {
+  try {
+    // Shared job tokens must stay out of request URLs and the identity provider.
+    if (!result || !readReturn()) {
+      sessionStorage.setItem(returnKey, JSON.stringify({ token: shareToken(), search: location.search }));
+    }
+  } catch { /* The default landing page still works. */ }
+  location.replace("/api/auth/oidc/login");
+}
+
+function renderSSO() {
+  if (!sso.hidden) sso.lastElementChild.textContent = t("ssoSignIn", { provider });
+  if (ssoError.dataset.message) ssoError.textContent = t(ssoError.dataset.message);
+}
+
+async function configureLogin() {
+  try {
+    const response = await fetch("/api/auth/config", { signal: AbortSignal.timeout(6000) });
+    // Allow a rolling upgrade from an LDAP-only backend.
+    const config = response.status === 404 ? { mode: "ldap" } : await response.json();
+    if (!["ldap", "oidc", "both"].includes(config.mode)) throw new Error("Missing auth configuration");
+    form.hidden = document.querySelector(".login .intro").hidden = config.mode === "oidc";
+    sso.hidden = config.mode === "ldap";
+    provider = config.provider || "SSO";
+    if (result === "success" && config.signedIn) {
+      const saved = readReturn();
+      try { sessionStorage.removeItem(returnKey); } catch { /* Storage is optional. */ }
+      finishLogin(saved?.token, saved?.search);
+      return;
+    }
+    if (result) {
+      const messages = new Map([
+        ["denied", "ssoDenied"], ["unavailable", "ssoUnavailable"],
+        ["invalid_username", "ssoUsername"], ["rate_limited", "ssoRate"],
+      ]);
+      ssoError.dataset.message = messages.get(result) || "ssoInvalid";
+    }
+    if (config.mode === "oidc" && config.autoRedirect && !result && !params.has("logout")) beginLogin();
+  } catch {
+    ssoError.dataset.message = "networkFailed";
+  }
+  renderSSO();
+}
+
+sso.addEventListener("click", beginLogin);
+document.addEventListener("languagechange", renderSSO);
+void configureLogin();

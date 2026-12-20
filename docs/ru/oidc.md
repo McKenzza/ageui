@@ -1,0 +1,39 @@
+# Вход через OpenID Connect
+
+AgeUI использует один OIDC-провайдер на установку. Для проверки оставьте текущие параметры LDAP и задайте `AGEUI_AUTH_MODE=both`. При обязательной MFA используйте `oidc`, поскольку прямой вход по паролю обходит политику MFA провайдера. В режиме `oidc` настройки LDAP не требуются, а `POST /api/login` возвращает 403. По умолчанию действует `ldap`.
+
+## Настройка провайдера
+
+1. Создайте конфиденциальный клиент для AgeUI. Включите Authorization Code Flow с PKCE S256 и ответом через GET (query). Зарегистрируйте точный redirect URI `https://ageui.example.org/api/auth/oidc/callback`. Замените адрес на внешний HTTPS-адрес AgeUI.
+2. Разрешите вход только пользователям кластера. В ID-токен включите уникальный, недоступный для редактирования пользователем атрибут логина. Его значение должно точно совпадать с LDAP uid и владельцем в qstat и accounting. Этот атрибут определяет доступ к задачам и профилю. AgeUI не перепроверяет его в LDAP, не меняет регистр и не отбрасывает домен. Допустимы от 1 до 255 латинских букв, цифр, символов подчёркивания, дефисов и точек. Первый символ не может быть точкой или дефисом.
+3. Для [Keycloak](https://www.keycloak.org/securing-apps/oidc-layers) используйте realm с существующей федерацией OpenLDAP, включите Client authentication и Standard flow. Если preferred_username отличается от uid, сопоставьте LDAP uid с атрибутом пользователя, доступным только для чтения. Через mapper клиента добавьте его в ID-токен как строку sge_uid и задайте `AGEUI_OIDC_USERNAME_CLAIM=sge_uid`.
+4. Для [authentik](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/) подключите LDAP Source к приложению через OAuth2/OpenID Provider. Выберите ключ подписи, задайте точный redirect URI и проверьте scope mapping для логина. Пример issuer — `https://auth.example.org/application/o/ageui/`. Скопируйте точное значение issuer из Discovery, включая конечный слеш, если он присутствует.
+
+## Запуск
+
+Задайте `AGEUI_ACCESS_URL` обоим процессам. Остальные параметры передайте только бэкенду. Оставьте существующие параметры Grid Engine и БД. Секрет поместите в файл, доступный только сервисной учётной записи бэкенда.
+
+```sh
+export AGEUI_ACCESS_URL=https://ageui.example.org
+export AGEUI_AUTH_MODE=both
+export AGEUI_OIDC_ISSUER=https://keycloak.example.org/realms/corp
+export AGEUI_OIDC_CLIENT_ID=ageui
+export AGEUI_OIDC_CLIENT_SECRET_FILE=/etc/ageui/oidc.secret
+export AGEUI_OIDC_USERNAME_CLAIM=preferred_username
+export AGEUI_OIDC_SCOPES="openid profile"
+export AGEUI_OIDC_PROVIDER_NAME=Keycloak
+# export AGEUI_OIDC_CA_FILE=/etc/ageui/corporate-ca.pem
+# export AGEUI_OIDC_AUTO_REDIRECT=true  # только для режима oidc
+```
+
+Эквивалентные ключи — `--auth-mode`, `--access-url`, `--oidc-issuer`, `--oidc-client-id`, `--oidc-client-secret-file`, `--oidc-username-claim`, `--oidc-scopes`, `--oidc-provider-name`, `--oidc-ca-file`, `--oidc-auto-redirect`. По умолчанию используются preferred_username, openid profile, название SSO, системные доверенные CA и ручной вход. Дополнительный CA загружается из PEM. Изменения секрета требуют перезапуска.
+
+## Проверка и эксплуатация
+
+Проверьте `GET /api/auth/config` и вход в приватном окне. Сравните имя, свои задачи, историю и избранное с результатом LDAP-входа. Затем переключите все реплики на oidc. Для отката восстановите настройки LDAP и режим ldap. Смена режима не отзывает существующие сессии автоматически.
+
+Внешний прокси должен передавать параметры callback, но исключать строку запроса и заголовки cookie из журналов. Бэкенду нужен HTTPS-доступ к Discovery, JWKS и token endpoint. Discovery загружается при первом входе. После ошибки повторите попытку через 15 секунд. В режиме HA задайте одинаковые настройки и cluster ID на всех репликах. При первом запуске нужны права на создание ageui_ha_oidc и индекса. Вход можно завершить на другой реплике. Без HA завершите вход на том же процессе. Запрос действителен пять минут. Новый вход в том же браузере заменяет предыдущую попытку.
+
+AgeUI устанавливает HttpOnly Secure cookie на сеанс браузера. Серверный срок задаёт AGEUI_SESSION_TTL. Выход завершает только сеанс AgeUI. Блокировка пользователя в провайдере не завершает уже открытую сессию AgeUI. Учитывайте это при выборе срока. После выхода и ошибок автоматическое перенаправление приостановлено.
+
+В журнале ищите oidc_login и поле result. Метрики — ageui_oidc_login_total по результатам и ageui_oidc_callback_duration_seconds для обработки callback и неудачного начала входа.

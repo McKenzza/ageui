@@ -43,6 +43,7 @@ func registerLimits(flags *flag.FlagSet, options ...positiveOption) func(map[str
 }
 
 type backendConfig struct {
+	oidc                            oidcConfig
 	prometheus                      monitoring.Config
 	login                           loginConfig
 	api                             apiConfig
@@ -78,6 +79,7 @@ func parseNodeExtraComplexes(value string) ([]string, error) {
 
 func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, error) {
 	var cfg backendConfig
+	cfg.oidc.register(flags)
 	cfg.prometheus.Register(flags, "127.0.0.1:9091")
 	flags.StringVar(&cfg.ldapURI, "ldap-uri", os.Getenv("AGEUI_LDAP_URI"), "LDAP server URL")
 	flags.StringVar(&cfg.ldapUserDN, "ldap-user-dn", os.Getenv("AGEUI_LDAP_USER_DN"), "LDAP DN template containing {username}")
@@ -113,6 +115,9 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	}
 	explicit := map[string]bool{}
 	flags.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	if err := cfg.oidc.validate(cfg.accessURL, explicit); err != nil {
+		return cfg, err
+	}
 	if err := resolveAPI(explicit); err != nil {
 		return cfg, err
 	}

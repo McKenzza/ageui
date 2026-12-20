@@ -1,3 +1,4 @@
+import { loginPath } from "./job-share-link.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { rememberView } from "./recent-views.js";
 import { mountFilterSets, selection } from "./filter-sets.js";
@@ -66,7 +67,7 @@ async function fetchJobDetails(endpoint, signal, status) {
   const response = await fetch(endpoint, { signal });
   if (signal.aborted || !jobDetails.open) return;
   if (response.status === 401) {
-    location.replace("/login");
+    location.replace(loginPath());
     return;
   }
   if (!response.ok) {
@@ -530,7 +531,7 @@ async function loadJobs(manual) {
     if (response.status === 401) {
       clearShareLinks();
     signedOut = true;
-      location.replace("/login");
+      location.replace(loginPath());
       return;
     }
     if (!response.ok) {
@@ -618,7 +619,7 @@ logoutForm.addEventListener("submit", async event => {
     signedOut = true;
     clearTimeout(timer);
     updateRefreshClock();
-    location.replace("/login");
+    location.replace("/login?logout=1");
   } catch {
     logoutError.hidden = false;
   } finally {

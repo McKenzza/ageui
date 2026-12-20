@@ -122,7 +122,9 @@ td:nth-child(2) { font-weight: 600; }
 
 .account { display: flex; align-items: center; gap: .75rem; }
 .login { max-width: 29rem; }
-.login-form { display: grid; gap: .65rem; padding: 1.25rem; }
+#sso-login:not([hidden]) { display: flex; width: 100%; justify-content: center; align-items: center; gap: .6rem; margin-block: 1.25rem; min-height: 3rem; }
+#sso-error:not(:empty) { margin-top: 1rem; }
+.login-form:not([hidden]) { display: grid; gap: .65rem; padding: 1.25rem; }
 .login-field { position: relative; }
 .login-field input {
   inline-size: 100%;
@@ -161,8 +163,8 @@ button {
   font: inherit;
   cursor: pointer;
 }
-.login-error { margin: 0; color: var(--error-text); }
-.login-error:empty { display: none; }
+#sso-error, .login-error { margin: 0; color: var(--error-text); }
+#sso-error:empty, .login-error:empty { display: none; }
 
 .topbar, .account { flex-wrap: wrap; }
 .account { margin-inline-start: auto; justify-content: flex-end; }

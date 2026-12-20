@@ -1,4 +1,10 @@
 export default {
+  "ssoSignIn": "Prijavi se preko {provider}",
+  "ssoDenied": "Prijava je otkazana ili odbijena.",
+  "ssoInvalid": "Provera prijave nije uspela. Pokušajte ponovo.",
+  "ssoUsername": "SSO profil nema ispravno korisničko ime za Grid Engine.",
+  "ssoUnavailable": "SSO trenutno nije dostupan.",
+  "ssoRate": "Previše pokušaja. Pokušajte za minut.",
   "layoutSettings": "Pregled i meni",
   "overviewBlocks": "Blokovi pregleda",
   "overviewMetrics": "Glavni pokazatelji",

@@ -1,4 +1,10 @@
 export default {
+  "ssoSignIn": "{provider} से साइन इन करें",
+  "ssoDenied": "साइन इन रद्द किया गया या अनुमति नहीं मिली।",
+  "ssoInvalid": "साइन इन सत्यापित नहीं हुआ। फिर प्रयास करें।",
+  "ssoUsername": "SSO प्रोफ़ाइल में मान्य Grid Engine उपयोगकर्ता नाम नहीं है।",
+  "ssoUnavailable": "SSO अभी उपलब्ध नहीं है।",
+  "ssoRate": "बहुत अधिक प्रयास। एक मिनट बाद फिर प्रयास करें।",
   "layoutSettings": "अवलोकन और मेन्यू",
   "overviewBlocks": "अवलोकन के खंड",
   "overviewMetrics": "मुख्य संकेतक",

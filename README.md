@@ -2,7 +2,7 @@
 
 [Документация на русском](docs/ru/README.md)
 
-A web interface for Grid Engine users with OpenLDAP sign-in.
+A web interface for Grid Engine users with OpenLDAP and [OpenID Connect sign-in](docs/en/oidc.md).
 
 - **Jobs** shows the signed-in user's active jobs and completed job history with search, filters, and execution details.
 - **Queues** shows used and configured slots, as well as slot utilization, for each cluster queue.
@@ -179,7 +179,7 @@ nix --extra-experimental-features 'nix-command flakes' build path:.
 
 The binaries are available in `result/bin/`. If your Nix configuration already enables `nix-command` and `flakes`, run `nix build path:.`. The `path:.` form also works before newly added flake files are tracked by Git.
 
-In the first terminal, configure LDAP and `SGE_ROOT`, then start the backend. [Startup configuration](docs/en/configuration.md)
+In the first terminal, configure authentication and `SGE_ROOT`, then start the backend. [Startup configuration](docs/en/configuration.md)
 
 ```sh
 BIN_DIR=./bin
@@ -230,7 +230,7 @@ AGEUI_TEST_CHROME=/path/to/chromium go test -tags=browser ./frontend
 
 ## Logs
 
-The frontend and backend write newline-delimited JSON logs to stdout. The `component` field identifies the process. HTTP request logs include the method, path, status, response size in bytes, and duration in milliseconds. Responses with status 5xx are logged at `ERROR`. Copy the `X-Request-ID` response header to find the same request in frontend and backend logs. The backend logs sign-in outcomes, and the frontend logs API proxy failures. Backend request logs include `username` for a valid session or a successful sign-in. The value comes from the session or verified LDAP identity. Logs omit passwords, request bodies, cookies, and URL query strings.
+The frontend and backend write newline-delimited JSON logs to stdout. The `component` field identifies the process. HTTP request logs include the method, path, status, response size in bytes, and duration in milliseconds. Responses with status 5xx are logged at `ERROR`. Copy the `X-Request-ID` response header to find the same request in frontend and backend logs. The backend logs sign-in outcomes, and the frontend logs API proxy failures. Backend request logs include `username` for a valid session or a successful sign-in. The value comes from the session or verified LDAP or OIDC identity. Logs omit passwords, request bodies, cookies, and URL query strings.
 
 Set `AGEUI_LOG_LEVEL=DEBUG` or pass `--log-level=DEBUG` to see successful Grid Engine refreshes and their timings in the backend log. The default level is `INFO`.
 

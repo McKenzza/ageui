@@ -87,6 +87,9 @@ func (h *haCluster) expireSessions(ctx context.Context) {
 		if err == nil {
 			_, err = workerExec(cleanup, h.db, "DELETE FROM ageui_ha_limit WHERE cluster=$1 AND expires<=now()", h.cluster)
 		}
+		if err == nil {
+			_, err = workerExec(cleanup, h.db, "DELETE FROM ageui_ha_oidc WHERE cluster=$1 AND expires<=now()", h.cluster)
+		}
 		cancel()
 		if err != nil && ctx.Err() == nil {
 			slog.Warn("ha_session_cleanup_failed")

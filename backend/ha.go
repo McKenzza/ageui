@@ -68,6 +68,8 @@ func (a *application) openStores(ctx context.Context, cfg backendConfig) error {
 			`CREATE TABLE IF NOT EXISTS ageui_ha_cluster(cluster TEXT PRIMARY KEY,epoch BIGINT NOT NULL DEFAULT 0,archive TEXT NOT NULL)`,
 			`CREATE TABLE IF NOT EXISTS ageui_ha_snapshot(cluster TEXT PRIMARY KEY,revision BIGINT NOT NULL,payload BYTEA NOT NULL,updated TIMESTAMPTZ NOT NULL)`,
 			`CREATE TABLE IF NOT EXISTS ageui_ha_limit(cluster TEXT NOT NULL,scope TEXT NOT NULL,digest BYTEA NOT NULL,used BIGINT NOT NULL,expires TIMESTAMPTZ NOT NULL,PRIMARY KEY(cluster,scope,digest))`,
+			`CREATE TABLE IF NOT EXISTS ageui_ha_oidc(cluster TEXT NOT NULL,digest BYTEA NOT NULL,expires TIMESTAMPTZ NOT NULL,PRIMARY KEY(cluster,digest))`,
+			`CREATE INDEX IF NOT EXISTS ageui_ha_oidc_expiry ON ageui_ha_oidc(cluster,expires)`,
 			`CREATE TABLE IF NOT EXISTS ageui_ha_session(cluster TEXT NOT NULL,digest BYTEA NOT NULL,username TEXT NOT NULL,expires TIMESTAMPTZ NOT NULL,PRIMARY KEY(cluster,digest))`,
 			`CREATE INDEX IF NOT EXISTS ageui_ha_expiry ON ageui_ha_session(cluster,expires)`,
 		} {

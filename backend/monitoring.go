@@ -21,6 +21,8 @@ type backendMetrics struct {
 	*monitoring.Metrics
 	dbReady                                        atomic.Bool
 	auth, ldapErrors                               *prometheus.CounterVec
+	oidcLogin                                      *prometheus.CounterVec
+	oidcDuration                                   prometheus.Histogram
 	logout, changes, elections, syncErrors, fenced prometheus.Counter
 	ldapActive, sessions, epoch, revision, size    prometheus.Gauge
 	ldapDuration, syncDuration                     prometheus.Histogram
@@ -53,6 +55,8 @@ func (a *application) initMonitoring(cfg backendConfig) *backendMetrics {
 	}
 	m.initCluster(f, a.historyArchive != nil, a.shares != nil)
 	m.auth = f.NewCounterVec(prometheus.CounterOpts{Name: "ageui_auth_attempts_total", Help: "Login attempts by outcome."}, []string{"result"})
+	m.oidcLogin = f.NewCounterVec(prometheus.CounterOpts{Name: "ageui_oidc_login_total", Help: "OIDC login outcomes."}, []string{"result"})
+	m.oidcDuration = hist("oidc_callback_duration_seconds", "Time spent processing OIDC responses and failed starts.")
 	m.logout = counter("auth_logout_total", "Completed logout requests.")
 	m.sessions = gauge("auth_sessions_active", "Unexpired sessions. HA replicas report the same cluster total.")
 	m.ldapErrors = f.NewCounterVec(prometheus.CounterOpts{Name: "ageui_ldap_errors_total", Help: "Directory failures by category."}, []string{"reason"})

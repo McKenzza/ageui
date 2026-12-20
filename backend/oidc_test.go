@@ -1,0 +1,281 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"database/sql"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"flag"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	jose "github.com/go-jose/go-jose/v4"
+	"golang.org/x/oauth2"
+)
+
+func TestOIDCConfig(t *testing.T) {
+	t.Setenv("AGEUI_AUTH_MODE", "oidc")
+	t.Setenv("AGEUI_ACCESS_URL", "https://ui.example.org")
+	t.Setenv("AGEUI_OIDC_ISSUER", "https://id.example.org/realms/grid")
+	t.Setenv("AGEUI_OIDC_CLIENT_ID", "ageui")
+	t.Setenv("AGEUI_OIDC_CLIENT_SECRET_FILE", "/missing")
+	t.Setenv("AGEUI_OIDC_AUTO_REDIRECT", "true")
+	parse := func(args ...string) (backendConfig, error) {
+		return parseBackendConfig(flag.NewFlagSet("backend", flag.ContinueOnError), args)
+	}
+	cfg, err := parse()
+	if err != nil || !cfg.oidc.auto || cfg.oidc.claim != "preferred_username" {
+		t.Fatal(err)
+	}
+	if _, err := newOIDCLogin(cfg.oidc, cfg.accessURL); err == nil {
+		t.Fatal("missing secret")
+	}
+	for _, arg := range []string{"--auth-mode=invalid", "--auth-mode=both", "--oidc-issuer=http://issuer", "--oidc-issuer=https://issuer/?a=b", "--access-url=http://ui", "--oidc-scopes=profile", "--oidc-client-id="} {
+		if _, err := parse(arg); err == nil {
+			t.Fatal(arg)
+		}
+	}
+	if _, err := parse("--auth-mode=both", "--oidc-auto-redirect=false"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Keep the signed-token tests runnable in builders that prohibit loopback sockets.
+type oidcTestTransport struct{ handler http.Handler }
+
+func (t oidcTestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Body != nil {
+		defer req.Body.Close()
+	}
+	w := httptest.NewRecorder()
+	t.handler.ServeHTTP(w, req)
+	return w.Result(), nil
+}
+
+func TestOIDCLogin(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: key}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const origin = "https://ageui.example.org"
+	var issuer string
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]string{"issuer": issuer, "authorization_endpoint": issuer + "/auth", "token_endpoint": issuer + "/token", "jwks_uri": issuer + "/keys"})
+	})
+	mux.HandleFunc("GET /keys", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, Use: "sig", Algorithm: "RS256"}}})
+	})
+	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
+		client, secret, _ := r.BasicAuth()
+		parts := strings.Split(r.FormValue("code"), ".")
+		if client != "ageui" || secret != "test-secret" || len(parts) != 3 || parts[1] != oauth2.S256ChallengeFromVerifier(r.FormValue("code_verifier")) || r.FormValue("redirect_uri") != origin+oidcCallback {
+			http.Error(w, "invalid exchange", 400)
+			return
+		}
+		now := time.Now()
+		claims := map[string]any{"iss": issuer, "aud": "ageui", "sub": "subject", "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(), "nonce": parts[2], "sge_uid": "alice", "preferred_username": "other"}
+		switch parts[0] {
+		case "hash":
+			claims["at_hash"] = "wrong"
+		case "wrongnonce":
+			claims["nonce"] = "wrong"
+		case "issuer":
+			claims["iss"] = "https://example.net"
+		case "audience":
+			claims["aud"] = "other"
+		case "expired":
+			claims["exp"] = now.Add(-time.Hour).Unix()
+		case "missing":
+			delete(claims, "sge_uid")
+		case "badname":
+			claims["sge_uid"] = "bob@example.org"
+		case "azp":
+			claims["azp"] = "other"
+		}
+		payload, _ := json.Marshal(claims)
+		obj, err := signer.Sign(payload)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		token, _ := obj.CompactSerialize()
+		if parts[0] == "signature" {
+			token = strings.Split(token, ".")[0] + "." + strings.Split(token, ".")[1] + ".AA"
+		}
+		writeJSON(w, 200, map[string]string{"id_token": token, "access_token": "unused", "token_type": "Bearer"})
+	})
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil && !errors.Is(err, os.ErrPermission) {
+		t.Fatal(err)
+	}
+	issuer = "https://issuer.example.org"
+	dir := t.TempDir()
+	cfg := oidcConfig{mode: "oidc", issuer: issuer, secretFile: dir + "/secret", caFile: dir + "/ca.pem", clientID: "ageui", claim: "sge_uid", scopes: "openid profile", name: "Test"}
+	if err = os.WriteFile(cfg.secretFile, []byte("test-secret\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if listener != nil {
+		server := &httptest.Server{Listener: listener, Config: &http.Server{Handler: mux}}
+		server.StartTLS()
+		defer server.Close()
+		issuer = server.URL
+		cfg.issuer = issuer
+		if err = os.WriteFile(cfg.caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0600); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		cfg.caFile = ""
+	}
+	replica := func() *application {
+		s, err := newOIDCLogin(cfg, origin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if listener == nil {
+			s.client.Transport = oidcTestTransport{mux}
+		}
+		return &application{origin: origin, secure: true, sso: s, sessionTTL: time.Hour}
+	}
+	app := replica()
+	get := func(a *application, path string, cookies ...*http.Cookie) *http.Response {
+		req := httptest.NewRequest("GET", origin+path, nil)
+		for _, c := range cookies {
+			req.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, req)
+		return w.Result()
+	}
+	start := func(a *application, code string) (string, *http.Cookie) {
+		res := get(a, "/api/auth/oidc/login")
+		loc, err := res.Location()
+		if err != nil || !strings.HasPrefix(loc.String(), issuer+"/auth?") || len(res.Cookies()) != 1 {
+			t.Fatalf("login: %v %v", loc, err)
+		}
+		q := loc.Query()
+		if q.Get("code_challenge_method") != "S256" || q.Get("nonce") == "" || q.Get("scope") != "openid profile" || q.Get("state") == "" {
+			t.Fatal("authorization request")
+		}
+		c := res.Cookies()[0]
+		if !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.Name != flowCookie {
+			t.Fatal("flow cookie")
+		}
+		return oidcCallback + "?state=" + q.Get("state") + "&code=" + code + "." + q.Get("code_challenge") + "." + q.Get("nonce"), c
+	}
+	post := func(a *application) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", origin+"/api/login", strings.NewReader("username=alice&password=test"))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Origin", origin)
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		return w
+	}
+	if post(app).Code != 403 {
+		t.Fatal("password enabled")
+	}
+	for _, tc := range []struct{ code, result string }{{"hash", "invalid_token"}, {"wrongnonce", "invalid_token"}, {"issuer", "invalid_token"}, {"audience", "invalid_token"}, {"expired", "invalid_token"}, {"signature", "invalid_token"}, {"azp", "invalid_token"}, {"missing", "invalid_username"}, {"badname", "invalid_username"}, {"ok", "success"}} {
+		path, c := start(app, tc.code)
+		if get(app, path).Header.Get("Location") != "/login?sso=invalid_state" {
+			t.Fatal("missing cookie")
+		}
+		if get(app, path+"&state=other", c).Header.Get("Location") != "/login?sso=invalid_state" {
+			t.Fatal("duplicate state")
+		}
+		old := app.cookie("old", 0)
+		app.sessions.start("old", "bob", time.Now().Add(time.Hour))
+		res := get(app, path, c, old)
+		if res.Header.Get("Location") != "/login?sso="+tc.result {
+			t.Fatalf("%s: %v", tc.code, res.Header.Get("Location"))
+		}
+		if tc.result == "success" {
+			if len(res.Cookies()) != 2 {
+				t.Fatal("session missing")
+			}
+			session := res.Cookies()[1]
+			if owner, ok := app.sessions.owner(session.Value); !ok || owner != "alice" || session.Name != cookieName || session.MaxAge != 0 {
+				t.Fatal("invalid owner or cookie")
+			}
+			if _, ok := app.sessions.owner("old"); ok {
+				t.Fatal("old session active")
+			}
+		} else if len(res.Cookies()) != 1 {
+			t.Fatal("unexpected session")
+		}
+		if get(app, path, c).Header.Get("Location") != "/login?sso=invalid_state" {
+			t.Fatal("replay")
+		}
+	}
+	path, c := start(app, "ok")
+	if get(app, path+"&error=access_denied", c).Header.Get("Location") != "/login?sso=denied" {
+		t.Fatal("cancellation")
+	}
+	limited := replica()
+	limited.limits = newAPILimits(defaultAPIConfig(), nil)
+	limited.logins.config = defaultLoginConfig()
+	limited.logins.config.perIP = 1
+	start(limited, "ok")
+	if get(limited, "/api/auth/oidc/login").Header.Get("Location") != "/login?sso=rate_limited" {
+		t.Fatal("OIDC rate limit")
+	}
+	path, c = start(app, "ok")
+	for digest := range app.sso.pending {
+		app.sso.pending[digest] = time.Now().Add(-time.Minute)
+	}
+	if get(app, path, c).Header.Get("Location") != "/login?sso=invalid_state" {
+		t.Fatal("expired state")
+	}
+	t.Run("HA", func(t *testing.T) {
+		dsn := os.Getenv("AGEUI_TEST_HA_DSN")
+		if dsn == "" {
+			t.Skip("requires disposable PostgreSQL")
+		}
+		db, err := sql.Open("postgres", dsn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		db.SetMaxOpenConns(1)
+		if _, err = db.Exec("CREATE TEMP TABLE ageui_ha_oidc(cluster text,digest bytea,expires timestamptz); CREATE TEMP TABLE ageui_ha_session(cluster text,digest bytea,username text,expires timestamptz)"); err != nil {
+			t.Fatal(err)
+		}
+		a, b := replica(), replica()
+		for _, r := range []*application{a, b} {
+			r.ha = &haCluster{db: db, cluster: "test"}
+			r.ha.markSynced()
+		}
+		path, c := start(a, "ok")
+		res := get(b, path, c)
+		if len(res.Cookies()) != 2 {
+			t.Fatalf("HA callback: %s", res.Header.Get("Location"))
+		}
+		if owner, ok, err := a.lookupSession(context.Background(), res.Cookies()[1].Value); err != nil || !ok || owner != "alice" {
+			t.Fatal("HA session")
+		}
+		if get(a, path, c).Header.Get("Location") != "/login?sso=invalid_state" {
+			t.Fatal("HA replay")
+		}
+	})
+	cfg.mode = "both"
+	cfg.issuer = issuer + "/offline"
+	both := replica()
+	both.authenticate = func(user, password string) (bool, error) { return true, nil }
+	if res := get(both, "/api/auth/oidc/login"); res.Header.Get("Location") != "/login?sso=unavailable" {
+		t.Fatal("discovery error")
+	}
+	if res := post(both); res.Code != 204 {
+		t.Fatal(res.Code)
+	}
+}

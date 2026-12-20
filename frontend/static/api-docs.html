@@ -228,6 +228,18 @@
       </section>
       <section class="api-group" aria-labelledby="group-session">
         <h2 id="group-session">session <span>Authentication</span></h2>
+        <details class="operation" data-method="GET">
+          <summary><span class="verb">GET</span> <code>/api/auth/config</code> <span class="description">Read sign-in options</span></summary>
+          <div class="operation-body"><p>Returns mode, provider label, autoRedirect and signedIn. No credentials are required.</p></div>
+        </details>
+        <details class="operation" data-method="GET">
+          <summary><span class="verb">GET</span> <code>/api/auth/oidc/login</code> <span class="description">Start SSO</span></summary>
+          <div class="operation-body"><p>Open in a browser to start Authorization Code Flow with PKCE. The browser follows a redirect to the provider.</p></div>
+        </details>
+        <details class="operation" data-method="GET">
+          <summary><span class="verb">GET</span> <code>/api/auth/oidc/callback</code> <span class="description">Complete SSO</span></summary>
+          <div class="operation-body"><p>The provider returns a code and state. A successful response rotates the AgeUI session and redirects to the sign-in page.</p></div>
+        </details>
         <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/api/login</code> <span class="description">Sign in with LDAP</span></summary>
           <div class="operation-body">
@@ -237,7 +249,7 @@
         <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/api/logout</code> <span class="description">Sign out</span></summary>
           <div class="operation-body">
-            <p>Ends the session and clears its cookie. Returns <code>204</code>.</p>
+            <p>Ends the local AgeUI session and clears its cookie. The provider session stays active. Returns <code>204</code>.</p>
           </div>
         </details>
       </section>
@@ -265,7 +277,7 @@
     </div>
     <section class="panel api-docs-section" aria-labelledby="authentication">
       <h2 id="authentication">Authentication</h2>
-      <p>Send LDAP credentials as form fields to <code>POST /api/login</code>. Use the session cookie returned by the server for subsequent requests. For <code>POST</code> and <code>DELETE</code> requests, set the <code>Origin</code> header to the public AgeUI origin configured with <code>--access-url</code> or <code>AGEUI_ACCESS_URL</code>.</p>
+      <p>Use <code>GET /api/auth/config</code> to discover available modes. For SSO, open <code>/api/auth/oidc/login</code> in a browser. In ldap or both mode, send LDAP credentials as form fields to <code>POST /api/login</code>. Use the session cookie returned by the server for subsequent requests. For <code>POST</code> and <code>DELETE</code> requests, set the <code>Origin</code> header to the public AgeUI origin configured with <code>--access-url</code> or <code>AGEUI_ACCESS_URL</code>.</p>
       <p>API throttling or exhausted history capacity returns 429 api_rate_limited with Retry-After in seconds. History and report timeouts return 504 history_timeout.</p>
       <p>The jobs endpoints return only jobs owned by the LDAP user in that session.</p>
     </section>

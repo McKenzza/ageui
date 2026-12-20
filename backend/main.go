@@ -32,6 +32,7 @@ const (
 )
 
 type application struct {
+	sso             *oidcLogin
 	clusterID       string
 	monitor         *backendMetrics
 	ha              *haCluster
@@ -124,6 +125,9 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		logging.SetAuthenticatedUser(r.Context(), owner)
 	}
 
+	if r.Method == http.MethodGet && a.authRoute(w, r, token, signedIn) {
+		return
+	}
 	manualRefresh := r.Method == http.MethodPost && r.URL.Path == "/api/jobs/refresh"
 	historyImport := r.Method == http.MethodGet && r.URL.Path == "/api/jobs/history/import"
 	historyReport := r.Method == http.MethodGet && r.URL.Path == "/api/jobs/history/report"
@@ -305,6 +309,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
+		if a.sso != nil && a.sso.cfg.mode == "oidc" {
+			writeError(w, 403, "forbidden", "Вход по паролю отключён.")
+			return
+		}
 		a.signIn(w, r, token)
 	default:
 		writeError(w, http.StatusNotFound, "not_found", "Маршрут не найден.")
@@ -367,17 +375,26 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 		return
 	}
 
+	if !a.issueSession(w, r, oldToken, user[0], remember) {
+		return
+	}
+	a.monitor.login("success")
+	a.limits.securityLog(r).InfoContext(r.Context(), "ldap_login", "result", "success")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *application) issueSession(w http.ResponseWriter, r *http.Request, oldToken, owner string, remember bool) bool {
 	var raw [32]byte
 	if _, err := rand.Read(raw[:]); err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "Внутренняя ошибка сервера.")
-		return
+		return false
 	}
 	token := base64.RawURLEncoding.EncodeToString(raw[:])
 
 	expiresAt := time.Now().Add(a.sessionTTL)
-	if err := a.rotateSession(r.Context(), oldToken, token, user[0], expiresAt); err != nil {
+	if err := a.rotateSession(r.Context(), oldToken, token, owner, expiresAt); err != nil {
 		haUnavailable(w)
-		return
+		return false
 	}
 	cookie := a.cookie(token, 0)
 	if remember {
@@ -385,10 +402,8 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 		cookie.Expires = expiresAt.UTC()
 	}
 	http.SetCookie(w, cookie)
-	logging.SetAuthenticatedUser(r.Context(), user[0])
-	a.monitor.login("success")
-	a.limits.securityLog(r).InfoContext(r.Context(), "ldap_login", "result", "success")
-	w.WriteHeader(http.StatusNoContent)
+	logging.SetAuthenticatedUser(r.Context(), owner)
+	return true
 }
 
 func main() {
@@ -405,14 +420,23 @@ func main() {
 	}
 	logger := logging.New("backend", cfg.logLevel)
 	slog.SetDefault(logger)
-	directory, err := newDirectory(cfg.ldapURI, cfg.ldapUserDN, cfg.ldapCAFile, cfg.useTLS)
-	if err != nil {
-		logger.Error("ldap_config_invalid", "error", err)
-		os.Exit(1)
+	var authenticate func(string, string) (bool, error)
+	if cfg.oidc.mode != "oidc" {
+		directory, err := newDirectory(cfg.ldapURI, cfg.ldapUserDN, cfg.ldapCAFile, cfg.useTLS)
+		if err != nil {
+			logger.Error("ldap_config_invalid", "error", err)
+			os.Exit(1)
+		}
+		authenticate = directory.authenticate
 	}
 	origin, secure, err := weborigin.Parse(cfg.accessURL)
 	if err != nil {
 		logger.Error("origin_config_invalid", "error", err)
+		os.Exit(1)
+	}
+	sso, err := newOIDCLogin(cfg.oidc, origin)
+	if err != nil {
+		logger.Error("oidc_config_invalid", "error", err)
 		os.Exit(1)
 	}
 	ctx := context.Background()
@@ -448,7 +472,7 @@ func main() {
 		cache.stale = true
 	}
 	app := &application{clusterID: cfg.metrics.clusterID, limits: newAPILimits(cfg.api, cfg.login.proxies),
-		logins: loginLimiter{config: cfg.login}, authenticate: directory.authenticate, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails,
+		logins: loginLimiter{config: cfg.login}, authenticate: authenticate, sso: sso, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails,
 		liveJobs: engine.jobsFor, changeJob: engine.changeJob, queues: queues, queueCatalogOK: queueCatalogOK, nodes: nodes,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL, nodeExtraComplexes: cfg.nodeExtraComplexes}
 	if cfg.haEnabled {
