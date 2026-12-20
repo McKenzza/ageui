@@ -1,4 +1,9 @@
 export default {
+  "activeProblems": "Problemas activos",
+  "recentEvents": "Eventos recientes",
+  "noActiveProblems": "No se detectaron problemas activos.",
+  "noRecentEvents": "Aún no hay eventos.",
+  "collapseProblems": "Mostrar menos",
   "completedToday": "Finalizadas hoy",
   "clusterLoad": "Carga del clúster",
   "overviewTab": "Resumen",

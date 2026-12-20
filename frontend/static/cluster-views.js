@@ -391,6 +391,11 @@ async function fetchCatalog(panel) {
 }
 
 const overviewRefresh = overview.querySelector("#overview-refresh");
+export function overviewSnapshots() {
+  return { nodes: queueNodeSnapshot(), queues: queueSummary, loading: overviewRefresh.disabled,
+    queueFailed: catalogs.get(queuesPanel) === "catalogUnavailable" };
+}
+
 function updateOverview() {
   if (overview.hidden) return;
   const nodes = queueNodeSnapshot();
@@ -401,6 +406,7 @@ function updateOverview() {
   const nodeStatus = catalogs.get(nodesPanel) === "catalogUnavailable" && nodes?.updated_at
     ? t("nodeSnapshotStale", { time: formatTime(nodes.updated_at) })
     : catalogStatus(nodesPanel);
+  overview.dispatchEvent(new Event("snapshotsupdated"));
   renderOverview(nodes, queues, nodeStatus,
     catalogStatus(queuesPanel) || (queues ? t("queueUsageUnavailable") : ""));
 }

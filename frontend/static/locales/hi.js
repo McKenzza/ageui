@@ -1,4 +1,9 @@
 export default {
+  "activeProblems": "सक्रिय समस्याएँ",
+  "recentEvents": "हाल की घटनाएँ",
+  "noActiveProblems": "कोई सक्रिय समस्या नहीं मिली।",
+  "noRecentEvents": "अभी कोई घटना नहीं है।",
+  "collapseProblems": "कम दिखाएँ",
   "completedToday": "आज पूर्ण हुए",
   "clusterLoad": "क्लस्टर लोड",
   "overviewTab": "अवलोकन",

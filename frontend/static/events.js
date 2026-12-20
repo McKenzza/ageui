@@ -10,6 +10,7 @@ import { dateKey, calendarField, mountDateRangeCalendar } from "./date-range-cal
 import { t } from "./i18n.js";
 
 const panel = document.querySelector("#events-view");
+const overview = document.querySelector("#overview-view");
 const grouping = document.querySelector("#events-group");
 const scopeButton = document.querySelector("#events-node-selection");
 let nodeScope;
@@ -120,8 +121,7 @@ const indicators = {
   recovery: ["icon-check-circle", "eventRecovery"],
 };
 
-export function eventLabel(event) {
-  const level = eventLevel(event);
+export function eventIndicator(level) {
   const [iconClass, key] = indicators[level];
   const icon = document.createElement("span");
   icon.className = "event-indicator semantic-icon " + iconClass;
@@ -129,7 +129,11 @@ export function eventLabel(event) {
   icon.setAttribute("role", "img");
   icon.setAttribute("aria-label", t(key));
   attachTooltip(icon);
-  return [icon, eventMessage(event)];
+  return icon;
+}
+
+export function eventLabel(event) {
+  return [eventIndicator(eventLevel(event)), eventMessage(event)];
 }
 
 function eventMessage(event) {
@@ -142,7 +146,7 @@ function eventKey(event) {
   return JSON.stringify([event.at, event.object, event.kind]);
 }
 
-function* eventRows(visible, grouped, typeFilter, problems) {
+export function* eventRows(visible, grouped, typeFilter, problems) {
   const { changes: capacityChanges, folded } = queueChangesByNode(visible);
   const groups = grouped ? groupRecoveries(visible) : new Map();
   for (const chain of groups.values()) {
@@ -287,32 +291,41 @@ function renderEvents() {
   feed.replaceChildren(content);
 }
 
+let loaded = false;
+export function overviewFeed() {
+  return { events, statusKey, loaded };
+}
+
 export async function loadEvents() {
-  if (loading || panel.hidden || document.hidden) return;
+  if (loading || (panel.hidden && overview.hidden) || document.hidden) return;
   loading = true;
   try {
     const response = await fetch("/api/events", { signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Events request failed");
     events = await response.json();
+    loaded = true;
     statusKey = "";
   } catch {
     statusKey = "eventsLoadFailed";
   } finally {
     loading = false;
-    renderEvents();
+    if (!panel.hidden) renderEvents();
+    if (!overview.hidden) overview.dispatchEvent(new Event("feedupdated"));
   }
 }
 
 function updateRefresh() {
   clearInterval(refreshTimer);
   if (panel.hidden || document.hidden) lifetime?.abort();
-  if (!panel.hidden && !document.hidden) {
+  if ((!panel.hidden || !overview.hidden) && !document.hidden) {
     void loadEvents();
     refreshTimer = setInterval(loadEvents, 30000);
   }
 }
 
-new MutationObserver(updateRefresh).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+const visibility = new MutationObserver(updateRefresh);
+for (const view of [panel, overview]) visibility.observe(view, { attributeFilter: ["hidden"] });
+document.querySelector("#overview-refresh").addEventListener("click", loadEvents);
 document.addEventListener("visibilitychange", updateRefresh);
 document.addEventListener("languagechange", renderEvents);
 document.addEventListener("themechange", renderEvents);
@@ -426,3 +439,12 @@ export function openSearchEvent({ event, target, chain, changes }) {
     details.scrollIntoView({ block: "center" });
   }
 }
+
+document.querySelector("#all-events").addEventListener("click", () => {
+  setScope([]);
+  eventObject.value = eventType.value = "";
+  active.checked = false;
+  grouping.checked = true;
+  eventCalendar.setRange({});
+  document.querySelector('[aria-controls="events-view"]').click();
+});

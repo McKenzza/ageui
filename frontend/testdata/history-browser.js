@@ -67,6 +67,20 @@ window.fetch = async (input, options) => {
       }
       return Response.json({ user: "alice", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
     case "/api/events":
+      if (location.search.endsWith("overview") && !searchParams.has("view")) {
+        feedRequests++;
+        const entry = (kind, object, seconds) => ({ kind, object, source: "qhost",
+          at: new Date(Date.now() - seconds * 1000).toISOString() });
+        return Response.json([
+          entry("node_reachable", "restored.example.org", 5),
+          entry("poll_recovered", "qstat", 10),
+          entry("poll_failed", "qhost", 20),
+          { ...entry("slots_changed", "node1.example.org", 25), before: "12", after: "16" },
+          entry("node_unreachable", "restored.example.org", 30),
+          entry("poll_failed", "qstat", 40),
+          entry("node_unreachable", "node2.example.org", 60),
+        ]);
+      }
       if (!location.search && searchParams.has("view")) {
         const at = new Date((Math.floor(Number(searchParams.get("to")) / 60) * 60 - 120) * 1000).toISOString();
         return Response.json({ events: [
@@ -1100,6 +1114,17 @@ window.addEventListener("load", async () => {
         get("#overview-queues-status").classList.contains("overview-stale"), "missing coverage or stale status");
       assert(get("#overview-view").scrollWidth <= innerWidth && card("cpu").offsetTop === card("nodes").offsetTop &&
         (card("ram").offsetTop > card("cpu").offsetTop) === mobile, "incorrect overview grid");
+      const problems = get("#overview-problems");
+      const recent = get("#overview-recent");
+      await waitFor(() => recent.childElementCount === 5 && problems.textContent.includes("qhost"),
+        "overview activity missing");
+      assert(!problems.textContent.includes("restored") && !problems.textContent.includes("qstat") &&
+        !problems.textContent.includes("unreachable") && problems.textContent.includes("SWAP 95%") &&
+        problems.textContent.includes("LA 80") && problems.textContent.includes("node2") &&
+        recent.textContent.includes("12 → 16") && !recent.textContent.includes(".example.org"),
+        "recovery, snapshot diagnostics or short name mismatch: " + problems.textContent);
+      assert(recent.scrollWidth <= recent.clientWidth && problems.scrollWidth <= problems.clientWidth,
+        "overview activity overflow");
       const loadChart = () => window.Chart.getChart(get("#cluster-plot canvas"));
       await waitFor(loadChart, "cluster load missing");
       const graph = loadChart();
@@ -1152,6 +1177,7 @@ window.addEventListener("load", async () => {
       assert(card("nodes").querySelector("strong").textContent === "3", "catalog filter leaked into overview");
       const originalFetch = window.fetch;
       window.fetch = async (input, options) => {
+        if (input === "/api/events") return new Response(null, {status:503});
         if (String(input).includes("pagination=count")) return new Response(null, {status:503});
         if (input === "/api/nodes/status") return new Response(null, {status:503});
         if (String(input).startsWith("/api/queues/usage")) return Response.json({
@@ -1162,6 +1188,8 @@ window.addEventListener("load", async () => {
       };
       refresh.click();
       await waitFor(() => !refresh.disabled, "overview refresh stuck");
+      await waitFor(() => get("#recent-note").textContent.includes("Could not load") &&
+        !problems.textContent.includes("qhost"), "stale feed shown as live problems");
       assert(get("#overview-today strong").textContent === "—" && !get("#overview-today-note").hidden &&
         pendingJobs.querySelector("strong").textContent === "3", "history failure affected active jobs or showed zero");
       assert(card("cpu").querySelector("strong").textContent === "20.8%" &&
@@ -1172,6 +1200,23 @@ window.addEventListener("load", async () => {
       await waitFor(() => !refresh.disabled && !get("#overview-nodes-status").classList.contains("overview-stale"),
         "stale state not cleared on recovery");
       await waitFor(() => get("#overview-today strong").textContent === "123", "count did not recover");
+      await waitFor(() => !get("#recent-note").textContent && problems.textContent.includes("qhost"),
+        "event feed did not recover");
+      [...problems.children].find(button => button.textContent.includes("SWAP")).click();
+      assert(get("#node-details").open, "metric problem did not open node");
+      get("#node-details").close();
+      [...problems.children].find(button => button.textContent.includes("qhost")).click();
+      assert(!get("#events-view").hidden && get("#events-feed details[open]") &&
+        get("#events-object").value === "qhost", "problem did not open incident");
+      tab.click();
+      recent.firstElementChild.click();
+      assert(get("#events-object").value === "restored.example.org" &&
+        get("#events-feed details[open]"), "recent event shortcut failed");
+      tab.click();
+      get("#all-events").click();
+      assert(!get("#events-view").hidden && !get("#events-object").value && !get("#events-active").checked,
+        "all events shortcut retained filters");
+      tab.click();
       pendingJobs.click();
       assert(!get("#my-jobs-view").hidden && !get("#active-jobs-view").hidden &&
         get('[data-job-status="pending"]').getAttribute("aria-pressed") === "true" &&

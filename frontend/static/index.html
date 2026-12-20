@@ -11,6 +11,7 @@
   <script type="module" src="/history.js"></script>
   <script type="module" src="/cluster-views.js"></script>
   <script type="module" src="/events.js"></script>
+  <script type="module" src="/overview-events.js"></script>
   <script type="module" src="/global-search.js"></script>
 </head>
 <body class="jobs-page">
@@ -133,6 +134,25 @@
             <canvas role="img" aria-labelledby="cluster-load-heading"></canvas>
             <div id="cluster-events"></div>
           </div>
+        </section>
+      </div>
+      <div class="overview-activity">
+        <section class="panel" aria-labelledby="problems-heading">
+          <div class="activity-header">
+            <h2 id="problems-heading" data-i18n="activeProblems">Active problems</h2>
+            <strong id="problem-count"></strong>
+          </div>
+          <p id="problems-note" role="status"></p>
+          <div id="overview-problems"></div>
+          <button type="button" class="settings-action" id="more-problems" aria-controls="overview-problems" hidden></button>
+        </section>
+        <section class="panel" aria-labelledby="recent-heading">
+          <div class="activity-header">
+            <h2 id="recent-heading" data-i18n="recentEvents">Recent events</h2>
+            <button type="button" id="all-events" class="settings-action" data-i18n="eventsAll">All events</button>
+          </div>
+          <p id="recent-note" role="status"></p>
+          <div id="overview-recent"></div>
         </section>
       </div>
     </section>

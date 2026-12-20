@@ -1,4 +1,9 @@
 export default {
+  "activeProblems": "Активные проблемы",
+  "recentEvents": "Последние события",
+  "noActiveProblems": "Активных проблем не обнаружено.",
+  "noRecentEvents": "Событий пока нет.",
+  "collapseProblems": "Свернуть",
   "completedToday": "Завершено сегодня",
   "clusterLoad": "Нагрузка кластера",
   "overviewTab": "Обзор",

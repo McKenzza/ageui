@@ -137,7 +137,7 @@ export function freeSlots(node, queue, stale) {
   return best;
 }
 
-function metric(node, key, queue, stale) {
+export function metric(node, key, queue, stale) {
   switch (key) {
     case "cpu": return node.cpu_percent;
     case "la": return node.load == null || node.load === "" ? undefined : Number(node.load);

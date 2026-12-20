@@ -1,4 +1,9 @@
 export default {
+  "activeProblems": "Active problems",
+  "recentEvents": "Recent events",
+  "noActiveProblems": "No active problems detected.",
+  "noRecentEvents": "No events yet.",
+  "collapseProblems": "Show less",
   "completedToday": "Completed today",
   "clusterLoad": "Cluster load",
   "overviewTab": "Overview",

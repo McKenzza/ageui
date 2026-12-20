@@ -103,6 +103,8 @@ The interface supports English, Russian, Serbian, Hindi, Spanish, and Simplified
 
 The **Cluster load** chart compares CPU, RAM and queue slot usage over the last 24 hours. Select 1, 6 or 24 hours, 7 or 30 days. Click legend labels to hide lines, toggle event markers or drag to zoom. Gaps mean no measurements were available. The chart refreshes about every five minutes while visible unless zoomed in.
 
+**Active problems** checks current node and queue states, load average against logical processor count, and CPU, RAM and swap against your red threshold. It also checks stale snapshots and unresolved collection or import failures. Click a problem to open the incident or the affected resource. **Recent events** shows five grouped entries. The overview and Events share the same feed of up to 500 records, refreshed every 30 seconds while visible.
+
 On phones, the bottom bar opens Overview, Jobs, Queues, Nodes and **More**. Open **More** for Events, Reports, Settings, the API reference and the changelog. Search and profile settings are also available in the header.
 
 [Architecture and deployment options](docs/en/architecture.md) · [Single server](docs/architecture/01-single.svg) · [Local history](docs/architecture/02-local-history.svg) · [Two replicas](docs/architecture/03-ha-pairs.svg) · [Independent scaling](docs/architecture/04-scale.svg)

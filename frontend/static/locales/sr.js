@@ -1,4 +1,9 @@
 export default {
+  "activeProblems": "Aktivni problemi",
+  "recentEvents": "Nedavni događaji",
+  "noActiveProblems": "Nema aktivnih problema.",
+  "noRecentEvents": "Još nema događaja.",
+  "collapseProblems": "Prikaži manje",
   "completedToday": "Završeno danas",
   "clusterLoad": "Opterećenje klastera",
   "overviewTab": "Pregled",

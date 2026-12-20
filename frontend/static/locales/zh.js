@@ -1,4 +1,9 @@
 export default {
+  "activeProblems": "当前问题",
+  "recentEvents": "最近事件",
+  "noActiveProblems": "未检测到当前问题。",
+  "noRecentEvents": "暂无事件。",
+  "collapseProblems": "收起",
   "completedToday": "今日已完成",
   "clusterLoad": "集群负载",
   "overviewTab": "概览",
