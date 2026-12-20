@@ -75,6 +75,22 @@ func TestProfileAPI(t *testing.T) {
 				request("POST", "session", localOrigin, form, 400)
 			}
 			app.sessions.start("other", "bob", time.Now().Add(time.Hour))
+			defer func() { _, _ = s.db.Exec("DELETE FROM ageui_layouts WHERE cluster_id=$1", cfg.clusterID) }()
+			for _, layout := range []string{
+				`{"overview":[],"mobile":["jobs"]}`, `{"overview":["load"],"mobile":[]}`,
+				`{"overview":["load","load"],"mobile":["nodes"]}`, `{"overview":["other"],"mobile":["jobs"]}`,
+				`{"overview":["jobs"],"mobile":["jobs","overview","nodes","queues","events"]}`,
+				`{"overview":["recent"],"mobile":["last"]}`, `{"overview":["load"],"mobile":["jobs","jobs"]}`,
+			} {
+				request("POST", "session", localOrigin, "user=alice&layout="+url.QueryEscape(layout), 400)
+			}
+			layout := `{"overview":["summary","recent"],"mobile":["events","reports"]}`
+			form := "user=alice&layout=" + url.QueryEscape(layout)
+			request("POST", "session", localOrigin, form+"&compact=1", 400)
+			request("POST", "session", localOrigin, form, 204)
+			if !strings.Contains(request("GET", "session", "", "", 200), `"layout":`+layout) || strings.Contains(request("GET", "other", "", "", 200), `"layout":`) {
+				t.Fatal("incorrect profile layout")
+			}
 			for _, tab := range []string{"overview", "jobs", "queues", "nodes", "events", "reports", "last"} {
 				request("POST", "session", localOrigin, "user=alice&startTab="+tab, 204)
 				if !strings.Contains(request("GET", "session", "", "", 200), `"startTab":"`+tab+`"`) ||

@@ -73,7 +73,7 @@
           <span class="semantic-icon icon-sync" aria-hidden="true"></span>
         </button>
       </div>
-      <div class="overview-cards">
+      <div class="overview-cards" data-block="summary">
         <button type="button" class="panel overview-card" data-summary="nodes" disabled>
           <span class="overview-label"><span data-i18n="nodesTab"></span><span class="semantic-icon icon-angle-right" aria-hidden="true"></span></span>
           <strong>—</strong>
@@ -108,7 +108,7 @@
         <span id="overview-queues-status"></span>
       </div>
       <div class="overview-details">
-        <section id="overview-jobs" class="panel" aria-labelledby="overview-jobs-heading">
+        <section id="overview-jobs" data-block="jobs" class="panel" aria-labelledby="overview-jobs-heading">
           <h2 id="overview-jobs-heading" data-i18n="jobsHeading">My jobs</h2>
           <div id="overview-active"></div>
           <p id="overview-active-note" hidden></p>
@@ -119,7 +119,7 @@
           <small id="overview-day"></small>
           <p id="overview-today-note" role="status" hidden></p>
         </section>
-        <section id="cluster-load" class="panel" aria-labelledby="cluster-load-heading">
+        <section id="cluster-load" data-block="load" class="panel" aria-labelledby="cluster-load-heading">
           <div class="cluster-load-header">
             <h2 id="cluster-load-heading" data-i18n="clusterLoad">Cluster load</h2>
             <label class="chart-events-option" hidden>
@@ -136,7 +136,7 @@
           </div>
         </section>
       </div>
-      <section id="overview-queues" class="panel" aria-labelledby="queue-load-heading">
+      <section id="overview-queues" data-block="queues" class="panel" aria-labelledby="queue-load-heading">
         <div class="activity-header">
           <h2 id="queue-load-heading" data-i18n="overviewQueueLoad">Queue utilization</h2>
           <button type="button" class="settings-action" id="overview-all-queues">
@@ -147,7 +147,7 @@
         <button type="button" class="settings-action" id="more-queues" aria-controls="queue-load-list" hidden></button>
       </section>
       <div class="overview-activity">
-        <section class="panel" aria-labelledby="problems-heading">
+        <section class="panel" aria-labelledby="problems-heading" data-block="problems">
           <div class="activity-header">
             <h2 id="problems-heading" data-i18n="activeProblems">Active problems</h2>
             <strong id="problem-count"></strong>
@@ -156,7 +156,7 @@
           <div id="overview-problems"></div>
           <button type="button" class="settings-action" id="more-problems" aria-controls="overview-problems" hidden></button>
         </section>
-        <section class="panel" aria-labelledby="recent-heading">
+        <section class="panel" aria-labelledby="recent-heading" data-block="recent">
           <div class="activity-header">
             <h2 id="recent-heading" data-i18n="recentEvents">Recent events</h2>
             <button type="button" id="all-events" class="settings-action" data-i18n="eventsAll">All events</button>
@@ -733,14 +733,6 @@
         <span class="semantic-icon icon-close" aria-hidden="true"></span>
       </button>
     </div>
-    <button type="button" class="settings-option" data-target="events-view">
-      <span class="semantic-icon icon-clock" aria-hidden="true"></span>
-      <span data-i18n="eventsTab">Events</span>
-    </button>
-    <button type="button" class="settings-option" data-target="reports-view">
-      <span class="semantic-icon icon-report" aria-hidden="true"></span>
-      <span data-i18n="reportsTab">Reports</span>
-    </button>
     <hr>
     <button type="button" class="settings-option" data-target="settings">
       <span class="semantic-icon icon-user" aria-hidden="true"></span>
@@ -775,6 +767,13 @@
           <span data-i18n="startTab">Start tab</span>
         </span>
         <span id="current-start-tab"></span>
+      </button>
+      <button class="settings-option" type="button" data-open-panel="layout" aria-controls="layout-panel" aria-expanded="false">
+        <span class="settings-option-label">
+          <span class="semantic-icon icon-overview" aria-hidden="true"></span>
+          <span data-i18n="layoutSettings">Overview and menu</span>
+        </span>
+        <span class="semantic-icon icon-angle-right" aria-hidden="true"></span>
       </button>
       <button class="settings-option" type="button" data-open-panel="interval" aria-controls="interval-panel" aria-expanded="false">
         <span class="settings-option-label">
@@ -885,6 +884,22 @@
       </div>
       <p role="alert" data-i18n="startTabError" hidden>Could not save the start tab.</p>
       <button class="settings-option" type="button" data-start-tab="last" data-i18n="lastTab">Last opened</button>
+    </section>
+    <section id="layout-panel" class="settings-panel settings-submenu" aria-labelledby="layout-heading" hidden>
+      <div class="settings-panel-header">
+        <h2 id="layout-heading" data-i18n="layoutSettings">Overview and menu</h2>
+        <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
+      </div>
+      <form id="profile-layout">
+        <fieldset name="overview"><legend data-i18n="overviewBlocks">Overview blocks</legend></fieldset>
+        <fieldset name="mobile"><legend data-i18n="mobileMenu">Mobile menu</legend></fieldset>
+        <p data-i18n="mobileMenuHint">Choose 1 to 4 tabs. The rest will appear under More.</p>
+        <p role="alert" data-i18n="layoutError" hidden>Could not save overview and menu preferences.</p>
+        <div class="settings-row">
+          <button type="button" class="settings-action" data-i18n="thresholdDefaults">Restore defaults</button>
+          <button type="submit" data-i18n="thresholdApply">Apply</button>
+        </div>
+      </form>
     </section>
     <section id="interval-panel" class="settings-panel settings-submenu" aria-labelledby="interval-heading" hidden>
       <div class="settings-panel-header">

@@ -1,4 +1,10 @@
 export default {
+  "layoutSettings": "Resumen y menú",
+  "overviewBlocks": "Bloques del resumen",
+  "overviewMetrics": "Indicadores principales",
+  "mobileMenu": "Menú móvil",
+  "mobileMenuHint": "Elige de 1 a 4 pestañas. Las demás aparecerán en Más.",
+  "layoutError": "No se pudo guardar la configuración.",
   "startTab": "Pestaña inicial",
   "lastTab": "Última abierta",
   "startTabError": "No se pudo guardar la pestaña inicial.",

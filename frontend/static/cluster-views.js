@@ -1,3 +1,4 @@
+import { tabKey } from "./profile-layout.js";
 import { renderQueueLoad } from "./overview-queues.js";
 import { updateOverviewJobs, closeOverviewJobs } from "./overview-jobs.js";
 import { updateClusterLoad, closeClusterLoad } from "./cluster-load.js";
@@ -410,11 +411,12 @@ function updateOverview() {
   overview.dispatchEvent(new Event("snapshotsupdated"));
   const queueStatus = catalogStatus(queuesPanel) || (queues ? t("queueUsageUnavailable") : "");
   renderOverview(nodes, queues, nodeStatus, queueStatus);
-  renderQueueLoad(nodes, queues, queueStatus, openQueueDetails);
+  if (!overview.querySelector("#overview-queues").hidden) renderQueueLoad(nodes, queues, queueStatus, openQueueDetails);
 }
 
 function loadOverview(force, manual = false) {
-  void updateOverviewJobs(manual);
+  if (!overview.querySelector("#overview-jobs").hidden) void updateOverviewJobs(manual);
+  if (!overview.querySelector(':is([data-block="summary"], [data-block="load"], [data-block="queues"], [data-block="problems"]):not([hidden])')) return;
   const pending = [];
   for (const panel of [nodesPanel, queuesPanel]) {
     if (force || !catalogTimes.has(panel) || Date.now() - catalogTimes.get(panel) >= 60000 ||
@@ -422,10 +424,15 @@ function loadOverview(force, manual = false) {
   }
   updateOverview();
   Promise.all(pending).then(() => {
-    if (!overview.hidden) updateClusterLoad(nodeSnapshot?.nodes ?? [], queueUsage ?? [], manual);
+    if (!overview.hidden && !overview.querySelector("#cluster-load").hidden) updateClusterLoad(nodeSnapshot?.nodes ?? [], queueUsage ?? [], manual);
   });
 }
 
+document.addEventListener("overviewlayoutchange", () => {
+  if (overview.querySelector("#overview-jobs").hidden) closeOverviewJobs();
+  if (overview.querySelector("#cluster-load").hidden) closeClusterLoad();
+  if (!overview.hidden) loadOverview(false);
+});
 overviewRefresh.addEventListener("click", () => loadOverview(true, true));
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && !overview.hidden) loadOverview(false);
@@ -462,14 +469,12 @@ more.addEventListener("close", () => {
 mobile.addEventListener("change", () => {
   if (!mobile.matches && more.open) more.close();
 });
-for (const button of more.querySelectorAll("[data-target]")) {
-  const target = button.dataset.target;
-  const trigger = target === "settings" ? settingsTrigger : secondaryTabs.get(target);
-  button.addEventListener("click", () => {
-    more.close();
-    trigger.click();
-  });
-}
+more.addEventListener("click", event => {
+  const target = event.target.closest("[data-target]")?.dataset.target;
+  if (!target) return;
+  more.close();
+  (target === "settings" ? settingsTrigger : secondaryTabs.get(target)).click();
+});
 
 for (const tab of tabs) {
   tab.addEventListener("click", () => {
@@ -692,9 +697,7 @@ mountFilterSets("nodes", document.querySelector("#reset-node-filters"), {
   metrics: selection("node-card-metrics", nodeMetricPicker.selected, [""]),
 }, updateNodes);
 
-const preferred = profile?.startTab;
-const startPanel = preferred === "jobs" ? "my-jobs-view" : preferred + "-view";
-const initialPanel = pendingDetails?.panel.id ||
-  ([...tabs].some(tab => tab.getAttribute("aria-controls") === startPanel) ? startPanel : readFilter("cluster-view"));
+const startPanel = [...tabs].find(tab => tabKey(tab) === profile?.startTab);
+const initialPanel = pendingDetails?.panel.id || startPanel?.getAttribute("aria-controls") || readFilter("cluster-view");
 updatePageTitle();
 [...tabs].find(tab => tab.getAttribute("aria-controls") === initialPanel)?.click();

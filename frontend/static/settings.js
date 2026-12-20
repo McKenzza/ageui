@@ -1,3 +1,4 @@
+import { prepareLayout, setupLayout, tabKey } from "./profile-layout.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { browserZone, profile, startTabKey, saveZone, timeZone } from "./time-zone.js";
 import { defaultThresholds, warningPercent, criticalPercent, setThresholds } from "./usage-meter.js";
@@ -57,6 +58,7 @@ function openPanel(button) {
   settings.setAttribute("aria-labelledby", activePanel.getAttribute("aria-labelledby"));
   button.setAttribute("aria-expanded", "true");
   if (activeButton.dataset.openPanel === "thresholds") fillThresholds(warningPercent, criticalPercent);
+  if (activeButton.dataset.openPanel === "layout") prepareLayout();
   if (activeButton.dataset.openPanel === "timezone") prepareZones();
   const search = activePanel.querySelector(".language-search input");
   if (search) {
@@ -66,6 +68,7 @@ function openPanel(button) {
   (search ?? activePanel.querySelector("input[type=number]") ?? activePanel.querySelector('[aria-current="true"]') ?? activePanel.querySelector("[data-back-settings]")).focus();
 }
 
+setupLayout(() => { if (activePanel?.id === "layout-panel") closePanel(); });
 for (const button of panelButtons) button.addEventListener("click", () => openPanel(button));
 for (const button of settings.querySelectorAll("[data-back-settings]")) {
   button.addEventListener("click", () => closePanel());
@@ -92,7 +95,7 @@ settings.querySelector('[data-open-panel="start-tab"]').disabled = !profile;
 for (const tab of document.querySelectorAll(".cluster-nav button[aria-pressed]")) {
   const button = startPanel.querySelector("[data-start-tab]").cloneNode(false);
   button.dataset.i18n = tab.querySelector("[data-i18n]").dataset.i18n;
-  button.dataset.startTab = tab.getAttribute("aria-controls").replace(/-view$/, "").replace(/^my-jobs$/, "jobs");
+  button.dataset.startTab = tabKey(tab);
   button.textContent = t(button.dataset.i18n);
   startPanel.append(button);
 }

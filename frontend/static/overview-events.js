@@ -137,7 +137,8 @@ function render() {
   const { events, statusKey, loaded } = overviewFeed();
   const { nodes, queues, loading, queueFailed } = overviewSnapshots();
   const note = statusKey ? t(statusKey) : loaded ? "" : t("catalogLoading");
-  recentEvents(events, note);
+  if (!recent.closest("section").hidden) recentEvents(events, note);
+  if (problems.closest("section").hidden) return;
   const issues = diagnostics(statusKey ? [] : events, nodes, queues);
   for (const [kind, snapshot, failed] of [["nodes", nodes, false], ["queues", queues?.slot_snapshot, queueFailed]]) {
     if (failed || snapshot?.stale || (!snapshot?.updated_at && !loading)) {

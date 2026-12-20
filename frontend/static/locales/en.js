@@ -1,4 +1,10 @@
 export default {
+  "layoutSettings": "Overview and menu",
+  "overviewBlocks": "Overview blocks",
+  "overviewMetrics": "Key metrics",
+  "mobileMenu": "Mobile menu",
+  "mobileMenuHint": "Choose 1 to 4 tabs. The rest will appear under More.",
+  "layoutError": "Could not save overview and menu preferences.",
   "startTab": "Start tab",
   "lastTab": "Last opened",
   "startTabError": "Could not save the start tab.",

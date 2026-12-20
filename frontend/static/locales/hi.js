@@ -1,4 +1,10 @@
 export default {
+  "layoutSettings": "अवलोकन और मेन्यू",
+  "overviewBlocks": "अवलोकन के खंड",
+  "overviewMetrics": "मुख्य संकेतक",
+  "mobileMenu": "मोबाइल मेन्यू",
+  "mobileMenuHint": "1 से 4 टैब चुनें। बाकी टैब और में दिखेंगे।",
+  "layoutError": "अवलोकन और मेन्यू की सेटिंग सहेजी नहीं जा सकी।",
   "startTab": "आरंभिक टैब",
   "lastTab": "पिछली बार खुला टैब",
   "startTabError": "आरंभिक टैब सहेजा नहीं जा सका।",

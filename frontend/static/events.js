@@ -296,8 +296,12 @@ export function overviewFeed() {
   return { events, statusKey, loaded };
 }
 
+function needsEvents() {
+  return !panel.hidden || (!overview.hidden && !!overview.querySelector(".overview-activity > section:not([hidden])"));
+}
+
 export async function loadEvents() {
-  if (loading || (panel.hidden && overview.hidden) || document.hidden) return;
+  if (loading || !needsEvents() || document.hidden) return;
   loading = true;
   try {
     const response = await fetch("/api/events", { signal: AbortSignal.timeout(10000) });
@@ -317,7 +321,7 @@ export async function loadEvents() {
 function updateRefresh() {
   clearInterval(refreshTimer);
   if (panel.hidden || document.hidden) lifetime?.abort();
-  if ((!panel.hidden || !overview.hidden) && !document.hidden) {
+  if (needsEvents() && !document.hidden) {
     void loadEvents();
     refreshTimer = setInterval(loadEvents, 30000);
   }
@@ -327,6 +331,7 @@ const visibility = new MutationObserver(updateRefresh);
 for (const view of [panel, overview]) visibility.observe(view, { attributeFilter: ["hidden"] });
 document.querySelector("#overview-refresh").addEventListener("click", loadEvents);
 document.addEventListener("visibilitychange", updateRefresh);
+document.addEventListener("overviewlayoutchange", updateRefresh);
 document.addEventListener("languagechange", renderEvents);
 document.addEventListener("themechange", renderEvents);
 document.addEventListener("thresholdchange", renderEvents);

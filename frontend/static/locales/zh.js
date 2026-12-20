@@ -1,4 +1,10 @@
 export default {
+  "layoutSettings": "概览和菜单",
+  "overviewBlocks": "概览模块",
+  "overviewMetrics": "主要指标",
+  "mobileMenu": "移动端菜单",
+  "mobileMenuHint": "选择 1 至 4 个标签页。其他标签页将显示在“更多”中。",
+  "layoutError": "无法保存概览和菜单设置。",
   "startTab": "启动标签页",
   "lastTab": "上次打开的标签页",
   "startTabError": "无法保存启动标签页。",

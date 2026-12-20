@@ -127,6 +127,8 @@ Choose **Start tab** in your profile to open a specific view on launch and reloa
 
 The `ageui_profiles`, `ageui_density` and `ageui_start_tabs` tables store time zone, compact mode and start tab preferences respectively, per cluster and user. Initial setup requires table creation privileges. API replicas need `SELECT`, `INSERT` and `UPDATE`. Set the backend’s local time zone to match Grid Engine for qstat timestamps without an offset.
 
+Overview blocks and mobile tabs are stored per cluster and user in `ageui_layouts`. Grant the same permissions as for `ageui_start_tabs`. Without a database these settings are stored in the browser.
+
 Pinned nodes and queues use `ageui_favorites`. Initial setup requires table creation privileges. API replicas need `SELECT`, `INSERT` and `DELETE` on this table.
 
 AgeUI creates `ageui_filter_sets` for named filters on first access. API replicas need `SELECT`, `INSERT` and `UPDATE` on this table.

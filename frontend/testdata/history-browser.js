@@ -39,6 +39,11 @@ window.fetch = async (input, options) => {
     case "/api/profile":
       if (options?.method === "POST") {
         if (options.body.get("user") !== "alice") return new Response(null, {status:400});
+        if (options.body.has("layout")) {
+          if (localFavorites) return new Response(null, {status:503});
+          sessionStorage.setItem("fixture-layout", options.body.get("layout"));
+          return new Response(null, {status:204});
+        }
         if (options.body.has("startTab")) {
           if (localFavorites) return new Response(null, {status:503});
           sessionStorage.setItem("fixture-tab", options.body.get("startTab"));
@@ -70,7 +75,7 @@ window.fetch = async (input, options) => {
         }
         sessionStorage.setItem("profile-fixture", options.body.get("timezone"));
       }
-      return Response.json({ user: "alice", startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
+      return Response.json({ user: "alice", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
     case "/api/events":
       if (location.search.endsWith("overview") && !searchParams.has("view")) {
         feedRequests++;
@@ -572,6 +577,50 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#open-settings").hidden, "jobs did not finish loading");
+    if (location.search.endsWith("layout")) {
+      const open = () => {
+        get("#open-settings").click();
+        get('[data-open-panel="layout"]').click();
+      };
+      const save = async () => {
+        get('#profile-layout [type="submit"]').click();
+        await waitFor(() => get("#layout-panel").hidden, "layout save failed");
+        get("[data-close-settings]").click();
+      };
+      const option = (group, value) => get('#profile-layout [name="' + group + '"][value="' + value + '"]');
+      const visible = () => [...document.querySelectorAll(".cluster-nav button")].filter(b => b.offsetWidth);
+      if (!sessionStorage.getItem("layout-saved")) {
+        get('[aria-controls="overview-view"]').click();
+        open();
+        assert(option("mobile","reports").disabled, "allowed more than four primary tabs");
+        for (const key of ["summary","load","problems","recent","queues"]) option("overview",key).click();
+        assert(option("overview","jobs").disabled, "allowed empty overview");
+        option("mobile","jobs").click();
+        option("mobile","nodes").click();
+        option("mobile","events").click();
+        await save();
+        assert(get("#overview-jobs").offsetWidth === get(".overview-details").offsetWidth, "empty overview column");
+        sessionStorage.setItem("layout-saved", "1");
+        location.reload();
+        return;
+      }
+      assert(!get("#overview-view").hidden && get("#overview-jobs").offsetWidth &&
+        !get(".overview-activity").offsetWidth && !get("#cluster-load").offsetWidth &&
+        !get(".overview-cards").offsetWidth, "layout not restored");
+      assert(visible().length === (mobile ? 4 : 6), "wrong primary tab count");
+      if (mobile) {
+        get("#open-more").click();
+        assert(!get('#mobile-more [data-target="events-view"]'), "primary duplicated in more");
+        get('#mobile-more [data-target="nodes-view"]').click();
+        assert(!get("#nodes-view").hidden, "secondary tab unavailable");
+      }
+      open();
+      get('#profile-layout [type="button"]').click();
+      await save();
+      assert(!document.querySelector("[data-block][hidden]") && visible().length === (mobile ? 5 : 6), "defaults not restored");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (location.search.endsWith("start-tab")) {
       const phase = sessionStorage.getItem("start-phase");
       const choose = async tab => {

@@ -27,6 +27,7 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 		Favorites  *favorites                   `json:"favorites,omitempty"`
 		User       string                       `json:"user"`
 		Zone       string                       `json:"timezone"`
+		Layout     *profileLayout               `json:"layout,omitempty"`
 		StartTab   string                       `json:"startTab"`
 		Compact    bool                         `json:"compact"`
 		Persistent bool                         `json:"persistent"`
@@ -35,6 +36,10 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 		r.Body = http.MaxBytesReader(w, r.Body, 104<<10)
 		if r.ParseForm() != nil || r.PostForm.Get("user") != owner {
 			writeError(w, 400, "invalid_profile", "Некорректный профиль.")
+			return
+		}
+		if r.PostForm.Has("layout") {
+			a.saveLayout(w, r, owner)
 			return
 		}
 		if r.PostForm.Has("startTab") {
@@ -103,6 +108,7 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 			if tab, err := s.profileStartTab(ctx, owner, ""); err == nil && validStartTab(tab) {
 				profile.StartTab = tab
 			}
+			profile.Layout = s.loadLayout(ctx, owner)
 			profile.Compact, _ = s.profileDensity(ctx, owner, nil)
 			if sets, err := s.filterSets(ctx, owner); err == nil {
 				profile.FilterSets = &sets

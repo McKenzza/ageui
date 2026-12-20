@@ -107,7 +107,7 @@ The **Cluster load** chart compares CPU, RAM and queue slot usage over the last 
 
 **Active problems** checks current node and queue states, load average against logical processor count, and CPU, RAM and swap against your red threshold. It also checks stale snapshots and unresolved collection or import failures. Click a problem to open the incident or the affected resource. **Recent events** shows five grouped entries. The overview and Events share the same feed of up to 500 records, refreshed every 30 seconds while visible.
 
-On phones, the bottom bar opens Overview, Jobs, Queues, Nodes and **More**. Open **More** for Events, Reports, Settings, the API reference and the changelog. Search and profile settings are also available in the header.
+In **Profile → Overview and menu**, select one or more overview blocks and up to four primary mobile tabs. By default the bottom bar shows Overview, Jobs, Queues, Nodes and **More**. All remaining tabs, settings, the API reference and the changelog are available under **More**. Select **Restore defaults** and then **Apply** to reset both lists. Desktop navigation stays unchanged.
 
 [Architecture and deployment options](docs/en/architecture.md) · [Single server](docs/architecture/01-single.svg) · [Local history](docs/architecture/02-local-history.svg) · [Two replicas](docs/architecture/03-ha-pairs.svg) · [Independent scaling](docs/architecture/04-scale.svg)
 

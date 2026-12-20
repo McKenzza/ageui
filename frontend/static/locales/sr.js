@@ -1,4 +1,10 @@
 export default {
+  "layoutSettings": "Pregled i meni",
+  "overviewBlocks": "Blokovi pregleda",
+  "overviewMetrics": "Glavni pokazatelji",
+  "mobileMenu": "Mobilni meni",
+  "mobileMenuHint": "Izaberite 1 do 4 kartice. Ostale će biti u meniju Više.",
+  "layoutError": "Nije moguće sačuvati podešavanja.",
   "startTab": "Početna kartica",
   "lastTab": "Poslednja otvorena",
   "startTabError": "Čuvanje početne kartice nije uspelo.",
