@@ -1,4 +1,6 @@
 export default {
+  "overviewTab": "Resumen",
+  "overviewHeading": "Resumen del clúster",
   "moreTab": "Más",
   "compactMode": "Tarjetas y tablas compactas",
   "compactError": "No se pudo guardar la densidad de la interfaz.",

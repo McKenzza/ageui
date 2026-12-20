@@ -1,4 +1,6 @@
 export default {
+  "overviewTab": "अवलोकन",
+  "overviewHeading": "क्लस्टर अवलोकन",
   "moreTab": "और",
   "compactMode": "कॉम्पैक्ट कार्ड और तालिकाएँ",
   "compactError": "डिस्प्ले का घनत्व सहेजा नहीं जा सका।",

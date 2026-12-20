@@ -1,4 +1,6 @@
 export default {
+  "overviewTab": "概览",
+  "overviewHeading": "集群概览",
   "moreTab": "更多",
   "compactMode": "紧凑卡片和表格",
   "compactError": "无法保存显示密度。",

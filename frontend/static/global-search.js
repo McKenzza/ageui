@@ -496,6 +496,7 @@ function queryButton(text, action) {
 
 function refreshView() {
   const panel = document.querySelector(".cluster-view:not([hidden])");
+  if (panel.id === "overview-view") return panel.querySelector("#overview-refresh").click();
   if (panel.dataset.catalog) return loadCatalog(panel);
   if (panel.id === "events-view") return loadEvents();
   if (panel.id === "reports-view") return panel.querySelector('[type="submit"]').click();
@@ -517,6 +518,7 @@ function openTab(name) {
 }
 
 const commands = [
+  ["overview", "overviewTab", "overview", () => openTab("overview")],
   ["nodes", "nodesTab", "server", () => openTab("nodes")],
   ["events", "eventsTab", "clock", () => openTab("events")],
   ["reports", "reportsTab", "report", () => openTab("reports")],
@@ -532,8 +534,9 @@ function renderActions() {
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", t("searchActions"));
   group.append(element("strong", t("searchActions")));
-  const direct = commands.filter(([name, label]) => name.startsWith(term) || t(label).toLowerCase().includes(term));
-  const matches = direct.length ? direct : similarNames(commands, term, ([name, label]) => [name, t(label)]);
+  const available = document.querySelector("#overview-view").hidden ? commands : commands.filter(([name]) => name !== "reset");
+  const direct = available.filter(([name, label]) => name.startsWith(term) || t(label).toLowerCase().includes(term));
+  const matches = direct.length ? direct : similarNames(available, term, ([name, label]) => [name, t(label)]);
   group.firstChild.append(" · " + matches.length + (!direct.length && matches.length ? " · " + t("searchSimilar") : ""));
   for (const [name, label, icon, run] of matches) {
     const row = option(group, "actions/" + name, () => {

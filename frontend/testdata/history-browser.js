@@ -1067,6 +1067,56 @@ window.addEventListener("load", async () => {
       document.body.dataset.browserResult = "passed";
       return;
     }
+    if (location.search.endsWith("overview")) {
+      const tab = get('[aria-controls="overview-view"]');
+      const refresh = get("#overview-refresh");
+      const card = key => get('[data-summary="' + key + '"]');
+      tab.click();
+      await waitFor(() => !refresh.disabled && card("cpu").querySelector("meter"), "overview missing");
+      assert(!get("#overview-view").hidden && document.title === "Overview · AgeUI", "wrong overview title");
+      assert(card("nodes").querySelector("strong").textContent === "3" &&
+        [...card("nodes").querySelectorAll(".overview-count > span")].every(item => item.textContent.endsWith("1")),
+        "node availability mismatch");
+      assert(card("cpu").querySelector("strong").textContent === "20.8%" &&
+        card("ram").querySelector("strong").textContent === "51.4%" &&
+        card("slots").querySelector("strong").textContent === "25%", "incorrect cluster totals");
+      assert(!card("cpu").querySelector("small").hidden && !card("slots").querySelector("small").hidden &&
+        get("#overview-queues-status").classList.contains("overview-stale"), "missing coverage or stale status");
+      assert(get("#overview-view").scrollWidth <= innerWidth && card("cpu").offsetTop === card("nodes").offsetTop &&
+        (card("ram").offsetTop > card("cpu").offsetTop) === mobile, "incorrect overview grid");
+      for (const [key, view] of [["cpu","node_cpu"], ["ram","node_ram"], ["slots","queue_slots"]]) {
+        card(key).click();
+        await waitFor(() => queueHistoryRequests.at(-1)?.get("view") === view, "missing cluster chart " + key);
+        assert(queueHistoryRequests.at(-1).getAll("name").length === 3, "chart scope");
+        get("#utilization-history .job-details-header button").click();
+      }
+      card("nodes").click();
+      assert(!get("#nodes-view").hidden, "nodes did not open");
+      get("#node-name-search").value = "node1";
+      get("#node-name-search").dispatchEvent(new Event("input"));
+      tab.click();
+      assert(card("nodes").querySelector("strong").textContent === "3", "catalog filter leaked into overview");
+      const originalFetch = window.fetch;
+      window.fetch = async (input, options) => {
+        if (input === "/api/nodes/status") return new Response(null, {status:503});
+        if (String(input).startsWith("/api/queues/usage")) return Response.json({
+          slot_snapshot: { updated_at: "2026-12-08T10:01:00Z", stale: false },
+          queues: [{name:"compute.q", slots:{ used_slots:12, total_slots:20 }}],
+        });
+        return originalFetch(input, options);
+      };
+      refresh.click();
+      await waitFor(() => !refresh.disabled, "overview refresh stuck");
+      assert(card("cpu").querySelector("strong").textContent === "20.8%" &&
+        get("#overview-nodes-status").classList.contains("overview-stale") &&
+        card("slots").querySelector("strong").textContent === "60%", "partial refresh lost data");
+      window.fetch = originalFetch;
+      refresh.click();
+      await waitFor(() => !refresh.disabled && !get("#overview-nodes-status").classList.contains("overview-stale"),
+        "stale state not cleared on recovery");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (location.search.endsWith("mobile-more")) {
       const open = get("#open-more");
       const menu = get("#mobile-more");
@@ -1883,7 +1933,7 @@ window.addEventListener("load", async () => {
       assert(Math.abs(bounds.bottom - innerHeight) <= 1 && topbarBounds.bottom < bounds.top,
         "mobile navigation did not move from the header to the bottom edge");
       const controls = [...toolbar.querySelectorAll(".cluster-nav button")].filter(button => button.offsetWidth);
-      assert(controls.length === 4 && controls.at(-1).id === "open-more", "wrong mobile navigation items");
+      assert(controls.length === 5 && controls[0].getAttribute("aria-controls") === "overview-view" && controls.at(-1).id === "open-more", "wrong mobile navigation items");
       for (const control of controls) {
         const icon = control.firstElementChild;
         const label = control.lastElementChild;

@@ -3,7 +3,7 @@ import { formatMemory, memoryBytes } from "./memory-size.js";
 import { renderUtilizationRing } from "./utilization-chart.js";
 import { updateUtilizationSelection } from "./utilization-history.js";
 
-function summarizeNodes(nodes) {
+export function summarizeNodes(nodes) {
   const cpu = { used: 0, total: 0, reported: 0 };
   const ram = { used: 0, total: 0, reported: 0 };
   for (const node of nodes) {

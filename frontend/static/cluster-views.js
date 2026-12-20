@@ -1,3 +1,4 @@
+import { overview, renderOverview } from "./overview.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { shortNode } from "./host-name.js";
 import { attachTooltip } from "./tooltip.js";
@@ -265,30 +266,36 @@ function refreshQueueDetails() {
 }
 
 function renderCatalogStatus(panel) {
-  const status = panel.querySelector(".catalog-status");
-  const message = catalogs.get(panel);
-  const formatTime = timestamp => dateFormat(document.documentElement.lang, {
+  panel.querySelector(".catalog-status").textContent = catalogStatus(panel);
+}
+
+function formatTime(timestamp) {
+  return dateFormat(document.documentElement.lang, {
     dateStyle: "medium", timeStyle: "short",
   }).format(new Date(timestamp));
+}
+
+function catalogStatus(panel) {
+  const message = catalogs.get(panel);
   if (panel === queuesPanel && queueSummary?.slot_snapshot) {
     const snapshot = queueSummary.slot_snapshot;
     const stale = snapshot.stale || message === "catalogUnavailable";
     const slots = snapshot.updated_at
       ? t(stale ? "queueSlotsStale" : "queueSlotsUpdated", { time: formatTime(snapshot.updated_at) })
       : t("queueUsageUnavailable");
-    status.textContent = [
+    return [
       slots,
       queueSummary.catalog_available === false && t("queueCatalogUnavailable"),
       message && t(message),
     ].filter(Boolean).join(" · ");
   } else if (message) {
-    status.textContent = t(message);
+    return t(message);
   } else if (panel === nodesPanel && nodeSnapshot?.updated_at) {
-    status.textContent = t(nodeSnapshot.stale ? "nodeSnapshotStale" : "nodeSnapshotUpdated", {
+    return t(nodeSnapshot.stale ? "nodeSnapshotStale" : "nodeSnapshotUpdated", {
       time: formatTime(nodeSnapshot.updated_at),
     });
   } else {
-    status.textContent = "";
+    return "";
   }
 }
 
@@ -377,8 +384,37 @@ async function fetchCatalog(panel) {
     }
   }
   renderCatalogStatus(panel);
+  updateOverview();
   refreshQueueDetails();
 }
+
+const overviewRefresh = overview.querySelector("#overview-refresh");
+function updateOverview() {
+  if (overview.hidden) return;
+  const nodes = queueNodeSnapshot();
+  const slots = queueSummary?.slot_snapshot;
+  const queues = slots && catalogs.get(queuesPanel) === "catalogUnavailable"
+    ? { ...queueSummary, slot_snapshot: { ...slots, stale: true } } : queueSummary;
+  overviewRefresh.disabled = [nodesPanel, queuesPanel].some(panel => catalogs.get(panel) === "catalogLoading");
+  const nodeStatus = catalogs.get(nodesPanel) === "catalogUnavailable" && nodes?.updated_at
+    ? t("nodeSnapshotStale", { time: formatTime(nodes.updated_at) })
+    : catalogStatus(nodesPanel);
+  renderOverview(nodes, queues, nodeStatus,
+    catalogStatus(queuesPanel) || (queues ? t("queueUsageUnavailable") : ""));
+}
+
+function loadOverview(force) {
+  for (const panel of [nodesPanel, queuesPanel]) {
+    if (force || !catalogTimes.has(panel) || Date.now() - catalogTimes.get(panel) >= 60000 ||
+        catalogs.get(panel) === "catalogUnavailable") void loadCatalog(panel);
+  }
+  updateOverview();
+}
+
+overviewRefresh.addEventListener("click", () => loadOverview(true));
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !overview.hidden) loadOverview(false);
+});
 
 function updatePageTitle() {
   document.title = `${t(mobileTitle.dataset.i18n)} · AgeUI`;
@@ -442,6 +478,7 @@ for (const tab of tabs) {
       window.history.replaceState(window.history.state, "", url);
     }
     if (!pendingDetails) saveFilter("cluster-view", panel.id);
+    if (panel === overview) loadOverview(false);
     if (panel === nodesPanel) updateNodes();
     if (panel === queuesPanel) updateQueueUsage();
     if (panel.dataset.catalog && (!catalogs.has(panel) || ["catalogUnavailable", "nodeSnapshotUnavailable"].includes(catalogs.get(panel)))) {
@@ -570,6 +607,7 @@ nodesPanel.querySelector(".cluster-filters").addEventListener("change", event =>
   if (event.target.matches("select")) updateNodes();
 });
 setInterval(() => {
+  if (!overview.hidden && !document.hidden) return loadOverview(true);
   for (const panel of [queuesPanel, nodesPanel]) {
     const visible = !panel.hidden || (panel === nodesPanel && queueDetails.open);
     if (!document.hidden && visible && catalogs.get(panel) !== "catalogLoading") {
@@ -579,6 +617,7 @@ setInterval(() => {
 }, 60000 + Math.random() * 15000);
 
 function refreshUsage() {
+  updateOverview();
   if (queueUsage !== undefined) renderQueueUsage();
   updateNodes();
   refreshQueueDetails();

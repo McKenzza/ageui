@@ -55,7 +55,7 @@ function utilization(node, field) {
   }
 }
 
-function appendTrend(target, before, now, format, activate) {
+export function appendTrend(target, before, now, format, activate) {
   if (!Number.isFinite(before) || !Number.isFinite(now) || before < 0 || now < 0) return;
   const previous = format.format(before);
   const current = format.format(now);

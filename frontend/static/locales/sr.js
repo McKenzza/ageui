@@ -1,4 +1,6 @@
 export default {
+  "overviewTab": "Pregled",
+  "overviewHeading": "Pregled klastera",
   "moreTab": "Još",
   "compactMode": "Kompaktne kartice i tabele",
   "compactError": "Čuvanje gustine prikaza nije uspelo.",

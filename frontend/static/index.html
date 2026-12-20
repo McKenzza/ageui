@@ -26,6 +26,10 @@
     </button>
     <div class="cluster-toolbar">
       <nav class="cluster-nav" aria-label="Cluster views" data-i18n-aria="clusterViews">
+        <button type="button" aria-controls="overview-view" aria-pressed="false">
+          <span class="semantic-icon icon-overview" aria-hidden="true"></span>
+          <span data-i18n="overviewTab">Overview</span>
+        </button>
         <button type="button" aria-controls="my-jobs-view" aria-pressed="true">
           <span class="semantic-icon icon-tasks" aria-hidden="true"></span>
           <span data-i18n="jobsTab">Jobs</span>
@@ -61,6 +65,48 @@
     </div>
   </header>
   <main>
+    <section id="overview-view" class="cluster-view" aria-labelledby="overview-heading" hidden>
+      <div class="overview-header">
+        <h1 id="overview-heading" data-i18n="overviewHeading">Cluster overview</h1>
+        <button type="button" class="icon-button" id="overview-refresh" data-i18n-aria="refreshNow" aria-label="Refresh now">
+          <span class="semantic-icon icon-sync" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="overview-cards">
+        <button type="button" class="panel overview-card" data-summary="nodes" disabled>
+          <span class="overview-label"><span data-i18n="nodesTab"></span><span class="semantic-icon icon-angle-right" aria-hidden="true"></span></span>
+          <strong>—</strong>
+          <span class="overview-bar"></span>
+          <span class="overview-count"></span>
+          <small hidden></small>
+        </button>
+        <button type="button" class="panel overview-card" data-summary="cpu" aria-haspopup="dialog" disabled>
+          <span class="overview-label"><span data-i18n="nodeCPUUtilization"></span><span class="semantic-icon icon-angle-right" aria-hidden="true"></span></span>
+          <strong>—</strong>
+          <span class="overview-bar"></span>
+          <span class="overview-count"></span>
+          <small hidden></small>
+        </button>
+        <button type="button" class="panel overview-card" data-summary="ram" aria-haspopup="dialog" disabled>
+          <span class="overview-label"><span data-i18n="nodeRAMUtilization"></span><span class="semantic-icon icon-angle-right" aria-hidden="true"></span></span>
+          <strong>—</strong>
+          <span class="overview-bar"></span>
+          <span class="overview-count"></span>
+          <small hidden></small>
+        </button>
+        <button type="button" class="panel overview-card" data-summary="slots" aria-haspopup="dialog" disabled>
+          <span class="overview-label"><span data-i18n="slots"></span><span class="semantic-icon icon-angle-right" aria-hidden="true"></span></span>
+          <strong>—</strong>
+          <span class="overview-bar"></span>
+          <span class="overview-count"></span>
+          <small hidden></small>
+        </button>
+      </div>
+      <div class="overview-updates" role="status">
+        <span id="overview-nodes-status"></span>
+        <span id="overview-queues-status"></span>
+      </div>
+    </section>
     <section id="my-jobs-view" class="cluster-view" aria-labelledby="jobs-heading">
       <div class="cluster-intro">
         <h1 id="jobs-heading" data-i18n="jobsHeading">My jobs</h1>

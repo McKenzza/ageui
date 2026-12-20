@@ -1,4 +1,6 @@
 export default {
+  "overviewTab": "Overview",
+  "overviewHeading": "Cluster overview",
   "moreTab": "More",
   "compactMode": "Compact cards and tables",
   "compactError": "Could not save display density.",

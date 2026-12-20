@@ -42,6 +42,10 @@ const options = presets.map(([value, unit, seconds]) => {
 });
 
 const selections = { queue: [], node: [] };
+let clusterItems;
+function selectedNames() {
+  return clusterItems?.names ?? selections[metric.kind];
+}
 const periods = new Map();
 const metrics = {
   queue_jobs: { kind: "queue", heading: "queueJobsHistory" },
@@ -62,7 +66,7 @@ let chart;
 let statusKey;
 
 function updateLinePages() {
-  const count = selections[metric.kind].length;
+  const count = selectedNames().length;
   linePages.hidden = mode.value !== "separate" || count <= linesPerPage;
   if (linePages.hidden) {
     linePage.replaceChildren();
@@ -86,7 +90,7 @@ function translatePresets() {
 
 function renderSelection() {
   const language = document.documentElement.lang;
-  const names = selections[metric.kind];
+  const names = selectedNames();
   const nodes = metric.kind === "node";
   heading.textContent = t(metric.heading);
   summary.hidden = !names.length;
@@ -128,7 +132,7 @@ function chartPoints(points, step, separate) {
 }
 
 function seriesLabels() {
-  const names = selections[metric.kind];
+  const names = selectedNames();
   if (metric.kind !== "node") return new Map(names.map(name => [name, name]));
   const short = names.map(shortNode);
   const seen = new Set();
@@ -147,7 +151,7 @@ const lightQueueColors = [...lightColors, "#bd2727", "#657a13", "#4842a2", "#976
 
 function queueColor(name) {
   const palette = document.documentElement.dataset.theme === "dark" ? darkQueueColors : lightQueueColors;
-  const index = selections.queue.indexOf(name) % linesPerPage;
+  const index = selectedNames().indexOf(name) % linesPerPage;
   return palette[index];
 }
 
@@ -233,7 +237,7 @@ function jobLines(series, step, separate, number) {
 }
 
 function pageNames() {
-  const selected = selections[metric.kind];
+  const selected = selectedNames();
   const start = Number(linePage.value) * linesPerPage;
   return mode.value === "separate" ? selected.slice(start, start + linesPerPage) : selected;
 }
@@ -241,7 +245,7 @@ function pageNames() {
 function updateComparison(currentChart) {
   if (!history || metric.kind !== "node" || mode.value !== "separate") return;
   renderComparison(comparison, {
-    names: pageNames(), labels: seriesLabels(), snapshot: nodeSnapshot,
+    names: pageNames(), labels: seriesLabels(), snapshot: clusterItems?.snapshot ?? nodeSnapshot,
     series: history.series ?? [], metric: view === "node_cpu" ? "CPU" : "RAM", chart: currentChart,
   });
 }
@@ -280,7 +284,7 @@ function renderChart() {
   const gridColor = color("--divider");
   const labels = seriesLabels();
   const colors = document.documentElement.dataset.theme === "dark" ? darkColors : lightColors;
-  const names = selections[metric.kind];
+  const names = selectedNames();
   const datasets = lines.map(({ name, data, title, field }) => {
     const position = separate ? names.indexOf(name) % linesPerPage : 0;
     const lineColor = separate ? (jobs ? queueColor(name) : colors[position % colors.length])
@@ -304,7 +308,7 @@ function renderChart() {
   if (metric.kind === "node" && separate) {
     plugins.push({ id: "nodeComparison", afterUpdate: updateComparison });
   }
-  plugins.push(chartEvents(metric.kind, separate ? null : new Set(pageNames()), selections[metric.kind], () => eventData));
+  plugins.push(chartEvents(metric.kind, separate ? null : new Set(pageNames()), selectedNames(), () => eventData));
   plot.hidden = false;
   chart = new globalThis.Chart(canvas, {
     type: bars ? "bar" : "line",
@@ -503,17 +507,23 @@ export function updateUtilizationSelection(kind, names, snapshot) {
     return;
   }
   selections[kind] = next;
-  if (dialog.open && metric.kind === kind) {
+  if (dialog.open && !clusterItems && metric.kind === kind) {
     renderSelection();
     updateLinePages();
     loadSelectedRange();
   }
 }
 
-function openHistory(event) {
+export function openClusterHistory(trigger, type, items, snapshot) {
   if (dialog.open) return;
-  opener = event.currentTarget;
-  view = opener.dataset.compare ?? opener.dataset.utilizationHistory;
+  clusterItems = { names: items.map(item => item.name).sort(), snapshot };
+  openHistory(trigger, type);
+}
+
+function openHistory(trigger, type) {
+  if (dialog.open) return;
+  opener = trigger;
+  view = type ?? opener.dataset.compare ?? opener.dataset.utilizationHistory;
   metric = metrics[view];
   jobsMetric.closest("label").hidden = view !== "queue_jobs";
   const saved = periods.get(view);
@@ -531,13 +541,14 @@ function openHistory(event) {
 }
 
 for (const trigger of document.querySelectorAll("[data-utilization-history], [data-compare]")) {
-  trigger.addEventListener("click", openHistory);
+  trigger.addEventListener("click", () => openHistory(trigger));
 }
 
 function closeHistory(event) {
   event.preventDefault();
   periods.set(view, { value: period.value, mode: mode.value, range });
   dialog.close();
+  clusterItems = undefined;
   request?.abort();
   eventData = undefined;
   request = undefined;

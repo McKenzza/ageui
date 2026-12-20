@@ -1,4 +1,6 @@
 export default {
+  "overviewTab": "Обзор",
+  "overviewHeading": "Обзор кластера",
   "moreTab": "Ещё",
   "compactMode": "Компактные плитки и таблицы",
   "compactError": "Не удалось сохранить плотность интерфейса.",
