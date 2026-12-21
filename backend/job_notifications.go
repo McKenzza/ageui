@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -37,10 +39,11 @@ func (b *notificationBatch) message() string {
 }
 
 type notificationWatcher struct {
-	since  int64
-	file   os.FileInfo
-	offset int64
-	active map[string]map[int]jobNotifications
+	since       int64
+	initialized bool
+	boundary    string
+	offset      int64
+	active      map[string]map[int]jobNotifications
 }
 
 // Only follow new, complete accounting lines. Never walk the archive on import.
@@ -54,14 +57,22 @@ func (w *notificationWatcher) completions(ctx context.Context, path string, subs
 	if err != nil {
 		return err
 	}
-	if w.file == nil || len(subs) == 0 {
-		w.file, w.offset = info, info.Size()
-		return nil
+	if !w.initialized || len(subs) == 0 || info.Size() < w.offset {
+		w.offset = info.Size()
+		w.initialized = true
+		w.boundary, err = archiveBoundary(f, w.offset)
+		return err
 	}
-	if !os.SameFile(info, w.file) || info.Size() < w.offset {
-		w.offset = 0
+	boundary, err := archiveBoundary(f, w.offset)
+	if err != nil {
+		return err
 	}
-	w.file = info
+	// Replaced or rewritten files cannot safely reuse the old offset.
+	if boundary != w.boundary {
+		w.offset = info.Size()
+		w.boundary, err = archiveBoundary(f, w.offset)
+		return err
+	}
 	if info.Size() == w.offset {
 		return nil
 	}
@@ -79,6 +90,9 @@ func (w *notificationWatcher) completions(ctx context.Context, path string, subs
 			mail.add(user, j.ID, "completed successfully")
 		}
 	})
+	if err == nil {
+		w.boundary, err = archiveBoundary(f, w.offset)
+	}
 	return err
 }
 
@@ -136,29 +150,52 @@ func (w *notificationWatcher) activeJobs(cache *jobCache, subs map[string]subscr
 }
 
 func (a *application) pollNotifications(ctx context.Context, w *notificationWatcher) {
-	subs, err := a.shares.subscriptions(ctx, "")
+	s := a.shares
+	subs, err := s.subscriptions(ctx, "")
 	if err != nil {
 		slog.Warn("notification_preferences_read_failed")
-	} else {
-		mail := make(jobMail)
-		w.activeJobs(a.jobs, subs, time.Now().Unix(), mail)
-		if err := w.completions(ctx, a.accountingFile, subs, mail); err != nil && !os.IsNotExist(err) && ctx.Err() == nil {
+		return
+	}
+	now := time.Now()
+	if !w.initialized {
+		err = s.db.QueryRowContext(ctx, "SELECT position,boundary FROM ageui_notification_checkpoint WHERE cluster_id=$1 AND source=$2", s.cluster, a.accountingFile).Scan(&w.offset, &w.boundary)
+		if err == nil {
+			w.initialized = true
+			w.since = now.Add(-24 * time.Hour).Unix()
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			slog.Warn("notification_checkpoint_read_failed")
+			return
+		}
+	}
+	// activeJobs builds a fresh map. Publish the new state only after commit.
+	next := *w
+	mail := make(jobMail)
+	next.activeJobs(a.jobs, subs, now.Unix(), mail)
+	var checkpoint *notificationWatcher
+	completed := make(jobMail)
+	if err = next.completions(ctx, a.accountingFile, subs, completed); err != nil {
+		if !os.IsNotExist(err) && ctx.Err() == nil {
 			slog.Warn("notification_accounting_read_failed")
 		}
-		for owner, b := range mail {
-			if ctx.Err() != nil {
-				return
-			}
-			// Recheck the subscription after potentially slow SMTP deliveries.
-			current, err := a.shares.subscriptions(ctx, owner)
-			if err != nil || current[owner] != subs[owner] {
-				continue
-			}
-			if err = a.mailer.send(ctx, subs[owner].Address, "AgeUI job notifications", b.message()); err != nil && ctx.Err() == nil {
-				slog.Warn("job_notification_send_failed")
+		next.initialized, next.offset, next.boundary = w.initialized, w.offset, w.boundary
+	} else if !w.initialized || next.offset != w.offset || next.boundary != w.boundary {
+		checkpoint = &next
+		for owner, b := range completed {
+			if active := mail[owner]; active != nil {
+				active.count += b.count
+				active.lines = append(active.lines, b.lines[:min(len(b.lines), 50-len(active.lines))]...)
+			} else {
+				mail[owner] = b
 			}
 		}
 	}
+	if err = s.enqueue(ctx, subs, mail, a.accountingFile, checkpoint, now); err != nil {
+		if ctx.Err() == nil {
+			slog.Warn("notification_enqueue_failed")
+		}
+		return
+	}
+	*w = next
 }
 
 func (a *application) watchJobNotifications(ctx context.Context) {

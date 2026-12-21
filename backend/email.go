@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -154,11 +155,11 @@ func newMailer(c emailConfig) (*mailer, error) {
 }
 
 func (m *mailer) sendTest(ctx context.Context, to string) error {
-	return m.send(ctx, to, "AgeUI test message", "This test email was requested from your AgeUI profile.")
+	return m.send(ctx, to, "AgeUI test message", "This test email was requested from your AgeUI profile.", rand.Text())
 }
 
-func (m *mailer) send(ctx context.Context, to, subject, body string) error {
-	if !mailbox(to) || strings.ContainsAny(subject, "\r\n") {
+func (m *mailer) send(ctx context.Context, to, subject, body, id string) error {
+	if !mailbox(to) || strings.ContainsAny(subject, "\r\n") || strings.ContainsAny(id, "\r\n<>@ ") {
 		return errors.New("invalid recipient")
 	}
 	c := m.cfg
@@ -208,7 +209,7 @@ func (m *mailer) send(ctx context.Context, to, subject, body string) error {
 		return err
 	}
 	from := (&mail.Address{Name: c.name, Address: c.from}).String()
-	_, err = fmt.Fprintf(out, "From: %s\r\nTo: %s\r\nDate: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s\r\n", from, to, time.Now().Format(time.RFC1123Z), subject, body)
+	_, err = fmt.Fprintf(out, "From: %s\r\nTo: %s\r\nDate: %s\r\nSubject: %s\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s\r\n", from, to, time.Now().Format(time.RFC1123Z), subject, id, c.from[strings.LastIndexByte(c.from, '@')+1:], body)
 	if err != nil {
 		return err
 	}

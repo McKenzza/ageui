@@ -360,4 +360,12 @@ Select events under Email. All subscriptions are off by default. Changes save au
 - Active job snapshots detect starts, entry into the error state (Eqw), long waits and long runs. The first snapshot is a baseline. Short transitions between snapshots may be missed. Thresholds accept 1 to 525600 minutes.
 - New accounting lines determine completion. A nonzero failed or exit_status indicates failure. Historical imports do not trigger messages.
 - The backend checks available data every 5 seconds and immediately sends each user's events together in one English message with up to 50 entries and a count of the remainder. Active snapshots normally update every 30 seconds.
-- The profile database stores the subscription and address. Delivery continues after logout. Signing in with a different or unavailable address removes the previous subscription. In HA only the leader sends messages. There is no retry queue yet. SMTP failures, downtime and leadership changes may cause missed events.
+- The profile database stores the subscription and address. Delivery continues after logout. Signing in with a different or unavailable address removes the previous subscription. In HA only the leader sends messages. Profile test emails are sent separately without retries.
+
+### Notification queue
+
+AgeUI persists messages in SQLite or PostgreSQL. Delivery starts at the next queue check (once per second when idle). Before each attempt AgeUI checks the address and preferences. Changing either cancels pending messages from the previous subscription.
+
+- Transient SMTP or network errors trigger retries at intervals of 1, 5, 15, 60 and 240 minutes. Messages leave the queue after six attempts, an SMTP 5xx response or 24 hours. Look for `job_notification_retry` and `job_notification_failed` in the logs.
+- AgeUI commits the accounting offset together with queued messages. After restart or failover it catches up on new completions from the past 24 hours. First startup, a path change, truncation or a checkpoint content mismatch starts reading at the end of the file. The first active job snapshot after restart establishes a new baseline.
+- HA requires shared PostgreSQL and a common accounting path. An interrupted attempt becomes eligible again one minute after it started. If SMTP accepted a message before a database write failed, a duplicate with the same `Message-ID` is possible.

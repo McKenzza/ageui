@@ -104,7 +104,7 @@ func (a *application) openStores(ctx context.Context, cfg backendConfig) error {
 		}
 	}
 	if a.mailer != nil && a.shares != nil {
-		if _, err = a.shares.db.ExecContext(ctx, notificationSchema); err != nil {
+		if err = a.shares.initNotifications(ctx); err != nil {
 			return err
 		}
 	}
@@ -177,6 +177,7 @@ func (a *application) runWorkers(ctx context.Context, cfg backendConfig, engine 
 		run(func() { a.shares.maintain(ctx) })
 		if a.mailer != nil {
 			run(func() { a.watchJobNotifications(ctx) })
+			run(func() { a.deliverNotifications(ctx) })
 		}
 	}
 	var queues func(context.Context, time.Time, map[string]queueSlots)

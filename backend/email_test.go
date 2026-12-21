@@ -89,6 +89,14 @@ func TestSMTP(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
+				if mode == "notification" {
+					first, err := ln.Accept()
+					if err != nil {
+						return
+					}
+					textproto.NewConn(first).PrintfLine("421 temporary outage")
+					first.Close()
+				}
 				conn, err := ln.Accept()
 				if err != nil {
 					return
@@ -158,7 +166,7 @@ func TestSMTP(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer s.db.Close()
-				if _, err = s.db.Exec(notificationSchema); err != nil {
+				if err = s.initNotifications(t.Context()); err != nil {
 					t.Fatal(err)
 				}
 				if _, err = s.db.Exec(`INSERT INTO ageui_notification_preferences VALUES ('test','alice','alice@example.org','ldap','{"started":true}',1)`); err != nil {
@@ -170,8 +178,21 @@ func TestSMTP(t *testing.T) {
 				a.pollNotifications(t.Context(), &watcher)
 				a.jobs.byOwner = map[string][]job{"alice": {{ID: 7, Status: "running"}}, "bob": {{ID: 9, Status: "running"}}}
 				a.pollNotifications(t.Context(), &watcher)
+				now := time.Now()
+				if sent, err := a.deliverNotification(t.Context(), now); err != nil || !sent {
+					t.Fatal("attempt", sent, err)
+				}
+				if sent, err := a.deliverNotification(t.Context(), now.Add(59*time.Second)); err != nil || sent {
+					t.Fatal("early retry", sent, err)
+				}
+				if sent, err := a.deliverNotification(t.Context(), now.Add(time.Minute)); err != nil || !sent {
+					t.Fatal("delivery", sent, err)
+				}
 				select {
 				case <-done:
+					if sent, err := a.deliverNotification(t.Context(), now.Add(24*time.Hour)); err != nil || sent {
+						t.Fatal("delivered item remained queued", sent, err)
+					}
 				case <-time.After(5 * time.Second):
 					t.Fatal("missing SMTP notification")
 				}
