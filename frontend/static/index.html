@@ -233,6 +233,16 @@
                 </div>
               </div>
               <div class="job-filter">
+                <span id="job-owner-label" data-i18n="jobFieldOwner">Owner</span>
+                <details id="job-owner-filter" hidden class="queue-picker">
+                  <summary><span data-i18n="allOwners">All owners</span></summary>
+                  <div class="queue-picker-menu">
+                    <div class="queue-picker-options" role="group" aria-labelledby="job-owner-label"></div>
+                    <button type="button" class="queue-picker-clear" data-i18n="historyClearFilters" disabled>Clear</button>
+                  </div>
+                </details>
+              </div>
+              <div class="job-filter">
                 <span id="job-queue-label" data-i18n="queue">Queue</span>
                 <details id="queue-filter" class="queue-picker">
                   <summary><span data-i18n="allQueues">All queues</span></summary>

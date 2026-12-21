@@ -56,7 +56,67 @@ export function updateFilterOptions(select, values, collator) {
   select.value = selected;
 }
 
+function createOptionSearch(picker, options) {
+  const field = document.createElement("div");
+  field.className = "filter-search";
+  field.innerHTML = `<input type="search" autocomplete="off">
+    <button type="button" class="filter-search-clear" hidden>
+      <span class="semantic-icon icon-close" aria-hidden="true"></span>
+    </button>`;
+  const input = field.querySelector("input");
+  const clear = field.querySelector("button");
+  const status = document.createElement("div");
+  status.className = "picker-count";
+  status.setAttribute("role", "status");
+  options.before(field);
+  options.after(status);
+
+  function filter() {
+    const query = input.value.trim().toLowerCase();
+    clear.hidden = !input.value;
+    let matches = 0;
+    for (const label of options.children) {
+      label.hidden = !!query && !label.textContent.toLowerCase().includes(query);
+      if (!label.hidden) matches++;
+    }
+    status.textContent = matches ? status.dataset.count : t("searchEmpty") + " · " + status.dataset.count;
+  }
+
+  function reset() {
+    input.value = "";
+    options.scrollTop = 0;
+    filter();
+  }
+
+  input.addEventListener("input", () => {
+    options.scrollTop = 0;
+    filter();
+  });
+  clear.addEventListener("click", () => {
+    reset();
+    input.focus();
+  });
+  picker.addEventListener("toggle", () => {
+    if (!picker.open) reset();
+  });
+
+  return {
+    reset,
+    update(count, total) {
+      field.hidden = status.hidden = total <= 10;
+      options.classList.toggle("picker-searchable", !field.hidden);
+      if (field.hidden) input.value = "";
+      input.placeholder = t("pickerSearch");
+      input.setAttribute("aria-label", input.placeholder);
+      clear.setAttribute("aria-label", t("clearSearch"));
+      status.dataset.count = t("pickerCount", { count, total });
+      filter();
+    },
+  };
+}
+
 export function createFilterPicker(picker, onChange, {
+  searchable = false,
   allLabel = "allQueues",
   selectedLabel = "queueSelectedCount",
   numeric = false,
@@ -69,6 +129,11 @@ export function createFilterPicker(picker, onChange, {
   const caption = summary.querySelector("span");
   const options = picker.querySelector(".queue-picker-options");
   const clear = picker.querySelector(".queue-picker-clear");
+  let search;
+  function updateSearch(total) {
+    if (searchable && total > 10) search ??= createOptionSearch(picker, options);
+    search?.update(selected.size, total);
+  }
   const selected = readSelection(storageName);
   if (!selected.size) defaults.forEach(name => selected.add(name));
   selected.delete("");
@@ -85,6 +150,7 @@ export function createFilterPicker(picker, onChange, {
   });
 
   clear.addEventListener("click", () => {
+    search?.reset();
     selected.clear();
     summary.focus();
     selectionChanged();
@@ -104,6 +170,7 @@ export function createFilterPicker(picker, onChange, {
   return {
     selected,
     reset() {
+      search?.reset();
       selected.clear();
       defaults.forEach(name => selected.add(name));
       saveSelection(storageName, []);
@@ -138,6 +205,7 @@ export function createFilterPicker(picker, onChange, {
           const text = optionLabel(input.value);
           if (input.nextSibling.textContent !== text) input.nextSibling.textContent = text;
         }
+        updateSearch(names.length);
         return;
       }
 
@@ -163,6 +231,7 @@ export function createFilterPicker(picker, onChange, {
         }
       }
       options.replaceChildren(contents);
+      updateSearch(names.length);
     },
   };
 }

@@ -33,10 +33,10 @@ const queueSortOrder = document.querySelector("#queue-sort-order");
 const queueSearch = document.querySelector("#queue-name-search");
 const nodeSearch = document.querySelector("#node-name-search");
 const queuePicker = createFilterPicker(queuesPanel.querySelector(".queue-picker"), renderQueueUsage, {
-  storageName: "queue-list",
+  searchable: true, storageName: "queue-list",
 });
 const nodeQueuePicker = createFilterPicker(nodesPanel.querySelector(".queue-picker"), updateNodes, {
-  storageName: "node-queue",
+  searchable: true, storageName: "node-queue",
 });
 const nodeMetricDefaults = ["nodeCPU", "nodeRAM", "nodeSlotUsage"];
 const nodeMetricPicker = createFilterPicker(nodesPanel.querySelector("#node-metric-picker"), updateNodes, {

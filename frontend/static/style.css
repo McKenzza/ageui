@@ -918,7 +918,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
     white-space: nowrap;
     overflow-wrap: normal;
   }
-  .jobs-table .job-details-trigger {
+  .jobs-table .job-name {
     display: block;
     max-inline-size: 100%;
     overflow: hidden;
@@ -1490,6 +1490,11 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   box-shadow: 0 .4rem 1rem #0002;
 }
 .queue-picker-options { max-block-size: 14rem; overflow: auto; }
+.picker-searchable { display: flex; flex-direction: column; margin-block-start: .25rem; }
+.picker-searchable label { flex: none; }
+.picker-searchable label[hidden] { display: none; }
+.picker-searchable label:has(input:checked) { order: -1; background: var(--selected); }
+.picker-count { padding: .35rem .4rem .1rem; font-size: .85rem; color: var(--muted); }
 .cluster-filters .queue-picker-menu { inset-inline: auto 0; }
 .queue-picker-options label {
   display: flex;

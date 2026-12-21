@@ -189,7 +189,11 @@ window.fetch = async (input, options) => {
       if (searchParams.get("scope") === "all") {
         return Response.json([
           { id: 33, owner: "alice", name: "waiting job", status: "pending", slots: 4, user_hold: false },
-          { id: 52, owner: "bob", name: "cluster batch", status: "running", slots: 8, queue: "batch.q" },
+          ...Array.from({ length: 300 }, (_, i) => ({
+            id: 100 + i, owner: "user" + i, name: "test", status: "pending", slots: 1,
+            queue: "queue" + i, node: "node" + i,
+          })),
+          { id: 52, owner: "bob", name: "cluster batch".repeat(12), status: "running", slots: 8, queue: "batch.q" },
         ], { headers: { "X-AgeUI-Username": "alice" } });
       }
       return Response.json([
@@ -623,10 +627,43 @@ window.addEventListener("load", async () => {
         !foreign.querySelector("button") && get("#jobs tr:first-child .job-details-trigger"), "foreign job controls");
       assert(get('[data-job-status="running"] strong').textContent === "1", "cluster counter");
       assert(new URLSearchParams(sessionStorage.getItem("ageui.filters")).get("jobs-scope") === "all", "scope preference");
+      const name = foreign.querySelector(".job-name");
+      assert(name && name.textContent === "cluster batch".repeat(12), "foreign name");
+      if (innerWidth > 640) {
+        assert(name.scrollWidth > name.clientWidth, "long name clipped");
+        name.dispatchEvent(new PointerEvent("pointerenter"));
+        assert(get(".table-tooltip:not([hidden])")?.textContent.includes(name.textContent), "full job name tooltip");
+        name.dispatchEvent(new PointerEvent("pointerleave"));
+      }
+      const picker = get("#job-owner-filter");
+      picker.open = true;
+      const search = picker.querySelector('input[type="search"]');
+      function findOwner(value) {
+        search.value = value;
+        search.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      findOwner("OB");
+      assert(picker.querySelectorAll("label:not([hidden])").length === 1, "owner substring");
+      get('#job-owner-filter input[value="bob"]').click();
+      assert(get("#jobs").rows.length === 1 && get("#jobs").textContent.includes("bob") &&
+        get('[data-job-status="pending"] strong').textContent === "0", "owner selection");
+      findOwner("USER299");
+      const extra = get('#job-owner-filter input[value="user299"]');
+      extra.click();
+      assert(get("#jobs").rows.length === 2 && !extra.parentElement.hidden, "keep previous selection");
+      findOwner("no-such-owner");
+      assert(picker.querySelectorAll("label:not([hidden])").length === 0, "empty owner search");
+      picker.querySelector(".filter-search-clear").click();
+      assert(!search.value && get("#jobs").rows.length === 2 && getComputedStyle(extra.parentElement).order === "-1" &&
+        picker.querySelector(".picker-count").textContent.includes("302"), "clear query and pin owners");
+      picker.open = false;
+      get("#reset-job-filters").click();
+      assert(get("#jobs").rows.length === 302, "reset owner");
+      get('#job-owner-filter input[value="bob"]').click();
       const jobs = await import("/jobs.js");
       assert(jobs.allJobs.length === 1 && jobs.countOwnQueueJobs("batch.q") === 0, "private view leaked foreign rows");
       jobs.showOwnStatus("pending");
-      assert(own.getAttribute("aria-pressed") === "true" && !get("#jobs .job-cell-jobFieldOwner") &&
+      assert(get("#job-owner-filter").hidden && get("#jobs").rows.length === 1 && own.getAttribute("aria-pressed") === "true" && !get("#jobs .job-cell-jobFieldOwner") &&
         !get("#jobs").textContent.includes("cluster batch"), "overview shortcut should return to own jobs");
       document.body.dataset.browserResult = "passed";
       return;

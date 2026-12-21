@@ -54,11 +54,15 @@ export let jobsLoaded = false;
 const statusOverview = document.querySelector("#job-status-overview");
 const statusButtons = [...statusOverview.querySelectorAll("[data-job-status]")];
 const selectedStatuses = readSelection("job-status");
+const ownerControl = document.querySelector("#job-owner-filter");
+const ownerFilter = createFilterPicker(ownerControl, render, {
+  allLabel: "allOwners", selectedLabel: "ownersSelectedCount", numeric: true, searchable: true, storageName: "job-owner",
+});
 const queueControl = document.querySelector("#queue-filter");
-const queueFilter = createFilterPicker(queueControl, render, { numeric: true, storageName: "job-queue" });
+const queueFilter = createFilterPicker(queueControl, render, { numeric: true, searchable: true, storageName: "job-queue" });
 const nodeFilter = createFilterPicker(document.querySelector("#node-filter"), render, {
   allLabel: "allNodes", selectedLabel: "jobNodesSelectedCount", numeric: true,
-  storageName: "job-node",
+  searchable: true, storageName: "job-node",
 });
 const jobSearch = document.querySelector("#job-name-search");
 const setJobSearch = bindFilterSearch(jobSearch, render);
@@ -67,6 +71,7 @@ const slotsFilter = createFilterPicker(document.querySelector("#job-slots-filter
   storageName: "job-slots-filter",
 });
 const updateJobReset = bindFilterReset(document.querySelector("#reset-job-filters"), () => {
+  if (clusterRows) ownerFilter.reset();
   clearJobFilters();
   queueFilter.reset();
   render();
@@ -252,13 +257,19 @@ jobDetails.addEventListener("close", () => {
   target?.focus({ preventScroll: true });
 });
 
+function setJobName(element, job) {
+  element.classList.add("job-name");
+  element.textContent = job.name || String(job.id);
+  attachTooltip(element, { label: t("jobName"), content: element.textContent, onlyWhenClipped: true });
+  return element;
+}
+
 export function jobDetailsButton(row, job, endpoint) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "job-details-trigger";
   button.setAttribute("aria-haspopup", "dialog");
-  button.textContent = job.name || String(job.id);
-  attachTooltip(button, { label: t("jobName"), content: button.textContent, onlyWhenClipped: true });
+  setJobName(button, job);
   row.classList.add("job-details-row");
   row.addEventListener("click", () => showJobDetails(job, button, endpoint));
   return button;
@@ -307,7 +318,7 @@ function jobRow(job) {
 
   jobCell(row, "jobID", String(job.id));
   const own = !clusterRows || job.owner === currentUser.textContent;
-  jobCell(row, "jobName", own ? jobDetailsButton(row, job, `/api/jobs/${encodeURIComponent(job.id)}`) : job.name || String(job.id));
+  jobCell(row, "jobName", own ? jobDetailsButton(row, job, `/api/jobs/${encodeURIComponent(job.id)}`) : setJobName(document.createElement("span"), job));
   if (clusterRows) jobCell(row, "jobFieldOwner", job.owner);
   jobCell(row, "status", badges);
   jobCell(row, "queue", job.queue ?? "—");
@@ -327,6 +338,11 @@ function render() {
   for (const button of scopeButtons) {
     button.setAttribute("aria-pressed", String(button.dataset.jobScope === (clusterRows ? "all" : "own")));
   }
+  if (clusterRows) ownerFilter.update(clusterRows.map(job => job.owner));
+  else {
+    ownerControl.open = false;
+    ownerControl.hidden = true;
+  }
   queueFilter.update([...configuredQueues, ...visibleJobs.map(job => job.queue)]);
   nodeFilter.update(visibleJobs.map(job => shortNode(job.node)));
   const language = document.documentElement.lang;
@@ -334,6 +350,7 @@ function render() {
 
   const jobQuery = jobSearch.value.trim().toLowerCase();
   const matching = visibleJobs.filter(job =>
+    (!clusterRows || !ownerFilter.selected.size || ownerFilter.selected.has(job.owner)) &&
     (!queueFilter.selected.size || queueFilter.selected.has(job.queue)) &&
     (!nodeFilter.selected.size || nodeFilter.selected.has(shortNode(job.node))) &&
     (!jobQuery || String(job.id).includes(jobQuery) || job.name?.toLowerCase().includes(jobQuery)) &&
@@ -348,7 +365,7 @@ function render() {
     button.querySelector("strong").textContent = number.format(statusCounts.get(status) ?? 0);
   }
   statusOverview.hidden = !jobsLoaded;
-  updateJobReset(selectedStatuses.size > 0 || queueFilter.selected.size > 0 || nodeFilter.selected.size > 0 ||
+  updateJobReset((clusterRows && ownerFilter.selected.size > 0) || selectedStatuses.size > 0 || queueFilter.selected.size > 0 || nodeFilter.selected.size > 0 ||
     jobSearch.value !== "" || slotsFilter.selected.size > 0);
 
   const jobs = matching.filter(job =>
@@ -749,6 +766,7 @@ async function signOut() {
 mountFilterSets("jobs", document.querySelector("#reset-job-filters"), {
   search: { read: () => [jobSearch.value], write: ([value]) => setJobSearch(value) },
   status: selection("job-status", selectedStatuses),
+  owner: selection("job-owner", ownerFilter.selected),
   queue: selection("job-queue", queueFilter.selected),
   node: selection("job-node", nodeFilter.selected),
   slots: selection("job-slots-filter", slotsFilter.selected),
