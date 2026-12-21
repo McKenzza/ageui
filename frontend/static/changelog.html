@@ -15,6 +15,19 @@
   <main class="api-docs" aria-labelledby="changelog-heading">
     <a href="/">Back to AgeUI</a>
     <h1 id="changelog-heading">Changelog</h1>
+    <section class="panel api-docs-section" aria-labelledby="release-v1.10.0">
+      <h2 id="release-v1.10.0">AgeUI v1.10.0</h2>
+      <p><time datetime="2026-12-21">December 21, 2026</time></p>
+      <ul>
+        <li>Sign in through OpenID Connect (OIDC) with PKCE, alongside LDAP or as the only sign-in method. Settings show how you signed in. LDAP remains the default.</li>
+        <li>Check LDAP and SSO availability on the sign-in page and in the footer. Track slow responses, failures and recoveries in Events, Prometheus and Grafana.</li>
+        <li>Use Forget me to request sign-out from the SSO provider. AgeUI also supports provider-initiated back-channel logout and refresh token rotation within the configured session lifetime.</li>
+        <li>Review active sessions in Settings, including device, sign-in IP and last request. End one or all other AgeUI sessions without signing out of the current session.</li>
+        <li>See the cluster-wide active job count above My jobs in Overview. Running and suspended jobs with allocated slots count once per job ID across queues.</li>
+        <li>Copy IDs, job names, submission commands, script paths and resource usage from active and historical job cards when available. Copy buttons line up in a dedicated column.</li>
+        <li>Upgrade both services together. In HA, allow creation of ageui_ha_oidc and indexes, and schema changes to ageui_ha_session. Use identical OIDC settings on every replica. Sign in again to enable the new session features. Existing accounting archives need no reimport.</li>
+      </ul>
+    </section>
     <section class="panel api-docs-section" aria-labelledby="release-v1.9.0">
       <h2 id="release-v1.9.0">AgeUI v1.9.0</h2>
       <p><time datetime="2026-12-20">December 20, 2026</time></p>
