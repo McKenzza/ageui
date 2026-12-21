@@ -55,3 +55,24 @@ scrape_configs:
 Бэкенд раз в минуту проверяет LDAP Root DSE и OIDC Discovery с таймаутом 5 секунд. Отказ в правах на анонимное чтение может подтверждать связь с LDAP. Проверки не используют пароль и не гарантируют успешный вход. Состояние не блокирует вход и не влияет на healthz и readyz. События фиксируют сбой, замедление и восстановление.
 
 В HA проверку выполняет лидер. Реплики получают результат со снимком кластера. Метрики с меткой `provider` включают `ageui_auth_provider_up` (1 при свежем успешном ответе), `ageui_auth_provider_latency_seconds`, `ageui_auth_provider_last_check_timestamp_seconds` и локальный счётчик `ageui_auth_provider_check_errors_total`.
+
+## Почта и уведомления
+
+При включённом SMTP бэкенд раз в минуту проверяет соединение, TLS и авторизацию, если они настроены, и выполняет SMTP NOOP без отправки письма. Лимит проверки — 5 секунд. От 1 секунды статус считается медленным, после 2 минут без проверки данные устаревают. Индикатор в «Настройки → Электронная почта» работает и без Prometheus. Сбой почты не меняет готовность приложения.
+
+В HA лидер выполняет проверку и распространяет результат со снимком кластера. Для состояния общей очереди выбирайте экземпляр с `ageui_smtp_monitor_active == 1` и `ageui_email_queue_sample_success == 1`. Очередь опрашивается каждые 15 секунд при включённом Prometheus. Счётчики попыток локальны для каждой реплики.
+
+| Метрики | Значение |
+|---|---|
+| `ageui_smtp_enabled`, `ageui_smtp_up`, `ageui_smtp_latency_seconds` | Настройка, успешность свежей проверки и её длительность |
+| `ageui_smtp_tls_certificate_expiry_timestamp_seconds` | Срок действия сертификата сервера в Unix-секундах, 0 при отсутствии данных |
+| `ageui_email_sent_total`, `ageui_email_failed_total`, `ageui_email_retries_total` | Сервер принял письмо, окончательная ошибка, повторная попытка. Первые две метрики учитывают тестовые письма |
+| `ageui_email_delivery_duration_seconds` | Гистограмма длительности попыток отправки |
+| `ageui_email_last_success_timestamp_seconds`, `ageui_email_last_failure_timestamp_seconds` | Последняя успешная и неудачная попытка, включая временные ошибки |
+| `ageui_email_queue_size`, `ageui_email_queue_pending`, `ageui_email_queue_processing`, `ageui_email_queue_retry` | Всего писем, ожидают первой попытки, обрабатываются, ожидают повтора |
+| `ageui_email_queue_oldest_age_seconds`, `ageui_email_queue_expired_total`, `ageui_email_queue_sent_total` | Возраст самого старого письма, удалено по сроку, принято из очереди |
+| `ageui_email_errors_total{operation,reason}` | Ошибки проверки, тестовой отправки, доставки или очереди |
+
+Возможные причины — `dns_error`, `connection_refused`, `timeout`, `connection_error`, `tls_error`, `auth_failed`, `recipient_rejected`, `temporary_failure`, `permanent_failure`, `database_error`. Адреса и ответы сервера в метки не попадают.
+
+[Правила](../../monitoring/ageui.rules.yml) включают `AgeUISMTPDown` (5 минут), `AgeUIEmailQueueBacklog` (более 100 писем), `AgeUIEmailDeliveryDelayed` (более 15 минут), `AgeUIEmailDeliveryFailed` (окончательная ошибка за 10 минут), `AgeUISMTPCertificateExpiring` (менее 14 дней) и `AgeUIEmailQueueStalled` (рост очереди без успешных отправок за 10 минут, возраст старейшего письма от 10 минут). Тестовые письма не влияют на определение остановки очереди.

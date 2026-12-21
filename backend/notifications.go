@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -113,6 +112,6 @@ func (a *application) checkNotificationAddress(ctx context.Context, owner string
 	s := a.shares
 	_, err := s.db.ExecContext(ctx, `DELETE FROM ageui_notification_preferences WHERE cluster_id=$1 AND owner=$2 AND address<>$3`, s.cluster, owner, email.Address)
 	if err != nil {
-		slog.Warn("notification_address_check_failed")
+		a.emailDBError("notification_address_check_failed")
 	}
 }

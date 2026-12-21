@@ -26,7 +26,7 @@ func (s *jobShareStore) initNotifications(ctx context.Context) error {
 		`CREATE INDEX IF NOT EXISTS ageui_notification_arrays_updated ON ageui_notification_arrays(cluster_id,updated)`,
 		`CREATE TABLE IF NOT EXISTS ageui_notification_queue (
  cluster_id TEXT NOT NULL, id TEXT NOT NULL, owner TEXT NOT NULL, subscription TEXT NOT NULL,
- body TEXT NOT NULL, view_data TEXT, created BIGINT NOT NULL, due BIGINT NOT NULL, attempts INTEGER NOT NULL,
+ body TEXT NOT NULL, view_data TEXT, processing INTEGER NOT NULL DEFAULT 0, created BIGINT NOT NULL, due BIGINT NOT NULL, attempts INTEGER NOT NULL,
  PRIMARY KEY(cluster_id,id))`,
 		`CREATE INDEX IF NOT EXISTS ageui_notification_due ON ageui_notification_queue(cluster_id,due,id)`,
 		`CREATE TABLE IF NOT EXISTS ageui_notification_checkpoint (
@@ -37,12 +37,21 @@ func (s *jobShareStore) initNotifications(ctx context.Context) error {
 		}
 	}
 	// Older queued messages stay readable as plain text during upgrades.
-	rows, err := s.db.QueryContext(ctx, "SELECT view_data FROM ageui_notification_queue WHERE 1=0")
-	if err == nil {
-		return rows.Close()
+	for _, column := range []struct{ name, definition string }{
+		{"view_data", "TEXT"}, {"processing", "INTEGER NOT NULL DEFAULT 0"},
+	} {
+		rows, err := s.db.QueryContext(ctx, "SELECT "+column.name+" FROM ageui_notification_queue WHERE 1=0")
+		if err == nil {
+			if err = rows.Close(); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err = s.db.ExecContext(ctx, "ALTER TABLE ageui_notification_queue ADD COLUMN "+column.name+" "+column.definition); err != nil {
+			return err
+		}
 	}
-	_, err = s.db.ExecContext(ctx, "ALTER TABLE ageui_notification_queue ADD COLUMN view_data TEXT")
-	return err
+	return nil
 }
 
 // Do not copy addresses to queue rows. A change of address or preferences
@@ -122,7 +131,7 @@ func (s *jobShareStore) claimDelivery(ctx context.Context, now time.Time) (deliv
 		return d, err
 	}
 	defer tx.Rollback()
-	err = tx.QueryRowContext(ctx, `UPDATE ageui_notification_queue SET due=$1,attempts=attempts+1
+	err = tx.QueryRowContext(ctx, `UPDATE ageui_notification_queue SET due=$1,processing=1,attempts=attempts+1
  WHERE cluster_id=$2 AND due<=$3 AND id=(SELECT id FROM ageui_notification_queue WHERE cluster_id=$2 AND due<=$3 ORDER BY due,id LIMIT 1)
  RETURNING id,owner,subscription,body,created,attempts,COALESCE(view_data,'')`, now.Add(deliveryLease).Unix(), s.cluster, now.Unix()).Scan(&d.id, &d.owner, &d.fingerprint, &d.body, &d.created, &d.attempts, &d.viewData)
 	if err != nil {
@@ -141,7 +150,7 @@ func (s *jobShareStore) finishDelivery(ctx context.Context, d delivery, next tim
 	if next.IsZero() {
 		_, err = tx.ExecContext(ctx, "DELETE FROM ageui_notification_queue WHERE cluster_id=$1 AND id=$2 AND attempts=$3", s.cluster, d.id, d.attempts)
 	} else {
-		_, err = tx.ExecContext(ctx, "UPDATE ageui_notification_queue SET due=$1 WHERE cluster_id=$2 AND id=$3 AND attempts=$4", next.Unix(), s.cluster, d.id, d.attempts)
+		_, err = tx.ExecContext(ctx, "UPDATE ageui_notification_queue SET due=$1,processing=0 WHERE cluster_id=$2 AND id=$3 AND attempts=$4", next.Unix(), s.cluster, d.id, d.attempts)
 	}
 	if err != nil {
 		return err
@@ -171,21 +180,41 @@ func (a *application) deliverNotification(ctx context.Context, now time.Time) (b
 	if err != nil {
 		return false, err
 	}
+	var metrics *emailMetrics
+	if a.monitor != nil {
+		metrics = a.monitor.email
+	}
 	sub, ok := current[d.owner]
 	if !ok || sub.fingerprint() != d.fingerprint || now.Unix()-d.created >= 86400 || d.attempts > len(retryDelays)+1 {
-		return true, s.finishDelivery(ctx, d, time.Time{})
+		err = s.finishDelivery(ctx, d, time.Time{})
+		if err == nil && metrics != nil && ok && sub.fingerprint() == d.fingerprint {
+			if now.Unix()-d.created >= 86400 {
+				metrics.expired.Inc()
+			} else {
+				metrics.failed.Inc()
+			}
+		}
+		return true, err
 	}
 	headline, _, _ := strings.Cut(d.body, "\r\n")
+	if metrics != nil && d.attempts > 1 {
+		metrics.retries.Inc()
+	}
+	start := time.Now()
 	err = a.mailer.send(ctx, sub.Address, "AgeUI — "+mailLabel(headline), d.body, queuedHTML(d.viewData), d.id)
 	if ctx.Err() != nil {
 		return false, ctx.Err()
 	}
+	a.observeDelivery(start, "delivery", err)
 	var next time.Time
 	if delay := retryDelivery(err, d.attempts); delay > 0 {
 		next = now.Add(delay)
-		slog.Warn("job_notification_retry", "attempt", d.attempts, "delay", delay)
+		slog.Warn("job_notification_retry", "reason", smtpReason(err), "attempt", d.attempts, "delay", delay)
 	} else if err != nil {
-		slog.Warn("job_notification_failed", "attempt", d.attempts)
+		if metrics != nil {
+			metrics.failed.Inc()
+		}
+		slog.Warn("job_notification_failed", "reason", smtpReason(err), "attempt", d.attempts)
 	}
 	return true, s.finishDelivery(ctx, d, next)
 }
@@ -196,7 +225,7 @@ func (a *application) deliverNotifications(ctx context.Context) {
 	for ctx.Err() == nil {
 		sent, err := a.deliverNotification(ctx, time.Now())
 		if err != nil && ctx.Err() == nil {
-			slog.Warn("notification_queue_failed")
+			a.emailDBError("notification_queue_failed")
 		} else if sent {
 			continue
 		}

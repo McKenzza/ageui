@@ -40,6 +40,7 @@ export default {
   "authStatus_checking": "जाँच जारी है…",
   "authStatus_unknown": "स्थिति अज्ञात है",
   "authStatus_stale": "स्थिति पुरानी है",
+  "smtpLatency": "{ms} मि.से.",
   "authChecked": "जाँच {time} · {ms} मिलीसेकंड",
   "eventAuthFailed": "प्रमाणीकरण सेवा अनुपलब्ध है",
   "eventAuthSlow": "प्रमाणीकरण सेवा धीमी है",

@@ -126,18 +126,18 @@ td:nth-child(2) { font-weight: 600; }
 .login .auth-option { gap: .3rem; }
 .login .auth-option:has(.intro:not([hidden])) { margin: .65rem 0 1.75rem; }
 .login .auth-option .intro { margin: 0; }
-[data-auth-provider]:not([hidden]) {
+:is([data-auth-provider], #smtp-dot):not([hidden]) {
   display: grid; place-items: center; flex: none; width: 24px; height: 24px;
   cursor: help; border-radius: 50%;
 }
-[data-auth-provider]::before {
+:is([data-auth-provider], #smtp-dot)::before {
   content: ""; width: 10px; height: 10px; border-radius: 50%; background: #8995a8;
 }
-[data-auth-provider][data-status="available"]::before { background: #19a264; }
-[data-auth-provider][data-status="unavailable"]::before { background: #e24649; }
-[data-auth-provider]:is([data-status="slow"], [data-status="stale"])::before { background: #eaa512; }
+:is([data-auth-provider], #smtp-dot)[data-status="available"]::before { background: #19a264; }
+:is([data-auth-provider], #smtp-dot)[data-status="unavailable"]::before { background: #e24649; }
+:is([data-auth-provider], #smtp-dot):is([data-status="slow"], [data-status="stale"])::before { background: #eaa512; }
 @media (prefers-reduced-motion: no-preference) {
-  [data-auth-provider][data-status="checking"]::before { animation: auth-check 1s alternate infinite; }
+  :is([data-auth-provider], #smtp-dot)[data-status="checking"]::before { animation: auth-check 1s alternate infinite; }
 }
 @keyframes auth-check { to { opacity: .35; } }
 .login { max-width: 29rem; }
@@ -415,6 +415,8 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 #job-notifications input[type="number"] { width: 6rem; padding: .35rem; background: transparent; color: inherit; border: 1px solid var(--divider); border-radius: .35rem; }
 #job-notifications input:disabled { opacity: .5; }
 #notify-status { color: var(--muted); padding-inline: .6rem; }
+#smtp-health { display: flex; align-items: center; gap: .35rem; margin: .5rem .6rem .9rem .15rem; font-size: .9rem; }
+#smtp-latency { color: var(--muted); margin-inline-start: auto; white-space: nowrap; }
 #email-address { margin: .75rem .6rem; overflow-wrap: anywhere; }
 #test-email { background: var(--selected); }
 #test-email:disabled { opacity: .6; }

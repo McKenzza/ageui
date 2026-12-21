@@ -155,7 +155,7 @@ func (a *application) pollNotifications(ctx context.Context, w *notificationWatc
 	s := a.shares
 	subs, err := s.subscriptions(ctx, "")
 	if err != nil {
-		slog.Warn("notification_preferences_read_failed")
+		a.emailDBError("notification_preferences_read_failed")
 		return
 	}
 	now := time.Now()
@@ -165,7 +165,7 @@ func (a *application) pollNotifications(ctx context.Context, w *notificationWatc
 			w.initialized = true
 			w.since = now.Add(-24 * time.Hour).Unix()
 		} else if !errors.Is(err, sql.ErrNoRows) {
-			slog.Warn("notification_checkpoint_read_failed")
+			a.emailDBError("notification_checkpoint_read_failed")
 			return
 		}
 	}
@@ -193,7 +193,7 @@ func (a *application) pollNotifications(ctx context.Context, w *notificationWatc
 	}
 	if err = s.enqueue(ctx, subs, mail, a.accountingFile, checkpoint, now, a.origin); err != nil {
 		if ctx.Err() == nil {
-			slog.Warn("notification_enqueue_failed")
+			a.emailDBError("notification_enqueue_failed")
 		}
 		return
 	}
@@ -214,7 +214,7 @@ func (a *application) watchJobNotifications(ctx context.Context) {
 			return
 		case <-cleanup.C:
 			if _, err := workerExec(ctx, a.shares.db, "DELETE FROM ageui_notification_arrays WHERE cluster_id=$1 AND updated<$2", a.shares.cluster, time.Now().AddDate(0, 0, -90).Unix()); err != nil && ctx.Err() == nil {
-				slog.Warn("notification_array_cleanup_failed")
+				a.emailDBError("notification_array_cleanup_failed")
 			}
 		case <-ticker.C:
 		}

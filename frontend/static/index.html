@@ -858,6 +858,11 @@
         <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
       </div>
       <p id="email-address"></p>
+      <div id="smtp-health">
+        <span id="smtp-dot" role="img" aria-label="SMTP" tabindex="0"></span>
+        <span>SMTP · <span id="smtp-state"></span></span>
+        <span id="smtp-latency"></span>
+      </div>
       <button class="settings-action" type="button" id="test-email" data-i18n="sendTestEmail" disabled>Send test email</button>
       <div id="email-status" role="status"></div>
       <fieldset id="job-notifications" hidden>

@@ -121,3 +121,48 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: '{{ $labels.provider }} responding slowly on {{ $labels.instance }}'
+
+      - alert: AgeUISMTPDown
+        expr: ageui_smtp_up == 0 and ageui_smtp_monitor_active == 1
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: 'SMTP unavailable for {{ $labels.cluster }}'
+
+      - alert: AgeUIEmailQueueBacklog
+        expr: ageui_email_queue_size > 100 and ageui_email_queue_sample_success == 1 and ageui_smtp_monitor_active == 1
+        labels: {severity: warning}
+        annotations:
+          summary: 'More than 100 pending emails for {{ $labels.cluster }}'
+
+      - alert: AgeUIEmailDeliveryDelayed
+        expr: ageui_email_queue_oldest_age_seconds > 900 and ageui_email_queue_sample_success == 1 and ageui_smtp_monitor_active == 1
+        labels: {severity: warning}
+        annotations:
+          summary: 'Oldest queued email exceeds 15 minutes for {{ $labels.cluster }}'
+
+      - alert: AgeUIEmailDeliveryFailed
+        expr: increase(ageui_email_failed_total[10m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: 'Final email delivery failure on {{ $labels.instance }}'
+
+      - alert: AgeUISMTPCertificateExpiring
+        expr: |
+          ageui_smtp_tls_certificate_expiry_timestamp_seconds - time() < 14 * 86400
+          and ageui_smtp_tls_certificate_expiry_timestamp_seconds > 0
+          and ageui_smtp_monitor_active == 1
+        labels: {severity: warning}
+        annotations:
+          summary: 'SMTP certificate expires in less than 14 days for {{ $labels.cluster }}'
+
+      - alert: AgeUIEmailQueueStalled
+        expr: |
+          delta(ageui_email_queue_size[10m]) > 0
+          and increase(ageui_email_queue_sent_total[10m]) == 0
+          and ageui_email_queue_oldest_age_seconds >= 600
+          and ageui_email_queue_sample_success == 1
+          and ageui_smtp_monitor_active == 1
+        labels: {severity: critical}
+        annotations:
+          summary: 'Email queue growing without successful deliveries for {{ $labels.cluster }}'

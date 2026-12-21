@@ -4,6 +4,7 @@ import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { browserZone, profile, startTabKey, saveZone, timeZone } from "./time-zone.js";
 import { defaultThresholds, warningPercent, criticalPercent, setThresholds } from "./usage-meter.js";
 import { t } from "./i18n.js";
+import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 
 const settings = document.querySelector("#settings");
 const trigger = document.querySelector("#open-settings");
@@ -39,6 +40,10 @@ function showInterval() {
 function closePanel(restoreFocus = true) {
   if (!activePanel) return;
   if (activePanel.id === "sessions-panel") clearSessions();
+  if (activePanel.id === "email-panel") {
+    stopSMTPStatus?.();
+    dismissTooltipWithin(activePanel);
+  }
   activePanel.hidden = true;
   activeButton.setAttribute("aria-expanded", "false");
   menu.hidden = false;
@@ -61,6 +66,7 @@ function openPanel(button) {
   button.setAttribute("aria-expanded", "true");
   if (activeButton.dataset.openPanel === "thresholds") fillThresholds(warningPercent, criticalPercent);
   if (activeButton.dataset.openPanel === "sessions") prepareSessions();
+  if (activeButton.dataset.openPanel === "email") startSMTPStatus();
   if (activeButton.dataset.openPanel === "layout") prepareLayout();
   if (activeButton.dataset.openPanel === "timezone") prepareZones();
   const search = activePanel.querySelector(".language-search input");
@@ -318,6 +324,55 @@ compactMode.addEventListener("change", async () => {
     compactMode.disabled = false;
   }
 });
+
+let stopSMTPStatus;
+const smtpDot = settings.querySelector("#smtp-dot");
+const refreshSMTPTooltip = attachTooltip(smtpDot, {
+  label: "SMTP", content: () => smtpDot.getAttribute("aria-description"), onClick: true,
+});
+
+function startSMTPStatus() {
+  const controller = new AbortController();
+  const { signal } = controller;
+  let state = { status: "checking" }, timer;
+  function renderStatus() {
+    const status = state?.status || "unknown";
+    smtpDot.dataset.status = status;
+    const label = t("authStatus_" + status);
+    settings.querySelector("#smtp-state").textContent = label;
+    const measured = state?.checked_at && ["available", "slow"].includes(status);
+    settings.querySelector("#smtp-latency").textContent = measured ? t("smtpLatency", { ms: state.latency_ms }) : "";
+    let text = label;
+    if (state?.checked_at) {
+      const time = new Intl.DateTimeFormat(document.documentElement.lang, {
+        timeZone, dateStyle: "short", timeStyle: "medium",
+      }).format(new Date(state.checked_at));
+      text += "\n" + t("authChecked", { time, ms: state.latency_ms });
+    }
+    smtpDot.setAttribute("aria-description", text);
+    refreshSMTPTooltip();
+  }
+  async function poll() {
+    try {
+      const response = await fetch("/api/profile/email/status", {
+        cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
+      });
+      state = response.ok ? await response.json() : null;
+    } catch {
+      state = null;
+    }
+    if (signal.aborted) return;
+    renderStatus();
+    timer = setTimeout(poll, state?.status === "checking" ? 6000 : 60000);
+  }
+  stopSMTPStatus = () => {
+    controller.abort();
+    clearTimeout(timer);
+  };
+  document.addEventListener("languagechange", renderStatus, { signal });
+  renderStatus();
+  void poll();
+}
 
 if (profile?.profileEmail) {
   const email = settings.querySelector("#profile-email");

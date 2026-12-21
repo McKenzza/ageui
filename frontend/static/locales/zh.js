@@ -40,6 +40,7 @@ export default {
   "authStatus_checking": "正在检查…",
   "authStatus_unknown": "状态未知",
   "authStatus_stale": "状态已过期",
+  "smtpLatency": "{ms} 毫秒",
   "authChecked": "检查时间 {time} · {ms} 毫秒",
   "eventAuthFailed": "认证服务不可用",
   "eventAuthSlow": "认证服务响应缓慢",

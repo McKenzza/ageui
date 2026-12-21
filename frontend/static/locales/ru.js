@@ -40,6 +40,7 @@ export default {
   "authStatus_checking": "Проверяем доступность…",
   "authStatus_unknown": "Статус неизвестен",
   "authStatus_stale": "Данные устарели",
+  "smtpLatency": "{ms} мс",
   "authChecked": "Проверка {time} · {ms} мс",
   "eventAuthFailed": "Сервис аутентификации недоступен",
   "eventAuthSlow": "Сервис аутентификации отвечает медленно",

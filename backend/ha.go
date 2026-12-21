@@ -158,6 +158,9 @@ func (a *application) runWorkers(ctx context.Context, cfg backendConfig, engine 
 		group.Add(1)
 		go func() { defer group.Done(); fn() }()
 	}
+	if a.mailer != nil {
+		run(func() { a.watchSMTP(ctx) })
+	}
 	for name, probe := range a.providers.probes() {
 		run(func() { a.watchProvider(ctx, name, probe) })
 	}

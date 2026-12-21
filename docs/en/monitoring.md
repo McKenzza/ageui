@@ -55,3 +55,24 @@ Hover over or tap a dot on the sign-in page or in the footer for check details. 
 The backend probes LDAP Root DSE and OIDC Discovery every minute with a five-second timeout. An access denial for anonymous reads can confirm LDAP connectivity. Probes use no password and cannot guarantee successful sign-in. Status changes appear in the event feed and do not block sign-in or affect healthz or readyz.
 
 In HA the leader probes providers and shares results through cluster snapshots. Metrics labelled by `provider` include `ageui_auth_provider_up` (1 for fresh successful checks), `ageui_auth_provider_latency_seconds`, `ageui_auth_provider_last_check_timestamp_seconds` and the per-instance counter `ageui_auth_provider_check_errors_total`.
+
+## Email and notification delivery
+
+When SMTP is enabled, the backend checks connectivity every minute with configured TLS and authentication followed by SMTP NOOP. This sends no mail. The timeout is 5 seconds. Checks taking at least 1 second are slow and results older than 2 minutes are stale. The Settings → Email indicator works without Prometheus. SMTP failures do not change readiness.
+
+In HA the leader probes SMTP and shares results through cluster snapshots. For shared queue state select the instance with `ageui_smtp_monitor_active == 1` and `ageui_email_queue_sample_success == 1`. Queue sampling runs every 15 seconds with Prometheus enabled. Delivery counters are per instance.
+
+| Metrics | Meaning |
+|---|---|
+| `ageui_smtp_enabled`, `ageui_smtp_up`, `ageui_smtp_latency_seconds` | Configuration, fresh successful check and check duration |
+| `ageui_smtp_tls_certificate_expiry_timestamp_seconds` | Leaf certificate expiry in Unix seconds, zero if unavailable |
+| `ageui_email_sent_total`, `ageui_email_failed_total`, `ageui_email_retries_total` | SMTP acceptance, final failure and retries. The first two include test mail |
+| `ageui_email_delivery_duration_seconds` | Histogram of attempt durations |
+| `ageui_email_last_success_timestamp_seconds`, `ageui_email_last_failure_timestamp_seconds` | Last successful and failed attempts including transient failures |
+| `ageui_email_queue_size`, `ageui_email_queue_pending`, `ageui_email_queue_processing`, `ageui_email_queue_retry` | Total, awaiting first attempt, leased and awaiting retry |
+| `ageui_email_queue_oldest_age_seconds`, `ageui_email_queue_expired_total`, `ageui_email_queue_sent_total` | Oldest message age, expired discards and SMTP acceptances from the queue |
+| `ageui_email_errors_total{operation,reason}` | Probe, test, delivery and queue errors |
+
+Reasons are limited to `dns_error`, `connection_refused`, `timeout`, `connection_error`, `tls_error`, `auth_failed`, `recipient_rejected`, `temporary_failure`, `permanent_failure` and `database_error`. Labels exclude addresses and server replies.
+
+The [rules](../../monitoring/ageui.rules.yml) include `AgeUISMTPDown` (5 minutes), `AgeUIEmailQueueBacklog` (over 100 messages), `AgeUIEmailDeliveryDelayed` (over 15 minutes), `AgeUIEmailDeliveryFailed` (final failure in 10 minutes), `AgeUISMTPCertificateExpiring` (under 14 days) and `AgeUIEmailQueueStalled` (queue growth without successful queued delivery in 10 minutes and oldest message at least 10 minutes old). Profile test messages cannot mask a stalled queue.

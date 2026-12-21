@@ -52,7 +52,7 @@ func TestEmailConfig(t *testing.T) {
 }
 
 func TestSMTP(t *testing.T) {
-	for _, mode := range []string{"tls", "starttls", "none", "downgrade", "untrusted", "notification"} {
+	for _, mode := range []string{"tls", "starttls", "none", "downgrade", "untrusted", "notification", "probe"} {
 		t.Run(mode, func(t *testing.T) {
 			ln, err := net.Listen("tcp", "127.0.0.1:0")
 			if errors.Is(err, os.ErrPermission) {
@@ -66,7 +66,7 @@ func TestSMTP(t *testing.T) {
 			cert := srv.TLS.Certificates[0]
 			srv.Close()
 			cfg := emailConfig{enabled: true, source: "auto", security: mode, host: "127.0.0.1", port: ln.Addr().(*net.TCPAddr).Port, from: "ageui@example.org", timeout: 4 * time.Second}
-			if mode == "notification" || mode == "downgrade" || mode == "untrusted" {
+			if mode == "probe" || mode == "notification" || mode == "downgrade" || mode == "untrusted" {
 				cfg.security = "starttls"
 			}
 			if mode != "none" {
@@ -142,6 +142,13 @@ func TestSMTP(t *testing.T) {
 					expect("AUTH PLAIN AHRlc3QAcGFzcw==")
 					p.PrintfLine("235 OK")
 				}
+				if mode == "probe" {
+					expect("NOOP")
+					p.PrintfLine("250 OK")
+					expect("QUIT")
+					p.PrintfLine("221 bye")
+					return
+				}
 				expect("MAIL FROM:<ageui@example.org>")
 				p.PrintfLine("250 OK")
 				expect("RCPT TO:<alice@example.org>")
@@ -160,6 +167,16 @@ func TestSMTP(t *testing.T) {
 				p.PrintfLine("221 bye")
 			}()
 			a := &application{origin: localOrigin, mailer: m, sessionTTL: time.Hour}
+			metrics := a.initMonitoring(backendConfig{metrics: metricsConfig{clusterID: "test"}})
+			if mode == "probe" {
+				a.checkSMTP(t.Context())
+				<-done
+				if s := a.providers.snapshot(); s.SMTPExpiry <= time.Now().Unix() || s.SMTP.CheckedAt.IsZero() {
+					t.Fatal("missing certificate or check timestamp", s)
+				}
+				requireMetrics(t, metrics, `ageui_smtp_up{cluster="test"} 1`, `ageui_email_sent_total{cluster="test"} 0`)
+				return
+			}
 			if mode == "notification" {
 				s, err := openJobShares(metricsConfig{driver: "sqlite", sqlitePath: t.TempDir() + "/test.db", clusterID: "test"})
 				if err != nil {
@@ -190,6 +207,7 @@ func TestSMTP(t *testing.T) {
 				}
 				select {
 				case <-done:
+					requireMetrics(t, metrics, `ageui_email_sent_total{cluster="test"} 1`, `ageui_email_failed_total{cluster="test"} 0`, `ageui_email_retries_total{cluster="test"} 1`, `ageui_email_delivery_duration_seconds_count{cluster="test"} 2`, `ageui_email_errors_total{cluster="test",operation="delivery",reason="temporary_failure"} 1`)
 					if sent, err := a.deliverNotification(t.Context(), now.Add(24*time.Hour)); err != nil || sent {
 						t.Fatal("delivered item remained queued", sent, err)
 					}

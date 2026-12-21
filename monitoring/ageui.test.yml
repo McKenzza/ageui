@@ -201,3 +201,71 @@ tests:
         exp_alerts:
           - exp_labels: {provider: oidc, instance: a, severity: warning}
             exp_annotations: {summary: 'oidc responding slowly on a'}
+
+  - name: Email monitoring alerts only for the active worker and real TLS certificates
+    interval: 1m
+    input_series:
+      - series: 'ageui_smtp_monitor_active{cluster="c",instance="a"}'
+        values: '1x20'
+      - series: 'ageui_smtp_up{cluster="c",instance="a"}'
+        values: '0x20'
+      - series: 'ageui_smtp_tls_certificate_expiry_timestamp_seconds{cluster="c",instance="a"}'
+        values: '864000x20'
+      - series: 'ageui_smtp_monitor_active{cluster="c",instance="standby"}'
+        values: '0x20'
+      - series: 'ageui_smtp_up{cluster="c",instance="standby"}'
+        values: '0x20'
+      - series: 'ageui_smtp_monitor_active{cluster="relay",instance="plain"}'
+        values: '1x20'
+      - series: 'ageui_smtp_tls_certificate_expiry_timestamp_seconds{cluster="relay",instance="plain"}'
+        values: '0x20'
+      - series: 'ageui_email_queue_size{cluster="c",instance="a"}'
+        values: '1+10x20'
+      - series: 'ageui_email_queue_oldest_age_seconds{cluster="c",instance="a"}'
+        values: '0+60x20'
+      - series: 'ageui_email_queue_sample_success{cluster="c",instance="a"}'
+        values: '1x20'
+      - series: 'ageui_email_queue_sent_total{cluster="c",instance="a"}'
+        values: '0x16 1x3'
+      - series: 'ageui_email_failed_total{cluster="c",instance="a"}'
+        values: '0x11 1x8'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: AgeUISMTPDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: AgeUISMTPDown
+        exp_alerts:
+          - exp_labels: {cluster: c, instance: a, severity: critical}
+            exp_annotations: {summary: 'SMTP unavailable for c'}
+      - eval_time: 6m
+        alertname: AgeUISMTPCertificateExpiring
+        exp_alerts:
+          - exp_labels: {cluster: c, instance: a, severity: warning}
+            exp_annotations: {summary: 'SMTP certificate expires in less than 14 days for c'}
+      - eval_time: 11m
+        alertname: AgeUIEmailQueueBacklog
+        exp_alerts:
+          - exp_labels: {cluster: c, instance: a, severity: warning}
+            exp_annotations: {summary: 'More than 100 pending emails for c'}
+      - eval_time: 15m
+        alertname: AgeUIEmailDeliveryDelayed
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: AgeUIEmailDeliveryDelayed
+        exp_alerts:
+          - exp_labels: {cluster: c, instance: a, severity: warning}
+            exp_annotations: {summary: 'Oldest queued email exceeds 15 minutes for c'}
+      - eval_time: 13m
+        alertname: AgeUIEmailDeliveryFailed
+        exp_alerts:
+          - exp_labels: {cluster: c, instance: a, severity: warning}
+            exp_annotations: {summary: 'Final email delivery failure on a'}
+      - eval_time: 11m
+        alertname: AgeUIEmailQueueStalled
+        exp_alerts:
+          - exp_labels: {cluster: c, instance: a, severity: critical}
+            exp_annotations: {summary: 'Email queue growing without successful deliveries for c'}
+      - eval_time: 18m
+        alertname: AgeUIEmailQueueStalled
+        exp_alerts: []

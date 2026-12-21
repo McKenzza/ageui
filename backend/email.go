@@ -192,10 +192,7 @@ func writeMailBody(out io.Writer, plain, rich string) error {
 	return parts.Close()
 }
 
-func (m *mailer) send(ctx context.Context, to, subject, body, rich, id string) error {
-	if !mailbox(to) || strings.ContainsAny(subject, "\r\n") || strings.ContainsAny(id, "\r\n<>@ ") {
-		return errors.New("invalid recipient")
-	}
+func (m *mailer) withSMTP(ctx context.Context, use func(*smtp.Client) error) error {
 	c := m.cfg
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
@@ -212,7 +209,11 @@ func (m *mailer) send(ctx context.Context, to, subject, body, rich, id string) e
 	}
 	var wire net.Conn = conn
 	if c.security == "tls" {
-		wire = tls.Client(conn, m.tls)
+		secure := tls.Client(conn, m.tls)
+		if err := secure.HandshakeContext(ctx); err != nil {
+			return &smtpFailure{"tls_error", err}
+		}
+		wire = secure
 	}
 	client, err := smtp.NewClient(wire, c.host)
 	if err != nil {
@@ -221,40 +222,53 @@ func (m *mailer) send(ctx context.Context, to, subject, body, rich, id string) e
 	defer client.Close()
 	if c.security == "starttls" {
 		if ok, _ := client.Extension("STARTTLS"); !ok {
-			return errors.New("SMTP STARTTLS unavailable")
+			return &smtpFailure{"tls_error", errors.New("SMTP STARTTLS unavailable")}
 		}
 		if err = client.StartTLS(m.tls); err != nil {
-			return err
+			return &smtpFailure{"tls_error", err}
 		}
 	}
 	if c.user != "" {
 		if err = client.Auth(smtp.PlainAuth("", c.user, m.password, c.host)); err != nil {
-			return err
+			return &smtpFailure{"auth_failed", err}
 		}
 	}
-	if err = client.Mail(c.from); err != nil {
-		return err
-	}
-	if err = client.Rcpt(to); err != nil {
-		return err
-	}
-	out, err := client.Data()
-	if err != nil {
-		return err
-	}
-	from := (&mail.Address{Name: c.name, Address: c.from}).String()
-	_, err = fmt.Fprintf(out, "From: %s\r\nTo: %s\r\nDate: %s\r\nSubject: %s\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\n", from, to, time.Now().Format(time.RFC1123Z), mime.BEncoding.Encode("UTF-8", subject), id, c.from[strings.LastIndexByte(c.from, '@')+1:])
-	if err != nil {
-		return err
-	}
-	if err = writeMailBody(out, body, rich); err != nil {
-		return err
-	}
-	if err = out.Close(); err != nil {
+	if err = use(client); err != nil {
 		return err
 	}
 	_ = client.Quit()
 	return nil
+}
+
+func (m *mailer) send(ctx context.Context, to, subject, body, rich, id string) error {
+	if !mailbox(to) || strings.ContainsAny(subject, "\r\n") || strings.ContainsAny(id, "\r\n<>@ ") {
+		return errors.New("invalid recipient")
+	}
+	c := m.cfg
+	return m.withSMTP(ctx, func(client *smtp.Client) error {
+		if err := client.Mail(c.from); err != nil {
+			return err
+		}
+		if err := client.Rcpt(to); err != nil {
+			return &smtpFailure{"recipient_rejected", err}
+		}
+		out, err := client.Data()
+		if err != nil {
+			return err
+		}
+		from := (&mail.Address{Name: c.name, Address: c.from}).String()
+		_, err = fmt.Fprintf(out, "From: %s\r\nTo: %s\r\nDate: %s\r\nSubject: %s\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\n", from, to, time.Now().Format(time.RFC1123Z), mime.BEncoding.Encode("UTF-8", subject), id, c.from[strings.LastIndexByte(c.from, '@')+1:])
+		if err != nil {
+			return err
+		}
+		if err = writeMailBody(out, body, rich); err != nil {
+			return err
+		}
+		if err = out.Close(); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 type emailAddress struct {
@@ -326,8 +340,11 @@ func (a *application) testEmail(w http.ResponseWriter, r *http.Request, owner, t
 		return
 	}
 	view := testMailView(r.Header.Get("Accept-Language"), a.clusterID, owner)
-	if err = m.send(r.Context(), e.Address, "AgeUI — "+view.Cards[0].Title, view.plain(), view.html(), rand.Text()); err != nil {
-		a.limits.securityLog(r).WarnContext(r.Context(), "smtp_test", "result", "failed")
+	start := time.Now()
+	err = m.send(r.Context(), e.Address, "AgeUI — "+view.Cards[0].Title, view.plain(), view.html(), rand.Text())
+	a.observeDelivery(start, "test", err)
+	if err != nil {
+		a.limits.securityLog(r).WarnContext(r.Context(), "smtp_test", "result", "failed", "reason", smtpReason(err))
 		writeError(w, 502, "smtp_failed", "Не удалось отправить письмо.")
 		return
 	}

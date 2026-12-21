@@ -51,6 +51,8 @@ window.fetch = async (input, options) => {
         return new Response(null, { status: 204 });
       }
       return Response.json(sessions);
+    case "/api/profile/email/status":
+      return Response.json({ status: "available", checked_at: "2026-03-01T10:00:00Z", latency_ms: 24 });
     case "/api/profile/email/test":
       return new Response(null, { status: options.method === "POST" && String(options.body) === "user=alice" ? 204 : 400 });
     case "/api/profile":
@@ -1252,6 +1254,8 @@ window.addEventListener("load", async () => {
         get("#profile-auth").nextElementSibling === get("#profile-email"), "missing profile email below sign-in method");
       assert(!get('[data-open-panel="email"]').hidden, "email hidden");
       get('[data-open-panel="email"]').click();
+      await waitFor(() => get("#smtp-dot").dataset.status === "available", "missing SMTP status");
+      assert(get("#smtp-latency").textContent.includes("24") && get("#smtp-dot").getAttribute("aria-description").includes("24"), "SMTP status details");
       assert(get("#email-address").textContent.includes("alice@example.org (OIDC)"), "email address");
       const waitToggle = get('#job-notifications [name="waitMinutes"]');
       waitToggle.click();

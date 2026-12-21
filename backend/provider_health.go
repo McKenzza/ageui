@@ -11,7 +11,10 @@ type providerState struct {
 	CheckedAt time.Time `json:"checked_at,omitzero"`
 	LatencyMS int64     `json:"latency_ms"`
 }
-type providerSnapshot struct{ LDAP, OIDC providerState }
+type providerSnapshot struct {
+	LDAP, OIDC, SMTP providerState
+	SMTPExpiry       int64
+}
 
 type providerHealth struct {
 	ldap, oidc func(context.Context) error
@@ -39,6 +42,9 @@ func (h *providerHealth) snapshot() providerSnapshot {
 func (h *providerHealth) install(s providerSnapshot) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if s.SMTP.CheckedAt.After(h.current.SMTP.CheckedAt) {
+		h.current.SMTP, h.current.SMTPExpiry = s.SMTP, s.SMTPExpiry
+	}
 	if s.LDAP.CheckedAt.After(h.current.LDAP.CheckedAt) {
 		h.current.LDAP = s.LDAP
 	}

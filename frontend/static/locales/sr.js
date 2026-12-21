@@ -40,6 +40,7 @@ export default {
   "authStatus_checking": "Провера доступности…",
   "authStatus_unknown": "Непознат статус",
   "authStatus_stale": "Застарели подаци",
+  "smtpLatency": "{ms} мс",
   "authChecked": "Провера {time} · {ms} мс",
   "eventAuthFailed": "Сервис за пријаву није доступан",
   "eventAuthSlow": "Сервис за пријаву споро одговара",

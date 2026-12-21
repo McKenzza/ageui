@@ -40,6 +40,7 @@ export default {
   "authStatus_checking": "Checking availability…",
   "authStatus_unknown": "Status unknown",
   "authStatus_stale": "Status out of date",
+  "smtpLatency": "{ms} ms",
   "authChecked": "Checked {time} · {ms} ms",
   "eventAuthFailed": "Authentication service unavailable",
   "eventAuthSlow": "Authentication service responding slowly",
