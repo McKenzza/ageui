@@ -2420,6 +2420,12 @@ window.addEventListener("load", async () => {
       };
       try {
         const [copyID, copyName] = document.querySelectorAll("#job-details-fields .job-copy");
+        const buttons = [...document.querySelectorAll("#job-details .job-copy")].filter(button => button.offsetWidth);
+        const column = copyID.getBoundingClientRect();
+        const value = copyName.nextElementSibling.getBoundingClientRect();
+        const status = get("#job-details-fields dd:nth-of-type(3)").getBoundingClientRect();
+        assert(buttons.every(button => Math.abs(button.getBoundingClientRect().left - column.left) < 1) &&
+          column.right <= value.left && Math.abs(status.left - value.left) < 1, "misaligned job copy column");
         await check(copyID, String(id));
         await check(copyName, name);
         await check(get("#job-submission .job-copy"), command);

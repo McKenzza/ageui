@@ -657,14 +657,26 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 }
 .job-details-fields dt { color: var(--muted); overflow-wrap: anywhere; }
 .job-details-fields dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
-#job-details .job-copy-value { display: flex; align-items: flex-start; gap: .35rem; }
+#job-details .job-details-fields, #job-usage summary {
+  grid-template-columns: minmax(0, 1fr) 2rem minmax(0, 1.5fr);
+  column-gap: .35rem;
+}
+#job-details .job-details-fields dt { grid-column: 1; }
+#job-details .job-details-fields dd { grid-column: 3; }
+#job-details .job-details-fields dd.job-copy-value {
+  display: grid; grid-column: 2 / 4; grid-template-columns: subgrid; align-items: start;
+}
+#job-usage summary { display: grid; position: relative; align-items: start; }
+#job-usage summary::before { content: "▸"; position: absolute; inset-inline-start: 0; }
+#job-usage[open] summary::before { content: "▾"; }
+#job-usage summary > span { padding-inline-start: 1rem; overflow-wrap: anywhere; }
+#job-usage summary::-webkit-details-marker { display: none; }
 .job-copy-value > span { min-inline-size: 0; }
 .job-copy {
-  flex: none; display: inline-grid; place-items: center; vertical-align: middle;
+  display: inline-grid; place-items: center; justify-self: center;
   width: 1.75rem; min-height: 1.75rem; padding: 0; margin-block: -.2rem;
   color: var(--muted); background: transparent;
 }
-#job-usage summary .job-copy { margin-inline-start: .4rem; }
 .job-copy:hover, .job-copy:focus-visible { background: var(--selected); color: var(--text); }
 .job-copy-manual { width: 100%; margin-top: .5rem; }
 @media (pointer: coarse) {

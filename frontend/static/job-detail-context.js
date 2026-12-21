@@ -104,7 +104,7 @@ function visibleRows(list, rows, showMissing = false) {
       const span = document.createElement("span");
       span.textContent = text;
       definition.classList.add("job-copy-value");
-      definition.replaceChildren(span, copyButton(term.textContent, text));
+      definition.replaceChildren(copyButton(term.textContent, text), span);
     }
     return [term, definition];
   }));
