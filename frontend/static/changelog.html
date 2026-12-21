@@ -15,6 +15,20 @@
   <main class="api-docs" aria-labelledby="changelog-heading">
     <a href="/">Back to AgeUI</a>
     <h1 id="changelog-heading">Changelog</h1>
+    <section class="panel api-docs-section" aria-labelledby="release-v1.11.0">
+      <h2 id="release-v1.11.0">AgeUI v1.11.0</h2>
+      <p><time datetime="2026-12-21">December 21, 2026</time></p>
+      <ul>
+        <li>Subscribe to email notifications for your own jobs in Settings. Choose starts, successful or failed completions, error states and thresholds for long waits or runs. Check SMTP availability and send a test email to your profile address.</li>
+        <li>Read localized HTML or plain-text messages with job details, resource usage and links to AgeUI. Array summaries include failed task IDs and track progress when the submitted range is known.</li>
+        <li>AgeUI stores pending notifications in SQLite or PostgreSQL and retries temporary failures. The HA leader handles delivery. Prometheus metrics and alerts cover SMTP availability, certificate expiry, delivery failures and queue health.</li>
+        <li>Switch between My jobs and All jobs independently in Active and History when cluster-wide access is enabled. Open all active jobs from Overview. Other users’ rows are read-only. Job details, actions, reports and global job search remain personal.</li>
+        <li>Page through active jobs and sort active or completed jobs by column. Both views start with the highest job ID first. On mobile, choose the sort field and direction above the list.</li>
+        <li>Select multiple queues and nodes in History and Reports, and multiple owners in cluster job lists. Search long option lists and carry selections from personal history into a report. Chart event tooltips now show short hostnames.</li>
+        <li>Upgrade both services together. SMTP and cluster-wide job lists are disabled by default. For notifications, configure SMTP, a profile email source and writable database storage. Use the same settings on all HA replicas and sign in again to refresh your email address.</li>
+        <li>To enable cluster-wide lists, set AGEUI_JOBS_VISIBILITY=all on the backend. Allow time and extra disk space for background indexes on existing archives. No accounting reimport is required.</li>
+      </ul>
+    </section>
     <section class="panel api-docs-section" aria-labelledby="release-v1.10.0">
       <h2 id="release-v1.10.0">AgeUI v1.10.0</h2>
       <p><time datetime="2026-12-21">December 21, 2026</time></p>
