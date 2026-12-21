@@ -469,6 +469,20 @@ function clearJobFilters() {
   slotsFilter.reset();
 }
 
+export function showClusterJobs() {
+  if (scopeControl.hidden) return;
+  clearJobFilters();
+  queueFilter.reset();
+  ownerFilter.reset();
+  document.querySelector('.cluster-nav [aria-controls="my-jobs-view"]').click();
+  document.querySelector("#show-active-jobs").click();
+  render();
+  if (!requestCluster) {
+    requestCluster = true;
+    if (!refreshing) void refreshJobs();
+  }
+}
+
 export function showOwnStatus(status) {
   useOwnJobs();
   clearJobFilters();
@@ -748,6 +762,8 @@ async function loadJobs(manual) {
     scopeButtons[1].disabled = false;
     updateRefreshButton();
     resetRefreshInterval();
+    // The overview shortcut can be used while a personal refresh is in flight.
+    if (!clusterRequest && requestCluster && !signedOut) void refreshJobs();
   }
 }
 

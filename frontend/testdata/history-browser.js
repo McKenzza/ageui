@@ -642,8 +642,14 @@ window.addEventListener("load", async () => {
       assert(activeInput.value === "2" && get("#jobs").rows.length === 5 && get("#jobs-next").disabled, "personal last page");
       await jobs.refreshJobs();
       assert(activeInput.value === "2" && get("#jobs").rows.length === 5, "refresh lost current page");
-      all.click();
-      await waitFor(() => all.getAttribute("aria-pressed") === "true", "all jobs scope");
+      get("#job-name-search").value = "personal";
+      get("#job-name-search").dispatchEvent(new Event("input"));
+      get("#show-job-history").click();
+      get('.cluster-nav [aria-controls="overview-view"]').click();
+      get(".overview-cluster-jobs").click();
+      await waitFor(() => all.getAttribute("aria-pressed") === "true", "overview cluster shortcut");
+      assert(!get("#my-jobs-view").hidden && !get("#active-jobs-view").hidden &&
+        !get("#job-name-search").value, "cluster shortcut retained history or filters");
       assert(activeInput.value === "1" && activeInput.max === "16" && get("#jobs").rows.length === 20 &&
         get("#jobs tr:first-child").textContent.includes("user299"), "first cluster page");
       get("#jobs-last").click();
@@ -1426,7 +1432,7 @@ window.addEventListener("load", async () => {
       await waitFor(() => !refresh.disabled && card("cpu").querySelector("meter"), "overview missing");
       assert(!get("#overview-view").hidden && document.title === "Overview · AgeUI", "wrong overview title");
       await waitFor(() => get("#overview-today strong").textContent === "123", "today total missing");
-      assert(get("#cluster-active-jobs").textContent === "437" &&
+      assert(get(".overview-cluster-jobs").disabled && get("#cluster-active-jobs").textContent === "437" &&
         get("#cluster-active-jobs").getBoundingClientRect().bottom < get("#overview-jobs h3").getBoundingClientRect().top,
         "missing cluster count above personal jobs");
       const daily = historyRequests.find(q => q.get("pagination") === "count");

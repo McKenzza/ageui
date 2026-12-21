@@ -1,9 +1,10 @@
-import { allJobs, clusterActiveJobs, jobsError, jobsLoaded, refreshJobs, showOwnStatus } from "./jobs.js";
+import { allJobs, clusterActiveJobs, jobsError, jobsLoaded, refreshJobs, showClusterJobs, showOwnStatus } from "./jobs.js";
 import { historyDates, showTodayHistory } from "./history.js";
 import { calendarDate, dateFormat, timeZone } from "./time-zone.js";
 import { t } from "./i18n.js";
 
 const overview = document.querySelector("#overview-view");
+const cluster = document.querySelector(".overview-cluster-jobs");
 const active = document.querySelector("#overview-active");
 const today = document.querySelector("#overview-today");
 const rows = new Map();
@@ -18,6 +19,7 @@ for (const source of document.querySelectorAll("#job-status-overview [data-job-s
   rows.set(status, row);
   active.append(row);
 }
+cluster.addEventListener("click", showClusterJobs);
 today.addEventListener("click", showTodayHistory);
 
 function note(id, key) {
@@ -30,6 +32,7 @@ function render() {
   if (overview.hidden) return;
   const lang = document.documentElement.lang;
   const number = new Intl.NumberFormat(lang);
+  cluster.disabled = document.querySelector("#job-scope").hidden || !jobsLoaded;
   document.querySelector("#cluster-active-jobs").textContent =
     clusterActiveJobs == null ? "—" : number.format(clusterActiveJobs);
   const counts = new Map();

@@ -2659,9 +2659,9 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 #overview-jobs { padding: 1rem; }
 #overview-jobs:not([hidden]) { display: flex; flex-direction: column; }
 #overview-jobs h2, #overview-jobs h3 { font-size: 1.125rem; margin: .45rem 0; }
-.overview-cluster-jobs {
-  display: flex; align-items: center; gap: .55rem;
-  padding: .5rem .5rem .85rem; margin-bottom: .45rem;
+#overview-jobs .overview-cluster-jobs {
+  margin-bottom: .45rem;
+  border-radius: 0;
   border-bottom: 1px solid var(--border);
 }
 #overview-jobs button:not([hidden]) {
@@ -2676,6 +2676,8 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   color: var(--text);
   overflow-wrap: anywhere;
 }
+#overview-jobs .overview-cluster-jobs:disabled { opacity: 1; cursor: default; }
+#overview-jobs .overview-cluster-jobs:enabled:hover span { text-decoration: underline; }
 #overview-jobs button:enabled:hover { background: var(--selected); }
 #overview-jobs strong { margin-inline-start: auto; font-size: 1.125rem; font-variant-numeric: tabular-nums; }
 #overview-jobs p, #overview-day { font-size: .825rem; color: var(--muted); margin: .3rem .5rem; }
