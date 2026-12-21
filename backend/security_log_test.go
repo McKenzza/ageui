@@ -45,7 +45,7 @@ func verifyEvent(t *testing.T, logs *bytes.Buffer, name string, fields map[strin
 func TestSecurityLog(t *testing.T) {
 	cfg := defaultAPIConfig()
 	cfg.perIP = 3
-	app := &application{origin: localOrigin, limits: newAPILimits(cfg, defaultLoginConfig().proxies), jobs: &jobCache{byOwner: map[string][]job{"bob": {{ID: 42}}}}, authenticate: func(string, string) (bool, error) { return false, nil }}
+	app := &application{origin: localOrigin, limits: newAPILimits(cfg, defaultLoginConfig().proxies), jobs: &jobCache{byOwner: map[string][]job{"bob": {{ID: 42}}}}, authenticate: func(string, string) (bool, string, error) { return false, "", nil }}
 	app.sessions.start("secret-session", "alice", time.Now().Add(time.Hour))
 	handler, logs := captureSecurityLogs(app)
 	send := func(method, path, origin string, status int) {

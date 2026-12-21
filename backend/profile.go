@@ -22,6 +22,7 @@ func profileLocation(name string) (*time.Location, error) {
 
 func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner, token string) {
 	profile := struct {
+		Email      *emailAddress                `json:"email,omitempty"`
 		Method     string                       `json:"authMethod,omitempty"`
 		Provider   string                       `json:"authProvider,omitempty"`
 		LogoutMode string                       `json:"logoutMode,omitempty"`
@@ -121,6 +122,14 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 				profile.Favorites = saved
 			}
 		}
+	}
+	if a.mailer != nil {
+		email, err := a.sessionEmail(r.Context(), token)
+		if err != nil {
+			haUnavailable(w)
+			return
+		}
+		profile.Email = &email
 	}
 	if strings.HasPrefix(token, "ldap.") {
 		profile.Method = "ldap"

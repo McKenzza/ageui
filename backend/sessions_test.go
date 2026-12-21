@@ -41,7 +41,7 @@ func TestSessionDeadlineAppliesToCookieAndProtectedEndpoints(t *testing.T) {
 	app := &application{
 		origin: localOrigin, sessionTTL: 2 * time.Hour, queues: []string{"compute.q"},
 		jobs:         &jobCache{},
-		authenticate: func(username, password string) (bool, error) { return true, nil },
+		authenticate: func(username, password string) (bool, string, error) { return true, "", nil },
 	}
 	login := httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader("username=alice&password=test"))
 	login.Header.Set("Origin", localOrigin)
@@ -125,7 +125,7 @@ func TestRememberMeControlsCookiePersistence(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app := &application{
 				origin: localOrigin, sessionTTL: 2 * time.Hour, secure: true,
-				authenticate: func(username, password string) (bool, error) { return true, nil },
+				authenticate: func(username, password string) (bool, string, error) { return true, "", nil },
 			}
 			req := httptest.NewRequest(http.MethodPost, "/api/login",
 				strings.NewReader("username=alice&password=test"+tc.fields))
@@ -164,7 +164,7 @@ func TestRememberMeControlsCookiePersistence(t *testing.T) {
 
 func TestSessionRotationAndLogout(t *testing.T) {
 	const origin = "https://ageui.example.org"
-	app := &application{origin: origin, secure: true, sessionTTL: time.Hour, authenticate: func(string, string) (bool, error) { return true, nil }}
+	app := &application{origin: origin, secure: true, sessionTTL: time.Hour, authenticate: func(string, string) (bool, string, error) { return true, "", nil }}
 	request := func(method, path, source string, cookie *http.Cookie, status int) []*http.Cookie {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader("username=alice&password=test"))

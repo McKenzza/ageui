@@ -9,6 +9,7 @@ import (
 const defaultSessionTTL = 24 * time.Hour
 
 type session struct {
+	email     emailAddress
 	info      *sessionInfo
 	refreshAt time.Time
 	refresh   string // sealed refresh credentials

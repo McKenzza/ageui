@@ -51,6 +51,8 @@ window.fetch = async (input, options) => {
         return new Response(null, { status: 204 });
       }
       return Response.json(sessions);
+    case "/api/profile/email/test":
+      return new Response(null, { status: options.method === "POST" && String(options.body) === "user=alice" ? 204 : 400 });
     case "/api/profile":
       if (options?.method === "POST") {
         if (options.body.get("user") !== "alice") return new Response(null, {status:400});
@@ -90,7 +92,7 @@ window.fetch = async (input, options) => {
         }
         sessionStorage.setItem("profile-fixture", options.body.get("timezone"));
       }
-      return Response.json({ user: "alice", authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
+      return Response.json({ user: "alice", email: fixtureZone ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
     case "/api/events":
       if (location.search.endsWith("overview") && !searchParams.has("view")) {
         feedRequests++;
@@ -1236,6 +1238,12 @@ window.addEventListener("load", async () => {
     if (location.search.endsWith("overview")) {
       get("#open-settings").click();
       assert(get("#profile-auth").textContent.includes("Keycloak (OIDC)"), "missing authentication method");
+      assert(!get('[data-open-panel="email"]').hidden, "email hidden");
+      get('[data-open-panel="email"]').click();
+      assert(get("#email-address").textContent.includes("alice@example.org (OIDC)"), "email address");
+      get("#test-email").click();
+      await waitFor(() => get("#email-status").textContent.includes("SMTP"), "test message");
+      get("#email-panel [data-back-settings]").click();
       get('[data-open-panel="sessions"]').click();
       const sessionCards = () => document.querySelectorAll(".session-card");
       await waitFor(() => sessionCards().length === 3, "missing sessions");

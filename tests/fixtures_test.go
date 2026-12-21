@@ -146,6 +146,32 @@ func handleBind(conn net.Conn, mode string, config *tls.Config) {
 		result = ldap.LDAPResultSuccess
 	}
 	ldapReply(conn, packet, ldap.ApplicationBindResponse, result)
+	if result != ldap.LDAPResultSuccess {
+		return
+	}
+	packet, err = ber.ReadPacket(conn)
+	if err != nil || len(packet.Children) < 2 {
+		return
+	}
+	search := packet.Children[1]
+	if search.Tag != ldap.ApplicationSearchRequest || len(search.Children) != 8 || search.Children[0].Data.String() != bind.Children[1].Data.String() || len(search.Children[7].Children) != 1 || search.Children[7].Children[0].Data.String() != "mail" {
+		return
+	}
+	response := ber.NewSequence("message")
+	response.AppendChild(packet.Children[0])
+	entry := ber.Encode(ber.ClassApplication, ber.TypeConstructed, ldap.ApplicationSearchResultEntry, nil, "entry")
+	entry.AppendChild(search.Children[0])
+	attrs := ber.NewSequence("attributes")
+	attr := ber.NewSequence("mail")
+	attr.AppendChild(search.Children[7].Children[0])
+	values := ber.Encode(ber.ClassUniversal, ber.TypeConstructed, ber.TagSet, nil, "values")
+	values.AppendChild(ber.NewString(ber.ClassUniversal, ber.TypePrimitive, ber.TagOctetString, "alice@example.org", "mail"))
+	attr.AppendChild(values)
+	attrs.AppendChild(attr)
+	entry.AppendChild(attrs)
+	response.AppendChild(entry)
+	_, _ = conn.Write(response.Bytes())
+	ldapReply(conn, packet, ldap.ApplicationSearchResultDone, ldap.LDAPResultSuccess)
 }
 func ldapReply(conn net.Conn, packet *ber.Packet, tag ber.Tag, result int) {
 	response := ber.NewSequence("LDAP message")

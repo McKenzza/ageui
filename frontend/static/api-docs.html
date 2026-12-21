@@ -208,6 +208,10 @@
       </section>
       <section class="api-group" aria-labelledby="group-profile">
         <h2 id="group-profile">profile <span>User settings</span></h2>
+        <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/api/profile/email/test</code> <span class="description">Send yourself a test email</span></summary>
+          <div class="operation-body"><p>With SMTP enabled, GET /api/profile includes email.address and email.source when available. Send only the signed-in account name in the form field <code>user</code>. One attempt per minute. Returns <code>204</code> when the SMTP server accepts the message.</p></div>
+        </details>
         <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/profile/sessions</code> <span class="description">List your active sessions</span></summary>
           <div class="operation-body"><p>Returns the current session first, with public ID, method, sign-in IP, device, start time, last request and expiry when available. Automatic polling counts as activity.</p></div>

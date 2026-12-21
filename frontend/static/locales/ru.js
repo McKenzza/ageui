@@ -1,4 +1,12 @@
 export default {
+  "profileEmail": "Электронная почта",
+  "emailTemplate": "По шаблону",
+  "sendTestEmail": "Отправить тестовое письмо",
+  "emailMissing": "Адрес недоступен. Войдите заново или обратитесь к администратору.",
+  "emailSending": "Отправляем…",
+  "emailAccepted": "SMTP-сервер принял письмо.",
+  "emailLimited": "Повторите попытку через минуту.",
+  "emailFailed": "Не удалось подтвердить отправку. Попробуйте позже.",
   "activeSessions": "Активные сессии",
   "currentSession": "Текущая сессия",
   "unknownDevice": "Неизвестное устройство",

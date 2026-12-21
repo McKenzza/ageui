@@ -43,6 +43,7 @@ func registerLimits(flags *flag.FlagSet, options ...positiveOption) func(map[str
 }
 
 type backendConfig struct {
+	email                           emailConfig
 	oidc                            oidcConfig
 	prometheus                      monitoring.Config
 	login                           loginConfig
@@ -80,6 +81,7 @@ func parseNodeExtraComplexes(value string) ([]string, error) {
 func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, error) {
 	var cfg backendConfig
 	cfg.oidc.register(flags)
+	cfg.email.register(flags)
 	cfg.prometheus.Register(flags, "127.0.0.1:9091")
 	flags.StringVar(&cfg.ldapURI, "ldap-uri", os.Getenv("AGEUI_LDAP_URI"), "LDAP server URL")
 	flags.StringVar(&cfg.ldapUserDN, "ldap-user-dn", os.Getenv("AGEUI_LDAP_USER_DN"), "LDAP DN template containing {username}")
@@ -115,6 +117,12 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	}
 	explicit := map[string]bool{}
 	flags.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	if err := cfg.email.resolve(explicit); err != nil {
+		return cfg, err
+	}
+	if cfg.email.enabled && (cfg.email.source == "auto" || cfg.email.source == "oidc") && !slices.Contains(strings.Fields(cfg.oidc.scopes), "email") {
+		cfg.oidc.scopes += " email"
+	}
 	if err := cfg.oidc.validate(cfg.accessURL, explicit); err != nil {
 		return cfg, err
 	}

@@ -166,11 +166,11 @@ func (l *loginLimiter) finish(user [32]byte, failed bool, now time.Time) {
 	}
 }
 
-func (a *application) limitedLogin(r *http.Request, username, password string) (ok bool, err error, retry time.Duration, scope string) {
+func (a *application) limitedLogin(r *http.Request, username, password string) (ok bool, address string, err error, retry time.Duration, scope string) {
 	l := &a.logins
 	user := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(username))))
 	if delay, reason := l.begin(r, user, time.Now()); delay > 0 {
-		return false, nil, delay, reason
+		return false, "", nil, delay, reason
 	}
 	failed := false
 	defer func() { l.finish(user, failed, time.Now()) }()
@@ -178,11 +178,11 @@ func (a *application) limitedLogin(r *http.Request, username, password string) (
 		ip := clientIP(r, l.config.proxies)
 		_, delay, reserveErr := a.ha.reserve(r.Context(), "login_ip", ip.String(), l.config.perIP)
 		if reserveErr != nil || delay > 0 {
-			return false, reserveErr, delay, "ip"
+			return false, "", reserveErr, delay, "ip"
 		}
 		expires, delay, reserveErr := a.ha.reserve(r.Context(), "login_account", string(user[:]), l.config.failures)
 		if reserveErr != nil || delay > 0 {
-			return false, reserveErr, delay, "account"
+			return false, "", reserveErr, delay, "account"
 		}
 		defer func() {
 			if !failed {
@@ -190,7 +190,7 @@ func (a *application) limitedLogin(r *http.Request, username, password string) (
 			}
 		}()
 	}
-	ok, err = a.authenticate(username, password)
+	ok, address, err = a.authenticate(username, password)
 	failed = err == nil && !ok
-	return ok, err, 0, ""
+	return ok, address, err, 0, ""
 }

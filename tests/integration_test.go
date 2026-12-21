@@ -35,6 +35,7 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 	stopBackend, backendLog := start(t, backend, "--prometheus-enable", "--prometheus-listen", backMetrics, "--listen", backendAddr, "--access-url", allowedOrigin,
 		"--ldap-uri", ldapURL, "--ldap-user-dn", "uid={username},ou=people,dc=example,dc=org",
 		"--sge-root", root, "--sge-cell", "default", "--use-tls=false",
+		"--smtp-enabled", "--smtp-host=127.0.0.1", "--smtp-from=ageui@example.org",
 		"--node-extra-complexes=gpu,license_eda", "--login-attempts-per-ip=2",
 		"--db-driver=sqlite", "--db-sqlite-path="+filepath.Join(t.TempDir(), "metrics.sqlite"),
 		"--metrics-write", "--metrics-cluster-id=integration")
@@ -123,6 +124,10 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		do(t, http.MethodPost, "/api/login", allowedOrigin, credentials, 401)
 		credentials.Set("password", "fixture-password")
 		header, _ := do(t, http.MethodPost, "/api/login?trace_test=log-query-marker", allowedOrigin, credentials, 204)
+		_, profile := do(t, http.MethodGet, "/api/profile", "", nil, 200)
+		if !strings.Contains(string(profile), `"email":{"address":"alice@example.org","source":"ldap"}`) {
+			t.Fatalf("missing LDAP email: %s", profile)
+		}
 		ids := header.Values("X-Request-ID")
 		if len(ids) != 1 || len(ids[0]) != 32 {
 			t.Fatalf("expected one request ID, got %v", ids)

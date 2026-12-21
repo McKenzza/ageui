@@ -17,14 +17,14 @@ func TestMonitoringCachedState(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.db.Close()
-	app := &application{metrics: store, authenticate: func(string, string) (bool, error) {
-		return false, &ldapFailure{stage: "bind", err: context.DeadlineExceeded}
+	app := &application{metrics: store, authenticate: func(string, string) (bool, string, error) {
+		return false, "", &ldapFailure{stage: "bind", err: context.DeadlineExceeded}
 	}}
 	m := app.initMonitoring(cfg)
 	app.sessions.start("token", "user", time.Now().Add(time.Hour))
 	app.sessions.start("expired", "user", time.Now().Add(-time.Hour))
 	app.sampleState(context.Background())
-	_, err = app.authenticate("user", "secret")
+	_, _, err = app.authenticate("user", "secret")
 	m.observeDB("read", time.Now(), &err)
 	if err := store.db.Close(); err != nil {
 		t.Fatal(err)

@@ -109,7 +109,7 @@ func (a *application) rotateSession(ctx context.Context, old, next string, entry
 		if info == nil {
 			info = &sessionInfo{started: time.Now()}
 		}
-		if _, err = tx.ExecContext(ctx, "INSERT INTO ageui_ha_session(cluster,digest,username,expires,oidc_sub,oidc_sid,refresh_at,refresh_data,login_method,login_ip,device,last_seen,signed_in) VALUES($1,$2,$3,$4,NULLIF($5,''),NULLIF($6,''),$7,NULLIF($8,''),$9,$10,$11,$12,$12)", a.ha.cluster, digest[:], entry.username, entry.expiresAt, entry.binding.subject, entry.binding.sid, due, entry.refresh, info.method, info.ip, info.device, info.started); err != nil {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO ageui_ha_session(cluster,digest,username,expires,oidc_sub,oidc_sid,refresh_at,refresh_data,login_method,login_ip,device,last_seen,signed_in,email_address,email_source) VALUES($1,$2,$3,$4,NULLIF($5,''),NULLIF($6,''),$7,NULLIF($8,''),$9,$10,$11,$12,$12,NULLIF($13,''),NULLIF($14,''))", a.ha.cluster, digest[:], entry.username, entry.expiresAt, entry.binding.subject, entry.binding.sid, due, entry.refresh, info.method, info.ip, info.device, info.started, entry.email.Address, entry.email.Source); err != nil {
 			return err
 		}
 	}

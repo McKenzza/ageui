@@ -1,4 +1,12 @@
 export default {
+  "profileEmail": "ईमेल",
+  "emailTemplate": "टेम्पलेट से",
+  "sendTestEmail": "परीक्षण ईमेल भेजें",
+  "emailMissing": "ईमेल पता उपलब्ध नहीं है। फिर से साइन इन करें या व्यवस्थापक से संपर्क करें।",
+  "emailSending": "भेज रहे हैं…",
+  "emailAccepted": "SMTP सर्वर ने संदेश स्वीकार कर लिया।",
+  "emailLimited": "एक मिनट बाद पुनः प्रयास करें।",
+  "emailFailed": "भेजने की पुष्टि नहीं हुई। बाद में प्रयास करें।",
   "activeSessions": "सक्रिय सत्र",
   "currentSession": "वर्तमान सत्र",
   "unknownDevice": "अज्ञात डिवाइस",

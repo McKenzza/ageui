@@ -129,6 +129,9 @@ func TestOIDCLogin(t *testing.T) {
 		now := time.Now()
 		claims := map[string]any{"iss": issuer, "aud": "ageui", "sub": "subject", "sid": "browser", "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(), "nonce": parts[2], "sge_uid": "alice", "preferred_username": "other"}
 		switch parts[0] {
+		case "renew", "unverified":
+			claims["email"] = "alice@example.org"
+			claims["email_verified"] = parts[0] == "renew"
 		case "hash":
 			claims["at_hash"] = "wrong"
 		case "wrongnonce":
@@ -325,6 +328,18 @@ func TestOIDCLogin(t *testing.T) {
 			t.Fatalf("backchannel status %d, want %d", w.Code, want)
 		}
 	}
+	t.Run("Email", func(t *testing.T) {
+		for code, want := range map[string]string{"renew": "alice@example.org", "unverified": ""} {
+			a := replica()
+			a.mailer = &mailer{cfg: emailConfig{claim: "email", source: "auto"}}
+			path, c := start(a, code)
+			cookie := get(a, path, c).Cookies()[1]
+			email, err := a.sessionEmail(t.Context(), cookie.Value)
+			if err != nil || email.Address != want {
+				t.Fatal(code, email, err)
+			}
+		}
+	})
 	t.Run("Refresh", func(t *testing.T) {
 		a := replica()
 		path, c := start(a, "renew")
@@ -476,11 +491,12 @@ func TestOIDCLogin(t *testing.T) {
 		}
 		defer db.Close()
 		db.SetMaxOpenConns(1)
-		if _, err = db.Exec("CREATE TEMP TABLE ageui_ha_oidc(cluster text,digest bytea,expires timestamptz, PRIMARY KEY(cluster,digest)); CREATE TEMP TABLE ageui_ha_session(cluster text,digest bytea,username text,expires timestamptz,oidc_sub text,oidc_sid text,refresh_at timestamptz,refresh_data text,login_method text,login_ip text,device text,last_seen timestamptz,signed_in timestamptz)"); err != nil {
+		if _, err = db.Exec("CREATE TEMP TABLE ageui_ha_oidc(cluster text,digest bytea,expires timestamptz, PRIMARY KEY(cluster,digest)); CREATE TEMP TABLE ageui_ha_session(cluster text,digest bytea,username text,expires timestamptz,oidc_sub text,oidc_sid text,refresh_at timestamptz,refresh_data text,login_method text,login_ip text,device text,last_seen timestamptz,signed_in timestamptz,email_address text,email_source text)"); err != nil {
 			t.Fatal(err)
 		}
 		a, b := replica(), replica()
 		for _, r := range []*application{a, b} {
+			r.mailer = &mailer{cfg: emailConfig{claim: "email", source: "auto"}}
 			r.ha = &haCluster{db: db, cluster: "test"}
 			r.ha.markSynced()
 		}
@@ -491,6 +507,9 @@ func TestOIDCLogin(t *testing.T) {
 		}
 		if owner, ok, err := a.lookupSession(context.Background(), res.Cookies()[1].Value); err != nil || !ok || owner != "alice" {
 			t.Fatal("HA session")
+		}
+		if email, err := a.sessionEmail(t.Context(), res.Cookies()[1].Value); err != nil || email.Address != "alice@example.org" {
+			t.Fatal(email, err)
 		}
 		var stored string
 		if err = db.QueryRow("UPDATE ageui_ha_session SET refresh_at=now()-interval '1 second' RETURNING refresh_data").Scan(&stored); err != nil || strings.Contains(stored, "rotate") || stored == "" {
@@ -524,7 +543,7 @@ func TestOIDCLogin(t *testing.T) {
 	cfg.mode = "both"
 	cfg.issuer = issuer + "/offline"
 	both := replica()
-	both.authenticate = func(user, password string) (bool, error) { return true, nil }
+	both.authenticate = func(user, password string) (bool, string, error) { return true, "", nil }
 	if res := get(both, "/api/auth/oidc/login"); res.Header.Get("Location") != "/login?sso=unavailable" {
 		t.Fatal("discovery error")
 	}

@@ -23,7 +23,7 @@ func checkActiveSessions(t *testing.T, first, second *application) {
 		r.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0) Chrome/130 Safari/537.36 sensitive-marker")
 		r.Header.Set("X-Forwarded-For", "192.0.2.99")
 		w := httptest.NewRecorder()
-		if !a.issueSession(w, r, "", user, oidcBinding{}, nil, false) {
+		if !a.issueSession(w, r, "", user, "", oidcBinding{}, nil, false) {
 			t.Fatal("issue session")
 		}
 		return w.Result().Cookies()[0]

@@ -330,3 +330,26 @@ export AGEUI_LOGIN_TRUSTED_PROXIES=192.0.2.10
 export AGEUI_BACKEND_URL=https://backend.example.org:8001
 export AGEUI_BACKEND_CA_FILE=/etc/ageui/ca.pem
 ~~~
+
+## SMTP и адрес пользователя
+
+По умолчанию отправка выключена. Пример для корпоративного сервера с STARTTLS и парольной аутентификацией
+
+```sh
+export AGEUI_SMTP_ENABLED=true
+export AGEUI_SMTP_HOST=smtp.example.org
+export AGEUI_SMTP_PORT=587
+export AGEUI_SMTP_SECURITY=starttls
+export AGEUI_SMTP_FROM=ageui@example.org
+export AGEUI_SMTP_USERNAME=ageui
+export AGEUI_SMTP_PASSWORD_FILE=/run/secrets/smtp-password
+export AGEUI_EMAIL_SOURCE=auto
+```
+
+Для каждой переменной есть флаг бэкенда. Уберите префикс `AGEUI_`, замените подчёркивания на дефисы и используйте нижний регистр, например `--smtp-password-file`.
+
+- `AGEUI_SMTP_SECURITY` поддерживает обязательный STARTTLS (`starttls`, по умолчанию), TLS с начала соединения (`tls`, обычно указывают порт 465) и `none` для доверенного реле без шифрования и авторизации. Порт по умолчанию 587. Для внутреннего центра сертификации задайте `AGEUI_SMTP_CA_FILE` в формате PEM.
+- Для AUTH PLAIN укажите имя и файл с паролем в одну строку. Ограничьте чтение файла пользователем бэкенда. Если реле не требует входа, пропустите обе настройки. Имя отправителя `AGEUI_SMTP_FROM_NAME` по умолчанию AgeUI. Тайм-аут `AGEUI_SMTP_TIMEOUT` по умолчанию и максимум 15s.
+- В режиме `auto` после успешного входа через LDAP читается атрибут `AGEUI_LDAP_EMAIL_ATTRIBUTE` (обычно `mail`) у самого пользователя. Для OIDC добавляется scope `email`. Адрес берётся из ID-токена по ключу `AGEUI_OIDC_EMAIL_CLAIM` (по умолчанию `email`) только при `email_verified=true`. Если меняете ключ, убедитесь, что подтверждение относится именно к этому адресу.
+- При отсутствии адреса можно задать резервный `AGEUI_EMAIL_TEMPLATE='{username}@example.org'`. Включайте его только при однозначном соответствии логинов почтовым ящикам. Режимы `ldap`, `oidc` и `template` используют только выбранный источник. Отсутствие адреса не блокирует вход.
+- В HA настройте все экземпляры одинаково. Адрес и источник хранятся в сессии, в HA — в PostgreSQL. После изменения настроек войдите заново и откройте «Настройки → Электронная почта → Отправить тестовое письмо». Успех означает, что SMTP-сервер принял письмо. Автоматические уведомления не отправляются.

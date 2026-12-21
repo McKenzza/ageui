@@ -32,6 +32,7 @@ const (
 )
 
 type application struct {
+	mailer          *mailer
 	providers       providerHealth
 	sso             *oidcLogin
 	clusterID       string
@@ -39,7 +40,7 @@ type application struct {
 	ha              *haCluster
 	limits          *apiLimits
 	logins          loginLimiter
-	authenticate    func(username, password string) (bool, error)
+	authenticate    func(username, password string) (bool, string, error)
 	origin          string
 	secure          bool
 	sessions        sessionStore
@@ -157,6 +158,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	nodeStatus := r.Method == http.MethodGet && r.URL.Path == "/api/nodes/status"
 	nodeTopology := r.Method == http.MethodGet && r.URL.Path == "/api/nodes/topology"
 	nodeList := r.Method == http.MethodGet && r.URL.Path == "/api/nodes"
+	testEmail := r.Method == http.MethodPost && r.URL.Path == "/api/profile/email/test"
 	sessions := (r.Method == http.MethodGet || r.Method == http.MethodPost) && r.URL.Path == "/api/profile/sessions"
 	profile := (r.Method == http.MethodGet || r.Method == http.MethodPost) && r.URL.Path == "/api/profile"
 	metricsHistory := (r.Method == http.MethodGet || r.Method == http.MethodPost) && r.URL.Path == "/api/metrics/history"
@@ -164,7 +166,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		(r.Method == http.MethodGet || r.Method == http.MethodPost || r.Method == http.MethodDelete)
 	shareResolve := r.URL.Path == "/api/job-shares/resolve" && r.Method == http.MethodPost
 	switch {
-	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || search || jobHistory || historyImport || historyReport || jobHistoryDetails || jobDetailsRoute || jobActionRoute || sessions || profile || metricsHistory || shareManagement || shareResolve || events:
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || search || jobHistory || historyImport || historyReport || jobHistoryDetails || jobDetailsRoute || jobActionRoute || testEmail || sessions || profile || metricsHistory || shareManagement || shareResolve || events:
 		if r.Method != http.MethodGet && !a.validOrigin(r) {
 			a.rejectOrigin(w, r)
 			return
@@ -186,6 +188,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 				defer release()
 			}
+		}
+		if testEmail {
+			a.testEmail(w, r, owner, token)
+			return
 		}
 		if sessions {
 			a.serveSessions(w, r, owner, token)
@@ -378,7 +384,7 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 		writeError(w, http.StatusBadRequest, "missing_credentials", "Введите имя пользователя и пароль.")
 		return
 	}
-	ok, err, retry, scope := a.limitedLogin(r, user[0], password[0])
+	ok, address, err, retry, scope := a.limitedLogin(r, user[0], password[0])
 	if retry > 0 {
 		seconds := int((retry + time.Second - 1) / time.Second)
 		w.Header().Set("Retry-After", strconv.Itoa(seconds))
@@ -401,7 +407,7 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 		return
 	}
 
-	if !a.issueSession(w, r, oldToken, user[0], oidcBinding{}, nil, remember) {
+	if !a.issueSession(w, r, oldToken, user[0], address, oidcBinding{}, nil, remember) {
 		return
 	}
 	a.monitor.login("success")
@@ -409,7 +415,7 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (a *application) issueSession(w http.ResponseWriter, r *http.Request, oldToken, owner string, binding oidcBinding, refresh *refreshGrant, remember bool) bool {
+func (a *application) issueSession(w http.ResponseWriter, r *http.Request, oldToken, owner, address string, binding oidcBinding, refresh *refreshGrant, remember bool) bool {
 	var raw [32]byte
 	if _, err := rand.Read(raw[:]); err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "Внутренняя ошибка сервера.")
@@ -423,7 +429,7 @@ func (a *application) issueSession(w http.ResponseWriter, r *http.Request, oldTo
 	token := method + "." + base64.RawURLEncoding.EncodeToString(raw[:])
 
 	expiresAt := time.Now().Add(a.sessionTTL)
-	entry := session{username: owner, expiresAt: expiresAt, binding: binding, info: a.newSessionInfo(r, method)}
+	entry := session{email: a.mailer.recipient(owner, method, address), username: owner, expiresAt: expiresAt, binding: binding, info: a.newSessionInfo(r, method)}
 	if refresh != nil && refresh.Due.Before(expiresAt) {
 		if err := a.sso.sealGrant(token, &entry, *refresh); err != nil {
 			writeError(w, 500, "internal_error", "Внутренняя ошибка сервера.")
@@ -458,13 +464,21 @@ func main() {
 	}
 	logger := logging.New("backend", cfg.logLevel)
 	slog.SetDefault(logger)
-	var authenticate func(string, string) (bool, error)
+	mailer, err := newMailer(cfg.email)
+	if err != nil {
+		logger.Error("smtp_config_invalid", "error", err)
+		os.Exit(1)
+	}
+	var authenticate func(string, string) (bool, string, error)
 	var directoryProbe func(context.Context) error
 	if cfg.oidc.mode != "oidc" {
 		directory, err := newDirectory(cfg.ldapURI, cfg.ldapUserDN, cfg.ldapCAFile, cfg.useTLS)
 		if err != nil {
 			logger.Error("ldap_config_invalid", "error", err)
 			os.Exit(1)
+		}
+		if cfg.email.enabled && (cfg.email.source == "auto" || cfg.email.source == "ldap") {
+			directory.emailAttribute = cfg.email.attribute
 		}
 		authenticate = directory.authenticate
 		directoryProbe = directory.probe
@@ -512,7 +526,7 @@ func main() {
 		cache.lastRefresh = time.Time{}
 		cache.stale = true
 	}
-	app := &application{clusterID: cfg.metrics.clusterID, limits: newAPILimits(cfg.api, cfg.login.proxies),
+	app := &application{mailer: mailer, clusterID: cfg.metrics.clusterID, limits: newAPILimits(cfg.api, cfg.login.proxies),
 		logins: loginLimiter{config: cfg.login}, authenticate: authenticate, sso: sso, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails,
 		liveJobs: engine.jobsFor, changeJob: engine.changeJob, queues: queues, queueCatalogOK: queueCatalogOK, nodes: nodes,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL, nodeExtraComplexes: cfg.nodeExtraComplexes}

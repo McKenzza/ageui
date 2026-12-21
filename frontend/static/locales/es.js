@@ -1,4 +1,12 @@
 export default {
+  "profileEmail": "Correo electrónico",
+  "emailTemplate": "Según plantilla",
+  "sendTestEmail": "Enviar correo de prueba",
+  "emailMissing": "Dirección no disponible. Inicie sesión de nuevo o contacte con el administrador.",
+  "emailSending": "Enviando…",
+  "emailAccepted": "El servidor SMTP aceptó el mensaje.",
+  "emailLimited": "Espere un minuto antes de volver a intentarlo.",
+  "emailFailed": "No se pudo confirmar el envío. Inténtelo más tarde.",
   "activeSessions": "Sesiones activas",
   "currentSession": "Sesión actual",
   "unknownDevice": "Dispositivo desconocido",

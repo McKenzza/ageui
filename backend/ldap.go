@@ -81,9 +81,10 @@ func ldapFailureReason(failure *ldapFailure) string {
 }
 
 type directory struct {
-	endpoint *url.URL
-	userDN   string
-	tls      *tls.Config
+	emailAttribute string
+	endpoint       *url.URL
+	userDN         string
+	tls            *tls.Config
 }
 
 func newDirectory(uri, userDN, caFile string, useTLS bool) (*directory, error) {
@@ -120,13 +121,14 @@ func newDirectory(uri, userDN, caFile string, useTLS bool) (*directory, error) {
 	return &directory{endpoint: endpoint, userDN: userDN, tls: config}, nil
 }
 
-func (d *directory) authenticate(username, password string) (bool, error) {
+func (d *directory) authenticate(username, password string) (bool, string, error) {
 	if username == "" || password == "" || strings.ContainsRune(username, 0) || strings.ContainsRune(password, 0) {
-		return false, nil
+		return false, "", nil
 	}
 
 	dn := strings.Replace(d.userDN, "{username}", ldap.EscapeDN(username), 1)
 	var authenticated bool
+	var email string
 	err := d.withConnection(context.Background(), func(conn *ldap.Conn) error {
 		err := conn.Bind(dn, password)
 		if ldap.IsErrorWithCode(err, ldap.LDAPResultInvalidCredentials) {
@@ -136,9 +138,17 @@ func (d *directory) authenticate(username, password string) (bool, error) {
 			return &ldapFailure{stage: "bind", err: err}
 		}
 		authenticated = true
+		// Read only the bound user's entry. A missing attribute or search denial
+		// must not turn a successful password check into an authentication failure.
+		if d.emailAttribute != "" {
+			result, err := conn.Search(ldap.NewSearchRequest(dn, ldap.ScopeBaseObject, ldap.NeverDerefAliases, 1, 2, false, "(objectClass=*)", []string{d.emailAttribute}, nil))
+			if err == nil && len(result.Entries) == 1 {
+				email = result.Entries[0].GetEqualFoldAttributeValue(d.emailAttribute)
+			}
+		}
 		return nil
 	})
-	return authenticated, err
+	return authenticated, email, err
 }
 
 func (d *directory) probe(ctx context.Context) error {

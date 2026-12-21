@@ -826,6 +826,13 @@
           </span>
         </button>
       </div>
+      <button hidden class="settings-option" type="button" data-open-panel="email" aria-controls="email-panel" aria-expanded="false">
+        <span class="settings-option-label">
+          <span class="semantic-icon icon-envelope" aria-hidden="true"></span>
+          <span data-i18n="profileEmail">Email</span>
+        </span>
+        <span class="semantic-icon icon-angle-right" aria-hidden="true"></span>
+      </button>
       <button class="settings-option" type="button" data-open-panel="sessions" aria-controls="sessions-panel" aria-expanded="false">
         <span class="settings-option-label">
           <span class="semantic-icon icon-lock" aria-hidden="true"></span>
@@ -843,6 +850,15 @@
         <span data-i18n="signOut">Sign out</span>
         <span class="semantic-icon icon-sign-out" aria-hidden="true"></span>
       </button>
+    </section>
+    <section id="email-panel" class="settings-panel settings-submenu" aria-labelledby="email-heading" hidden>
+      <div class="settings-panel-header">
+        <h2 id="email-heading" data-i18n="profileEmail">Email</h2>
+        <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
+      </div>
+      <p id="email-address"></p>
+      <button class="settings-action" type="button" id="test-email" data-i18n="sendTestEmail" disabled>Send test email</button>
+      <div id="email-status" role="status"></div>
     </section>
     <section id="sessions-panel" class="settings-panel settings-submenu" aria-labelledby="sessions-heading" hidden>
       <div class="settings-panel-header">

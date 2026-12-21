@@ -210,7 +210,11 @@ func (a *application) completeOIDC(ctx context.Context, w http.ResponseWriter, r
 	if s.cfg.refresh && token.RefreshToken != "" {
 		grant = &refreshGrant{Token: token.RefreshToken, Nonce: id.Nonce, Audience: id.Audience, HasAZP: present, Due: refreshDeadline(token.Expiry, id.Expiry)}
 	}
-	if !a.issueSession(w, r, old, user, s.binding(id.Subject, sid), grant, false) {
+	var address string
+	if a.mailer != nil && claims["email_verified"] == true {
+		address, _ = claims[a.mailer.cfg.claim].(string)
+	}
+	if !a.issueSession(w, r, old, user, address, s.binding(id.Subject, sid), grant, false) {
 		return "session_error"
 	}
 	return "success"

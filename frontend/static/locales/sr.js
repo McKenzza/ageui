@@ -1,4 +1,12 @@
 export default {
+  "profileEmail": "Е-пошта",
+  "emailTemplate": "Из шаблона",
+  "sendTestEmail": "Пошаљи пробну поруку",
+  "emailMissing": "Адреса није доступна. Пријавите се поново или се обратите администратору.",
+  "emailSending": "Слање…",
+  "emailAccepted": "SMTP сервер је прихватио поруку.",
+  "emailLimited": "Покушајте поново за минут.",
+  "emailFailed": "Слање није потврђено. Покушајте касније.",
   "activeSessions": "Активне сесије",
   "currentSession": "Тренутна сесија",
   "unknownDevice": "Непознат уређај",

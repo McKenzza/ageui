@@ -318,3 +318,33 @@ compactMode.addEventListener("change", async () => {
     compactMode.disabled = false;
   }
 });
+
+if (profile?.email) {
+  const { address, source } = profile.email;
+  const send = settings.querySelector("#test-email");
+  const status = settings.querySelector("#email-status");
+  settings.querySelector('[data-open-panel="email"]').hidden = false;
+  let message = address ? "" : "emailMissing";
+  function renderEmail() {
+    const label = source === "template" ? t("emailTemplate") : source?.toUpperCase();
+    settings.querySelector("#email-address").textContent = address ? `${address} (${label})` : "";
+    send.disabled = !address || message === "emailSending";
+    status.textContent = message ? t(message) : "";
+  }
+  renderEmail();
+  document.addEventListener("languagechange", renderEmail);
+  send.addEventListener("click", async () => {
+    message = "emailSending";
+    renderEmail();
+    try {
+      const response = await fetch("/api/profile/email/test", {
+        method: "POST", body: new URLSearchParams({ user: profile.user }),
+        signal: AbortSignal.timeout(19000),
+      });
+      message = ({ 204: "emailAccepted", 409: "emailMissing", 429: "emailLimited" })[response.status] || "emailFailed";
+    } catch {
+      message = "emailFailed";
+    }
+    renderEmail();
+  });
+}

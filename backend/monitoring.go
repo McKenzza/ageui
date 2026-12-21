@@ -85,11 +85,11 @@ func (a *application) initMonitoring(cfg backendConfig) *backendMetrics {
 	m.ldapActive = gauge("ldap_requests_in_flight", "LDAP authentication calls in progress.")
 	m.ldapDuration = hist("ldap_request_duration_seconds", "Duration of LDAP authentication calls.")
 	authenticate := a.authenticate
-	a.authenticate = func(user, password string) (bool, error) {
+	a.authenticate = func(user, password string) (bool, string, error) {
 		start := time.Now()
 		m.ldapActive.Inc()
 		defer m.ldapActive.Dec()
-		ok, err := authenticate(user, password)
+		ok, address, err := authenticate(user, password)
 		m.ldapDuration.Observe(time.Since(start).Seconds())
 		if err != nil {
 			reason := "unknown"
@@ -99,7 +99,7 @@ func (a *application) initMonitoring(cfg backendConfig) *backendMetrics {
 			}
 			m.ldapErrors.WithLabelValues(reason).Inc()
 		}
-		return ok, err
+		return ok, address, err
 	}
 	gauge("ha_enabled", "Whether shared state and leader election are enabled.").Set(number(a.ha != nil))
 	if h := a.ha; h != nil {

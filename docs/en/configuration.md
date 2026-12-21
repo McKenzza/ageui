@@ -330,3 +330,26 @@ export AGEUI_LOGIN_TRUSTED_PROXIES=192.0.2.10
 export AGEUI_BACKEND_URL=https://backend.example.org:8001
 export AGEUI_BACKEND_CA_FILE=/etc/ageui/ca.pem
 ~~~
+
+## SMTP and user email
+
+Sending is disabled by default. This example uses a corporate SMTP server with STARTTLS and password authentication.
+
+```sh
+export AGEUI_SMTP_ENABLED=true
+export AGEUI_SMTP_HOST=smtp.example.org
+export AGEUI_SMTP_PORT=587
+export AGEUI_SMTP_SECURITY=starttls
+export AGEUI_SMTP_FROM=ageui@example.org
+export AGEUI_SMTP_USERNAME=ageui
+export AGEUI_SMTP_PASSWORD_FILE=/run/secrets/smtp-password
+export AGEUI_EMAIL_SOURCE=auto
+```
+
+Each variable has a backend flag. Remove the `AGEUI_` prefix, lowercase the name and replace underscores with hyphens, e.g. `--smtp-password-file`.
+
+- `AGEUI_SMTP_SECURITY` supports mandatory STARTTLS (`starttls`, default), implicit TLS (`tls`, usually with port 465) or `none` for a trusted relay without encryption or authentication. The default port is 587. Set `AGEUI_SMTP_CA_FILE` to an additional PEM CA bundle if needed.
+- For AUTH PLAIN provide both the username and a single-line password file readable only by the backend account. Omit both for a relay without authentication. `AGEUI_SMTP_FROM_NAME` defaults to AgeUI. `AGEUI_SMTP_TIMEOUT` defaults to 15s and cannot exceed 15s.
+- In `auto` mode LDAP reads the signed-in user's own `AGEUI_LDAP_EMAIL_ATTRIBUTE` (default `mail`) after bind. OIDC requests the `email` scope and reads `AGEUI_OIDC_EMAIL_CLAIM` (default `email`) from the ID token only when `email_verified=true`. Ensure verification applies to the selected claim.
+- Optionally set `AGEUI_EMAIL_TEMPLATE='{username}@example.org'` for fallback only when usernames reliably map to mailboxes. Modes `ldap`, `oidc` and `template` restrict resolution to one source. Missing addresses do not block sign-in.
+- Configure all HA replicas identically. Address and source are stored in the session, backed by PostgreSQL in HA. After changing settings, sign in again and open Settings → Email → Send test email. Success means acceptance by the SMTP server. There are no automatic notifications.

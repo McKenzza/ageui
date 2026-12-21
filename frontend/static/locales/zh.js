@@ -1,4 +1,12 @@
 export default {
+  "profileEmail": "电子邮件",
+  "emailTemplate": "来自模板",
+  "sendTestEmail": "发送测试邮件",
+  "emailMissing": "邮箱地址不可用。请重新登录或联系管理员。",
+  "emailSending": "正在发送…",
+  "emailAccepted": "SMTP 服务器已接受邮件。",
+  "emailLimited": "请稍等一分钟后重试。",
+  "emailFailed": "无法确认发送结果，请稍后重试。",
   "activeSessions": "活跃会话",
   "currentSession": "当前会话",
   "unknownDevice": "未知设备",

@@ -31,7 +31,7 @@ func TestGridEngineJobsAreScopedToSessionOwner(t *testing.T) {
 	}
 	app := &application{
 		origin: localOrigin, sessionTTL: defaultSessionTTL, jobs: &jobCache{byOwner: snapshot, stale: true},
-		authenticate: func(user, password string) (bool, error) { return user == "alice", nil },
+		authenticate: func(user, password string) (bool, string, error) { return user == "alice", "", nil },
 	}
 
 	signIn := httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader("username=alice&password=test"))

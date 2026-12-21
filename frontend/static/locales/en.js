@@ -1,4 +1,12 @@
 export default {
+  "profileEmail": "Email",
+  "emailTemplate": "From template",
+  "sendTestEmail": "Send test email",
+  "emailMissing": "No email address available. Sign in again or contact your administrator.",
+  "emailSending": "Sending…",
+  "emailAccepted": "The SMTP server accepted the message.",
+  "emailLimited": "Please wait a minute before trying again.",
+  "emailFailed": "Could not confirm submission. Please try again later.",
   "activeSessions": "Active sessions",
   "currentSession": "Current session",
   "unknownDevice": "Unknown device",

@@ -61,12 +61,12 @@ func TestLoginLimits(t *testing.T) {
 	cfg.perIP = 3
 	calls := 0
 	app := &application{origin: localOrigin, sessionTTL: time.Hour, logins: loginLimiter{config: cfg},
-		authenticate: func(user, password string) (bool, error) {
+		authenticate: func(user, password string) (bool, string, error) {
 			calls++
 			if user == "offline" {
-				return false, errors.New("directory offline")
+				return false, "", errors.New("directory offline")
 			}
-			return user == "valid", nil
+			return user == "valid", "", nil
 		}}
 	check := func(peer, ip, user string, status int) {
 		t.Helper()
@@ -103,12 +103,12 @@ func TestLDAPConcurrency(t *testing.T) {
 	started := make(chan struct{}, 2)
 	release := make(chan struct{})
 	app := &application{origin: localOrigin, sessionTTL: time.Hour, logins: loginLimiter{config: cfg},
-		authenticate: func(user, password string) (bool, error) {
+		authenticate: func(user, password string) (bool, string, error) {
 			if user == "one" || user == "two" {
 				started <- struct{}{}
 				<-release
 			}
-			return true, nil
+			return true, "", nil
 		}}
 	done := make(chan int, 2)
 	attempt := func(name string) int { return loginAttempt(app, "192.0.2.20:1234", "", name).Code }
