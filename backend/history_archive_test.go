@@ -338,6 +338,23 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 		}
 		return value
 	}
+	for _, sortBy := range []string{"id", "name", "owner", "queue", "node", "task", "ended", "runtime", "exit", "failed"} {
+		for _, cluster := range []bool{false, true} {
+			f := historyFilters{query: "page", sortBy: sortBy, ascending: true, cluster: cluster}
+			read := func(cursor string, want int64) historyPage {
+				t.Helper()
+				page, err := a.page(ctx, "alice", cursor, 20, f, 0, true)
+				if err != nil || len(page.Jobs) == 0 || page.Jobs[0].ID != want {
+					t.Fatalf("sort=%s cluster=%t cursor=%q want %d, got %+v: %v", sortBy, cluster, cursor, want, page.Jobs, err)
+				}
+				return page
+			}
+			first := read("", 1000)
+			second := read(first.NextCursor, 1020)
+			read(second.PreviousCursor, 1000)
+			read(second.NextCursor, 1040)
+		}
+	}
 	initial := fetchPage("", 0, 1052, 20)
 	if initial.PreviousCursor != "" || initial.NextCursor == "" {
 		t.Fatalf("wrong first page cursors: %+v", initial)

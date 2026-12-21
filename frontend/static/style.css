@@ -916,6 +916,21 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
     white-space: normal;
     overflow-wrap: anywhere;
   }
+  /* Let translated headers and badges set the minimum column widths. */
+  :where(#jobs-screen, #job-history) .jobs-table { table-layout: auto; }
+  :where(#jobs-screen, #job-history) .jobs-table :is(th, td) { padding-inline: .65rem; }
+  :where(#jobs-screen, #job-history) .jobs-table th {
+    overflow-wrap: normal;
+    word-break: normal;
+    text-wrap: balance;
+  }
+  .jobs-table .job-status-badges .badge { white-space: nowrap; }
+  .jobs-table .job-cell-queue { min-inline-size: 7rem; }
+  .jobs-table .job-cell-jobName { min-inline-size: 10rem; }
+  .jobs-table .job-cell-jobName .job-cell-value {
+    display: block;
+    contain: inline-size;
+  }
   .jobs-table :is(.job-cell-jobID, .job-cell-historyFinished) {
     white-space: nowrap;
     overflow-wrap: normal;
@@ -2293,6 +2308,17 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 .cluster-list .node-table-wrap { padding: 0; overflow-x: auto; }
 .node-table { font-size: .875rem; font-variant-numeric: tabular-nums; }
 .node-table :is(td, th) { padding: .4rem .65rem; }
+.jobs-table th [data-job-sort] { background: transparent; border: 0; color: inherit; padding: .25rem 0; font: inherit; text-align: inherit; }
+.jobs-table th[aria-sort], .jobs-table th [data-job-sort]:hover { color: var(--job-tab-active); }
+.jobs-table th[aria-sort="ascending"] button::after { content: "\a0↑"; }
+.jobs-table th[aria-sort="descending"] button::after { content: "\a0↓"; }
+.job-sort-mobile { display: none; }
+@media (width <= 40rem) {
+  .jobs-table thead [data-job-sort] { visibility: hidden; }
+  .job-sort-mobile { display: flex; padding: .5rem .75rem; align-items: center; gap: .5rem; }
+  .job-sort-mobile select { min-inline-size: 0; flex: 1; min-block-size: 2.75rem; }
+  .job-sort-mobile button { min-inline-size: 2.75rem; min-block-size: 2.75rem; }
+}
 .node-table th button { background: transparent; border: 0; padding: .25rem 0; font: inherit; color: inherit; }
 .node-table th[aria-sort] { color: var(--job-tab-active); }
 .node-table .node-card-trigger::after { content: none; }

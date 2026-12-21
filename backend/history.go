@@ -149,6 +149,8 @@ func (idx *accountingIndex) historySnapshot(cursor string, records []accountingR
 }
 
 type historyFilters struct {
+	sortBy                     string
+	ascending                  bool
 	queues, nodes, owners      []string
 	cluster                    bool
 	owner                      string
@@ -331,6 +333,9 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 		seen := make(map[ownedKey]struct{})
 		hasTextOrResultFilter := len(filters.queues) > 0 || len(filters.nodes) > 0 || filters.search != "" || filters.query != "" || filters.queue != "" || filters.node != "" || filters.result != ""
 		var matching int
+		var sorted tailSort
+		sorting := filters.sortBy != "" && !filters.countOnly
+		needsSortData := sorting && filters.sortBy != "id" && filters.sortBy != "ended" && filters.sortBy != "owner"
 		last, lastOlder := snapshot.before, snapshot.beforeOlder
 		// Keep older entries after the initial month, even when accounting
 		// contains out-of-order completion times.
@@ -372,7 +377,7 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 				var line string
 				var job historyJob
 				needsRow := !filters.countOnly && !before && len(page.Jobs) < limit
-				if needsRow || hasTextOrResultFilter {
+				if (needsRow && !sorting) || needsSortData || hasTextOrResultFilter {
 					line, job, err = readIndexedJob(file, record, rowOwner)
 					if err != nil {
 						return err
@@ -383,6 +388,10 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 				}
 				matching++
 				if filters.countOnly {
+					continue
+				}
+				if sorting {
+					sorted.add(i, filters.sortBy, job, line)
 					continue
 				}
 				if skipForPage {
@@ -421,6 +430,9 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 		page.TotalPages = max(1, (matching+limit-1)/limit)
 		if pageNumber > page.TotalPages {
 			return errHistoryPage
+		}
+		if sorting {
+			return sorted.page(ctx, file, records, owner, snapshot, filters, pageNumber, limit, &page)
 		}
 		page.PageCursor = snapshot.cursor(start, startOlder)
 		return nil
@@ -481,6 +493,13 @@ func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, to
 		return
 	}
 	filters, err := parseHistoryFilters(query)
+	filters.sortBy = query.Get("sort")
+	order := query.Get("order")
+	if (filters.sortBy != "" && historySortColumn(filters.sortBy, false) == "") || (order != "" && order != "asc" && order != "desc") {
+		writeError(w, 400, "invalid_history_sort", "Проверьте сортировку истории.")
+		return
+	}
+	filters.ascending = order == "asc"
 	filters.cluster = all
 	if all {
 		filters.owner = strings.ToLower(strings.TrimSpace(query.Get("owner")))

@@ -497,6 +497,10 @@ func (a *historyArchive) importAccounting(ctx context.Context, source string) (r
           ON ageui_history_job(cluster,ended DESC,job_id DESC,submitted DESC,owner_name DESC)`); err != nil {
 			return err
 		}
+		if _, err := a.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS ageui_history_cluster_id
+          ON ageui_history_job(cluster,job_id DESC,submitted DESC,owner_name DESC)`); err != nil {
+			return err
+		}
 		a.needsClusterIndex = false
 	}
 	id, err := a.archiveID()

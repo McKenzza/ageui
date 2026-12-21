@@ -39,7 +39,7 @@ LDAP is the default. Choose `AGEUI_AUTH_MODE=oidc` or `both` for SSO. [Keycloak 
 
 Use `-jobs-visibility all` or `AGEUI_JOBS_VISIBILITY=all` to let signed-in users switch between **My jobs** and **All jobs** independently in the active list and history. The default is `own`. Other users’ rows are read-only. Job cards, actions, reports and global search remain personal.
 
-With an archive, the background importer creates an additional index for cluster history. Allow extra disk space and time on the first run. The accounting tail is available while it builds.
+With an archive, the background importer creates indexes for cluster history by end time and job ID. Allow extra disk space and time on the first run. The accounting tail is available while it builds.
 
 ### Login limits
 

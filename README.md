@@ -121,7 +121,7 @@ The **Overview** view brings together cluster load, your jobs, queue utilization
 
 ![Overview with resource trends, job totals, queue usage and incidents](docs/screenshots/overview.png)
 
-The **Jobs** view puts clickable status counts beside the active job table. Each row shows the job's queue, compute node, slot count, and elapsed run time when available. Both **My jobs** and **All jobs** show 20 rows per page by default. Choose 10, 20 or 50 rows, use the arrows or enter a page number. Filters and status counts cover the full list. Automatic refresh keeps the current page when available.
+The **Jobs** view puts clickable status counts beside the active job table. Each row shows the job's queue, compute node, slot count, and elapsed run time when available. Both **My jobs** and **All jobs** show 20 rows per page by default. Choose 10, 20 or 50 rows, use the arrows or enter a page number. Filters and status counts cover the full list. Automatic refresh keeps the current page when available. Active jobs and history initially show the largest job ID first. Click a column heading to sort, then click again to reverse the order. On mobile, choose the field above the list and use the arrow to change direction. Reset filters restores descending ID order.
 
 ![Desktop Jobs view with status counts, queue and node filters, and a table of active jobs](docs/screenshots/active-jobs.png)
 

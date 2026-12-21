@@ -216,42 +216,24 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 		}
 	}
 
-	order := " ORDER BY ended DESC,job_id DESC,submitted DESC"
+	var order string
 	reverse := false
 	if filters.exactID != 0 && !filters.cluster {
-		// The primary key starts with cluster, owner, job ID and submission time.
-		// Keep repeated IDs in that order even when their completion order differs.
+		// The global search endpoint paginates repeated IDs by submission time.
 		order = " ORDER BY submitted DESC"
 		if seek := snapshot.seek; seek != nil {
 			where, args = historyCondition(where, args, " AND submitted<%s", seek.key.Submitted)
 		}
-	} else if seek := snapshot.seek; seek != nil {
-		result.PageCursor = cursor
-		reverse = seek.reverse
-		op := "<"
-		if reverse {
-			op = ">"
-			order = " ORDER BY ended ASC,job_id ASC,submitted ASC"
+	} else {
+		where, args, order, reverse, err = a.sortedPage(owner, filters, snapshot, where, args)
+		if err != nil {
+			return historyPage{}, err
 		}
-		if filters.cluster {
-			if seek.key.Owner == "" {
-				return historyPage{}, errHistoryCursor
-			}
-			where, args = historyCondition(where, args, " AND (ended,job_id,submitted,owner_name)"+op+"(%s,%s,%s,%s)", seek.key.Ended, seek.key.ID, seek.key.Submitted, seek.key.Owner)
-		} else {
-			where, args = historyCondition(where, args, " AND (ended,job_id,submitted)"+op+"(%s,%s,%s)", seek.key.Ended, seek.key.ID, seek.key.Submitted)
+		if snapshot.seek != nil || snapshot.lastSize > 0 {
+			result.PageCursor = cursor
 		}
-	} else if snapshot.lastSize > 0 {
-		result.PageCursor = cursor
-		reverse = true
-		order = " ORDER BY ended ASC,job_id ASC,submitted ASC"
-		limit = snapshot.lastSize
-	}
-	if filters.cluster {
-		if reverse {
-			order += ",owner_name ASC"
-		} else {
-			order += ",owner_name DESC"
+		if snapshot.lastSize > 0 {
+			limit = snapshot.lastSize
 		}
 	}
 	query := "SELECT payload,owner_name" + where + order + fmt.Sprintf(" LIMIT $%d", len(args)+1)

@@ -645,12 +645,12 @@ window.addEventListener("load", async () => {
       all.click();
       await waitFor(() => all.getAttribute("aria-pressed") === "true", "all jobs scope");
       assert(activeInput.value === "1" && activeInput.max === "16" && get("#jobs").rows.length === 20 &&
-        get("#jobs tr:first-child .job-details-trigger"), "first cluster page");
+        get("#jobs tr:first-child").textContent.includes("user299"), "first cluster page");
       get("#jobs-last").click();
       assert(activeInput.value === "16" && get("#jobs").rows.length === 2, "cluster last page");
-      const foreign = get("#jobs tr:last-child");
+      const foreign = get("#jobs tr:first-child");
       assert(foreign.querySelector(".job-cell-jobFieldOwner .job-cell-value").textContent === "bob" &&
-        !foreign.querySelector("button"), "foreign job controls");
+        !foreign.querySelector("button") && get("#jobs tr:last-child .job-details-trigger"), "foreign job controls");
       assert(get('[data-job-status="running"] strong').textContent === "1", "cluster counter");
       assert(new URLSearchParams(sessionStorage.getItem("ageui.filters")).get("jobs-scope") === "all", "scope preference");
       const name = foreign.querySelector(".job-name");
@@ -670,7 +670,7 @@ window.addEventListener("load", async () => {
       assert(activeInput.max === "7" && get("#jobs").rows.length === 50, "active page size");
       activeInput.value = "5";
       activeInput.form.requestSubmit();
-      assert(get("#jobs tr:first-child").textContent.includes("user199"), "jump to active page");
+      assert(get("#jobs tr:first-child").textContent.includes("user99"), "jump to active page");
       const picker = get("#job-owner-filter");
       picker.open = true;
       const search = picker.querySelector('input[type="search"]');
@@ -2459,6 +2459,14 @@ window.addEventListener("load", async () => {
       "job-name-search,queue-filter,node-filter,job-slots-filter", "active filters appeared out of order");
     assert(!get("#jobs-screen .toolbar #status"), "a duplicate status filter appeared above the jobs table");
     const jobIDs = () => [...get("#jobs").rows].map(row => row.querySelector(".job-cell-jobID .job-cell-value").textContent).join();
+    const idSort = get('#jobs-screen [data-job-sort="id"]');
+    assert(jobIDs() === "38,37,36,35,34,33" && idSort.closest("th").getAttribute("aria-sort") === "descending", "default ID order");
+    idSort.click();
+    assert(jobIDs() === "33,34,35,36,37,38", "ascending ID order");
+    get('#jobs-screen [data-job-sort="slots"]').click();
+    assert(jobIDs() === "33,36,34,38,37,35", "numeric slot order");
+    get("#reset-job-filters").click();
+    assert(jobIDs() === "38,37,36,35,34,33", "default sort on reset");
     const statusButton = status => get(`[data-job-status="${status}"]`);
     const jobStatusCount = status => statusButton(status).querySelector("strong").textContent;
     const hasFilterOutline = control => getComputedStyle(control).boxShadow !== "none";
@@ -2484,7 +2492,7 @@ window.addEventListener("load", async () => {
         outlineMotion.animationIterationCount === "infinite", "the filter outline did not pulse repeatedly");
     }
     statusButton("suspended").click();
-    assert(jobIDs() === "36,37" && statusButton("suspended").getAttribute("aria-pressed") === "true",
+    assert(jobIDs() === "37,36" && statusButton("suspended").getAttribute("aria-pressed") === "true",
       "multiple statuses were not combined");
     statusButton("running").click();
     assert(jobIDs() === "37", "deselecting a status did not preserve the other selection");
@@ -2492,13 +2500,13 @@ window.addEventListener("load", async () => {
     openJobFilter("queue-filter");
     jobFilterOption("queue-filter", "compute.q").click();
     jobFilterOption("queue-filter", "batch.q").click();
-    assert(jobIDs() === "36,37" && jobStatusCount("pending") === "0" && jobStatusCount("suspended") === "1",
+    assert(jobIDs() === "37,36" && jobStatusCount("pending") === "0" && jobStatusCount("suspended") === "1",
       "multiple queues were not combined or did not update the status counts");
     openJobFilter("node-filter");
     jobFilterOption("node-filter", "node2").click();
     assert(jobIDs() === "37" && jobStatusCount("running") === "0", "node filtering did not intersect with queue selections");
     jobFilterOption("node-filter", "node1").click();
-    assert(jobIDs() === "36,37" && jobStatusCount("running") === "1", "multiple nodes were not combined");
+    assert(jobIDs() === "37,36" && jobStatusCount("running") === "1", "multiple nodes were not combined");
     statusButton("suspended").click();
     assert(jobIDs() === "37" && jobStatusCount("running") === "1", "statuses did not intersect with queue and node selections");
     assert([statusButton("suspended"), jobQueueSummary, jobNodeSummary].every(hasFilterOutline),
@@ -2508,7 +2516,7 @@ window.addEventListener("load", async () => {
     clearJobFilter("node-filter");
     openJobFilter("queue-filter");
     clearJobFilter("queue-filter");
-    assert(jobIDs() === "33,34,35,36,37,38" && jobStatusCount("pending") === "3",
+    assert(jobIDs() === "38,37,36,35,34,33" && jobStatusCount("pending") === "3",
       "clearing the filters did not restore the rows and status counts");
     assert([statusButton("suspended"), jobQueueSummary, jobNodeSummary].every(control => !hasFilterOutline(control)),
       "active jobs kept a filter outlined after clearing");
@@ -2516,9 +2524,9 @@ window.addEventListener("load", async () => {
     const slotsSummary = get("#job-slots-filter summary");
     openJobFilter("job-slots-filter");
     jobFilterOption("job-slots-filter", "2").click();
-    assert(jobIDs() === "34,36" && hasFilterOutline(slotsSummary), "slot count did not filter active jobs");
+    assert(jobIDs() === "36,34" && hasFilterOutline(slotsSummary), "slot count did not filter active jobs");
     jobFilterOption("job-slots-filter", "4").click();
-    assert(jobIDs() === "33,34,36", "multiple slot counts were not combined");
+    assert(jobIDs() === "36,34,33", "multiple slot counts were not combined");
     activeJobSearch.value = " RUNNING ";
     activeJobSearch.dispatchEvent(new Event("input"));
     assert(jobIDs() === "36" && hasFilterOutline(activeJobSearch), "job name search did not intersect with slot count");
@@ -2529,9 +2537,9 @@ window.addEventListener("load", async () => {
     activeJobSearch.dispatchEvent(new Event("input"));
     assert(jobIDs() === "36", "job ID search did not match a partial ID");
     activeJobSearch.parentElement.querySelector(".filter-search-clear").click();
-    assert(jobIDs() === "33,34,36" && !hasFilterOutline(activeJobSearch), "clearing job search reset the slot filter");
+    assert(jobIDs() === "36,34,33" && !hasFilterOutline(activeJobSearch), "clearing job search reset the slot filter");
     get("#reset-job-filters").click();
-    assert(jobIDs() === "33,34,35,36,37,38" && !get("#job-slots-filter input:checked") && !hasFilterOutline(slotsSummary),
+    assert(jobIDs() === "38,37,36,35,34,33" && !get("#job-slots-filter input:checked") && !hasFilterOutline(slotsSummary),
       "reset did not restore all slot counts");
     const jobAction = (id, action) => get(`#jobs button[data-job-id="${id}"][data-action="${action}"]`);
     const runningHeldBadges = jobAction(36, "cancel").closest("tr").querySelectorAll(".job-status-badges .badge");
@@ -2558,14 +2566,14 @@ window.addEventListener("load", async () => {
     assert(cancelDialog.open && get("#job-cancel-description").textContent.includes("render error") && jobActionRequests.length === 2,
       "cancel did not ask for confirmation before contacting Grid Engine");
     cancelDialog.querySelector('button[type="button"]').click();
-    assert(!cancelDialog.open && jobIDs().endsWith(",38"), "dismissing confirmation removed the job");
+    assert(!cancelDialog.open && jobIDs().startsWith("38,"), "dismissing confirmation removed the job");
     jobAction(38, "cancel").click();
     cancelDialog.querySelector("form").requestSubmit();
     await waitFor(() => !cancelDialog.open && !jobAction(38, "cancel"), "confirmed cancellation did not refresh the job list");
     assert(jobActionRequests[2].action === "cancel" && jobActionRequests[2].name === "render error",
       "the confirmation did not cancel the selected job");
     assertGridText("#jobs");
-    const pending = () => document.querySelectorAll("#jobs .job-details-trigger");
+    const pending = () => [...document.querySelectorAll("#jobs .job-details-trigger")].reverse();
     pending()[0].click();
     await waitFor(() => !get("#job-waiting").hidden, "pending job explanation did not load");
     const reasons = get("#job-waiting-reasons").textContent;
@@ -2645,6 +2653,16 @@ window.addEventListener("load", async () => {
     assert(historyStatus.hasAttribute("data-loading") && historyStatus.textContent,
       "history did not show a spinner next to its loading text");
     await waitFor(() => !get("#history-page-number").hidden && page() === "Page 1/1", "initial history page did not load");
+    assert(historyRequests.at(-1).get("sort") === "id" && historyRequests.at(-1).get("order") === "desc", "default history sort");
+    const sortHistory = get("#job-history .job-sort-mobile select");
+    assert((sortHistory.offsetWidth > 0) === mobile, "mobile sort visibility");
+    sortHistory.value = "runtime";
+    sortHistory.dispatchEvent(new Event("change"));
+    await waitFor(() => get("#history-rows tr") && historyRequests.at(-1).get("sort") === "runtime", "runtime sort");
+    get('#job-history [data-job-sort="runtime"]').click();
+    await waitFor(() => get("#history-rows tr") && historyRequests.at(-1).get("order") === "asc", "history ascending");
+    get("#history-clear-filters").click();
+    await waitFor(() => get("#history-rows tr") && historyRequests.at(-1).get("sort") === "id", "history default order restored");
     assertGridText("#history-rows");
     assert(get("#active-jobs-view").hidden, "active jobs remained visible");
     assert(getComputedStyle(get("#job-status-overview")).display === "none", "active status counters appeared in history");
@@ -3579,7 +3597,7 @@ window.addEventListener("load", async () => {
     get('.language-options button[lang="ru"]').click();
     get("[data-close-settings]").click();
     get('[aria-controls="my-jobs-view"]').click();
-    get("#jobs .job-details-trigger").click();
+    get("#jobs tr:last-child .job-details-trigger").click();
     await waitFor(() => detailValues("#job-timing").length >= 3, "Russian job timestamps did not load");
     assert(detailValues("#job-timing").slice(0, 3).join("|") ===
       "09 декабря 2026 09:35:47|09 декабря 2026 09:35:47|09 декабря 2026 10:15:32",

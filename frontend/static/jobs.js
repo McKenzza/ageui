@@ -1,3 +1,4 @@
+import { jobSort, sortActiveJobs } from "./job-sort.js";
 import { watchAuthStatus } from "./auth-status.js";
 import { localDestination, loginPath } from "./job-share-link.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
@@ -72,12 +73,14 @@ const slotsFilter = createFilterPicker(document.querySelector("#job-slots-filter
   storageName: "job-slots-filter",
 });
 const updateJobReset = bindFilterReset(document.querySelector("#reset-job-filters"), () => {
+  sorting.reset();
   if (clusterRows) ownerFilter.reset();
   clearJobFilters();
   queueFilter.reset();
   restartList();
 });
 const body = document.querySelector("#jobs");
+const sorting = jobSort(body, restartList);
 const count = document.querySelector("#count");
 const empty = document.querySelector("#empty");
 const jobActions = createJobActions(refreshAfterJobAction);
@@ -408,6 +411,8 @@ pageSize.addEventListener("change", () => {
 function render() {
   const visibleJobs = clusterRows ?? allJobs;
   document.querySelector("#job-owner-column").hidden = !clusterRows;
+  if (!clusterRows && !requestCluster && sorting.field === "owner") sorting.reset();
+  else sorting.sync();
   for (const button of scopeButtons) {
     button.setAttribute("aria-pressed", String(button.dataset.jobScope === (clusterRows ? "all" : "own")));
   }
@@ -438,12 +443,13 @@ function render() {
     button.querySelector("strong").textContent = number.format(statusCounts.get(status) ?? 0);
   }
   statusOverview.hidden = !jobsLoaded;
-  updateJobReset((clusterRows && ownerFilter.selected.size > 0) || selectedStatuses.size > 0 || queueFilter.selected.size > 0 || nodeFilter.selected.size > 0 ||
+  updateJobReset(sorting.modified || (clusterRows && ownerFilter.selected.size > 0) || selectedStatuses.size > 0 || queueFilter.selected.size > 0 || nodeFilter.selected.size > 0 ||
     jobSearch.value !== "" || slotsFilter.selected.size > 0);
 
   filteredJobs = matching.filter(job =>
     !selectedStatuses.size || selectedStatuses.has(job.status)
   );
+  sortActiveJobs(filteredJobs, sorting);
   count.value = t("count", { shown: filteredJobs.length, total: visibleJobs.length });
   empty.hidden = filteredJobs.length > 0;
   renderPage();

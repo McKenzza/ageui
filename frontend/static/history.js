@@ -1,3 +1,4 @@
+import { jobSort } from "./job-sort.js";
 import { historyPickers } from "./history-pickers.js";
 import { mountFilterSets, formFields, field } from "./filter-sets.js";
 import { dateFormat, dayStart, profile } from "./time-zone.js";
@@ -30,6 +31,8 @@ function syncScope() {
   }
   ownerFilter.hidden = !clusterHistory;
   document.querySelector("#history-owner-column").hidden = !clusterHistory;
+  if (!clusterHistory && sorting.field === "owner") sorting.reset();
+  else sorting.sync();
   document.querySelector("#history-report").hidden = clusterHistory;
 }
 
@@ -50,6 +53,7 @@ historyScope.addEventListener("click", event => {
 });
 
 const rows = document.querySelector("#history-rows");
+const sorting = jobSort(rows, applyHistoryFilters);
 const status = document.querySelector("#history-status");
 const windowNote = document.querySelector("#history-window");
 const first = document.querySelector("#history-first");
@@ -279,6 +283,8 @@ function showHistory(show) {
 
 function historyRequestParams() {
   const params = historyDates(dateRange, new URLSearchParams(appliedFilters));
+  params.set("sort", sorting.field);
+  params.set("order", sorting.order);
   if (clusterHistory) params.set("scope", "all");
   return params;
 }
@@ -295,6 +301,7 @@ export function historyDates(dateRange, params = new URLSearchParams()) {
 
 const updateHistoryReset = bindFilterReset(document.querySelector("#history-clear-filters"), () => {
   const named = document.querySelector("#history-clear-filters").hasAttribute("data-has-set");
+  sorting.reset();
   filtersForm.reset();
   if (named) {
     limit.value = "20";
@@ -306,7 +313,7 @@ const updateHistoryReset = bindFilterReset(document.querySelector("#history-clea
 });
 
 function syncHistoryReset() {
-  updateHistoryReset(appliedFilters.size > 0 || [...new FormData(filtersForm).values()].some(Boolean));
+  updateHistoryReset(sorting.modified || appliedFilters.size > 0 || [...new FormData(filtersForm).values()].some(Boolean));
 }
 
 function updateHistoryFilters(values) {

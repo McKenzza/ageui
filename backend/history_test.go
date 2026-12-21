@@ -64,6 +64,31 @@ func TestHistoryReadsBoundedWindowAndPagesByOwner(t *testing.T) {
 	request("limit=10", false, http.StatusUnauthorized)
 	request("limit=500", true, http.StatusBadRequest)
 	request("page=0", true, http.StatusBadRequest)
+	request("sort=unknown", true, http.StatusBadRequest)
+	request("sort=id&order=other", true, http.StatusBadRequest)
+	for _, tc := range []struct {
+		sort  string
+		first int64
+	}{
+		{"id", 1}, {"name", 1}, {"runtime", 1}, {"ended", 1},
+	} {
+		params := "sort=" + tc.sort + "&order=asc&limit=10"
+		page := request(params, true, 200)
+		if len(page.Jobs) != 10 || page.Jobs[0].ID != tc.first || page.NextCursor == "" {
+			t.Fatalf("sort %s: %+v", tc.sort, page)
+		}
+		byCursor := request(params+"&cursor="+page.NextCursor, true, 200)
+		byNumber := request(params+"&cursor="+page.SnapshotCursor+"&page=2", true, 200)
+		if len(byCursor.Jobs) != 10 || !reflect.DeepEqual(byCursor.Jobs, byNumber.Jobs) || byCursor.Jobs[0].ID == tc.first {
+			t.Fatalf("sort %s cursor mismatch", tc.sort)
+		}
+		if tc.sort == "id" && byCursor.Jobs[0].ID != 11 {
+			t.Fatal("ID order is not numeric")
+		}
+		if tc.sort == "name" && page.Jobs[1].ID != 10 {
+			t.Fatal("name order is not alphabetical")
+		}
+	}
 	request("page=2&older=1", true, http.StatusBadRequest)
 	request("ended_from=100&ended_before=100", true, http.StatusBadRequest)
 	request("result=unknown", true, http.StatusBadRequest)
