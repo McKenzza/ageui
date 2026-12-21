@@ -72,6 +72,8 @@ func (a *application) openStores(ctx context.Context, cfg backendConfig) error {
 			`CREATE INDEX IF NOT EXISTS ageui_ha_oidc_expiry ON ageui_ha_oidc(cluster,expires)`,
 			`CREATE TABLE IF NOT EXISTS ageui_ha_session(cluster TEXT NOT NULL,digest BYTEA NOT NULL,username TEXT NOT NULL,expires TIMESTAMPTZ NOT NULL,PRIMARY KEY(cluster,digest))`,
 			`ALTER TABLE ageui_ha_session ADD COLUMN IF NOT EXISTS oidc_sub TEXT, ADD COLUMN IF NOT EXISTS oidc_sid TEXT, ADD COLUMN IF NOT EXISTS refresh_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS refresh_data TEXT`,
+			`ALTER TABLE ageui_ha_session ADD COLUMN IF NOT EXISTS login_method TEXT, ADD COLUMN IF NOT EXISTS login_ip TEXT, ADD COLUMN IF NOT EXISTS device TEXT, ADD COLUMN IF NOT EXISTS last_seen TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS signed_in TIMESTAMPTZ`,
+			`CREATE INDEX IF NOT EXISTS ageui_ha_session_owner ON ageui_ha_session(cluster,username,expires)`,
 			`CREATE INDEX IF NOT EXISTS ageui_ha_session_sub ON ageui_ha_session(cluster,oidc_sub) WHERE oidc_sub IS NOT NULL`,
 			`CREATE INDEX IF NOT EXISTS ageui_ha_session_sid ON ageui_ha_session(cluster,oidc_sid) WHERE oidc_sid IS NOT NULL`,
 			`CREATE INDEX IF NOT EXISTS ageui_ha_expiry ON ageui_ha_session(cluster,expires)`,

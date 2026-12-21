@@ -821,6 +821,13 @@
           </span>
         </button>
       </div>
+      <button class="settings-option" type="button" data-open-panel="sessions" aria-controls="sessions-panel" aria-expanded="false">
+        <span class="settings-option-label">
+          <span class="semantic-icon icon-lock" aria-hidden="true"></span>
+          <span data-i18n="activeSessions">Active sessions</span>
+        </span>
+        <span class="semantic-icon icon-angle-right" aria-hidden="true"></span>
+      </button>
       <a class="settings-option settings-link" href="/docs/api">
         <span class="settings-option-label">
           <span class="semantic-icon icon-code" aria-hidden="true"></span>
@@ -831,6 +838,17 @@
         <span data-i18n="signOut">Sign out</span>
         <span class="semantic-icon icon-sign-out" aria-hidden="true"></span>
       </button>
+    </section>
+    <section id="sessions-panel" class="settings-panel settings-submenu" aria-labelledby="sessions-heading" hidden>
+      <div class="settings-panel-header">
+        <h2 id="sessions-heading" data-i18n="activeSessions">Active sessions</h2>
+        <button class="settings-action" type="button" id="reload-sessions" data-i18n-aria="refreshNow" aria-label="Refresh">
+          <span class="semantic-icon icon-sync" aria-hidden="true"></span>
+        </button>
+        <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
+      </div>
+      <div id="sessions-status" role="status"></div>
+      <ul id="session-list"></ul>
     </section>
     <section id="language-panel" class="settings-panel settings-submenu language-picker" aria-labelledby="language-heading" hidden>
       <div class="settings-panel-header">

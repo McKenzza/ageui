@@ -209,6 +209,14 @@
       <section class="api-group" aria-labelledby="group-profile">
         <h2 id="group-profile">profile <span>User settings</span></h2>
         <details class="operation" data-method="GET">
+          <summary><span class="verb">GET</span> <code>/api/profile/sessions</code> <span class="description">List your active sessions</span></summary>
+          <div class="operation-body"><p>Returns the current session first, with public ID, method, sign-in IP, device, start time, last request and expiry when available. Automatic polling counts as activity.</p></div>
+        </details>
+        <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/api/profile/sessions</code> <span class="description">End other AgeUI sessions</span></summary>
+          <div class="operation-body"><p>Send form fields <code>current</code> (current session ID) and <code>target</code> (another session ID or <code>others</code>). Returns <code>204</code>. Provider sessions remain active.</p></div>
+        </details>
+        <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/profile</code> <span class="description">Read profile preferences</span></summary>
           <div class="operation-body">
             <p>Returns the session user, <code>authMethod</code> for new sessions, <code>authProvider</code> and <code>logoutMode</code> when applicable, IANA time zone, <code>startTab</code>, <code>compact</code> display preference, <code>persistent</code> flag and, when available, <code>layout</code>, <code>favorites</code> with node and queue lists. Also includes <code>cluster</code> and, when available, <code>filterSets</code> by scope with revision and items.</p>

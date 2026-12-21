@@ -1,3 +1,4 @@
+import { prepareSessions, clearSessions } from "./active-sessions.js";
 import { prepareLayout, setupLayout, tabKey } from "./profile-layout.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { browserZone, profile, startTabKey, saveZone, timeZone } from "./time-zone.js";
@@ -37,6 +38,7 @@ function showInterval() {
 
 function closePanel(restoreFocus = true) {
   if (!activePanel) return;
+  if (activePanel.id === "sessions-panel") clearSessions();
   activePanel.hidden = true;
   activeButton.setAttribute("aria-expanded", "false");
   menu.hidden = false;
@@ -58,6 +60,7 @@ function openPanel(button) {
   settings.setAttribute("aria-labelledby", activePanel.getAttribute("aria-labelledby"));
   button.setAttribute("aria-expanded", "true");
   if (activeButton.dataset.openPanel === "thresholds") fillThresholds(warningPercent, criticalPercent);
+  if (activeButton.dataset.openPanel === "sessions") prepareSessions();
   if (activeButton.dataset.openPanel === "layout") prepareLayout();
   if (activeButton.dataset.openPanel === "timezone") prepareZones();
   const search = activePanel.querySelector(".language-search input");

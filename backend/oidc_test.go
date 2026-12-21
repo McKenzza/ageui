@@ -476,7 +476,7 @@ func TestOIDCLogin(t *testing.T) {
 		}
 		defer db.Close()
 		db.SetMaxOpenConns(1)
-		if _, err = db.Exec("CREATE TEMP TABLE ageui_ha_oidc(cluster text,digest bytea,expires timestamptz, PRIMARY KEY(cluster,digest)); CREATE TEMP TABLE ageui_ha_session(cluster text,digest bytea,username text,expires timestamptz,oidc_sub text,oidc_sid text,refresh_at timestamptz,refresh_data text)"); err != nil {
+		if _, err = db.Exec("CREATE TEMP TABLE ageui_ha_oidc(cluster text,digest bytea,expires timestamptz, PRIMARY KEY(cluster,digest)); CREATE TEMP TABLE ageui_ha_session(cluster text,digest bytea,username text,expires timestamptz,oidc_sub text,oidc_sid text,refresh_at timestamptz,refresh_data text,login_method text,login_ip text,device text,last_seen timestamptz,signed_in timestamptz)"); err != nil {
 			t.Fatal(err)
 		}
 		a, b := replica(), replica()
@@ -519,6 +519,7 @@ func TestOIDCLogin(t *testing.T) {
 		if _, ok, err := a.lookupSession(context.Background(), next); err != nil || !ok {
 			t.Fatal("HA logout replay", err)
 		}
+		checkActiveSessions(t, a, b)
 	})
 	cfg.mode = "both"
 	cfg.issuer = issuer + "/offline"

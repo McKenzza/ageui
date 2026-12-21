@@ -31,6 +31,11 @@ if (location.search.endsWith("shortcuts")) {
 const localDensity = location.search.endsWith("local-density");
 let compact = false;
 const fixtureZone = location.search.endsWith("overview") ? "Asia/Kathmandu" : sessionStorage.getItem("profile-fixture") || "";
+let sessions = ["current", "second", "third"].map((id, i) => ({
+  id, current: i === 0, device: ["Chrome · Linux", "Safari · iPhone", "Firefox · Windows"][i],
+  ip: "192.0.2." + (10+i), method: i === 1 ? "ldap" : "oidc",
+  started: "2026-03-01T08:00:00Z", last: "2026-03-01T10:00:00Z", expires: "2026-03-02T08:00:00Z",
+}));
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, options) => {
   if (String(input).startsWith("/vendor/pdfkit/") || input === "/ageui-mark.svg") return realFetch(input, options);
@@ -38,6 +43,14 @@ window.fetch = async (input, options) => {
   switch (pathname) {
     case "/api/auth/status":
       return Response.json({ ldap: { status: "available", checked_at: "2026-03-01T10:00:00Z", latency_ms: 21 }, oidc: { status: "slow" } });
+    case "/api/profile/sessions":
+      if (options?.method === "POST") {
+        if (options.body.get("current") !== "current") return new Response(null, {status:400});
+        const target = options.body.get("target");
+        sessions = sessions.filter(item => item.current || (target !== "others" && target !== item.id));
+        return new Response(null, { status: 204 });
+      }
+      return Response.json(sessions);
     case "/api/profile":
       if (options?.method === "POST") {
         if (options.body.get("user") !== "alice") return new Response(null, {status:400});
@@ -667,7 +680,7 @@ window.addEventListener("load", async () => {
       };
       const enter = () => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       get("#search-actions").click();
-      assert(keys().length === 7 && field.value === ">", "missing quick actions");
+      assert(keys().join() === "actions/overview,actions/nodes,actions/events,actions/reports,actions/theme,actions/refresh,actions/reset,actions/settings" && field.value === ">", "missing quick actions");
       expect(">not-a-command", "");
       enter();
       assert(get("#global-search").open, "unknown command closed search");
@@ -1218,6 +1231,23 @@ window.addEventListener("load", async () => {
     if (location.search.endsWith("overview")) {
       get("#open-settings").click();
       assert(get("#profile-auth").textContent.includes("Keycloak (OIDC)"), "missing authentication method");
+      get('[data-open-panel="sessions"]').click();
+      const sessionCards = () => document.querySelectorAll(".session-card");
+      await waitFor(() => sessionCards().length === 3, "missing sessions");
+      assert(!sessionCards()[0].querySelector("button") && get(".session-current") &&
+        get("#sessions-panel").scrollWidth <= get("#sessions-panel").clientWidth + 1, "session layout");
+      sessionCards()[1].querySelector("button").click();
+      sessionCards()[1].querySelector("button").click();
+      assert(sessions.length === 3, "cancel revoked session");
+      sessionCards()[1].querySelector("button").click();
+      sessionCards()[1].querySelector(".end-session").click();
+      await waitFor(() => sessionCards().length === 2, "individual revoke");
+      get("#session-list > .session-actions button").click();
+      get("#session-list > .session-actions .end-session").click();
+      await waitFor(() => sessionCards().length === 1, "bulk revoke");
+      assert(!get("#session-list button"), "unexpected revoke control");
+      get("#sessions-panel [data-back-settings]").click();
+      assert(!sessionCards().length, "retained session details");
       get("#open-logout").click();
       assert(!get("#forget-option").hidden && !get("#forget-me").checked &&
         get("#forget-details").textContent.includes("Keycloak"), "unexpected logout options");

@@ -29,19 +29,26 @@ func (a *application) readSession(ctx context.Context, token string, renew bool)
 		if renew && entry.due() {
 			return a.refreshSession(ctx, token)
 		}
+		if entry.info != nil {
+			entry.info.last.Store(time.Now().Unix())
+		}
 		return entry.username, true, nil
 	}
 	dbCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	digest := sha256.Sum256([]byte(token))
 	var owner string
-	var due sql.NullTime
-	err := a.ha.db.QueryRowContext(dbCtx, `SELECT username,refresh_at FROM ageui_ha_session WHERE cluster=$1 AND digest=$2 AND expires>now()`, a.ha.cluster, digest[:]).Scan(&owner, &due)
+	var due, seen sql.NullTime
+	err := a.ha.db.QueryRowContext(dbCtx, `SELECT username,refresh_at,last_seen FROM ageui_ha_session WHERE cluster=$1 AND digest=$2 AND expires>now()`, a.ha.cluster, digest[:]).Scan(&owner, &due, &seen)
 	if err == nil && renew && due.Valid && !time.Now().Before(due.Time) {
 		return a.refreshSession(ctx, token)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
+	}
+	if err == nil && (!seen.Valid || time.Since(seen.Time) >= time.Minute) {
+		// Activity metadata is best effort. Never invalidate a session on a failed touch.
+		_, _ = a.ha.db.ExecContext(dbCtx, `UPDATE ageui_ha_session SET last_seen=now() WHERE cluster=$1 AND digest=$2 AND (last_seen IS NULL OR last_seen<=now()-interval '1 minute')`, a.ha.cluster, digest[:])
 	}
 	return owner, err == nil, err
 }
@@ -98,7 +105,11 @@ func (a *application) rotateSession(ctx context.Context, old, next string, entry
 			due = sql.NullTime{Time: entry.refreshAt, Valid: true}
 		}
 		digest := sha256.Sum256([]byte(next))
-		if _, err = tx.ExecContext(ctx, "INSERT INTO ageui_ha_session(cluster,digest,username,expires,oidc_sub,oidc_sid,refresh_at,refresh_data) VALUES($1,$2,$3,$4,NULLIF($5,''),NULLIF($6,''),$7,NULLIF($8,''))", a.ha.cluster, digest[:], entry.username, entry.expiresAt, entry.binding.subject, entry.binding.sid, due, entry.refresh); err != nil {
+		info := entry.info
+		if info == nil {
+			info = &sessionInfo{started: time.Now()}
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO ageui_ha_session(cluster,digest,username,expires,oidc_sub,oidc_sid,refresh_at,refresh_data,login_method,login_ip,device,last_seen,signed_in) VALUES($1,$2,$3,$4,NULLIF($5,''),NULLIF($6,''),$7,NULLIF($8,''),$9,$10,$11,$12,$12)", a.ha.cluster, digest[:], entry.username, entry.expiresAt, entry.binding.subject, entry.binding.sid, due, entry.refresh, info.method, info.ip, info.device, info.started); err != nil {
 			return err
 		}
 	}

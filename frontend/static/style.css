@@ -404,6 +404,28 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 #settings { width: min(36rem, 100vw - 1rem); }
 .settings-panel { padding: .8rem 1rem; }
 .settings-panel-header { padding: 0 .5rem .5rem; border-bottom: 1px solid var(--divider); }
+#session-list { margin: 0; padding: 0; list-style: none; }
+#reload-sessions { margin-inline-start: auto; }
+#sessions-status:not(:empty) { padding: .6rem; color: var(--muted); }
+.session-card {
+  margin-block: .7rem; padding: .85rem; border: 1px solid var(--divider);
+  border-radius: .7rem; overflow-wrap: anywhere;
+}
+.session-header, .session-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.session-header { justify-content: space-between; }
+.session-current { color: var(--running-text); font-size: .85rem; font-weight: 600; }
+.session-info { color: var(--muted); margin-block-start: .25rem; font-size: .9rem; }
+.session-card dl { display: grid; grid-template-columns: auto 1fr; gap: .35rem .7rem; margin: .7rem 0 0; font-size: .875rem; }
+.session-card dt { color: var(--muted); }
+.session-card dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+.session-actions { margin-top: .6rem; justify-content: flex-end; }
+.session-actions span { width: 100%; font-size: .9rem; }
+.session-actions .end-session { color: var(--error-text); }
+@media (max-width: 30rem) {
+  .session-card dl { grid-template-columns: 1fr; gap: .1rem; }
+  .session-card dd { text-align: start; margin-bottom: .28rem; }
+  #sessions-panel .settings-panel-header { gap: .25rem; padding-inline: 0; }
+}
 #timezone-panel { max-height: 78dvh; }
 .settings-panel-header, .settings-row, .settings-option {
   display: flex;

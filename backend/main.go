@@ -157,13 +157,14 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	nodeStatus := r.Method == http.MethodGet && r.URL.Path == "/api/nodes/status"
 	nodeTopology := r.Method == http.MethodGet && r.URL.Path == "/api/nodes/topology"
 	nodeList := r.Method == http.MethodGet && r.URL.Path == "/api/nodes"
+	sessions := (r.Method == http.MethodGet || r.Method == http.MethodPost) && r.URL.Path == "/api/profile/sessions"
 	profile := (r.Method == http.MethodGet || r.Method == http.MethodPost) && r.URL.Path == "/api/profile"
 	metricsHistory := (r.Method == http.MethodGet || r.Method == http.MethodPost) && r.URL.Path == "/api/metrics/history"
 	shareManagement := r.URL.Path == "/api/job-shares" &&
 		(r.Method == http.MethodGet || r.Method == http.MethodPost || r.Method == http.MethodDelete)
 	shareResolve := r.URL.Path == "/api/job-shares/resolve" && r.Method == http.MethodPost
 	switch {
-	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || search || jobHistory || historyImport || historyReport || jobHistoryDetails || jobDetailsRoute || jobActionRoute || profile || metricsHistory || shareManagement || shareResolve || events:
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || search || jobHistory || historyImport || historyReport || jobHistoryDetails || jobDetailsRoute || jobActionRoute || sessions || profile || metricsHistory || shareManagement || shareResolve || events:
 		if r.Method != http.MethodGet && !a.validOrigin(r) {
 			a.rejectOrigin(w, r)
 			return
@@ -185,6 +186,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 				defer release()
 			}
+		}
+		if sessions {
+			a.serveSessions(w, r, owner, token)
+			return
 		}
 		if profile {
 			a.serveProfile(w, r, owner, token)
@@ -417,7 +422,7 @@ func (a *application) issueSession(w http.ResponseWriter, r *http.Request, oldTo
 	token := method + "." + base64.RawURLEncoding.EncodeToString(raw[:])
 
 	expiresAt := time.Now().Add(a.sessionTTL)
-	entry := session{username: owner, expiresAt: expiresAt, binding: binding}
+	entry := session{username: owner, expiresAt: expiresAt, binding: binding, info: a.newSessionInfo(r, method)}
 	if refresh != nil && refresh.Due.Before(expiresAt) {
 		if err := a.sso.sealGrant(token, &entry, *refresh); err != nil {
 			writeError(w, 500, "internal_error", "Внутренняя ошибка сервера.")

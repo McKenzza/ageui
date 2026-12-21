@@ -9,6 +9,7 @@ import (
 const defaultSessionTTL = 24 * time.Hour
 
 type session struct {
+	info      *sessionInfo
 	refreshAt time.Time
 	refresh   string // sealed refresh credentials
 	binding   oidcBinding
