@@ -109,7 +109,12 @@
       </div>
       <div class="overview-details">
         <section id="overview-jobs" data-block="jobs" class="panel" aria-labelledby="overview-jobs-heading">
-          <h2 id="overview-jobs-heading" data-i18n="jobsHeading">My jobs</h2>
+          <h2 id="overview-jobs-heading" data-i18n="jobsTab">Jobs</h2>
+          <div class="overview-cluster-jobs">
+            <span data-i18n="clusterActiveJobs">Active in the cluster</span>
+            <strong id="cluster-active-jobs">—</strong>
+          </div>
+          <h3 data-i18n="jobsHeading">My jobs</h3>
           <div id="overview-active"></div>
           <p id="overview-active-note" hidden></p>
           <button type="button" id="overview-today">

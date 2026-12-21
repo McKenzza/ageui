@@ -758,6 +758,7 @@ export default {
   "password": "Password",
   "signIn": "Sign in",
   "signOut": "Sign out",
+  "clusterActiveJobs": "Active in the cluster",
   "jobsHeading": "My jobs",
   "jobsIntro": "Job status and queue information.",
   "jobList": "Job list",

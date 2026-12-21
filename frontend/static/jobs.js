@@ -23,6 +23,7 @@ import { clearShareLinks, setShareTarget } from "./job-share-controls.js";
 watchAuthStatus({ timeZone });
 
 export let allJobs = [];
+export let clusterActiveJobs;
 let configuredQueues = [];
 let queueCatalogLoaded = false;
 export let jobsLoaded = false;
@@ -546,6 +547,8 @@ async function loadJobs(manual) {
       throw new Error("Cannot load jobs");
     }
     allJobs = await response.json();
+    const total = response.headers.get("X-AgeUI-Cluster-Active-Jobs");
+    clusterActiveJobs = /^\d+$/.test(total) ? Number(total) : undefined;
     jobsLoaded = true;
     const username = response.headers.get("X-AgeUI-Username");
     if (username) {

@@ -75,7 +75,8 @@ func TestManualRefreshReturnsNewSnapshotOnFirstRequest(t *testing.T) {
 			updatedAt: time.Unix(1, 0),
 			query: func(context.Context) (map[string][]job, error) {
 				queries++
-				return map[string][]job{"alice": {{ID: 2}}, "bob": {{ID: 99}}}, nil
+				queue := "compute.q"
+				return map[string][]job{"alice": {{ID: 2, Queue: &queue, Slots: 2, Status: "running"}}, "bob": {{ID: 99, Queue: &queue, Slots: 1, Status: "suspended"}}}, nil
 			},
 		},
 	}
@@ -115,6 +116,9 @@ func TestManualRefreshReturnsNewSnapshotOnFirstRequest(t *testing.T) {
 	if firstClick.Code != http.StatusOK || !strings.Contains(firstClick.Body.String(), `"id":2`) || strings.Contains(firstClick.Body.String(), `"id":99`) || queries != 1 {
 		t.Fatalf("refresh should return new jobs immediately: %d %s, queries=%d", firstClick.Code, firstClick.Body, queries)
 	}
+	if before.Header().Get("X-AgeUI-Cluster-Active-Jobs") != "0" || firstClick.Header().Get("X-AgeUI-Cluster-Active-Jobs") != "2" {
+		t.Fatal("unexpected active jobs count")
+	}
 	updatedAt, err := time.Parse(time.RFC3339, firstClick.Header().Get("X-AgeUI-Jobs-Updated-At"))
 	if err != nil || !updatedAt.After(beforeTime) {
 		t.Fatalf("refresh did not update snapshot time: %v (%v)", updatedAt, err)
@@ -133,7 +137,7 @@ func TestFailedJobsRefreshKeepsSnapshotTime(t *testing.T) {
 		},
 	}
 	cache.refreshWithContext(context.Background(), done)
-	jobs, stale, gotTime := cache.forOwner("alice")
+	jobs, stale, gotTime, _ := cache.forOwner("alice")
 	if !stale || len(jobs) != 1 || jobs[0].ID != 1 || !gotTime.Equal(updatedAt) {
 		t.Fatalf("failed refresh changed snapshot: jobs=%v, stale=%t, time=%v", jobs, stale, gotTime)
 	}

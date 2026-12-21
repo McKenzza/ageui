@@ -37,7 +37,8 @@ type queueJobStats struct {
 	AverageSlots *float64 `json:"average_slots"`
 }
 
-func summarizeQueueJobs(byOwner map[string][]job) map[string]queueJobStats {
+func summarizeQueueJobs(byOwner map[string][]job) (map[string]queueJobStats, int) {
+	active := make(map[int]struct{})
 	type allocation struct {
 		ids   map[int]struct{}
 		slots int
@@ -55,6 +56,7 @@ func summarizeQueueJobs(byOwner map[string][]job) map[string]queueJobStats {
 				queues[name] = stats
 			}
 			stats.ids[job.ID] = struct{}{}
+			active[job.ID] = struct{}{}
 			stats.slots += job.Slots
 		}
 	}
@@ -64,7 +66,7 @@ func summarizeQueueJobs(byOwner map[string][]job) map[string]queueJobStats {
 		average := float64(stats.slots) / float64(count)
 		result[name] = queueJobStats{Count: count, AverageSlots: &average}
 	}
-	return result
+	return result, len(active)
 }
 
 type queueUsageCache struct {

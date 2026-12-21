@@ -90,7 +90,7 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 		writeError(w, http.StatusForbidden, "forbidden", "Запрос отклонён.")
 		return
 	}
-	jobs, _, _ := a.jobs.forOwner(owner)
+	jobs, _, _, _ := a.jobs.forOwner(owner)
 	if !slices.ContainsFunc(jobs, func(job job) bool { return job.ID == id }) {
 		a.monitor.deny("action")
 		logger.InfoContext(r.Context(), "grid_engine_job_action", "result", "not_visible")

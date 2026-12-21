@@ -60,9 +60,10 @@ func (a *application) captureSnapshot() (clusterSnapshot, snapshotVersion) {
 
 func (a *application) installSnapshot(s clusterSnapshot) {
 	a.providers.install(s.Providers)
-	jobs := summarizeQueueJobs(s.Jobs)
+	jobs, activeCount := summarizeQueueJobs(s.Jobs)
 	a.jobs.mu.Lock()
 	if !s.JobsAt.Before(a.jobs.updatedAt) {
+		a.jobs.activeCount = activeCount
 		a.jobs.byOwner, a.jobs.byQueue, a.jobs.updatedAt, a.jobs.stale = s.Jobs, jobs, s.JobsAt, s.JobsStale
 	}
 	a.jobs.mu.Unlock()

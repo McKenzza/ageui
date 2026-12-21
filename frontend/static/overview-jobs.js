@@ -1,4 +1,4 @@
-import { allJobs, jobsError, jobsLoaded, refreshJobs, showOwnStatus } from "./jobs.js";
+import { allJobs, clusterActiveJobs, jobsError, jobsLoaded, refreshJobs, showOwnStatus } from "./jobs.js";
 import { historyDates, showTodayHistory } from "./history.js";
 import { calendarDate, dateFormat, timeZone } from "./time-zone.js";
 import { t } from "./i18n.js";
@@ -30,6 +30,8 @@ function render() {
   if (overview.hidden) return;
   const lang = document.documentElement.lang;
   const number = new Intl.NumberFormat(lang);
+  document.querySelector("#cluster-active-jobs").textContent =
+    clusterActiveJobs == null ? "—" : number.format(clusterActiveJobs);
   const counts = new Map();
   for (const job of allJobs) counts.set(job.status, (counts.get(job.status) ?? 0) + 1);
   for (const [status, row] of rows) {

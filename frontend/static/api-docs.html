@@ -31,7 +31,7 @@
         <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/jobs</code> <span class="description">List my jobs</span></summary>
           <div class="operation-body">
-            <p>Returns <code>200</code> and an array of the signed-in user's jobs. An empty list is <code>[]</code>. If a refresh fails, the last available list is returned with <code>X-AgeUI-Jobs-Stale: true</code>.</p>
+            <p>Returns <code>200</code> and an array of the signed-in user's jobs. An empty list is <code>[]</code>. The <code>X-AgeUI-Cluster-Active-Jobs</code> header counts unique running and suspended job IDs with allocated slots across the cluster. If a refresh fails, the last available list is returned with <code>X-AgeUI-Jobs-Stale: true</code>.</p>
             <h3>Example job list</h3>
             <pre><code>[
   {

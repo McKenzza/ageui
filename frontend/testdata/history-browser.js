@@ -185,7 +185,7 @@ window.fetch = async (input, options) => {
         { id: 36, name: "running in compute", status: "running", on_hold: true, slots: 2, queue: "compute.q", node: "node1.example.org" },
         { id: 37, name: "suspended in batch", status: "suspended", slots: 1, queue: "batch.q", node: "node2.example.org" },
         ...(lastJobCancelled ? [] : [{ id: 38, name: "render error", status: "error", slots: 1, queue: "render.q", node: "node3.example.org" }]),
-      ], { headers: { "X-AgeUI-Username": "alice" } });
+      ], { headers: { "X-AgeUI-Username": "alice", "X-AgeUI-Cluster-Active-Jobs": "437" } });
     case "/api/jobs/33/actions":
     case "/api/jobs/38/actions": {
       const request = JSON.parse(options.body);
@@ -1271,6 +1271,9 @@ window.addEventListener("load", async () => {
       await waitFor(() => !refresh.disabled && card("cpu").querySelector("meter"), "overview missing");
       assert(!get("#overview-view").hidden && document.title === "Overview · AgeUI", "wrong overview title");
       await waitFor(() => get("#overview-today strong").textContent === "123", "today total missing");
+      assert(get("#cluster-active-jobs").textContent === "437" &&
+        get("#cluster-active-jobs").getBoundingClientRect().bottom < get("#overview-jobs h3").getBoundingClientRect().top,
+        "missing cluster count above personal jobs");
       const daily = historyRequests.find(q => q.get("pagination") === "count");
       const from = Number(daily.get("ended_from")), until = Number(daily.get("ended_before"));
       assert(from <= Date.now()/1000 && until > Date.now()/1000 && (from + 20700) % 86400 === 0 &&

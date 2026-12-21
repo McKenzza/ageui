@@ -294,11 +294,12 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		jobs, stale, updatedAt := a.jobs.forOwner(owner)
+		jobs, stale, updatedAt, activeCount := a.jobs.forOwner(owner)
 		w.Header().Set("X-AgeUI-Username", url.PathEscape(owner))
 		w.Header().Set("X-AgeUI-Build", buildID)
 		w.Header().Set("X-AgeUI-Cluster", url.PathEscape(a.clusterID))
 		if !updatedAt.IsZero() {
+			w.Header().Set("X-AgeUI-Cluster-Active-Jobs", strconv.Itoa(activeCount))
 			w.Header().Set("X-AgeUI-Jobs-Updated-At", updatedAt.UTC().Format(time.RFC3339))
 		}
 		if stale {
@@ -504,7 +505,8 @@ func main() {
 		logger.Warn("grid_engine_node_files_unavailable", "error", err)
 	}
 	updatedAt := time.Now()
-	cache := &jobCache{byOwner: initialJobs, byQueue: summarizeQueueJobs(initialJobs), query: engine.jobs, lastRefresh: updatedAt, updatedAt: updatedAt}
+	byQueue, activeCount := summarizeQueueJobs(initialJobs)
+	cache := &jobCache{byOwner: initialJobs, byQueue: byQueue, activeCount: activeCount, query: engine.jobs, lastRefresh: updatedAt, updatedAt: updatedAt}
 	if cfg.haEnabled {
 		cache.updatedAt = time.Time{}
 		cache.lastRefresh = time.Time{}

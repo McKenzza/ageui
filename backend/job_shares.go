@@ -60,7 +60,7 @@ func shareSubmissionTime(value string) int64 {
 
 func (a *application) findSharedJob(ctx context.Context, key jobShareKey) (*sharedJob, error) {
 	if a.jobs != nil && a.jobDetails != nil {
-		jobs, _, _ := a.jobs.forOwner(key.owner)
+		jobs, _, _, _ := a.jobs.forOwner(key.owner)
 		for _, current := range jobs {
 			if int64(current.ID) != key.id {
 				continue

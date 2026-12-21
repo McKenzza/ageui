@@ -758,6 +758,7 @@ export default {
   "password": "Пароль",
   "signIn": "Войти",
   "signOut": "Выйти",
+  "clusterActiveJobs": "Активные в кластере",
   "jobsHeading": "Мои задачи",
   "jobsIntro": "Статусы задач и их очереди.",
   "jobList": "Список задач",

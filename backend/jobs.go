@@ -37,6 +37,7 @@ type jobCache struct {
 	mu          sync.RWMutex
 	byOwner     map[string][]job
 	byQueue     map[string]queueJobStats
+	activeCount int
 	stale       bool
 	query       func(context.Context) (map[string][]job, error)
 	refreshDone chan struct{}
@@ -51,15 +52,15 @@ func (c *jobCache) markChanged() {
 	c.mu.Unlock()
 }
 
-func (c *jobCache) forOwner(owner string) ([]job, bool, time.Time) {
+func (c *jobCache) forOwner(owner string) ([]job, bool, time.Time, int) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
 	jobs := c.byOwner[owner]
 	if jobs == nil {
-		return []job{}, c.stale, c.updatedAt
+		jobs = []job{}
 	}
-	return jobs, c.stale, c.updatedAt
+	return jobs, c.stale, c.updatedAt, c.activeCount
 }
 
 func (c *jobCache) queueStats() map[string]queueJobStats {
@@ -124,9 +125,10 @@ func (c *jobCache) refreshWithContext(parent context.Context, done chan struct{}
 	timedOut := ctx.Err() == context.DeadlineExceeded
 	cancel()
 
+	var activeCount int
 	var queues map[string]queueJobStats
 	if err == nil {
-		queues = summarizeQueueJobs(jobs)
+		queues, activeCount = summarizeQueueJobs(jobs)
 	}
 	c.mu.Lock()
 	if parent.Err() != nil {
@@ -146,6 +148,7 @@ func (c *jobCache) refreshWithContext(parent context.Context, done chan struct{}
 	if err == nil {
 		c.byOwner = jobs
 		c.byQueue = queues
+		c.activeCount = activeCount
 		c.updatedAt = time.Now()
 	}
 	c.refreshDone = nil

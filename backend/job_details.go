@@ -83,7 +83,7 @@ func parseJobDetails(output string) []jobDetailField {
 
 func (a *application) serveJobDetails(w http.ResponseWriter, r *http.Request, token, owner, rawID string) {
 	id, err := strconv.Atoi(rawID)
-	jobs, _, _ := a.jobs.forOwner(owner)
+	jobs, _, _, _ := a.jobs.forOwner(owner)
 	if err != nil || id <= 0 || !slices.ContainsFunc(jobs, func(job job) bool { return job.ID == id }) {
 		if err == nil && id > 0 {
 			a.jobNotVisible(r, int64(id), "details")

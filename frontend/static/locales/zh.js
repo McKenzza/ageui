@@ -758,6 +758,7 @@ export default {
   "password": "密码",
   "signIn": "登录",
   "signOut": "退出登录",
+  "clusterActiveJobs": "集群中的活动作业",
   "jobsHeading": "我的作业",
   "jobsIntro": "作业状态和队列信息。",
   "jobList": "作业列表",

@@ -758,6 +758,7 @@ export default {
   "password": "Лозинка",
   "signIn": "Пријави се",
   "signOut": "Одјави се",
+  "clusterActiveJobs": "Активни у кластеру",
   "jobsHeading": "Моји послови",
   "jobsIntro": "Статус послова и подаци о редовима чекања.",
   "jobList": "Списак послова",

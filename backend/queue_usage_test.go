@@ -49,7 +49,16 @@ func TestSummarizeQueueJobs(t *testing.T) {
 		"bob": {{ID: 2, Queue: &queue, Status: "suspended", Slots: 1}},
 	}
 	cache := &queueUsageCache{}
-	rows := cache.snapshot().rows([]string{queue, "idle.q"}, summarizeQueueJobs(jobs), nil, false)
+	byQueue, count := summarizeQueueJobs(jobs)
+	if count != 2 {
+		t.Fatal(count)
+	}
+	other := "other.q"
+	jobs["alice"] = append(jobs["alice"], job{ID: 1, Queue: &other, Status: "running", Slots: 1})
+	if _, total := summarizeQueueJobs(jobs); total != 2 {
+		t.Fatal("duplicate job across queues", total)
+	}
+	rows := cache.snapshot().rows([]string{queue, "idle.q"}, byQueue, nil, false)
 	if len(rows) != 2 || rows[0].Jobs.Count != 2 || *rows[0].Jobs.AverageSlots != 3.5 ||
 		rows[1].Jobs.Count != 0 || rows[1].Jobs.AverageSlots != nil {
 		t.Fatalf("unexpected queue job stats: %+v", rows)

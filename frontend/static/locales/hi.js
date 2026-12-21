@@ -758,6 +758,7 @@ export default {
   "password": "पासवर्ड",
   "signIn": "साइन इन करें",
   "signOut": "साइन आउट करें",
+  "clusterActiveJobs": "क्लस्टर में सक्रिय",
   "jobsHeading": "मेरे जॉब",
   "jobsIntro": "जॉब की स्थिति और कतार की जानकारी।",
   "jobList": "जॉब की सूची",

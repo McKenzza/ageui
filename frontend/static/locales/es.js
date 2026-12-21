@@ -758,6 +758,7 @@ export default {
   "password": "Contraseña",
   "signIn": "Iniciar sesión",
   "signOut": "Cerrar sesión",
+  "clusterActiveJobs": "Activos en el clúster",
   "jobsHeading": "Mis trabajos",
   "jobsIntro": "Estado de los trabajos e información de las colas.",
   "jobList": "Lista de trabajos",
