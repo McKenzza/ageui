@@ -68,7 +68,7 @@ function openPanel(button) {
     search.value = "";
     search.dispatchEvent(new Event("input"));
   }
-  (search ?? activePanel.querySelector("input[type=number]") ?? activePanel.querySelector('[aria-current="true"]') ?? activePanel.querySelector("[data-back-settings]")).focus();
+  (search ?? activePanel.querySelector("input[type=number]:enabled") ?? activePanel.querySelector('[aria-current="true"]') ?? activePanel.querySelector("[data-back-settings]")).focus();
 }
 
 setupLayout(() => { if (activePanel?.id === "layout-panel") closePanel(); });
@@ -346,5 +346,53 @@ if (profile?.email) {
       message = "emailFailed";
     }
     renderEmail();
+  });
+}
+
+if (profile?.email?.address) {
+  const panel = settings.querySelector("#job-notifications");
+  const status = settings.querySelector("#notify-status");
+  const toggles = [...panel.querySelectorAll('input[type="checkbox"]')];
+  let notice = profile.notifications ? "" : (profile.persistent ? "notifyError" : "notifyDB");
+  function renderNotifications() {
+    status.textContent = notice ? t(notice) : "";
+    panel.hidden = !profile.notifications;
+    if (panel.hidden) return;
+    for (const toggle of toggles) {
+      const value = profile.notifications[toggle.name];
+      toggle.checked = Boolean(value);
+      const minutes = panel.querySelector(`[data-minutes="${toggle.name}"]`);
+      if (minutes) {
+        minutes.disabled = !toggle.checked;
+        minutes.value = value || minutes.defaultValue;
+      }
+    }
+  }
+  renderNotifications();
+  document.addEventListener("languagechange", renderNotifications);
+  panel.addEventListener("change", async event => {
+    const input = event.target;
+    if (!input.reportValidity()) return;
+    const name = input.dataset.minutes || input.name;
+    const toggle = panel.elements.namedItem(name);
+    const minutes = panel.querySelector(`[data-minutes="${name}"]`);
+    const value = minutes ? (toggle.checked ? minutes.valueAsNumber : 0) : toggle.checked;
+    const next = { ...profile.notifications, [name]: value };
+    panel.disabled = true;
+    status.textContent = "";
+    try {
+      const response = await fetch("/api/profile", {
+        method: "POST", body: new URLSearchParams({ user: profile.user, notifications: JSON.stringify(next) }),
+        signal: AbortSignal.timeout(6000),
+      });
+      if (response.status !== 204) throw new Error();
+      profile.notifications = next;
+      notice = "notifySaved";
+    } catch {
+      notice = "notifyError";
+    } finally {
+      panel.disabled = false;
+      renderNotifications();
+    }
   });
 }

@@ -22,24 +22,29 @@ func profileLocation(name string) (*time.Location, error) {
 
 func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner, token string) {
 	profile := struct {
-		Email      *emailAddress                `json:"email,omitempty"`
-		Method     string                       `json:"authMethod,omitempty"`
-		Provider   string                       `json:"authProvider,omitempty"`
-		LogoutMode string                       `json:"logoutMode,omitempty"`
-		FilterSets *map[string]filterCollection `json:"filterSets,omitempty"`
-		Cluster    string                       `json:"cluster"`
-		Favorites  *favorites                   `json:"favorites,omitempty"`
-		User       string                       `json:"user"`
-		Zone       string                       `json:"timezone"`
-		Layout     *profileLayout               `json:"layout,omitempty"`
-		StartTab   string                       `json:"startTab"`
-		Compact    bool                         `json:"compact"`
-		Persistent bool                         `json:"persistent"`
+		Notifications *jobNotifications            `json:"notifications,omitempty"`
+		Email         *emailAddress                `json:"email,omitempty"`
+		Method        string                       `json:"authMethod,omitempty"`
+		Provider      string                       `json:"authProvider,omitempty"`
+		LogoutMode    string                       `json:"logoutMode,omitempty"`
+		FilterSets    *map[string]filterCollection `json:"filterSets,omitempty"`
+		Cluster       string                       `json:"cluster"`
+		Favorites     *favorites                   `json:"favorites,omitempty"`
+		User          string                       `json:"user"`
+		Zone          string                       `json:"timezone"`
+		Layout        *profileLayout               `json:"layout,omitempty"`
+		StartTab      string                       `json:"startTab"`
+		Compact       bool                         `json:"compact"`
+		Persistent    bool                         `json:"persistent"`
 	}{StartTab: "last", Cluster: a.clusterID, User: owner, Persistent: a.shares != nil}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 104<<10)
 		if r.ParseForm() != nil || r.PostForm.Get("user") != owner {
 			writeError(w, 400, "invalid_profile", "Некорректный профиль.")
+			return
+		}
+		if r.PostForm.Has("notifications") {
+			a.saveNotifications(w, r, owner, token)
 			return
 		}
 		if r.PostForm.Has("layout") {
@@ -130,6 +135,14 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 			return
 		}
 		profile.Email = &email
+		if a.shares != nil && r.Method == http.MethodGet {
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			if subs, err := a.shares.subscriptions(ctx, owner); err == nil {
+				n := subs[owner].jobNotifications
+				profile.Notifications = &n
+			}
+		}
 	}
 	if strings.HasPrefix(token, "ldap.") {
 		profile.Method = "ldap"

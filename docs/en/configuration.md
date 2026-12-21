@@ -352,4 +352,12 @@ Each variable has a backend flag. Remove the `AGEUI_` prefix, lowercase the name
 - For AUTH PLAIN provide both the username and a single-line password file readable only by the backend account. Omit both for a relay without authentication. `AGEUI_SMTP_FROM_NAME` defaults to AgeUI. `AGEUI_SMTP_TIMEOUT` defaults to 15s and cannot exceed 15s.
 - In `auto` mode LDAP reads the signed-in user's own `AGEUI_LDAP_EMAIL_ATTRIBUTE` (default `mail`) after bind. OIDC requests the `email` scope and reads `AGEUI_OIDC_EMAIL_CLAIM` (default `email`) from the ID token only when `email_verified=true`. Ensure verification applies to the selected claim.
 - Optionally set `AGEUI_EMAIL_TEMPLATE='{username}@example.org'` for fallback only when usernames reliably map to mailboxes. Modes `ldap`, `oidc` and `template` restrict resolution to one source. Missing addresses do not block sign-in.
-- Configure all HA replicas identically. Address and source are stored in the session, backed by PostgreSQL in HA. After changing settings, sign in again and open Settings → Email → Send test email. Success means acceptance by the SMTP server. There are no automatic notifications.
+- Configure all HA replicas identically. Address and source are stored in the session, backed by PostgreSQL in HA. After changing settings, sign in again and open Settings → Email → Send test email. Success means acceptance by the SMTP server.
+### My jobs
+
+Select events under Email. All subscriptions are off by default. Changes save automatically. Notifications require SMTP, an address in your profile and writable SQLite or PostgreSQL storage. Clear all checkboxes to unsubscribe.
+
+- Active job snapshots detect starts, entry into the error state (Eqw), long waits and long runs. The first snapshot is a baseline. Short transitions between snapshots may be missed. Thresholds accept 1 to 525600 minutes.
+- New accounting lines determine completion. A nonzero failed or exit_status indicates failure. Historical imports do not trigger messages.
+- The backend checks available data every 5 seconds and immediately sends each user's events together in one English message with up to 50 entries and a count of the remainder. Active snapshots normally update every 30 seconds.
+- The profile database stores the subscription and address. Delivery continues after logout. Signing in with a different or unavailable address removes the previous subscription. In HA only the leader sends messages. There is no retry queue yet. SMTP failures, downtime and leadership changes may cause missed events.

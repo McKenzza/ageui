@@ -103,6 +103,11 @@ func (a *application) openStores(ctx context.Context, cfg backendConfig) error {
 			return err
 		}
 	}
+	if a.mailer != nil && a.shares != nil {
+		if _, err = a.shares.db.ExecContext(ctx, notificationSchema); err != nil {
+			return err
+		}
+	}
 	a.events.jobs = a.jobs
 	a.events.cluster = cfg.metrics.clusterID
 	a.events.db, err = openDatabase(cfg.metrics, true)
@@ -170,6 +175,9 @@ func (a *application) runWorkers(ctx context.Context, cfg backendConfig, engine 
 	})
 	if a.shares != nil {
 		run(func() { a.shares.maintain(ctx) })
+		if a.mailer != nil {
+			run(func() { a.watchJobNotifications(ctx) })
+		}
 	}
 	var queues func(context.Context, time.Time, map[string]queueSlots)
 	var nodes func(context.Context, time.Time, []nodeStatus)

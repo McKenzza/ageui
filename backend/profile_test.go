@@ -69,6 +69,43 @@ func TestProfileAPI(t *testing.T) {
 				return w.Body.String()
 			}
 			request("GET", "", "", "", 401)
+			t.Run("notifications", func(t *testing.T) {
+				if _, err := s.db.Exec(notificationSchema); err != nil {
+					t.Fatal(err)
+				}
+				app.mailer = &mailer{cfg: emailConfig{source: "auto"}}
+				defer func() { app.mailer = nil }()
+				app.sessionTTL = time.Hour
+				w := httptest.NewRecorder()
+				if !app.issueSession(w, httptest.NewRequest("POST", "/api/login", nil), "", "alice", "alice@example.org", oidcBinding{}, nil, false) {
+					t.Fatal("sign in")
+				}
+				token := w.Result().Cookies()[0].Value
+				save := func(token, data string, want int) {
+					request("POST", token, localOrigin, "user=alice&notifications="+url.QueryEscape(data), want)
+				}
+				save("session", `{"failed":true}`, 409)
+				save(token, `{"address":"bob@example.org"}`, 400)
+				save(token, `{"waitMinutes":-1}`, 400)
+				save(token, `{"runMinutes":525601}`, 400)
+				save(token, `{"failed":true,"waitMinutes":30}`, 204)
+				if !strings.Contains(request("GET", token, "", "", 200), `"failed":true`) {
+					t.Fatal("missing saved preference")
+				}
+				rows, err := s.subscriptions(t.Context(), "")
+				if err != nil || rows["alice"].Address != "alice@example.org" || rows["alice"].WaitMinutes != 30 {
+					t.Fatal(rows, err)
+				}
+				save(token, "{}", 204)
+				if rows, err = s.subscriptions(t.Context(), ""); err != nil || len(rows) != 0 {
+					t.Fatal("unsubscribe", err)
+				}
+				save(token, `{"failed":true}`, 204)
+				app.checkNotificationAddress(t.Context(), "alice", emailAddress{})
+				if rows, err = s.subscriptions(t.Context(), ""); err != nil || len(rows) != 0 {
+					t.Fatal("stale address", err)
+				}
+			})
 			defer func() { _, _ = s.db.Exec("DELETE FROM ageui_density WHERE cluster_id=$1", cfg.clusterID) }()
 			defer func() { _, _ = s.db.Exec("DELETE FROM ageui_start_tabs WHERE cluster_id=$1", cfg.clusterID) }()
 			for _, form := range []string{"user=alice&startTab=other", "user=bob&startTab=nodes", "user=alice&startTab=jobs&compact=1", "user=alice&startTab=jobs&startTab=nodes"} {

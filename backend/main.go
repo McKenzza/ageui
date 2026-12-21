@@ -440,6 +440,7 @@ func (a *application) issueSession(w http.ResponseWriter, r *http.Request, oldTo
 		haUnavailable(w)
 		return false
 	}
+	a.checkNotificationAddress(r.Context(), owner, entry.email)
 	cookie := a.cookie(token, 0)
 	if remember {
 		cookie.MaxAge = int(a.sessionTTL / time.Second)

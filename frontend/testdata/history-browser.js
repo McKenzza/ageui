@@ -56,6 +56,10 @@ window.fetch = async (input, options) => {
     case "/api/profile":
       if (options?.method === "POST") {
         if (options.body.get("user") !== "alice") return new Response(null, {status:400});
+        if (options.body.has("notifications")) {
+          sessionStorage.setItem("fixture-notifications", options.body.get("notifications"));
+          return new Response(null, {status:204});
+        }
         if (options.body.has("layout")) {
           if (localFavorites) return new Response(null, {status:503});
           sessionStorage.setItem("fixture-layout", options.body.get("layout"));
@@ -92,7 +96,7 @@ window.fetch = async (input, options) => {
         }
         sessionStorage.setItem("profile-fixture", options.body.get("timezone"));
       }
-      return Response.json({ user: "alice", email: fixtureZone ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
+      return Response.json({ user: "alice", notifications: JSON.parse(sessionStorage.getItem("fixture-notifications")) || {}, email: fixtureZone ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
     case "/api/events":
       if (location.search.endsWith("overview") && !searchParams.has("view")) {
         feedRequests++;
@@ -1241,6 +1245,11 @@ window.addEventListener("load", async () => {
       assert(!get('[data-open-panel="email"]').hidden, "email hidden");
       get('[data-open-panel="email"]').click();
       assert(get("#email-address").textContent.includes("alice@example.org (OIDC)"), "email address");
+      const waitToggle = get('#job-notifications [name="waitMinutes"]');
+      waitToggle.click();
+      await waitFor(() => JSON.parse(sessionStorage.getItem("fixture-notifications"))?.waitMinutes === 30, "waiting notification");
+      waitToggle.click();
+      await waitFor(() => JSON.parse(sessionStorage.getItem("fixture-notifications"))?.waitMinutes === 0, "unsubscribe");
       get("#test-email").click();
       await waitFor(() => get("#email-status").textContent.includes("SMTP"), "test message");
       get("#email-panel [data-back-settings]").click();

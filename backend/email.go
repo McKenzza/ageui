@@ -28,7 +28,7 @@ type emailConfig struct {
 }
 
 func (c *emailConfig) register(f *flag.FlagSet) {
-	f.BoolVar(&c.enabled, "smtp-enabled", false, "Enable SMTP test messages")
+	f.BoolVar(&c.enabled, "smtp-enabled", false, "Enable SMTP test messages and job notifications")
 	f.StringVar(&c.host, "smtp-host", os.Getenv("AGEUI_SMTP_HOST"), "SMTP hostname")
 	f.IntVar(&c.port, "smtp-port", 587, "SMTP port")
 	f.StringVar(&c.security, "smtp-security", cmp.Or(os.Getenv("AGEUI_SMTP_SECURITY"), "starttls"), "SMTP security: starttls, tls or none")
@@ -154,7 +154,11 @@ func newMailer(c emailConfig) (*mailer, error) {
 }
 
 func (m *mailer) sendTest(ctx context.Context, to string) error {
-	if !mailbox(to) {
+	return m.send(ctx, to, "AgeUI test message", "This test email was requested from your AgeUI profile.")
+}
+
+func (m *mailer) send(ctx context.Context, to, subject, body string) error {
+	if !mailbox(to) || strings.ContainsAny(subject, "\r\n") {
 		return errors.New("invalid recipient")
 	}
 	c := m.cfg
@@ -204,7 +208,7 @@ func (m *mailer) sendTest(ctx context.Context, to string) error {
 		return err
 	}
 	from := (&mail.Address{Name: c.name, Address: c.from}).String()
-	_, err = fmt.Fprintf(out, "From: %s\r\nTo: %s\r\nDate: %s\r\nSubject: AgeUI test message\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nThis test email was requested from your AgeUI profile.\r\n", from, to, time.Now().Format(time.RFC1123Z))
+	_, err = fmt.Fprintf(out, "From: %s\r\nTo: %s\r\nDate: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s\r\n", from, to, time.Now().Format(time.RFC1123Z), subject, body)
 	if err != nil {
 		return err
 	}

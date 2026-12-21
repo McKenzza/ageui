@@ -408,6 +408,13 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 #session-list { margin: 0; padding: 0; list-style: none; }
 #reload-sessions { margin-inline-start: auto; }
 .settings-menu .settings-option[hidden] { display: none; }
+#job-notifications { margin: 1rem 0 0; border: 0; border-top: 1px solid var(--divider); padding: .5rem; min-width: 0; }
+#job-notifications legend { padding-inline: .4rem; font-weight: 600; }
+#job-notifications :is(label, div) { display: flex; align-items: center; gap: .6rem; min-height: 2.4rem; }
+#job-notifications label { flex: 1; cursor: pointer; }
+#job-notifications input[type="number"] { width: 6rem; padding: .35rem; background: transparent; color: inherit; border: 1px solid var(--divider); border-radius: .35rem; }
+#job-notifications input:disabled { opacity: .5; }
+#notify-status { color: var(--muted); padding-inline: .6rem; }
 #email-address { margin: .75rem .6rem; overflow-wrap: anywhere; }
 #test-email { background: var(--selected); }
 #test-email:disabled { opacity: .6; }

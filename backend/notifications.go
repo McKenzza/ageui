@@ -1,0 +1,114 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// A missing row means that the user has not opted in.
+const notificationSchema = `CREATE TABLE IF NOT EXISTS ageui_notification_preferences (
+ cluster_id TEXT NOT NULL, owner TEXT NOT NULL, address TEXT NOT NULL, source TEXT NOT NULL,
+ preferences TEXT NOT NULL, updated BIGINT NOT NULL, PRIMARY KEY(cluster_id,owner))`
+
+type jobNotifications struct {
+	Started     bool `json:"started"`
+	Succeeded   bool `json:"succeeded"`
+	Failed      bool `json:"failed"`
+	ErrorState  bool `json:"errorState"`
+	WaitMinutes int  `json:"waitMinutes"`
+	RunMinutes  int  `json:"runMinutes"`
+}
+
+func (n jobNotifications) valid() bool {
+	return n.WaitMinutes >= 0 && n.WaitMinutes <= 525600 && n.RunMinutes >= 0 && n.RunMinutes <= 525600
+}
+
+type subscription struct {
+	jobNotifications
+	emailAddress
+	updated int64
+}
+
+func (s *jobShareStore) subscriptions(ctx context.Context, owner string) (map[string]subscription, error) {
+	q := `SELECT owner,address,source,preferences,updated FROM ageui_notification_preferences WHERE cluster_id=$1`
+	args := []any{s.cluster}
+	if owner != "" {
+		q += " AND owner=$2"
+		args = append(args, owner)
+	}
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make(map[string]subscription)
+	for rows.Next() {
+		var user, data string
+		var sub subscription
+		if err = rows.Scan(&user, &sub.Address, &sub.Source, &data, &sub.updated); err != nil {
+			return nil, err
+		}
+		if mailbox(sub.Address) && json.Unmarshal([]byte(data), &sub.jobNotifications) == nil && sub.valid() {
+			result[user] = sub
+		}
+	}
+	return result, rows.Err()
+}
+
+func (a *application) saveNotifications(w http.ResponseWriter, r *http.Request, owner, token string) {
+	if a.mailer == nil || a.shares == nil {
+		http.NotFound(w, r)
+		return
+	}
+	form := r.PostForm
+	var n *jobNotifications
+	decoder := json.NewDecoder(strings.NewReader(form.Get("notifications")))
+	decoder.DisallowUnknownFields()
+	if len(form) != 2 || len(form["user"]) != 1 || len(form["notifications"]) != 1 || decoder.Decode(&n) != nil || n == nil || decoder.Decode(new(any)) != io.EOF || !n.valid() {
+		writeError(w, 400, "invalid_profile", "Некорректные настройки уведомлений.")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	s := a.shares
+	var err error
+	if *n == (jobNotifications{}) {
+		_, err = s.db.ExecContext(ctx, "DELETE FROM ageui_notification_preferences WHERE cluster_id=$1 AND owner=$2", s.cluster, owner)
+	} else {
+		var email emailAddress
+		email, err = a.sessionEmail(ctx, token)
+		if err == nil {
+			if !mailbox(email.Address) {
+				writeError(w, 409, "email_missing", "Адрес не найден.")
+				return
+			}
+			data, _ := json.Marshal(n)
+			_, err = s.db.ExecContext(ctx, `INSERT INTO ageui_notification_preferences(cluster_id,owner,address,source,preferences,updated)
+ VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(cluster_id,owner) DO UPDATE SET address=excluded.address,source=excluded.source,preferences=excluded.preferences,updated=excluded.updated`, s.cluster, owner, email.Address, email.Source, string(data), time.Now().Unix())
+		}
+	}
+	if err != nil {
+		writeError(w, 503, "profile_unavailable", "Настройки недоступны.")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// Stop delivery to an obsolete or no longer verified mailbox on sign-in.
+func (a *application) checkNotificationAddress(ctx context.Context, owner string, email emailAddress) {
+	if a.mailer == nil || a.shares == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	s := a.shares
+	_, err := s.db.ExecContext(ctx, `DELETE FROM ageui_notification_preferences WHERE cluster_id=$1 AND owner=$2 AND address<>$3`, s.cluster, owner, email.Address)
+	if err != nil {
+		slog.Warn("notification_address_check_failed")
+	}
+}

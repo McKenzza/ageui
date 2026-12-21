@@ -52,7 +52,7 @@ func TestEmailConfig(t *testing.T) {
 }
 
 func TestSMTP(t *testing.T) {
-	for _, mode := range []string{"tls", "starttls", "none", "downgrade", "untrusted"} {
+	for _, mode := range []string{"tls", "starttls", "none", "downgrade", "untrusted", "notification"} {
 		t.Run(mode, func(t *testing.T) {
 			ln, err := net.Listen("tcp", "127.0.0.1:0")
 			if errors.Is(err, os.ErrPermission) {
@@ -66,7 +66,7 @@ func TestSMTP(t *testing.T) {
 			cert := srv.TLS.Certificates[0]
 			srv.Close()
 			cfg := emailConfig{enabled: true, source: "auto", security: mode, host: "127.0.0.1", port: ln.Addr().(*net.TCPAddr).Port, from: "ageui@example.org", timeout: 4 * time.Second}
-			if mode == "downgrade" || mode == "untrusted" {
+			if mode == "notification" || mode == "downgrade" || mode == "untrusted" {
 				cfg.security = "starttls"
 			}
 			if mode != "none" {
@@ -144,11 +144,39 @@ func TestSMTP(t *testing.T) {
 				if err != nil || !strings.Contains(string(body), "To: alice@example.org\n") {
 					t.Error("message", err)
 				}
+				if mode == "notification" && (!strings.Contains(string(body), "Job #7: started") || strings.Contains(string(body), "Job #9")) {
+					t.Error("wrong notification content")
+				}
 				p.PrintfLine("250 OK")
 				expect("QUIT")
 				p.PrintfLine("221 bye")
 			}()
 			a := &application{origin: localOrigin, mailer: m, sessionTTL: time.Hour}
+			if mode == "notification" {
+				s, err := openJobShares(metricsConfig{driver: "sqlite", sqlitePath: t.TempDir() + "/test.db", clusterID: "test"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer s.db.Close()
+				if _, err = s.db.Exec(notificationSchema); err != nil {
+					t.Fatal(err)
+				}
+				if _, err = s.db.Exec(`INSERT INTO ageui_notification_preferences VALUES ('test','alice','alice@example.org','ldap','{"started":true}',1)`); err != nil {
+					t.Fatal(err)
+				}
+				a.shares = s
+				a.jobs = &jobCache{updatedAt: time.Now()}
+				var watcher notificationWatcher
+				a.pollNotifications(t.Context(), &watcher)
+				a.jobs.byOwner = map[string][]job{"alice": {{ID: 7, Status: "running"}}, "bob": {{ID: 9, Status: "running"}}}
+				a.pollNotifications(t.Context(), &watcher)
+				select {
+				case <-done:
+				case <-time.After(5 * time.Second):
+					t.Fatal("missing SMTP notification")
+				}
+				return
+			}
 			call := func(address, origin, form string, want int) {
 				t.Helper()
 				r := httptest.NewRequest("POST", "/api/profile/email/test", strings.NewReader(form))
