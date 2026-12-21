@@ -103,7 +103,7 @@ func (a *historyArchive) periodReport(ctx context.Context, owner string, f histo
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if loc == time.UTC && analysis == nil && f.query == "" && f.node == "" && f.result == "" {
+	if loc == time.UTC && analysis == nil && f.query == "" && f.node == "" && len(f.nodes) == 0 && f.result == "" {
 		err = buckets.daily(ctx, tx, a.cluster, owner, f)
 	} else {
 		err = a.filteredUsage(ctx, tx, buckets, owner, f)
@@ -140,7 +140,7 @@ func (b usageBuckets) daily(ctx context.Context, tx *sql.Tx, cluster, owner stri
 		if err := rows.Scan(&day, &r.Queue, &r.Executions, &r.RuntimeSeconds, &r.CPUSeconds); err != nil {
 			return err
 		}
-		if strings.Contains(strings.ToLower(r.Queue), f.queue) {
+		if f.matchesQueue(r.Queue) {
 			b.bucket(day, r.Queue).add(r.Executions, r.RuntimeSeconds, r.CPUSeconds)
 		}
 	}
@@ -152,6 +152,7 @@ func (b usageBuckets) daily(ctx context.Context, tx *sql.Tx, cluster, owner stri
 func (a *historyArchive) filteredUsage(ctx context.Context, tx *sql.Tx, b usageBuckets, owner string, f historyFilters) error {
 	filters := f
 	filters.queue = ""
+	filters.queues = nil
 	filters.until = 0
 	filters.from = 0
 	where, args := applyHistoryFilters(" FROM ageui_history_job WHERE cluster=$1 AND owner_name=$2 AND valid_until IS NULL AND ended>=$3", []any{a.cluster, owner, f.from}, filters)
@@ -188,7 +189,7 @@ func (a *historyArchive) filteredUsage(ctx context.Context, tx *sql.Tx, b usageB
 		if err != nil {
 			return err
 		}
-		if !strings.Contains(strings.ToLower(job.Queue), f.queue) {
+		if !f.matchesQueue(job.Queue) {
 			continue
 		}
 		cols := strings.SplitN(line, ":", 38)

@@ -973,9 +973,12 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   padding: .65rem;
   border-top: 1px solid var(--divider);
 }
-.history-filters label { display: grid; gap: .25rem; min-inline-size: 0; }
-.history-filters input, .history-filters select { inline-size: 100%; min-inline-size: 0; }
-.history-filters input, .filter-search input[type="search"] {
+.history-filters > label { display: grid; gap: .25rem; min-inline-size: 0; }
+.history-filters > label input, .history-filters select { inline-size: 100%; min-inline-size: 0; }
+#job-history:has(.queue-picker[open]), #report-form:has(.queue-picker[open]) { overflow: visible; }
+.history-filters .queue-picker summary { inline-size: 100%; }
+.picker-previous { color: var(--text); background: var(--selected); overflow-wrap: anywhere; }
+.history-filters > label input, .filter-search input[type="search"] {
   padding: .4rem .65rem;
   border: 1px solid var(--field-border);
   border-radius: .45rem;

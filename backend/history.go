@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -148,6 +149,7 @@ func (idx *accountingIndex) historySnapshot(cursor string, records []accountingR
 }
 
 type historyFilters struct {
+	queues, nodes, owners      []string
 	cluster                    bool
 	owner                      string
 	countOnly                  bool
@@ -160,6 +162,22 @@ type historyFilters struct {
 
 func parseHistoryFilters(values url.Values) (historyFilters, error) {
 	var filters historyFilters
+	for _, field := range []struct {
+		key string
+		dst *[]string
+	}{
+		{"queue_is", &filters.queues}, {"node_is", &filters.nodes}, {"owner_is", &filters.owners},
+	} {
+		for _, value := range values[field.key] {
+			if value == "" || len(value) > 256 || strings.ContainsRune(value, 0) || len(*field.dst) >= 2048 {
+				return filters, fmt.Errorf("invalid history selection")
+			}
+			if field.key != "owner_is" {
+				value = strings.ToLower(value)
+			}
+			*field.dst = append(*field.dst, value)
+		}
+	}
 	for _, filter := range []struct {
 		key string
 		dst *string
@@ -194,6 +212,11 @@ func parseHistoryFilters(values url.Values) (historyFilters, error) {
 	return filters, nil
 }
 
+func (f historyFilters) matchesQueue(queue string) bool {
+	queue = strings.ToLower(queue)
+	return strings.Contains(queue, f.queue) && (len(f.queues) == 0 || slices.Contains(f.queues, queue))
+}
+
 func (filters historyFilters) matches(job historyJob) bool {
 	if (filters.from != 0 && job.Ended < filters.from) || (filters.until != 0 && job.Ended >= filters.until) {
 		return false
@@ -211,7 +234,8 @@ func (filters historyFilters) matches(job historyJob) bool {
 	}
 	return (filters.query == "" || strings.Contains(strconv.FormatInt(job.ID, 10), filters.query) ||
 		strings.Contains(strings.ToLower(job.Name), filters.query)) &&
-		(filters.queue == "" || strings.Contains(strings.ToLower(job.Queue), filters.queue)) &&
+		filters.matchesQueue(job.Queue) &&
+		(len(filters.nodes) == 0 || slices.Contains(filters.nodes, strings.ToLower(job.Node))) &&
 		(filters.node == "" || strings.Contains(strings.ToLower(job.Node), filters.node))
 }
 
@@ -305,7 +329,7 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 			key   historyJobKey
 		}
 		seen := make(map[ownedKey]struct{})
-		hasTextOrResultFilter := filters.search != "" || filters.query != "" || filters.queue != "" || filters.node != "" || filters.result != ""
+		hasTextOrResultFilter := len(filters.queues) > 0 || len(filters.nodes) > 0 || filters.search != "" || filters.query != "" || filters.queue != "" || filters.node != "" || filters.result != ""
 		var matching int
 		last, lastOlder := snapshot.before, snapshot.beforeOlder
 		// Keep older entries after the initial month, even when accounting
@@ -326,7 +350,7 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 				rowOwner := owner
 				if filters.cluster {
 					rowOwner = *record.owner
-					if filters.owner != "" && !strings.Contains(strings.ToLower(rowOwner), filters.owner) {
+					if (len(filters.owners) > 0 && !slices.Contains(filters.owners, rowOwner)) || (filters.owner != "" && !strings.Contains(strings.ToLower(rowOwner), filters.owner)) {
 						continue
 					}
 				}
@@ -463,6 +487,10 @@ func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, to
 	}
 	if err != nil || len(filters.owner) > 256 || strings.ContainsRune(filters.owner, 0) {
 		writeError(w, http.StatusBadRequest, "invalid_history_filters", "Проверьте значения фильтров истории.")
+		return
+	}
+	if query.Get("options") == "1" {
+		a.serveHistoryOptions(w, r, token, owner, cursor, filters)
 		return
 	}
 	older := query.Get("older") == "1"

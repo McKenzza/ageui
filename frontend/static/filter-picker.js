@@ -117,6 +117,7 @@ function createOptionSearch(picker, options) {
 
 export function createFilterPicker(picker, onChange, {
   searchable = false,
+  keepVisible = false,
   allLabel = "allQueues",
   selectedLabel = "queueSelectedCount",
   numeric = false,
@@ -134,12 +135,12 @@ export function createFilterPicker(picker, onChange, {
     if (searchable && total > 10) search ??= createOptionSearch(picker, options);
     search?.update(selected.size, total);
   }
-  const selected = readSelection(storageName);
+  const selected = storageName ? readSelection(storageName) : new Set();
   if (!selected.size) defaults.forEach(name => selected.add(name));
   selected.delete("");
 
   function selectionChanged() {
-    saveSelection(storageName, selected.size || !defaults.length ? selected : [""]);
+    if (storageName) saveSelection(storageName, selected.size || !defaults.length ? selected : [""]);
     onChange();
   }
 
@@ -173,12 +174,12 @@ export function createFilterPicker(picker, onChange, {
       search?.reset();
       selected.clear();
       defaults.forEach(name => selected.add(name));
-      saveSelection(storageName, []);
+      if (storageName) saveSelection(storageName, []);
     },
     update(values) {
       const language = document.documentElement.lang;
       const available = new Set([...values.filter(Boolean), ...selected]);
-      picker.hidden = available.size === 0;
+      picker.hidden = !keepVisible && available.size === 0;
       if (picker.hidden) picker.open = false;
       clear.disabled = selected.size === 0;
       caption.textContent = selected.size

@@ -118,6 +118,22 @@ func applyHistoryFilters(where string, args []any, filters historyFilters) (stri
 	contains := func(s string) string {
 		return "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(s) + "%"
 	}
+	addSelection := func(column string, values []string) {
+		if len(values) == 0 {
+			return
+		}
+		params := make([]string, len(values))
+		for i, value := range values {
+			args = append(args, value)
+			params[i] = "$" + strconv.Itoa(len(args))
+		}
+		where += " AND " + column + " IN (" + strings.Join(params, ",") + ")"
+	}
+	addSelection("queue_search", filters.queues)
+	addSelection("node_search", filters.nodes)
+	if filters.cluster {
+		addSelection("owner_name", filters.owners)
+	}
 	if filters.cluster && filters.owner != "" {
 		where, args = historyCondition(where, args, ` AND LOWER(owner_name) LIKE %s ESCAPE '!'`, contains(filters.owner))
 	}

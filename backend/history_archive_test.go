@@ -82,6 +82,8 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 		}
 	}
 	request("/api/jobs/history?scope=all", 403, nil)
+	request("/api/jobs/history?scope=all&options=1", 403, nil)
+	request("/api/jobs/history?queue_is=%00", 400, nil)
 	request("/api/jobs/history?scope=invalid", 400, nil)
 	app.allowClusterJobs = true
 	a.needsClusterIndex = true
@@ -94,6 +96,15 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	for _, indexed := range []bool{false, true} {
 		if indexed {
 			ingest()
+		}
+		var options map[string][]string
+		request("/api/jobs/history?options=1", 200, &options)
+		if len(options["owner"]) != 0 || strings.Join(options["queue"], ",") != "compute.q" || strings.Join(options["node"], ",") != "node" {
+			t.Fatalf("personal options: %+v", options)
+		}
+		request("/api/jobs/history?options=1&scope=all", 200, &options)
+		if strings.Join(options["owner"], ",") != "alice,bob" {
+			t.Fatalf("cluster options: %+v", options)
 		}
 		// The owners share the job ID, submission time and end time.
 		filters := historyFilters{cluster: true}
@@ -127,6 +138,15 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 		}
 		if len(shared.Jobs) != 1 || shared.Jobs[0].Owner != "bob" {
 			t.Fatalf("filtered: %+v", shared)
+		}
+		exact := "/api/jobs/history?scope=all&owner_is=missing&owner_is=bob&queue_is=other&queue_is=compute.q&node_is=node10&node_is=node"
+		var selected historyPage
+		request(exact, 200, &selected)
+		if selected.Truncated {
+			request(exact+"&older=1&cursor="+url.QueryEscape(selected.PageCursor), 200, &selected)
+		}
+		if len(selected.Jobs) != 1 || selected.Jobs[0].Owner != "bob" {
+			t.Fatalf("combined selection: %+v", selected)
 		}
 		var counted historyPage
 		request("/api/jobs/history?scope=all&owner=OB&pagination=count", 200, &counted)
@@ -163,6 +183,24 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 		request("/api/jobs/history?q="+search, 200, &found)
 		if len(found.Jobs) != 1 || found.Jobs[0].ID != 912 {
 			t.Fatalf("archive ID search %q: %+v", search, found.Jobs)
+		}
+	}
+	var excluded historyPage
+	request("/api/jobs/history?queue_is=compute&pagination=count", 200, &excluded)
+	if excluded.TotalJobs == nil || *excluded.TotalJobs != 0 {
+		t.Fatalf("partial queue match: %+v", excluded)
+	}
+	for _, test := range []struct {
+		query    string
+		expected int
+	}{
+		{"queue_is=compute", 0}, {"queue_is=batch.q&queue_is=compute.q", 1},
+		{"node_is=no", 0}, {"node_is=NODE&node_is=node10&queue_is=compute.q&queue_is=other", 1},
+	} {
+		var rows []monthlyUsage
+		request("/api/jobs/history/report?group=month&from=2026-01-01&until=2026-02-01&"+test.query, 200, &rows)
+		if len(rows) != test.expected || (len(rows) > 0 && (rows[0].Jobs != 1 || rows[0].Executions != 1)) {
+			t.Fatalf("report %s: %+v", test.query, rows)
 		}
 	}
 	var noMatch historyPage

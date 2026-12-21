@@ -1,3 +1,4 @@
+import { historyPickers } from "./history-pickers.js";
 import { mountFilterSets, formFields, field } from "./filter-sets.js";
 import { dateFormat, dayStart, profile } from "./time-zone.js";
 import { openReport } from "./reports.js";
@@ -28,7 +29,6 @@ function syncScope() {
     button.setAttribute("aria-pressed", String(button.dataset.historyScope === (clusterHistory ? "all" : "own")));
   }
   ownerFilter.hidden = !clusterHistory;
-  filtersForm.elements.owner.disabled = !clusterHistory;
   document.querySelector("#history-owner-column").hidden = !clusterHistory;
   document.querySelector("#history-report").hidden = clusterHistory;
 }
@@ -475,14 +475,17 @@ const dateRange = mountDateRangeCalendar(calendar, document.querySelector("#hist
     }
   }, initialRange);
 
+const picks = historyPickers(filtersForm, () => dateRange, applyHistoryFilters);
 syncScope();
 const savedFilters = new URLSearchParams(readFilter("history-filters"));
 for (const control of filtersForm.elements) {
   if (control.name) control.value = savedFilters.get(control.name) ?? "";
 }
+picks.restore(savedFilters);
 updateHistoryFilters(new FormData(filtersForm));
 mountFilterSets("history", document.querySelector("#history-clear-filters"), {
   ...formFields(filtersForm),
+  ...picks.fields,
   limit: field(limit),
   range: calendarField(dateRange, storeHistoryFilters),
 });

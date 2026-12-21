@@ -7,7 +7,7 @@ A web interface for Grid Engine users with OpenLDAP and [OpenID Connect sign-in]
 - **Jobs** shows the signed-in user's active jobs and completed job history with search, filters, and execution details. Enable `-jobs-visibility all` on the backend to also list active and completed jobs from other users.
 - **Queues** shows used and configured slots, as well as slot utilization, for each cluster queue.
 - **Nodes** lists the execution hosts configured in Grid Engine.
-- **Reports** shows jobs, execution records, run hours and CPU hours by period and queue. With history archiving enabled, select **Generate report** in History or open **Reports**. **Download PDF** opens the template and section picker.
+- **Reports** shows jobs, execution records, run hours and CPU hours by period and queue. With history archiving enabled, select **Generate report** in History or open **Reports**. Both views support selecting multiple queues and nodes. Generating a report from personal history carries over those selections. Cluster history also supports selecting multiple owners. **Download PDF** opens the template and section picker.
 
 Press **Ctrl+K** (**⌘K** on macOS) or select the magnifier to search your active and completed jobs, nodes and queues across tabs. Use ↑/↓ and Enter to open a card, Esc to close. History matches a numeric job ID exactly across available records. Text matches job names, queues and hosts over the last 30 days. Select **All time** to widen the search. Until the archive is ready, only the configured accounting tail is searched.
 

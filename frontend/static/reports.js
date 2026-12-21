@@ -1,3 +1,4 @@
+import { historyPickers } from "./history-pickers.js";
 import { mountFilterSets, formFields } from "./filter-sets.js";
 import { calendarDate, timeZone } from "./time-zone.js";
 import { calendarField, mountDateRangeCalendar } from "./date-range-calendar.js";
@@ -14,7 +15,7 @@ const results = document.querySelector("#report-results");
 const download = document.querySelector("#report-download");
 const periods = { day: "reportDay", week: "reportWeek", month: "eventsMonth" };
 const columns = ["queue", "jobsTab", "historyReportExecutions", "reportHours", "historyReportCPU"];
-const filterNames = { q: "historySearch", queue: "queue", node: "node", result: "historyResult" };
+const filterNames = { q: "historySearch", queue_is: "queue", node_is: "node", result: "historyResult" };
 document.querySelector("#report-zone").textContent = timeZone;
 function defaultRange() {
   const to = calendarDate();
@@ -38,7 +39,8 @@ function calendarDay(date) {
 export function openReport(range, values) {
   form.reset();
   calendar.setRange({ from: range.from ?? new Date(1970, 0, 1), to: range.to ?? calendarDate() });
-  for (const name of Object.keys(filterNames)) form.elements[name].value = values.get(name) || "";
+  for (const name of ["q", "result"]) form.elements[name].value = values.get(name) || "";
+  picks.restore(values);
   tab.click();
 }
 
@@ -125,10 +127,16 @@ async function generate() {
   if (!calendar.from) return;
   const from = calendarDay(calendar.from);
   const through = calendarDay(calendar.to);
-  const rest = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
-  const filters = { from, through, ...rest };
+  const params = new URLSearchParams(new FormData(form));
+  params.set("q", params.get("q").trim());
+  const filters = { from, through, ...Object.fromEntries(params) };
+  for (const name of ["queue", "node"]) {
+    filters[name + "_is"] = params.getAll(name + "_is").join(", ") || params.get(name);
+  }
   const until = new Date(Date.parse(through + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
-  const params = new URLSearchParams({ group: "month", from, until, ...rest, timezone: timeZone });
+  params.set("from", from);
+  params.set("until", until);
+  params.set("timezone", timeZone);
   const controller = new AbortController();
   request = controller;
   message = "historyLoading";
@@ -193,7 +201,9 @@ download.addEventListener("click", async () => {
 });
 document.addEventListener("languagechange", render);
 
+const picks = historyPickers(form, () => calendar, invalidate);
 mountFilterSets("reports", form.querySelector('[type="reset"]'), {
   ...formFields(form),
+  ...picks.fields,
   range: calendarField(calendar),
 });

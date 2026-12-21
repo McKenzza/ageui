@@ -35,9 +35,11 @@ type accountingRecord struct {
 	size   int
 }
 
+type historyLocation struct{ queue, node string }
 type ownerHistory struct {
-	records []accountingRecord
-	first   int
+	locations map[historyLocation]*int64
+	records   []accountingRecord
+	first     int
 }
 
 type accountingIndex struct {
@@ -176,11 +178,19 @@ func (idx *accountingIndex) update(ctx context.Context, file io.ReaderAt, info o
 		for owner, added := range additions {
 			if history := owners[owner]; history != nil {
 				history.records = append(history.records, added.records...)
+				for location, offset := range added.locations {
+					history.locations[location] = offset
+				}
 			} else {
 				owners[owner] = added
 			}
 		}
 		for owner, history := range owners {
+			for location, offset := range history.locations {
+				if *offset < start {
+					delete(history.locations, location)
+				}
+			}
 			records := history.records
 			history.first += sort.Search(len(records)-history.first, func(i int) bool {
 				return records[history.first+i].offset >= start
@@ -216,6 +226,11 @@ func (idx *accountingIndex) extend(ctx context.Context, file io.ReaderAt, start 
 		return err
 	}
 	for owner, added := range additions {
+		if current := idx.owners[owner]; current != nil {
+			for location, offset := range current.locations {
+				added.locations[location] = offset
+			}
+		}
 		added.records = append(added.records, idx.recordsForOwner(owner)...)
 		idx.owners[owner] = added
 	}
@@ -235,9 +250,16 @@ func indexAccountingRange(ctx context.Context, file io.ReaderAt, start, end, bef
 		}
 		history := owners[owner]
 		if history == nil {
-			history = &ownerHistory{}
+			history = &ownerHistory{locations: make(map[historyLocation]*int64)}
 			owners[strings.Clone(owner)] = history
 		}
+		// Clone only new keys so repeated locations never retain accounting lines.
+		last := history.locations[historyLocation{job.Queue, job.Node}]
+		if last == nil {
+			last = new(int64)
+			history.locations[historyLocation{strings.Clone(job.Queue), strings.Clone(job.Node)}] = last
+		}
+		*last = offset
 		history.records = append(history.records, accountingRecord{key: job.key(), offset: offset, ended: job.Ended, size: len(line)})
 	})
 	return owners, complete, err

@@ -293,12 +293,28 @@
             <p class="empty" id="empty" hidden data-i18n="empty">No jobs with this status.</p>
           </section>
         </div>
+        <template id="history-picker">
+          <details class="queue-picker">
+            <summary><span></span></summary>
+            <div class="queue-picker-menu">
+              <div class="queue-picker-options" role="group"></div>
+              <div class="picker-count" role="status"></div>
+              <button type="button" class="queue-picker-clear" data-i18n="historyClearFilters" disabled></button>
+            </div>
+          </details>
+        </template>
         <section id="job-history" class="panel" aria-labelledby="show-job-history" hidden>
           <form id="history-filters" class="history-filters mobile-filter-grid" role="search" data-i18n-aria="historyFilters" aria-label="History filters">
             <label class="mobile-filter-wide"><span data-i18n="historySearch">Job ID or name</span><input type="search" name="q" maxlength="64"></label>
-            <label id="history-owner-filter" hidden><span data-i18n="jobFieldOwner">Owner</span><input type="search" name="owner" maxlength="64" disabled></label>
-            <label><span data-i18n="queue">Queue</span><input type="search" name="queue" maxlength="64"></label>
-            <label><span data-i18n="node">Compute node</span><input type="search" name="node" maxlength="64"></label>
+            <div class="job-filter" id="history-owner-filter" data-history-picker="owner" hidden>
+              <span id="history-owner-label" data-i18n="jobFieldOwner">Owner</span>
+            </div>
+            <div class="job-filter" id="history-queue-filter" data-history-picker="queue">
+              <span id="history-queue-label" data-i18n="queue">Queue</span>
+            </div>
+            <div class="job-filter" id="history-node-filter" data-history-picker="node">
+              <span id="history-node-label" data-i18n="node">Compute node</span>
+            </div>
             <label class="mobile-filter-wide"><span data-i18n="historyResult">Record result</span>
               <select name="result">
                 <option value="" data-i18n="historyAnyResult">Any result</option>
@@ -628,8 +644,12 @@
       <div class="cluster-content">
         <form id="report-form" class="panel history-filters mobile-filter-grid">
           <label class="mobile-filter-wide"><span data-i18n="historySearch">Job ID or name</span><input type="search" name="q" maxlength="64"></label>
-          <label><span data-i18n="queue">Queue</span><input type="search" name="queue" maxlength="64"></label>
-          <label><span data-i18n="node">Compute node</span><input type="search" name="node" maxlength="64"></label>
+          <div class="job-filter" id="report-queue-filter" data-history-picker="queue">
+            <span id="report-queue-label" data-i18n="queue">Queue</span>
+          </div>
+          <div class="job-filter" id="report-node-filter" data-history-picker="node">
+            <span id="report-node-label" data-i18n="node">Compute node</span>
+          </div>
           <label class="mobile-filter-wide"><span data-i18n="historyResult">Record result</span>
             <select name="result">
               <option value="" data-i18n="historyAnyResult">Any result</option>

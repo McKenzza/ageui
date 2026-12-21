@@ -25,7 +25,7 @@ const fixtureFavorites = JSON.parse(sessionStorage.getItem("test-favorites") || 
 if (location.search.endsWith("shortcuts")) {
   fixtureFavorites.node = ["node2.example.org"];
   fixtureFavorites.queue = ["compute.q"];
-  filterSets.history = { revision: 1, items: [{name:"Build", values: { q:["verify"], range:["week"] }}] };
+  filterSets.history = { revision: 1, items: [{name:"Build", values: { q:["verify"], queue:["comp"], range:["week"] }}] };
   filterSets.nodes = { revision: 1, items: [{name:"Build", values: { search:["node2"] }}] };
 }
 const localDensity = location.search.endsWith("local-density");
@@ -445,7 +445,7 @@ window.fetch = async (input, options) => {
       }
       if (archiveFixture && searchParams.get("from") === "2026-01-02") return new Response(null, { status: 429 });
       if (archiveFixture && searchParams.get("from") === "2026-01-03") return new Response(null, { status: 504 });
-      if (archiveFixture && searchParams.get("group") === "month" && searchParams.get("queue") === "compute" && searchParams.get("from") === "2026-01-01" && searchParams.get("until") === "2026-02-01") {
+      if (archiveFixture && searchParams.get("group") === "month" && searchParams.getAll("queue_is").join() === "compute.q,batch.q" && searchParams.get("node_is") === "node1.example.org" && searchParams.get("from") === "2026-01-01" && searchParams.get("until") === "2026-02-01") {
         return Response.json([{ month: "2026-01", jobs: 1, queue: "compute.q", executions: 2, runtime_seconds: 3600, cpu_seconds: 7200 }]);
       }
       return new Response(null, { status: 400 });
@@ -455,9 +455,15 @@ window.fetch = async (input, options) => {
       return Response.json({ jobs: searchParams.get("q") === "42" ? [job] : [], snapshot_cursor: "archive:234:0" });
     }
     case "/api/jobs/history": {
+      if (searchParams.has("options")) {
+        return Response.json({
+          queue: ["compute.q", "batch.q"], node: ["node1.example.org", "node10.example.org"],
+          owner: searchParams.get("scope") === "all" ? ["alice", "bob", ...Array.from({ length: 20 }, (_, i) => "user" + i)] : [],
+        });
+      }
       historyRequests.push(searchParams);
       if (searchParams.get("scope") === "all") {
-        const owner = searchParams.get("owner")?.toLowerCase() || "";
+        const owner = searchParams.get("owner_is") || "";
         const jobs = ["alice", "bob"].filter(name => name.includes(owner))
           .map(name => ({ ...job, owner: name, name: name + " task" }));
         return Response.json({ jobs, snapshot_cursor: "cluster", total_pages: 1 });
@@ -695,21 +701,26 @@ window.addEventListener("load", async () => {
       assert(get("#job-owner-filter").hidden && get("#jobs").rows.length === 1 && own.getAttribute("aria-pressed") === "true" && !get("#jobs .job-cell-jobFieldOwner") &&
         !get("#jobs").textContent.includes("cluster batch"), "overview shortcut should return to own jobs");
       get("#show-job-history").click();
-      const historyOwner = get("#history-owner-filter input");
-      assert(historyOwner.disabled && !get("#history-scope").hidden, "personal history default");
+      const historyOwner = get("#history-owner-filter");
+      assert(historyOwner.hidden && !get("#history-scope").hidden, "personal history default");
       get('[data-history-scope="all"]').click();
       await waitFor(() => get("#history-rows").rows.length === 2, "cluster history");
-      assert(!historyOwner.disabled && get("#history-report").hidden &&
+      assert(!historyOwner.hidden && get("#history-report").hidden &&
         get("#history-rows tr:first-child .job-details-trigger") &&
         !get("#history-rows tr:last-child button"), "history permissions");
-      historyOwner.value = "OB";
-      historyOwner.dispatchEvent(new Event("input", { bubbles: true }));
+      historyOwner.querySelector("summary").click();
+      await waitFor(() => historyOwner.querySelector('input[type="search"]'), "history owner search");
+      const ownerSearch = historyOwner.querySelector('input[type="search"]');
+      ownerSearch.value = "OB";
+      ownerSearch.dispatchEvent(new Event("input", { bubbles: true }));
+      assert(historyOwner.querySelectorAll("label:not([hidden])").length === 1, "search history owners");
+      historyOwner.querySelector('input[value="bob"]').click();
       await waitFor(() => get("#history-rows").rows.length === 1 &&
         get("#history-rows").textContent.includes("bob task"), "history owner filter");
       get('[data-history-scope="own"]').click();
       await waitFor(() => get("#history-rows .job-details-trigger"), "return to personal history");
-      assert(historyOwner.disabled && !get("#history-report").hidden &&
-        !historyRequests.at(-1).has("owner") && !historyRequests.at(-1).has("scope"), "personal history request");
+      assert(historyOwner.hidden && !get("#history-report").hidden &&
+        !historyRequests.at(-1).has("owner_is") && !historyRequests.at(-1).has("scope"), "personal history request");
       document.body.dataset.browserResult = "passed";
       return;
     }
@@ -1050,7 +1061,7 @@ window.addEventListener("load", async () => {
       await waitFor(() => entry("nodes/node2.example.org"), "missing recent node");
       get('[data-scope="all"]').click();
       entry("filters/history/Build").click();
-      await waitFor(() => historyRequests.at(-1)?.get("q") === "verify", "history used previous page");
+      await waitFor(() => historyRequests.at(-1)?.get("q") === "verify" && historyRequests.at(-1)?.get("queue") === "comp", "history lost saved text filters");
       assert(!get("#my-jobs-view").hidden && !get("#job-history").hidden && !searchRequests.length, "wrong target or extra query");
       sessionStorage.setItem("test-recent-reload", "1");
       location.reload();
@@ -2184,10 +2195,19 @@ window.addEventListener("load", async () => {
       archivePageInput.dispatchEvent(new Event("change"));
       await waitFor(() => page() === "Page 2/2" && get("#history-next").disabled, "direct archive page navigation failed");
       assert(historyRequests.at(-1)?.get("page") === "2", "direct archive page navigation lost the page number");
-      get("#history-filters").elements.queue.value = "compute";
+      get("#history-queue-filter summary").click();
+      await waitFor(() => get('#history-queue-filter input[value="compute.q"]'), "archive queue options");
+      get('#history-queue-filter input[value="compute.q"]').click();
+      get('#history-queue-filter input[value="batch.q"]').click();
+      get("#history-node-filter summary").click();
+      const short = get('#history-node-filter input[value="node1.example.org"]');
+      assert(short.parentElement.textContent === "node1", "history node includes domain");
+      short.click();
+      await waitFor(() => historyRequests.at(-1)?.getAll("queue_is").join() === "compute.q,batch.q" &&
+        historyRequests.at(-1).get("node_is") === short.value, "combined selection");
       report.click();
       const form = get("#report-form");
-      assert(!get("#reports-view").hidden && form.elements.queue.value === "compute" &&
+      assert(!get("#reports-view").hidden && new FormData(form).getAll("queue_is").join() === "compute.q,batch.q" &&
         document.title === "Reports · AgeUI", "history did not open a filtered report");
       const calendar = get("#report-calendar");
       assert(calendar.closest(".cluster-intro") && !form.querySelector('input[type="date"]') &&
@@ -2245,7 +2265,8 @@ window.addEventListener("load", async () => {
       const pdfText = await pdf.text();
       assert(pdf.type === "application/pdf" && pdfText.startsWith("%PDF-") &&
         /\/Count 2\b/.test(pdfText) && pdfText.includes("/ToUnicode") && !pdfText.includes("/Subtype /Image") && pdfText.trimEnd().endsWith("%%EOF"), "invalid multipage PDF");
-      form.elements.queue.dispatchEvent(new Event("input", { bubbles: true }));
+      get("#report-queue-filter summary").click();
+      get('#report-queue-filter input[value="batch.q"]').click();
       assert(get("#report-results").hidden, "stale PDF available after changing filters");
       for (const [date, text] of [["2026-01-02", "Too many requests"], ["2026-01-03", "Request timed out"]]) {
         pickDay(Number(date.slice(-2)));
@@ -2300,6 +2321,9 @@ window.addEventListener("load", async () => {
         yesterday.click();
         search.dispatchEvent(new Event("input", { bubbles: true }));
         await waitFor(() => historyRequests.at(-1)?.get("q") === "sample", "history filter did not apply automatically");
+        get("#history-queue-filter summary").click();
+        await waitFor(() => get('#history-queue-filter input[value="batch.q"]'), "queue options");
+        get('#history-queue-filter input[value="batch.q"]').click();
         queuesTab.click();
         await waitFor(() => get('#queues-view input[value="compute.q"]'), "queue options did not load");
         get('#queues-view input[value="compute.q"]').click();
@@ -2330,7 +2354,7 @@ window.addEventListener("load", async () => {
         const endOfYesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
         const startOfYesterday = new Date(endOfYesterday);
         startOfYesterday.setDate(startOfYesterday.getDate() - 1);
-        assert(historyRequests.some(params => params.get("q") === "sample" &&
+        assert(historyRequests.some(params => params.get("q") === "sample" && params.get("queue_is") === "batch.q" &&
           params.get("ended_from") === String(startOfYesterday.getTime() / 1000) &&
           params.get("ended_before") === String(endOfYesterday.getTime() / 1000)),
         "restored history filters were missing from the request");
@@ -2368,7 +2392,7 @@ window.addEventListener("load", async () => {
           kind + " sort returned after reload");
       }
       assert(search.value === "" && calendar.querySelector("[data-calendar-reset]").disabled &&
-        historyRequests.length > 0 && historyRequests.every(params => !params.has("q") && !params.has("ended_before")),
+        historyRequests.length > 0 && historyRequests.every(params => !params.has("q") && !params.has("queue_is") && !params.has("ended_before")),
       "cleared history filters returned after reload");
       assert(status.getAttribute("aria-pressed") === "false" && !queueOption.checked &&
         !jobSearch.value && !jobSlots.querySelector("input:checked") && !nodeSearch.value && !architecture.value && !queueSearch.value,
@@ -2679,7 +2703,7 @@ window.addEventListener("load", async () => {
       size.dispatchEvent(new Event("change"));
       await waitFor(() => Boolean(trigger()) && historyRequests.at(-1)?.get("limit") === limit, "page size was not applied");
     }
-    assertMobileFilters(['#history-filters [name="queue"]', '#history-filters [name="node"]'],
+    assertMobileFilters(['#history-queue-filter summary', '#history-node-filter summary'],
       ['#history-filters [name="q"]', '#history-filters [name="result"]']);
     assert(!get('#history-filters input[type="date"]') && !get("#history-calendar").hidden,
       "history date filters were not moved to the calendar");
@@ -2696,7 +2720,7 @@ window.addEventListener("load", async () => {
     historySearch.dispatchEvent(new Event("input", { bubbles: true }));
     await waitFor(() => Boolean(trigger()) && historyRequests.at(-1)?.get("q") === "sample", "filter was not applied");
     assert(historyRequests.at(-1).get("cursor") === "expanded", "filter lost the expanded history snapshot");
-    assert(hasFilterOutline(historySearch) && !hasFilterOutline(get('#history-filters [name="node"]')),
+    assert(hasFilterOutline(historySearch) && !hasFilterOutline(get('#history-node-filter summary')),
       "history did not outline only the applied field");
     assert(historyReset.getAttribute("aria-disabled") === "false", "applied filters did not enable reset");
 
