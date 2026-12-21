@@ -4,7 +4,8 @@ import { formatDuration } from "./duration.js";
 import { t } from "./i18n.js";
 import { formatJobTimestamp } from "./job-timestamp.js";
 import { jobDetailLabel } from "./job-detail-help.js";
-import { dismissTooltipWithin } from "./tooltip.js";
+import { copyText } from "./clipboard.js";
+import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 
 const summary = document.querySelector("#job-details-fields");
 const result = document.querySelector("#job-result");
@@ -48,6 +49,41 @@ function jobResourceValues(value) {
   return fragment;
 }
 
+const copyFields = new Set(["job_number", "job_name", "submit_cmd", "script_file"]);
+const dialog = summary.closest("dialog");
+const manual = document.createElement("textarea");
+manual.readOnly = true;
+manual.className = "job-copy-manual";
+
+function clearManualCopy() {
+  manual.remove();
+  manual.value = "";
+}
+dialog.addEventListener("close", clearManualCopy);
+
+function copyButton(label, text) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "job-copy";
+  button.setAttribute("aria-label", t("searchCopy") + " · " + label);
+  const icon = document.createElement("span");
+  icon.className = "semantic-icon icon-copy";
+  icon.setAttribute("aria-hidden", "true");
+  button.append(icon);
+  attachTooltip(button);
+  button.addEventListener("click", async event => {
+    event.preventDefault();
+    clearManualCopy();
+    if (await copyText(button, text) !== false) return;
+    manual.setAttribute("aria-label", t("searchManual"));
+    manual.value = text;
+    button.closest("dl, summary").after(manual);
+    manual.focus();
+    manual.select();
+  });
+  return button;
+}
+
 function visibleRows(list, rows, showMissing = false) {
   const items = showMissing ? rows : rows.filter(([, value]) => present(value));
   dismissTooltipWithin(list);
@@ -62,6 +98,13 @@ function visibleRows(list, rows, showMissing = false) {
         (_, separator, host) => separator + shortNode(host));
     } else {
       definition.textContent = present(value) ? value : "—";
+    }
+    if (present(value) && (copyFields.has(field) || usage.contains(list))) {
+      const text = definition.textContent;
+      const span = document.createElement("span");
+      span.textContent = text;
+      definition.classList.add("job-copy-value");
+      definition.replaceChildren(span, copyButton(term.textContent, text));
     }
     return [term, definition];
   }));
@@ -102,6 +145,7 @@ function extractParallelEnvironment(values, slotsLabel) {
 }
 
 export function renderJobContext(job, fields, owner) {
+  clearManualCopy();
   fields = fields.map(field => field.timestamp ? { ...field, value: new Date(field.timestamp * 1000).toISOString() } : field);
   const fromHistory = job.status === "historyLastRecord";
   const handled = new Set();
@@ -192,5 +236,13 @@ export function renderJobContext(job, fields, owner) {
   ));
   renderSection(files, takeGroup("cwd", "sge_o_workdir", "script_file", "job_args", "stdout_path_list", "stderr_path_list"));
   renderSection(usage, takeGroup("usage", "cpu", "ru_utime", "ru_stime", "mem", "ru_maxrss", "io"));
+  const heading = usage.querySelector("summary");
+  dismissTooltipWithin(heading);
+  heading.querySelector(".job-copy")?.remove();
+  if (!usage.hidden) {
+    const text = [...usage.querySelectorAll("dt")]
+      .map(term => term.textContent + ": " + term.nextElementSibling.textContent).join("\n");
+    heading.append(copyButton(t("jobUsageTitle"), text));
+  }
   renderSection(additional, fields.filter(({ name }) => !handled.has(name)).map(({ name, value }) => [name, value]));
 }

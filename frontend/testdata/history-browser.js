@@ -221,6 +221,9 @@ window.fetch = async (input, options) => {
       { name: "parallel environment", value: "mpi range: 8-32" }]);
     case "/api/jobs/36":
       return Response.json([
+        { name: "script_file", value: "/work/alice/run job.sh" },
+        { name: "submit_cmd", value: 'qsub -q compute.q "run job.sh"' },
+        { name: "usage 1", value: "cpu=12, mem=3G" },
         { name: "project", value: "simulation" }, { name: "department", value: "eda" }, { name: "account", value: "cost-12" },
         { name: "parallel environment", value: "threads range: 2-4" }, { name: "granted_pe", value: "threads" },
         { name: "job class", value: "eda.large" }, { name: "ar_id", value: "19" }, { name: "checkpoint_name", value: "ckpt" },
@@ -481,6 +484,8 @@ window.fetch = async (input, options) => {
       return Response.json({ token: "A".repeat(22), expires_at: shareExpires, link_id: "fixture-link" }, { status: 201 });
     case "/api/jobs/history/42": {
       const fields = [
+        { name: "submit_cmd", value: "qsub -v URI=a:b test.sh" },
+        { name: "cpu", value: "24.000" }, { name: "mem", value: "2.5" },
         { name: "cwd", value: "/work/alice/" + gridText }, { name: "project", value: "simulation" }, { name: "department", value: "NONE" },
         { name: "granted_pe", value: "mpi" }, { name: "slots", value: "16" }, { name: "arid", value: "19" },
         { name: "start_time", value: "2026-12-08T10:00:00Z" },
@@ -2402,6 +2407,34 @@ window.addEventListener("load", async () => {
     await waitFor(() => !get("#job-waiting").hidden, "pending job explanation did not load");
     const reasons = get("#job-waiting-reasons").textContent;
     assert(reasons.startsWith("The job is on hold.") && reasons.includes("Queue instances: 2"), "wait reasons were not prioritized or deduplicated");
+    async function checkJobCopy(id, name, command, script, values) {
+      let copied;
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+        writeText: async value => { copied = value; },
+      } });
+      const check = async (button, expected) => {
+        copied = undefined;
+        button.click();
+        await waitFor(() => button.hasAttribute("data-copied"), "copy feedback missing");
+        assert(copied === expected, "copied wrong job value");
+      };
+      try {
+        const [copyID, copyName] = document.querySelectorAll("#job-details-fields .job-copy");
+        await check(copyID, String(id));
+        await check(copyName, name);
+        await check(get("#job-submission .job-copy"), command);
+        if (script) await check(get("#job-files .job-copy"), script);
+        else assert(!get("#job-files .job-copy"), "invented script file");
+        const usage = get("#job-usage");
+        const wasOpen = usage.open;
+        const expected = [...usage.querySelectorAll("dt")].map((term, i) => term.textContent + ": " + values[i]).join("\n");
+        await check(usage.querySelector("summary .job-copy"), expected);
+        assert(wasOpen === usage.open, "copy toggled resource usage");
+        await check(usage.querySelector("dd .job-copy"), values[0]);
+      } finally {
+        delete navigator.clipboard;
+      }
+    }
     const detailValues = selector => [...get(selector).querySelectorAll("dd")].map(field => field.textContent);
     assert(detailValues("#job-dependencies").join("|") === "30, 31|32" && !get("#job-dependencies").hidden,
       "resolved job and array dependencies were not displayed with the scheduling status");
@@ -2527,8 +2560,9 @@ window.addEventListener("load", async () => {
     trigger().click();
     await waitFor(() => get("#job-details").open && get("#job-files").textContent.includes("/work/alice"), "job details did not load");
     assertGridText("#job-files");
+    await checkJobCopy(42, job.name, "qsub -v URI=a:b test.sh", "", ["24.000", "2.5"]);
     assert(detailValues("#job-accounting").join("|") === "simulation" &&
-      detailValues("#job-parallel").join("|") === "mpi|16" && detailValues("#job-submission").join("|") === "alice|19",
+      detailValues("#job-parallel").join("|") === "mpi|16" && detailValues("#job-submission").join("|") === "alice|qsub -v URI=a:b test.sh|19",
       "completed job details did not show accounting, granted PE or reservation");
     assert(!get("#job-result").hidden && get("#job-waiting").hidden && !get("#job-accounting").open &&
       !get("#job-parallel").open && !get("#job-files").open &&
@@ -3023,9 +3057,10 @@ window.addEventListener("load", async () => {
       get("#jobs").textContent.includes("running in compute"), "queue job shortcut did not filter the user's active jobs");
     get("#jobs .job-details-trigger").click();
     await waitFor(() => !get("#job-accounting").hidden, "active job accounting details did not load");
+    await checkJobCopy(36, "running in compute", 'qsub -q compute.q "run job.sh"', "/work/alice/run job.sh", ["cpu=12, mem=3G"]);
     assert(detailValues("#job-accounting").join("|") === "simulation|eda|cost-12" &&
       detailValues("#job-parallel").join("|") === "threads|2-4|threads|2" &&
-      detailValues("#job-submission").join("|") === "alice|eda.large|19|ckpt",
+      detailValues("#job-submission").join("|") === 'alice|qsub -q compute.q "run job.sh"|eda.large|19|ckpt',
       "active job details did not distinguish requested and granted PE slots or show submission attributes");
     const topologyDetails = get("#job-binding-topology");
     const bindingHost = get("#job-binding-host");
