@@ -171,7 +171,7 @@ func TestOIDCLogin(t *testing.T) {
 	}
 	issuer = "https://issuer.example.org"
 	dir := t.TempDir()
-	cfg := oidcConfig{mode: "oidc", refresh: true, logoutMode: "optional", issuer: issuer, secretFile: dir + "/secret", caFile: dir + "/ca.pem", clientID: "ageui", claim: "sge_uid", scopes: "openid profile", name: "Test"}
+	cfg := oidcConfig{mode: "oidc", refresh: true, logoutMode: "optional", issuer: issuer, secretFile: dir + "/secret", caFile: dir + "/ca.pem", clientID: "ageui", claim: "sge_uid", emailClaim: "email", scopes: "openid profile", name: "Test"}
 	if err = os.WriteFile(cfg.secretFile, []byte("test-secret\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -334,10 +334,24 @@ func TestOIDCLogin(t *testing.T) {
 			a.mailer = &mailer{cfg: emailConfig{claim: "email", source: "auto"}}
 			path, c := start(a, code)
 			cookie := get(a, path, c).Cookies()[1]
-			email, err := a.sessionEmail(t.Context(), cookie.Value)
-			if err != nil || email.Address != want {
+			email, address, err := a.sessionEmail(t.Context(), cookie.Value)
+			if err != nil || address != want || email.Address != want {
 				t.Fatal(code, email, err)
 			}
+		}
+	})
+	t.Run("ProfileEmailWithoutSMTP", func(t *testing.T) {
+		a := replica()
+		path, c := start(a, "renew")
+		cookie := get(a, path, c).Cookies()[1]
+		response := get(a, "/api/profile", cookie)
+		defer response.Body.Close()
+		var profile struct {
+			ProfileEmail string
+			Email        *emailAddress
+		}
+		if err := json.NewDecoder(response.Body).Decode(&profile); err != nil || profile.ProfileEmail != "alice@example.org" || profile.Email != nil {
+			t.Fatal(profile, err)
 		}
 	})
 	t.Run("Refresh", func(t *testing.T) {
@@ -491,7 +505,7 @@ func TestOIDCLogin(t *testing.T) {
 		}
 		defer db.Close()
 		db.SetMaxOpenConns(1)
-		if _, err = db.Exec("CREATE TEMP TABLE ageui_ha_oidc(cluster text,digest bytea,expires timestamptz, PRIMARY KEY(cluster,digest)); CREATE TEMP TABLE ageui_ha_session(cluster text,digest bytea,username text,expires timestamptz,oidc_sub text,oidc_sid text,refresh_at timestamptz,refresh_data text,login_method text,login_ip text,device text,last_seen timestamptz,signed_in timestamptz,email_address text,email_source text)"); err != nil {
+		if _, err = db.Exec("CREATE TEMP TABLE ageui_ha_oidc(cluster text,digest bytea,expires timestamptz, PRIMARY KEY(cluster,digest)); CREATE TEMP TABLE ageui_ha_session(cluster text,digest bytea,username text,expires timestamptz,oidc_sub text,oidc_sid text,refresh_at timestamptz,refresh_data text,login_method text,login_ip text,device text,last_seen timestamptz,signed_in timestamptz,email_address text,email_source text,profile_email text)"); err != nil {
 			t.Fatal(err)
 		}
 		a, b := replica(), replica()
@@ -508,7 +522,7 @@ func TestOIDCLogin(t *testing.T) {
 		if owner, ok, err := a.lookupSession(context.Background(), res.Cookies()[1].Value); err != nil || !ok || owner != "alice" {
 			t.Fatal("HA session")
 		}
-		if email, err := a.sessionEmail(t.Context(), res.Cookies()[1].Value); err != nil || email.Address != "alice@example.org" {
+		if email, address, err := a.sessionEmail(t.Context(), res.Cookies()[1].Value); err != nil || address != "alice@example.org" || email.Address != "alice@example.org" {
 			t.Fatal(email, err)
 		}
 		var stored string

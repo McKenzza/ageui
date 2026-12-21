@@ -68,6 +68,9 @@ func (c *emailConfig) resolve(explicit map[string]bool) error {
 			}
 		}
 	}
+	if !complexNamePattern.MatchString(c.attribute) || strings.TrimSpace(c.claim) == "" {
+		return errors.New("invalid LDAP email attribute or OIDC email claim")
+	}
 	if !c.enabled {
 		return nil
 	}
@@ -97,9 +100,6 @@ func (c *emailConfig) resolve(explicit map[string]bool) error {
 		}
 	default:
 		return errors.New("invalid email source")
-	}
-	if !complexNamePattern.MatchString(c.attribute) || strings.TrimSpace(c.claim) == "" {
-		return errors.New("invalid LDAP email attribute or OIDC email claim")
 	}
 	if c.template != "" && (strings.Count(c.template, "{username}") != 1 || !strings.HasPrefix(c.template, "{username}@") || !mailbox(strings.Replace(c.template, "{username}", "test", 1))) {
 		return errors.New("expected email template {username}@domain")
@@ -242,19 +242,20 @@ func (m *mailer) recipient(user, method, address string) emailAddress {
 	return emailAddress{}
 }
 
-func (a *application) sessionEmail(ctx context.Context, token string) (emailAddress, error) {
+func (a *application) sessionEmail(ctx context.Context, token string) (emailAddress, string, error) {
 	if a.ha == nil {
 		if e, ok := a.sessions.load(token); ok {
-			return e.email, nil
+			return e.email, e.profileEmail, nil
 		}
-		return emailAddress{}, nil
+		return emailAddress{}, "", nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	digest := sha256.Sum256([]byte(token))
 	var e emailAddress
-	err := a.ha.db.QueryRowContext(ctx, `SELECT COALESCE(email_address,''),COALESCE(email_source,'') FROM ageui_ha_session WHERE cluster=$1 AND digest=$2 AND expires>now()`, a.ha.cluster, digest[:]).Scan(&e.Address, &e.Source)
-	return e, err
+	var profileEmail string
+	err := a.ha.db.QueryRowContext(ctx, `SELECT COALESCE(email_address,''),COALESCE(email_source,''),COALESCE(profile_email,'') FROM ageui_ha_session WHERE cluster=$1 AND digest=$2 AND expires>now()`, a.ha.cluster, digest[:]).Scan(&e.Address, &e.Source, &profileEmail)
+	return e, profileEmail, err
 }
 
 func (a *application) testEmail(w http.ResponseWriter, r *http.Request, owner, token string) {
@@ -268,7 +269,7 @@ func (a *application) testEmail(w http.ResponseWriter, r *http.Request, owner, t
 		writeError(w, 400, "invalid_profile", "Некорректный профиль.")
 		return
 	}
-	e, err := a.sessionEmail(r.Context(), token)
+	e, _, err := a.sessionEmail(r.Context(), token)
 	if err != nil {
 		haUnavailable(w)
 		return

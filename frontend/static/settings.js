@@ -319,6 +319,12 @@ compactMode.addEventListener("change", async () => {
   }
 });
 
+if (profile?.profileEmail) {
+  const email = settings.querySelector("#profile-email");
+  email.querySelector("bdi").textContent = profile.profileEmail;
+  email.hidden = false;
+}
+
 if (profile?.email) {
   const { address, source } = profile.email;
   const send = settings.querySelector("#test-email");

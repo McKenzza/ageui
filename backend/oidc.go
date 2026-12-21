@@ -211,8 +211,8 @@ func (a *application) completeOIDC(ctx context.Context, w http.ResponseWriter, r
 		grant = &refreshGrant{Token: token.RefreshToken, Nonce: id.Nonce, Audience: id.Audience, HasAZP: present, Due: refreshDeadline(token.Expiry, id.Expiry)}
 	}
 	var address string
-	if a.mailer != nil && claims["email_verified"] == true {
-		address, _ = claims[a.mailer.cfg.claim].(string)
+	if claims["email_verified"] == true {
+		address, _ = claims[s.cfg.emailClaim].(string)
 	}
 	if !a.issueSession(w, r, old, user, address, s.binding(id.Subject, sid), grant, false) {
 		return "session_error"

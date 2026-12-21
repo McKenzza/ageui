@@ -23,6 +23,7 @@ import (
 const oidcCallback = "/api/auth/oidc/callback"
 
 type oidcConfig struct {
+	emailClaim                                                      string
 	logoutMode                                                      string
 	mode, issuer, clientID, secretFile, claim, scopes, caFile, name string
 	auto, refresh                                                   bool
@@ -34,7 +35,7 @@ func (c *oidcConfig) register(f *flag.FlagSet) {
 	f.StringVar(&c.clientID, "oidc-client-id", os.Getenv("AGEUI_OIDC_CLIENT_ID"), "OIDC client ID")
 	f.StringVar(&c.secretFile, "oidc-client-secret-file", os.Getenv("AGEUI_OIDC_CLIENT_SECRET_FILE"), "File containing the confidential client secret")
 	f.StringVar(&c.claim, "oidc-username-claim", cmp.Or(os.Getenv("AGEUI_OIDC_USERNAME_CLAIM"), "preferred_username"), "ID token claim containing the Grid Engine login")
-	f.StringVar(&c.scopes, "oidc-scopes", cmp.Or(os.Getenv("AGEUI_OIDC_SCOPES"), "openid profile"), "Space-separated OIDC scopes")
+	f.StringVar(&c.scopes, "oidc-scopes", cmp.Or(os.Getenv("AGEUI_OIDC_SCOPES"), "openid profile email"), "Space-separated OIDC scopes")
 	f.StringVar(&c.caFile, "oidc-ca-file", os.Getenv("AGEUI_OIDC_CA_FILE"), "Additional PEM CA for OIDC")
 	f.StringVar(&c.name, "oidc-provider-name", cmp.Or(os.Getenv("AGEUI_OIDC_PROVIDER_NAME"), "SSO"), "Sign-in provider label")
 	f.StringVar(&c.logoutMode, "oidc-logout-mode", cmp.Or(os.Getenv("AGEUI_OIDC_LOGOUT_MODE"), "optional"), "OIDC logout: local, optional or always")

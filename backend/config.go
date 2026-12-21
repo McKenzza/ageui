@@ -120,6 +120,7 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	if err := cfg.email.resolve(explicit); err != nil {
 		return cfg, err
 	}
+	cfg.oidc.emailClaim = cfg.email.claim
 	if cfg.email.enabled && (cfg.email.source == "auto" || cfg.email.source == "oidc") && !slices.Contains(strings.Fields(cfg.oidc.scopes), "email") {
 		cfg.oidc.scopes += " email"
 	}

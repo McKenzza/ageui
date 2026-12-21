@@ -96,7 +96,7 @@ window.fetch = async (input, options) => {
         }
         sessionStorage.setItem("profile-fixture", options.body.get("timezone"));
       }
-      return Response.json({ user: "alice", notifications: JSON.parse(sessionStorage.getItem("fixture-notifications")) || {}, email: fixtureZone ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
+      return Response.json({ user: "alice", notifications: JSON.parse(sessionStorage.getItem("fixture-notifications")) || {}, profileEmail: "alice@example.org", email: fixtureZone ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
     case "/api/events":
       if (location.search.endsWith("overview") && !searchParams.has("view")) {
         feedRequests++;
@@ -1242,6 +1242,8 @@ window.addEventListener("load", async () => {
     if (location.search.endsWith("overview")) {
       get("#open-settings").click();
       assert(get("#profile-auth").textContent.includes("Keycloak (OIDC)"), "missing authentication method");
+      assert(!get("#profile-email").hidden && get("#profile-email bdi").textContent === "alice@example.org" &&
+        get("#profile-auth").nextElementSibling === get("#profile-email"), "missing profile email below sign-in method");
       assert(!get('[data-open-panel="email"]').hidden, "email hidden");
       get('[data-open-panel="email"]').click();
       assert(get("#email-address").textContent.includes("alice@example.org (OIDC)"), "email address");

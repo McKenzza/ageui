@@ -20,7 +20,7 @@ export AGEUI_OIDC_ISSUER=https://keycloak.example.org/realms/corp
 export AGEUI_OIDC_CLIENT_ID=ageui
 export AGEUI_OIDC_CLIENT_SECRET_FILE=/etc/ageui/oidc.secret
 export AGEUI_OIDC_USERNAME_CLAIM=preferred_username
-export AGEUI_OIDC_SCOPES="openid profile"
+export AGEUI_OIDC_SCOPES="openid profile email"
 export AGEUI_OIDC_PROVIDER_NAME=Keycloak
 # export AGEUI_OIDC_CA_FILE=/etc/ageui/corporate-ca.pem
 # export AGEUI_OIDC_REFRESH=true
@@ -28,7 +28,7 @@ export AGEUI_OIDC_PROVIDER_NAME=Keycloak
 # export AGEUI_OIDC_AUTO_REDIRECT=true  # только для режима oidc
 ```
 
-Эквивалентные ключи — `--auth-mode`, `--access-url`, `--oidc-issuer`, `--oidc-client-id`, `--oidc-client-secret-file`, `--oidc-username-claim`, `--oidc-scopes`, `--oidc-provider-name`, `--oidc-ca-file`, `--oidc-auto-redirect`. По умолчанию используются preferred_username, openid profile, название SSO, системные доверенные CA и ручной вход. Дополнительный CA загружается из PEM. Изменения секрета требуют перезапуска.
+Эквивалентные ключи — `--auth-mode`, `--access-url`, `--oidc-issuer`, `--oidc-client-id`, `--oidc-client-secret-file`, `--oidc-username-claim`, `--oidc-scopes`, `--oidc-provider-name`, `--oidc-ca-file`, `--oidc-auto-redirect`. По умолчанию используются preferred_username, openid profile email, название SSO, системные доверенные CA и ручной вход. Дополнительный CA загружается из PEM. Изменения секрета требуют перезапуска.
 
 ## Проверка и эксплуатация
 

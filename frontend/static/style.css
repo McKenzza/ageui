@@ -472,7 +472,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   color: var(--text);
   background: var(--surface);
 }
-#profile-auth:not([hidden]) { display: block; margin-top: .2rem; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+:is(#profile-auth, #profile-email):not([hidden]) { display: block; margin-top: .2rem; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
 #forget-option:not([hidden]) { display: flex; align-items: center; gap: .55rem; cursor: pointer; }
 #forget-me { margin: 0; width: 1rem; height: 1rem; accent-color: #335cc1; }
 #forget-details { font-size: .87rem; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }

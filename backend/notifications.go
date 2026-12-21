@@ -81,7 +81,7 @@ func (a *application) saveNotifications(w http.ResponseWriter, r *http.Request, 
 		_, err = s.db.ExecContext(ctx, "DELETE FROM ageui_notification_preferences WHERE cluster_id=$1 AND owner=$2", s.cluster, owner)
 	} else {
 		var email emailAddress
-		email, err = a.sessionEmail(ctx, token)
+		email, _, err = a.sessionEmail(ctx, token)
 		if err == nil {
 			if !mailbox(email.Address) {
 				writeError(w, 409, "email_missing", "Адрес не найден.")

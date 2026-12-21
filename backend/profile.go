@@ -22,6 +22,7 @@ func profileLocation(name string) (*time.Location, error) {
 
 func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner, token string) {
 	profile := struct {
+		ProfileEmail  string                       `json:"profileEmail,omitempty"`
 		Notifications *jobNotifications            `json:"notifications,omitempty"`
 		Email         *emailAddress                `json:"email,omitempty"`
 		Method        string                       `json:"authMethod,omitempty"`
@@ -128,14 +129,17 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 			}
 		}
 	}
-	if a.mailer != nil {
-		email, err := a.sessionEmail(r.Context(), token)
+	if r.Method == http.MethodGet || a.mailer != nil {
+		email, address, err := a.sessionEmail(r.Context(), token)
 		if err != nil {
 			haUnavailable(w)
 			return
 		}
-		profile.Email = &email
-		if a.shares != nil && r.Method == http.MethodGet {
+		profile.ProfileEmail = address
+		if a.mailer != nil {
+			profile.Email = &email
+		}
+		if a.mailer != nil && a.shares != nil && r.Method == http.MethodGet {
 			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 			defer cancel()
 			if subs, err := a.shares.subscriptions(ctx, owner); err == nil {

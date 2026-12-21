@@ -125,7 +125,7 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 		credentials.Set("password", "fixture-password")
 		header, _ := do(t, http.MethodPost, "/api/login?trace_test=log-query-marker", allowedOrigin, credentials, 204)
 		_, profile := do(t, http.MethodGet, "/api/profile", "", nil, 200)
-		if !strings.Contains(string(profile), `"email":{"address":"alice@example.org","source":"ldap"}`) {
+		if !strings.Contains(string(profile), `"profileEmail":"alice@example.org"`) || !strings.Contains(string(profile), `"email":{"address":"alice@example.org","source":"ldap"}`) {
 			t.Fatalf("missing LDAP email: %s", profile)
 		}
 		ids := header.Values("X-Request-ID")

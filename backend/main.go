@@ -430,6 +430,9 @@ func (a *application) issueSession(w http.ResponseWriter, r *http.Request, oldTo
 
 	expiresAt := time.Now().Add(a.sessionTTL)
 	entry := session{email: a.mailer.recipient(owner, method, address), username: owner, expiresAt: expiresAt, binding: binding, info: a.newSessionInfo(r, method)}
+	if mailbox(address) {
+		entry.profileEmail = address
+	}
 	if refresh != nil && refresh.Due.Before(expiresAt) {
 		if err := a.sso.sealGrant(token, &entry, *refresh); err != nil {
 			writeError(w, 500, "internal_error", "Внутренняя ошибка сервера.")
@@ -478,9 +481,7 @@ func main() {
 			logger.Error("ldap_config_invalid", "error", err)
 			os.Exit(1)
 		}
-		if cfg.email.enabled && (cfg.email.source == "auto" || cfg.email.source == "ldap") {
-			directory.emailAttribute = cfg.email.attribute
-		}
+		directory.emailAttribute = cfg.email.attribute
 		authenticate = directory.authenticate
 		directoryProbe = directory.probe
 	}

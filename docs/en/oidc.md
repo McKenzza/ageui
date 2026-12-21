@@ -20,7 +20,7 @@ export AGEUI_OIDC_ISSUER=https://keycloak.example.org/realms/corp
 export AGEUI_OIDC_CLIENT_ID=ageui
 export AGEUI_OIDC_CLIENT_SECRET_FILE=/etc/ageui/oidc.secret
 export AGEUI_OIDC_USERNAME_CLAIM=preferred_username
-export AGEUI_OIDC_SCOPES="openid profile"
+export AGEUI_OIDC_SCOPES="openid profile email"
 export AGEUI_OIDC_PROVIDER_NAME=Keycloak
 # export AGEUI_OIDC_CA_FILE=/etc/ageui/corporate-ca.pem
 # export AGEUI_OIDC_REFRESH=true
@@ -28,7 +28,7 @@ export AGEUI_OIDC_PROVIDER_NAME=Keycloak
 # export AGEUI_OIDC_AUTO_REDIRECT=true  # oidc mode only
 ```
 
-Equivalent flags are `--auth-mode`, `--access-url`, `--oidc-issuer`, `--oidc-client-id`, `--oidc-client-secret-file`, `--oidc-username-claim`, `--oidc-scopes`, `--oidc-provider-name`, `--oidc-ca-file` and `--oidc-auto-redirect`. Defaults are preferred_username, openid profile, SSO, system CA roots and manual sign-in. The optional PEM file extends system roots. Restart after rotating the secret.
+Equivalent flags are `--auth-mode`, `--access-url`, `--oidc-issuer`, `--oidc-client-id`, `--oidc-client-secret-file`, `--oidc-username-claim`, `--oidc-scopes`, `--oidc-provider-name`, `--oidc-ca-file` and `--oidc-auto-redirect`. Defaults are preferred_username, openid profile email, SSO, system CA roots and manual sign-in. The optional PEM file extends system roots. Restart after rotating the secret.
 
 ## Verification and operations
 
