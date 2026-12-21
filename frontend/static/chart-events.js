@@ -43,6 +43,16 @@ function matches(kind, names, allNames) {
   };
 }
 
+function markerObject(event) {
+  const type = eventTypes[event.kind]?.[0];
+  if (type === "node") return shortNode(event.object);
+  if (type === "queue") {
+    const [queue, host] = event.object.split("@", 2);
+    if (host) return queue + "@" + shortNode(host);
+  }
+  return event.object;
+}
+
 function marker(group, area, time) {
   const button = document.createElement("button");
   button.type = "button";
@@ -55,7 +65,7 @@ function marker(group, area, time) {
   button.textContent = count > 99 ? "99+" : count > 1 ? count : ["i", "✓", "!", "×"][group.level];
   const lines = group.events.slice(0, 4).map(event => {
     const change = event.before || event.after ? ` · ${event.before || "–"} → ${event.after || "–"}` : "";
-    return `${time.format(new Date(event.at))} · ${event.object}\n${t(eventTypes[event.kind][1])}${change}`;
+    return `${time.format(new Date(event.at))} · ${markerObject(event)}\n${t(eventTypes[event.kind][1])}${change}`;
   });
   if (count > lines.length) lines.push("+" + (count - lines.length));
   const content = lines.join("\n");

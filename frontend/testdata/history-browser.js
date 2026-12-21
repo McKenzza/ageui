@@ -117,7 +117,7 @@ window.fetch = async (input, options) => {
       if (!location.search && searchParams.has("view")) {
         const at = new Date((Math.floor(Number(searchParams.get("to")) / 60) * 60 - 120) * 1000).toISOString();
         return Response.json({ events: [
-          { at, object: "compute.q@node1", kind: "queue_slots_changed", before: "12", after: "16" },
+          { at, object: "compute.q@node1.example.org", kind: "queue_slots_changed", before: "12", after: "16" },
           { at, object: "compute.q-long@node1", kind: "queue_removed" },
           { at, object: "node1", kind: "node_missing" },
         ] });
@@ -1704,7 +1704,8 @@ window.addEventListener("load", async () => {
         const markers = () => document.querySelectorAll(".chart-event-marker");
         await waitFor(() => markers().length === 2, "wrong event filter");
         assert(markers()[0].dataset.level === "error" && markers()[0].textContent === "2" &&
-          markers()[0].ariaLabel.includes("compute.q@node1"), "wrong event group");
+          markers()[0].ariaLabel.includes("compute.q@node1") &&
+          [...markers()].every(marker => !marker.ariaLabel.includes(".example.org")), "wrong event group or full hostname");
         get("#chart-events-toggle").click();
         assert(!markers().length, "events still visible");
         get("#chart-events-toggle").click();
@@ -3034,7 +3035,8 @@ window.addEventListener("load", async () => {
     await waitFor(() => Boolean(window.Chart.getChart(slotHistoryCanvas)), "queue slot history did not render");
     const historyChart = window.Chart.getChart(slotHistoryCanvas);
     await waitFor(() => get(".chart-event-marker"), "queue event missing");
-    assert(get(".chart-event-marker").ariaLabel.includes("12 → 16") &&
+    assert(get(".chart-event-marker").ariaLabel.includes("compute.q@node1\n") &&
+      get(".chart-event-marker").ariaLabel.includes("12 → 16") &&
       get(".chart-event-marker").dataset.level === "info", "incorrect queue events");
     checkUsageBands(historyChart);
     checkZoom(historyChart);
