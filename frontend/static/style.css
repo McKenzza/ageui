@@ -805,7 +805,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   border-radius: .4rem;
 }
 
-.history-controls {
+.history-controls:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -824,10 +824,10 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   justify-content: center;
   min-inline-size: 0;
 }
-#history-first { grid-area: first; }
-#history-previous { grid-area: previous; }
-#history-next { grid-area: next; }
-#history-last { grid-area: last; }
+#history-first, #jobs-first { grid-area: first; }
+#history-previous, #jobs-previous { grid-area: previous; }
+#history-next, #jobs-next { grid-area: next; }
+#history-last, #jobs-last { grid-area: last; }
 .history-page-number {
   grid-area: page;
   align-self: center;
@@ -852,7 +852,8 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 .history-page-size { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 @media (max-width: 40rem) {
   #refresh-jobs, .jobs-footer .build-number,
-  .jobs-page:has(#my-jobs-view:not([hidden]) #job-history:not([hidden])) {
+  .jobs-page:has(#my-jobs-view:not([hidden]) #job-history:not([hidden])),
+  .jobs-page:has(#my-jobs-view:not([hidden]) #active-jobs-view:not([hidden]) #jobs-controls:not([hidden])) {
     padding-block-end: calc(var(--mobile-nav-height) + 4.5rem);
   }
   .history-pagination {

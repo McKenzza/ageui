@@ -31,6 +31,7 @@ scopeControl.hidden = !profile?.allowClusterJobs;
 let requestCluster = !scopeControl.hidden && readFilter("jobs-scope") === "all";
 
 function useOwnJobs() {
+  if (clusterRows) activePage = 1;
   requestCluster = false;
   clusterRows = undefined;
   saveFilter("jobs-scope", "");
@@ -55,18 +56,18 @@ const statusOverview = document.querySelector("#job-status-overview");
 const statusButtons = [...statusOverview.querySelectorAll("[data-job-status]")];
 const selectedStatuses = readSelection("job-status");
 const ownerControl = document.querySelector("#job-owner-filter");
-const ownerFilter = createFilterPicker(ownerControl, render, {
+const ownerFilter = createFilterPicker(ownerControl, restartList, {
   allLabel: "allOwners", selectedLabel: "ownersSelectedCount", numeric: true, searchable: true, storageName: "job-owner",
 });
 const queueControl = document.querySelector("#queue-filter");
-const queueFilter = createFilterPicker(queueControl, render, { numeric: true, searchable: true, storageName: "job-queue" });
-const nodeFilter = createFilterPicker(document.querySelector("#node-filter"), render, {
+const queueFilter = createFilterPicker(queueControl, restartList, { numeric: true, searchable: true, storageName: "job-queue" });
+const nodeFilter = createFilterPicker(document.querySelector("#node-filter"), restartList, {
   allLabel: "allNodes", selectedLabel: "jobNodesSelectedCount", numeric: true,
   searchable: true, storageName: "job-node",
 });
 const jobSearch = document.querySelector("#job-name-search");
-const setJobSearch = bindFilterSearch(jobSearch, render);
-const slotsFilter = createFilterPicker(document.querySelector("#job-slots-filter"), render, {
+const setJobSearch = bindFilterSearch(jobSearch, restartList);
+const slotsFilter = createFilterPicker(document.querySelector("#job-slots-filter"), restartList, {
   allLabel: "allSlots", selectedLabel: "jobSlotCountsSelected", numeric: true,
   storageName: "job-slots-filter",
 });
@@ -74,7 +75,7 @@ const updateJobReset = bindFilterReset(document.querySelector("#reset-job-filter
   if (clusterRows) ownerFilter.reset();
   clearJobFilters();
   queueFilter.reset();
-  render();
+  restartList();
 });
 const body = document.querySelector("#jobs");
 const count = document.querySelector("#count");
@@ -332,6 +333,78 @@ function jobRow(job) {
   return row;
 }
 
+// Reuse the history controls and translations, with independent IDs and state.
+const pager = document.querySelector("#job-history .history-controls").cloneNode(true);
+pager.id = "jobs-controls";
+for (const element of pager.querySelectorAll("[id]")) {
+  element.id = element.id.replace("history-", "jobs-");
+}
+pager.querySelector("label").htmlFor = "jobs-limit";
+document.querySelector("#jobs-screen").append(pager);
+const pageSize = pager.querySelector("select");
+const pageInput = pager.querySelector("input");
+const pageForm = pager.querySelector("form");
+pageForm.hidden = false;
+const savedSize = readFilter("jobs-limit");
+if ([...pageSize.options].some(option => option.value === savedSize)) pageSize.value = savedSize;
+let activePage = 1;
+let filteredJobs = [];
+
+function restartList() {
+  activePage = 1;
+  render();
+}
+
+function renderPage() {
+  const size = Number(pageSize.value);
+  const pages = Math.max(1, Math.ceil(filteredJobs.length / size));
+  activePage = Math.min(activePage, pages);
+  const start = (activePage - 1) * size;
+  dismissTooltipWithin(body);
+  const fragment = document.createDocumentFragment();
+  for (const job of filteredJobs.slice(start, start + size)) fragment.append(jobRow(job));
+  body.replaceChildren(fragment);
+
+  const number = new Intl.NumberFormat(document.documentElement.lang);
+  const total = number.format(pages);
+  const [prefix, suffix] = t("historyPageNumber", { number: "\u0000", total }).split("\u0000");
+  pager.querySelector("#jobs-page-prefix").textContent = prefix;
+  pager.querySelector("#jobs-page-suffix").textContent = suffix;
+  pageInput.setAttribute("aria-label", t("historyPageNumber", { number: number.format(activePage), total }));
+  pageInput.max = String(pages);
+  pageInput.style.setProperty("--page-digits", String(pages).length);
+  pageInput.disabled = pages === 1;
+  if (document.activeElement !== pageInput) pageInput.value = String(activePage);
+  pager.querySelector("#jobs-first").disabled = pager.querySelector("#jobs-previous").disabled = activePage === 1;
+  pager.querySelector("#jobs-last").disabled = pager.querySelector("#jobs-next").disabled = activePage === pages;
+  pager.hidden = filteredJobs.length === 0;
+}
+
+function goToPage(target) {
+  if (!Number.isInteger(target) || target < 1 || target > Number(pageInput.max)) target = activePage;
+  pageInput.value = String(target);
+  if (activePage === target) return;
+  activePage = target;
+  renderPage();
+  const table = body.closest(".table-wrap");
+  if (table.getBoundingClientRect().top < 0) table.scrollIntoView({ block: "start" });
+}
+
+pager.querySelector("#jobs-first").onclick = () => goToPage(1);
+pager.querySelector("#jobs-previous").onclick = () => goToPage(activePage - 1);
+pager.querySelector("#jobs-next").onclick = () => goToPage(activePage + 1);
+pager.querySelector("#jobs-last").onclick = () => goToPage(Number(pageInput.max));
+pageInput.addEventListener("change", () => goToPage(pageInput.valueAsNumber));
+pageForm.addEventListener("submit", event => {
+  event.preventDefault();
+  goToPage(pageInput.valueAsNumber);
+});
+pageSize.addEventListener("change", () => {
+  saveFilter("jobs-limit", pageSize.value);
+  activePage = 1;
+  renderPage();
+});
+
 function render() {
   const visibleJobs = clusterRows ?? allJobs;
   document.querySelector("#job-owner-column").hidden = !clusterRows;
@@ -368,15 +441,12 @@ function render() {
   updateJobReset((clusterRows && ownerFilter.selected.size > 0) || selectedStatuses.size > 0 || queueFilter.selected.size > 0 || nodeFilter.selected.size > 0 ||
     jobSearch.value !== "" || slotsFilter.selected.size > 0);
 
-  const jobs = matching.filter(job =>
+  filteredJobs = matching.filter(job =>
     !selectedStatuses.size || selectedStatuses.has(job.status)
   );
-  dismissTooltipWithin(body);
-  const fragment = document.createDocumentFragment();
-  for (const job of jobs) fragment.append(jobRow(job));
-  body.replaceChildren(fragment);
-  count.value = t("count", { shown: jobs.length, total: visibleJobs.length });
-  empty.hidden = jobs.length > 0;
+  count.value = t("count", { shown: filteredJobs.length, total: visibleJobs.length });
+  empty.hidden = filteredJobs.length > 0;
+  renderPage();
 }
 
 export function countOwnQueueJobs(name) {
@@ -385,6 +455,7 @@ export function countOwnQueueJobs(name) {
 }
 
 function clearJobFilters() {
+  activePage = 1;
   selectedStatuses.clear();
   saveSelection("job-status", selectedStatuses);
   nodeFilter.reset();
@@ -422,7 +493,7 @@ for (const button of statusButtons) {
     const status = button.dataset.jobStatus;
     if (!selectedStatuses.delete(status)) selectedStatuses.add(status);
     saveSelection("job-status", selectedStatuses);
-    render();
+    restartList();
   });
 }
 
@@ -647,6 +718,7 @@ async function loadJobs(manual) {
     }
     allJobs = clusterRequest ? rows.filter(job => job.owner === currentUser.textContent) : rows;
     if (clusterRequest && requestCluster) {
+      if (!clusterRows) activePage = 1;
       clusterRows = rows;
       saveFilter("jobs-scope", "all");
     }
@@ -770,7 +842,7 @@ mountFilterSets("jobs", document.querySelector("#reset-job-filters"), {
   queue: selection("job-queue", queueFilter.selected),
   node: selection("job-node", nodeFilter.selected),
   slots: selection("job-slots-filter", slotsFilter.selected),
-}, render);
+}, restartList);
 
 updateRefreshClock();
 refreshJobs();

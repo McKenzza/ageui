@@ -197,6 +197,8 @@ window.fetch = async (input, options) => {
         ], { headers: { "X-AgeUI-Username": "alice" } });
       }
       return Response.json([
+        ...(location.search.endsWith("job-scope") ? Array.from({ length: 19 }, (_, i) =>
+          ({ id: 200 + i, name: "personal " + i, status: "pending", slots: 1 })) : []),
         { id: 33, name: "waiting job", status: firstJobHeld ? "held" : "pending", slots: 4, user_hold: firstJobHeld },
         { id: 34, name: "unknown wait " + gridText, status: "pending", slots: 2, user_hold: false },
         { id: 35, name: "memory wait", status: "pending", submitted_at: Math.floor(Date.now()/1000) - 7200, slots: 1, user_hold: false },
@@ -626,11 +628,23 @@ window.addEventListener("load", async () => {
       const all = get('[data-job-scope="all"]');
       assert(!get("#job-scope").hidden && own.getAttribute("aria-pressed") === "true", "own jobs default");
       assert(get("#jobs-heading").textContent === get('[data-i18n="jobsTab"]').textContent, "jobs title");
+      const activeInput = get("#jobs-page-input");
+      const activeSize = get("#jobs-limit");
+      const jobs = await import("/jobs.js");
+      assert(get("#jobs").rows.length === 20 && activeInput.max === "2", "personal job pages");
+      get("#jobs-next").click();
+      assert(activeInput.value === "2" && get("#jobs").rows.length === 5 && get("#jobs-next").disabled, "personal last page");
+      await jobs.refreshJobs();
+      assert(activeInput.value === "2" && get("#jobs").rows.length === 5, "refresh lost current page");
       all.click();
       await waitFor(() => all.getAttribute("aria-pressed") === "true", "all jobs scope");
+      assert(activeInput.value === "1" && activeInput.max === "16" && get("#jobs").rows.length === 20 &&
+        get("#jobs tr:first-child .job-details-trigger"), "first cluster page");
+      get("#jobs-last").click();
+      assert(activeInput.value === "16" && get("#jobs").rows.length === 2, "cluster last page");
       const foreign = get("#jobs tr:last-child");
       assert(foreign.querySelector(".job-cell-jobFieldOwner .job-cell-value").textContent === "bob" &&
-        !foreign.querySelector("button") && get("#jobs tr:first-child .job-details-trigger"), "foreign job controls");
+        !foreign.querySelector("button"), "foreign job controls");
       assert(get('[data-job-status="running"] strong').textContent === "1", "cluster counter");
       assert(new URLSearchParams(sessionStorage.getItem("ageui.filters")).get("jobs-scope") === "all", "scope preference");
       const name = foreign.querySelector(".job-name");
@@ -641,6 +655,16 @@ window.addEventListener("load", async () => {
         assert(get(".table-tooltip:not([hidden])")?.textContent.includes(name.textContent), "full job name tooltip");
         name.dispatchEvent(new PointerEvent("pointerleave"));
       }
+      get("#jobs-previous").click();
+      assert(activeInput.value === "15", "previous page");
+      get("#jobs-first").click();
+      assert(activeInput.value === "1" && get("#jobs-previous").disabled, "first page");
+      activeSize.value = "50";
+      activeSize.dispatchEvent(new Event("change"));
+      assert(activeInput.max === "7" && get("#jobs").rows.length === 50, "active page size");
+      activeInput.value = "5";
+      activeInput.form.requestSubmit();
+      assert(get("#jobs tr:first-child").textContent.includes("user199"), "jump to active page");
       const picker = get("#job-owner-filter");
       picker.open = true;
       const search = picker.querySelector('input[type="search"]');
@@ -664,9 +688,8 @@ window.addEventListener("load", async () => {
         picker.querySelector(".picker-count").textContent.includes("302"), "clear query and pin owners");
       picker.open = false;
       get("#reset-job-filters").click();
-      assert(get("#jobs").rows.length === 302, "reset owner");
+      assert(get("#jobs").rows.length === 50 && activeInput.value === "1" && activeInput.max === "7", "reset owner");
       get('#job-owner-filter input[value="bob"]').click();
-      const jobs = await import("/jobs.js");
       assert(jobs.allJobs.length === 1 && jobs.countOwnQueueJobs("batch.q") === 0, "private view leaked foreign rows");
       jobs.showOwnStatus("pending");
       assert(get("#job-owner-filter").hidden && get("#jobs").rows.length === 1 && own.getAttribute("aria-pressed") === "true" && !get("#jobs .job-cell-jobFieldOwner") &&
@@ -2601,11 +2624,11 @@ window.addEventListener("load", async () => {
     assertGridText("#history-rows");
     assert(get("#active-jobs-view").hidden, "active jobs remained visible");
     assert(getComputedStyle(get("#job-status-overview")).display === "none", "active status counters appeared in history");
-    assert((getComputedStyle(get(".history-pagination")).position === "fixed") === mobile, "incorrect pagination positioning");
+    assert((getComputedStyle(get("#job-history .history-pagination")).position === "fixed") === mobile, "incorrect pagination positioning");
     if (mobile) {
       const row = get("#history-rows tr");
       assert(row.scrollWidth <= row.clientWidth, "mobile history card overflows");
-      const pager = get(".history-pagination").getBoundingClientRect();
+      const pager = get("#job-history .history-pagination").getBoundingClientRect();
       assert(pager.height > 0 && Math.abs(pager.bottom - toolbar.getBoundingClientRect().top) <= 1,
         "history pagination was not above the mobile navigation");
     }
