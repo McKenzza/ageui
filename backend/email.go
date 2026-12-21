@@ -10,10 +10,15 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"mime"
+	"mime/multipart"
+	"mime/quotedprintable"
 	"net"
 	"net/http"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"os"
 	"strconv"
 	"strings"
@@ -154,11 +159,40 @@ func newMailer(c emailConfig) (*mailer, error) {
 	return m, nil
 }
 
-func (m *mailer) sendTest(ctx context.Context, to string) error {
-	return m.send(ctx, to, "AgeUI test message", "This test email was requested from your AgeUI profile.", rand.Text())
+func writeMailBody(out io.Writer, plain, rich string) error {
+	encode := func(w io.Writer, body string) error {
+		enc := quotedprintable.NewWriter(w)
+		if _, err := io.WriteString(enc, body+"\r\n"); err != nil {
+			return err
+		}
+		return enc.Close()
+	}
+	if rich == "" {
+		if _, err := io.WriteString(out, "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n"); err != nil {
+			return err
+		}
+		return encode(out, plain)
+	}
+	parts := multipart.NewWriter(out)
+	if _, err := fmt.Fprintf(out, "Content-Type: multipart/alternative; boundary=%q\r\n\r\n", parts.Boundary()); err != nil {
+		return err
+	}
+	for _, part := range []struct{ kind, body string }{{"text/plain", plain}, {"text/html", rich}} {
+		h := textproto.MIMEHeader{}
+		h.Set("Content-Type", part.kind+"; charset=UTF-8")
+		h.Set("Content-Transfer-Encoding", "quoted-printable")
+		w, err := parts.CreatePart(h)
+		if err != nil {
+			return err
+		}
+		if err = encode(w, part.body); err != nil {
+			return err
+		}
+	}
+	return parts.Close()
 }
 
-func (m *mailer) send(ctx context.Context, to, subject, body, id string) error {
+func (m *mailer) send(ctx context.Context, to, subject, body, rich, id string) error {
 	if !mailbox(to) || strings.ContainsAny(subject, "\r\n") || strings.ContainsAny(id, "\r\n<>@ ") {
 		return errors.New("invalid recipient")
 	}
@@ -209,8 +243,11 @@ func (m *mailer) send(ctx context.Context, to, subject, body, id string) error {
 		return err
 	}
 	from := (&mail.Address{Name: c.name, Address: c.from}).String()
-	_, err = fmt.Fprintf(out, "From: %s\r\nTo: %s\r\nDate: %s\r\nSubject: %s\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s\r\n", from, to, time.Now().Format(time.RFC1123Z), subject, id, c.from[strings.LastIndexByte(c.from, '@')+1:], body)
+	_, err = fmt.Fprintf(out, "From: %s\r\nTo: %s\r\nDate: %s\r\nSubject: %s\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\n", from, to, time.Now().Format(time.RFC1123Z), mime.BEncoding.Encode("UTF-8", subject), id, c.from[strings.LastIndexByte(c.from, '@')+1:])
 	if err != nil {
+		return err
+	}
+	if err = writeMailBody(out, body, rich); err != nil {
 		return err
 	}
 	if err = out.Close(); err != nil {
@@ -288,7 +325,8 @@ func (a *application) testEmail(w http.ResponseWriter, r *http.Request, owner, t
 		writeError(w, 503, "smtp_busy", "Сервис занят.")
 		return
 	}
-	if err = m.sendTest(r.Context(), e.Address); err != nil {
+	view := testMailView(r.Header.Get("Accept-Language"), a.clusterID, owner)
+	if err = m.send(r.Context(), e.Address, "AgeUI — "+view.Cards[0].Title, view.plain(), view.html(), rand.Text()); err != nil {
 		a.limits.securityLog(r).WarnContext(r.Context(), "smtp_test", "result", "failed")
 		writeError(w, 502, "smtp_failed", "Не удалось отправить письмо.")
 		return

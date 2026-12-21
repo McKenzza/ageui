@@ -603,6 +603,12 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#open-settings").hidden, "jobs did not finish loading");
+    if (location.search.endsWith("notification")) {
+      await waitFor(() => get("#job-details").open && get("#job-report").children.length, "email link did not open the completed job");
+      assert(!location.search.includes("job="), "job link retained");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (location.search.endsWith("layout")) {
       const open = () => {
         get("#open-settings").click();

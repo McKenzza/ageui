@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="{{.Language}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgeUI</title>
+<style>
+@media only screen and (max-width:480px) {
+  .outer {padding:10px 6px!important}
+  .pad {padding:18px 14px!important}
+  .item {font-size:13px!important}
+  .cta {display:block!important;text-align:center}
+}
+</style>
+</head>
+<body style="margin:0;background:#edf2f8;color:#182840;font-family:Arial,Helvetica,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#edf2f8">
+<tr><td class="outer" align="center" style="padding:30px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:620px;table-layout:fixed;text-align:left">
+<tr><td class="pad" style="background:#15233c;color:#ffffff;padding:21px 26px;border-radius:14px 14px 0 0">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td width="40">
+<table role="presentation" cellspacing="3" cellpadding="0" style="font-size:1px;line-height:7px">
+<tr><td width="7" bgcolor="#ffffff">&nbsp;</td><td width="7" bgcolor="#ffffff">&nbsp;</td><td width="7" bgcolor="#ffffff">&nbsp;</td></tr>
+<tr><td bgcolor="#ffffff">&nbsp;</td><td bgcolor="#55c8fa">&nbsp;</td><td bgcolor="#ffffff">&nbsp;</td></tr>
+</table>
+</td>
+<td style="font-size:23px;font-weight:bold;color:white">Age<span style="color:#67d4ff">UI</span></td>
+<td align="right" style="color:#d7e4f6;font-size:14px;overflow-wrap:anywhere;word-break:break-all">{{.Cluster}}</td>
+</tr></table></td></tr>
+{{range .Cards}}
+<tr><td class="pad" style="background:#fff;padding:24px 26px;border-top:4px solid {{.Color}};overflow-wrap:anywhere;word-break:break-word">
+<h2 style="margin:0;color:#15233c;font-size:21px;line-height:1.35">{{.Title}}</h2>
+{{if .Status}}<p style="font-weight:bold;font-size:15px;line-height:1.5;color:{{.Color}};margin:5px 0 0">{{.Status}}</p>{{end}}
+{{if .Codes}}<p style="color:#53647c;font:13px/1.5 monospace;margin:4px 0 0">{{.Codes}}</p>{{end}}
+{{if .Name}}<p style="font:15px/1.5 monospace;color:#243b58;margin:14px 0 0;word-break:break-all">{{.Name}}</p>{{end}}
+{{if .Progress}}
+<p style="margin:16px 0 6px;font-size:14px;font-weight:bold;color:#243b58">{{.Progress}}</p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#e3ebf5;border-radius:5px"><tr>
+{{if .SuccessWidth}}<td width="{{.SuccessWidth}}%" bgcolor="#119568" style="height:8px;line-height:8px;font-size:1px">&nbsp;</td>{{end}}
+{{if .ErrorWidth}}<td width="{{.ErrorWidth}}%" bgcolor="#d63148" style="height:8px;line-height:8px;font-size:1px">&nbsp;</td>{{end}}
+{{if .Pending}}<td style="font-size:1px;line-height:8px">&nbsp;</td>{{end}}
+</tr></table>
+{{end}}
+{{if .Fields}}
+<table width="100%" cellspacing="0" cellpadding="0" style="margin-top:16px;table-layout:fixed;border-collapse:collapse;font-size:14px;line-height:1.45" class="item">
+{{range .Fields}}<tr>
+<th scope="row" align="left" valign="top" width="42%" style="padding:8px 8px 8px 0;font-weight:normal;color:#52647c;border-top:1px solid #e8edf4">{{.Label}}</th>
+<td valign="top" style="padding:8px 0;font-weight:bold;color:#182840;border-top:1px solid #e8edf4;overflow-wrap:anywhere">{{.Value}}</td>
+</tr>{{end}}
+</table>{{end}}
+{{if .Note}}<p style="background:#f2f6fb;padding:14px;border-left:3px solid {{.Color}};font-size:14px;line-height:1.55;margin:16px 0 0">{{.Note}}</p>{{end}}
+{{if .Link}}<p style="margin:22px 0 0"><a class="cta" href="{{.Link}}" style="display:inline-block;background:#175ac4;border-radius:7px;color:white;font-size:14px;font-weight:bold;padding:13px 20px;text-decoration:none">{{.Action}} &#8594;</a></p>{{end}}
+</td></tr>
+{{end}}
+{{if .More}}<tr><td style="background:white;padding:0 24px 18px;font-size:14px">{{.More}}</td></tr>{{end}}
+<tr><td align="center" style="padding:16px;background:#f8fafd;border-top:1px solid #e0e7f0;color:#53647c;font-size:13px;line-height:1.5;border-radius:0 0 14px 14px;overflow-wrap:anywhere">{{.Owner}}{{if .Zone}} &nbsp;·&nbsp; {{.Zone}}{{end}}</td></tr>
+</table>
+</td></tr></table>
+</body></html>

@@ -66,7 +66,7 @@ func TestNotificationQueue(t *testing.T) {
 			for range 2 {
 				go func() {
 					d, err := s.claimDelivery(ctx, now)
-					if err == nil && (d.attempts != 1 || d.body != "Job #2: completed successfully") {
+					if err == nil && (d.attempts != 1 || !strings.Contains(d.body, "Job #2: completed successfully") || !strings.Contains(queuedHTML(d.viewData), "Job #2")) {
 						err = fmt.Errorf("wrong delivery %v", d)
 					}
 					claims <- err

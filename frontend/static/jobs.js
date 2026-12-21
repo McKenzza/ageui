@@ -1,5 +1,5 @@
 import { watchAuthStatus } from "./auth-status.js";
-import { loginPath } from "./job-share-link.js";
+import { localDestination, loginPath } from "./job-share-link.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { rememberView } from "./recent-views.js";
 import { mountFilterSets, selection } from "./filter-sets.js";
@@ -522,6 +522,33 @@ async function refreshAfterJobAction() {
   await (refreshJobs(true) ?? jobsRefreshInFlight);
 }
 
+async function openNotificationJob() {
+  const params = new URLSearchParams(localDestination(location.search));
+  if (!params.has("job")) return;
+  const id = Number(params.get("job"));
+  const submitted = Number(params.get("submitted"));
+  const url = new URL(location.href);
+  for (const key of ["job", "submitted", "completed"]) url.searchParams.delete(key);
+  history.replaceState(history.state, "", url);
+  const trigger = document.querySelector("#open-settings");
+  const active = allJobs.find(job => job.id === id && job.submitted_at === submitted);
+  if (active && !params.has("completed")) {
+    return showJobDetails(active, trigger, "/api/jobs/" + id);
+  }
+  try {
+    const response = await fetch("/api/search?scope=history&limit=20&q=" + id, { signal: AbortSignal.timeout(12000) });
+    if (!response.ok) throw new Error();
+    const page = await response.json();
+    const job = page.jobs.find(item => item.id === id && item.submission_time === submitted);
+    if (!job) throw new Error();
+    if (document.querySelector("dialog[open]")) return;
+    const query = new URLSearchParams({ submission_time: submitted, cursor: page.snapshot_cursor || "" });
+    await showJobDetails({ ...job, status: "historyLastRecord" }, trigger, "/api/jobs/history/" + id + "?" + query);
+  } catch {
+    showError("jobDetailsFailed");
+  }
+}
+
 async function loadJobs(manual) {
   clearTimeout(timer);
   refreshing = true;
@@ -549,6 +576,7 @@ async function loadJobs(manual) {
     allJobs = await response.json();
     const total = response.headers.get("X-AgeUI-Cluster-Active-Jobs");
     clusterActiveJobs = /^\d+$/.test(total) ? Number(total) : undefined;
+    const initialLoad = !jobsLoaded;
     jobsLoaded = true;
     const username = response.headers.get("X-AgeUI-Username");
     if (username) {
@@ -564,6 +592,7 @@ async function loadJobs(manual) {
     showError(stale ? "jobsStale" : "");
     document.querySelector("#jobs-screen").hidden = false;
     document.dispatchEvent(new Event("jobsupdated"));
+    if (initialLoad) void openNotificationJob();
     if (!queueCatalogLoaded) void loadQueueCatalog();
   } catch {
     showError("loadFailed");

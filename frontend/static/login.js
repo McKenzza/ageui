@@ -1,7 +1,7 @@
 import { watchAuthStatus } from "./auth-status.js";
 import { clearFilterState } from "./filter-state.js";
 import { t } from "./i18n.js";
-import { shareToken } from "./job-share-link.js";
+import { localDestination, shareToken } from "./job-share-link.js";
 
 const form = document.querySelector(".login-form");
 const message = document.querySelector(".login-error");
@@ -82,9 +82,7 @@ let provider = "SSO";
 
 function finishLogin(token, search) {
   clearFilterState();
-  const target = new URLSearchParams(search);
-  const object = ["queue", "node"].find(key => target.get(key));
-  const path = object ? "/?" + new URLSearchParams({ [object]: target.get(object) }) : "/";
+  const path = "/" + localDestination(search);
   location.replace(/^[A-Za-z0-9_-]{22}$/.test(token) ? "/s#" + token : path);
 }
 

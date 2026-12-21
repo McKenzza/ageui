@@ -149,7 +149,7 @@ func TestSMTP(t *testing.T) {
 				expect("DATA")
 				p.PrintfLine("354 send")
 				body, err := p.ReadDotBytes()
-				if err != nil || !strings.Contains(string(body), "To: alice@example.org\n") {
+				if err != nil || !strings.Contains(string(body), "To: alice@example.org\n") || !strings.Contains(string(body), "multipart/alternative") || !strings.Contains(string(body), "text/html") {
 					t.Error("message", err)
 				}
 				if mode == "notification" && (!strings.Contains(string(body), "Job #7: started") || strings.Contains(string(body), "Job #9")) {

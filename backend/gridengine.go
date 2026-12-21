@@ -65,6 +65,8 @@ func (g *gridEngine) output(ctx context.Context, cmd *exec.Cmd) ([]byte, error) 
 }
 
 type qstatJob struct {
+	Tasks          string  `xml:"tasks"`
+	TaskID         string  `xml:"JAT_task_number"`
 	Category       string  `xml:"state,attr"`
 	State          string  `xml:"state"`
 	ID             int     `xml:"JB_job_number"`
@@ -158,7 +160,10 @@ func parseGridEngineJobs(output []byte) (map[string][]job, error) {
 				return nil, fmt.Errorf("Grid Engine job XML is missing its owner or job number")
 			}
 			queue, node := splitQueueInstance(entry.Queue)
-			current := job{
+			if entry.Tasks == "" {
+				entry.Tasks = entry.TaskID
+			}
+			current := job{Tasks: entry.Tasks,
 				ID: entry.ID, Name: entry.Name, Status: jobStatus(entry.State, entry.Category),
 				Queue: queue, Node: node, Slots: entry.Slots,
 				StartTime: entry.StartTime, StartedAt: gridEngineStartTime(entry.StartTime), SubmissionTime: entry.SubmissionTime, SubmittedAt: shareSubmissionTime(entry.SubmissionTime),

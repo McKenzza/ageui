@@ -16,15 +16,19 @@ const notificationSchema = `CREATE TABLE IF NOT EXISTS ageui_notification_prefer
  preferences TEXT NOT NULL, updated BIGINT NOT NULL, PRIMARY KEY(cluster_id,owner))`
 
 type jobNotifications struct {
-	Started     bool `json:"started"`
-	Succeeded   bool `json:"succeeded"`
-	Failed      bool `json:"failed"`
-	ErrorState  bool `json:"errorState"`
-	WaitMinutes int  `json:"waitMinutes"`
-	RunMinutes  int  `json:"runMinutes"`
+	Language    string `json:"language,omitempty"`
+	Started     bool   `json:"started"`
+	Succeeded   bool   `json:"succeeded"`
+	Failed      bool   `json:"failed"`
+	ErrorState  bool   `json:"errorState"`
+	WaitMinutes int    `json:"waitMinutes"`
+	RunMinutes  int    `json:"runMinutes"`
 }
 
 func (n jobNotifications) valid() bool {
+	if n.Language != "" && n.Language != "en" && notificationTranslations[n.Language] == nil {
+		return false
+	}
 	return n.WaitMinutes >= 0 && n.WaitMinutes <= 525600 && n.RunMinutes >= 0 && n.RunMinutes <= 525600
 }
 
@@ -77,7 +81,7 @@ func (a *application) saveNotifications(w http.ResponseWriter, r *http.Request, 
 	defer cancel()
 	s := a.shares
 	var err error
-	if *n == (jobNotifications{}) {
+	if *n == (jobNotifications{Language: n.Language}) {
 		_, err = s.db.ExecContext(ctx, "DELETE FROM ageui_notification_preferences WHERE cluster_id=$1 AND owner=$2", s.cluster, owner)
 	} else {
 		var email emailAddress

@@ -4,41 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"log/slog"
 	"os"
-	"strings"
 	"time"
 )
 
-// Bound the message size even when thousands of array tasks finish together.
-type notificationBatch struct {
-	lines []string
-	count int
-}
-type jobMail map[string]*notificationBatch
-
-func (mail jobMail) add(owner string, id int64, event string) {
-	b := mail[owner]
-	if b == nil {
-		b = &notificationBatch{}
-		mail[owner] = b
-	}
-	b.count++
-	if b.count <= 50 {
-		b.lines = append(b.lines, fmt.Sprintf("Job #%d: %s", id, event))
-	}
-}
-
-func (b *notificationBatch) message() string {
-	body := strings.Join(b.lines, "\r\n")
-	if more := b.count - len(b.lines); more > 0 {
-		body += fmt.Sprintf("\r\n... and %d more events.", more)
-	}
-	return body
-}
-
 type notificationWatcher struct {
+	arrays      map[arrayKey]*arrayUpdate
 	since       int64
 	initialized bool
 	boundary    string
@@ -76,21 +48,37 @@ func (w *notificationWatcher) completions(ctx context.Context, path string, subs
 	if info.Size() == w.offset {
 		return nil
 	}
-	w.offset, err = readAccountingRecords(ctx, f, w.offset, info.Size(), func(line []byte, _ int64) {
-		j, user, ok := parseAccountingRecord(string(line))
+	// Bound per-poll array aggregation when catching up after downtime.
+	start := w.offset
+	end := min(info.Size(), start+(16<<20))
+	w.offset, err = readAccountingRecords(ctx, f, w.offset, end, func(line []byte, _ int64) {
+		lineText := string(line)
+		j, user, ok := parseAccountingRecord(lineText)
 		sub, found := subs[user]
-		if !ok || !found || j.Ended < max(w.since, sub.updated) {
+		if !ok || !found || (!sub.Succeeded && !sub.Failed) || j.Ended < max(w.since, sub.updated) {
 			return
 		}
-		if j.Failed != 0 || j.ExitStatus != 0 {
-			if sub.Failed {
-				mail.add(user, j.ID, fmt.Sprintf("failed (failed=%d, exit status=%d)", j.Failed, j.ExitStatus))
+		cols := extendedAccountingFields(lineText)
+		n := completedNotice(j, cols)
+		if task := accountingTask(cols); task != nil && *task > 0 {
+			if w.arrays == nil {
+				w.arrays = make(map[arrayKey]*arrayUpdate)
 			}
-		} else if sub.Succeeded {
-			mail.add(user, j.ID, "completed successfully")
+			key := arrayKey{user, j.key()}
+			if w.arrays[key] == nil {
+				w.arrays[key] = &arrayUpdate{}
+			}
+			w.arrays[key].record(*task, n, submittedRange(extendedAccountingValue(cols, 51)))
+			return
+		}
+		if (n.event == "failed" && sub.Failed) || (n.event != "failed" && sub.Succeeded) {
+			mail.add(user, n)
 		}
 	})
 	if err == nil {
+		if end < info.Size() && w.offset == start {
+			w.offset = end
+		}
 		w.boundary, err = archiveBoundary(f, w.offset)
 	}
 	return err
@@ -109,7 +97,17 @@ func (w *notificationWatcher) activeJobs(cache *jobCache, subs map[string]subscr
 			continue
 		}
 		current := make(map[int]jobNotifications)
-		for _, j := range jobs {
+		type sampleKey struct {
+			id     int
+			status string
+		}
+		samples := make(map[sampleKey]*job)
+		for i := range jobs {
+			j := &jobs[i]
+			key := sampleKey{j.ID, j.Status}
+			if old := samples[key]; old == nil || j.StartedAt < old.StartedAt {
+				samples[key] = j
+			}
 			state := current[j.ID]
 			state.Started = state.Started || j.Status == "running" || j.Status == "suspended"
 			state.ErrorState = state.ErrorState || j.Status == "error"
@@ -125,16 +123,20 @@ func (w *notificationWatcher) activeJobs(cache *jobCache, subs map[string]subscr
 			old := prev[id]
 			if prev != nil {
 				if sub.Started && state.Started && !old.Started {
-					mail.add(owner, int64(id), "started")
+					j := samples[sampleKey{id, "running"}]
+					if j == nil {
+						j = samples[sampleKey{id, "suspended"}]
+					}
+					mail.add(owner, activeNotice(*j, "started", 0))
 				}
 				if sub.ErrorState && state.ErrorState && !old.ErrorState {
-					mail.add(owner, int64(id), "entered error state (Eqw)")
+					mail.add(owner, activeNotice(*samples[sampleKey{id, "error"}], "entered error state (Eqw)", 0))
 				}
 				if state.WaitMinutes > 0 && old.WaitMinutes != state.WaitMinutes {
-					mail.add(owner, int64(id), fmt.Sprintf("waiting for at least %d minutes", state.WaitMinutes))
+					mail.add(owner, activeNotice(*samples[sampleKey{id, "pending"}], "waiting for at least", state.WaitMinutes))
 				}
 				if state.RunMinutes > 0 && old.RunMinutes != state.RunMinutes {
-					mail.add(owner, int64(id), fmt.Sprintf("running for at least %d minutes", state.RunMinutes))
+					mail.add(owner, activeNotice(*samples[sampleKey{id, "running"}], "running for at least", state.RunMinutes))
 				}
 			}
 			// A suspension or requeue is not a new job start.
@@ -183,23 +185,26 @@ func (a *application) pollNotifications(ctx context.Context, w *notificationWatc
 		for owner, b := range completed {
 			if active := mail[owner]; active != nil {
 				active.count += b.count
-				active.lines = append(active.lines, b.lines[:min(len(b.lines), 50-len(active.lines))]...)
+				active.events = append(active.events, b.events[:min(len(b.events), maxNotices-len(active.events))]...)
 			} else {
 				mail[owner] = b
 			}
 		}
 	}
-	if err = s.enqueue(ctx, subs, mail, a.accountingFile, checkpoint, now); err != nil {
+	if err = s.enqueue(ctx, subs, mail, a.accountingFile, checkpoint, now, a.origin); err != nil {
 		if ctx.Err() == nil {
 			slog.Warn("notification_enqueue_failed")
 		}
 		return
 	}
+	next.arrays = nil
 	*w = next
 }
 
 func (a *application) watchJobNotifications(ctx context.Context) {
 	w := notificationWatcher{since: time.Now().Unix()}
+	cleanup := time.NewTicker(time.Hour)
+	defer cleanup.Stop()
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -207,6 +212,10 @@ func (a *application) watchJobNotifications(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-cleanup.C:
+			if _, err := workerExec(ctx, a.shares.db, "DELETE FROM ageui_notification_arrays WHERE cluster_id=$1 AND updated<$2", a.shares.cluster, time.Now().AddDate(0, 0, -90).Unix()); err != nil && ctx.Err() == nil {
+				slog.Warn("notification_array_cleanup_failed")
+			}
 		case <-ticker.C:
 		}
 	}

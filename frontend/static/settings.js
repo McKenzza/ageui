@@ -344,6 +344,7 @@ if (profile?.email) {
     renderEmail();
     try {
       const response = await fetch("/api/profile/email/test", {
+        headers: { "Accept-Language": document.documentElement.lang },
         method: "POST", body: new URLSearchParams({ user: profile.user }),
         signal: AbortSignal.timeout(19000),
       });
@@ -383,7 +384,7 @@ if (profile?.email?.address) {
     const toggle = panel.elements.namedItem(name);
     const minutes = panel.querySelector(`[data-minutes="${name}"]`);
     const value = minutes ? (toggle.checked ? minutes.valueAsNumber : 0) : toggle.checked;
-    const next = { ...profile.notifications, [name]: value };
+    const next = { ...profile.notifications, language: document.documentElement.lang, [name]: value };
     panel.disabled = true;
     status.textContent = "";
     try {

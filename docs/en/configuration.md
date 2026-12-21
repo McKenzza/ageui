@@ -359,8 +359,22 @@ Select events under Email. All subscriptions are off by default. Changes save au
 
 - Active job snapshots detect starts, entry into the error state (Eqw), long waits and long runs. The first snapshot is a baseline. Short transitions between snapshots may be missed. Thresholds accept 1 to 525600 minutes.
 - New accounting lines determine completion. A nonzero failed or exit_status indicates failure. Historical imports do not trigger messages.
-- The backend checks available data every 5 seconds and immediately sends each user's events together in one English message with up to 50 entries and a count of the remainder. Active snapshots normally update every 30 seconds.
+- The backend checks available data every 5 seconds and immediately sends each user's events together in one message with up to 50 entries and a count of the remainder. Active snapshots normally update every 30 seconds.
 - The profile database stores the subscription and address. Delivery continues after logout. Signing in with a different or unavailable address removes the previous subscription. In HA only the leader sends messages. Profile test emails are sent separately without retries.
+
+### Email contents
+
+Test emails and notifications include both HTML and plain text in a single `multipart/alternative` message. The email client chooses the format. No external images or fonts are needed. Use **Send test email** in your profile to check the layout in your interface language. Messages queued before the upgrade retain their plain text format.
+
+The array progress bar shows successful tasks in green, failures in red and tasks without results in gray. See the [desktop](../screenshots/notification-array.png) and [mobile](../screenshots/notification-array-mobile.png) examples in Russian.
+
+The interface language is saved when subscriptions change. Existing subscriptions use English until edited. Timestamps use the profile time zone or UTC when unset. Set `AGEUI_ACCESS_URL` to the public AgeUI origin. Links open a job after sign-in and match both job ID and submission time. Completed job cards offer report generation.
+
+Messages include available job, queue, node and slot details. Completed jobs include runtime, CPU time, exit codes and peak virtual memory (`maxvmem`, distinct from RSS). Suggested causes for codes 137 and 139 require confirmation. Submission commands and environment variables are excluded.
+
+- With a recognized explicit numeric `qsub -t` range (e.g. `1-99:2`, up to one million tasks), AgeUI aggregates one result per task number from subscription onward and compares the count with the expected range. Progress is stored by cluster, owner, job ID and submission time. It expires after 90 days of inactivity. Changing the subscription resets aggregation.
+- Without a recognized range, the summary covers only the current accounting read. Disappearance from the active snapshot does not confirm array completion.
+- Summaries include success and failure counts, up to 30 failed task IDs, the span from earliest start to latest end, summed CPU when every task has a value and maximum `maxvmem`. Either completion subscription enables both counters. Only matching events trigger delivery.
 
 ### Notification queue
 

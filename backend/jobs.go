@@ -14,6 +14,7 @@ const (
 )
 
 type job struct {
+	Tasks          string  `json:"tasks,omitempty"`
 	ID             int     `json:"id"`
 	Name           string  `json:"name"`
 	Status         string  `json:"status"`

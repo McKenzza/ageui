@@ -22,7 +22,7 @@ func TestNotificationTransitions(t *testing.T) {
 			}
 			return
 		}
-		if len(mail) != 1 || mail["alice"] == nil || mail["alice"].count != 1 || !strings.Contains(mail["alice"].message(), want) {
+		if len(mail) != 1 || mail["alice"] == nil || mail["alice"].count != 1 || !strings.Contains(mail["alice"].render("", "", "", "", time.UTC), want) {
 			t.Fatalf("expected %s, got %v", want, mail)
 		}
 	}
@@ -64,13 +64,13 @@ func TestNotificationAccounting(t *testing.T) {
 		if len(mail) != 1 || mail["alice"] == nil {
 			t.Fatal("wrong owner")
 		}
-		return mail["alice"].message()
+		return mail["alice"].render("", "", "", "", time.UTC)
 	}
 	const line = "q:n:g:alice:task:42:a:0:1:2:120:0:0:12"
 	if poll(line+"\n") != "" || poll(strings.Replace(line, "alice", "bob", 1)+"\n"+strings.Replace(line, "120", "105", 1)+"\n"+line) != "" {
 		t.Fatal("old, foreign or incomplete record")
 	}
-	if got := poll("\n"); got != "Job #42: completed successfully" {
+	if got := poll("\n"); !strings.Contains(got, "Job #42: completed successfully") {
 		t.Fatal(got)
 	}
 	if poll("") != "" {
