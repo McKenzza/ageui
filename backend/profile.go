@@ -22,22 +22,23 @@ func profileLocation(name string) (*time.Location, error) {
 
 func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner, token string) {
 	profile := struct {
-		ProfileEmail  string                       `json:"profileEmail,omitempty"`
-		Notifications *jobNotifications            `json:"notifications,omitempty"`
-		Email         *emailAddress                `json:"email,omitempty"`
-		Method        string                       `json:"authMethod,omitempty"`
-		Provider      string                       `json:"authProvider,omitempty"`
-		LogoutMode    string                       `json:"logoutMode,omitempty"`
-		FilterSets    *map[string]filterCollection `json:"filterSets,omitempty"`
-		Cluster       string                       `json:"cluster"`
-		Favorites     *favorites                   `json:"favorites,omitempty"`
-		User          string                       `json:"user"`
-		Zone          string                       `json:"timezone"`
-		Layout        *profileLayout               `json:"layout,omitempty"`
-		StartTab      string                       `json:"startTab"`
-		Compact       bool                         `json:"compact"`
-		Persistent    bool                         `json:"persistent"`
-	}{StartTab: "last", Cluster: a.clusterID, User: owner, Persistent: a.shares != nil}
+		AllowClusterJobs bool                         `json:"allowClusterJobs,omitempty"`
+		ProfileEmail     string                       `json:"profileEmail,omitempty"`
+		Notifications    *jobNotifications            `json:"notifications,omitempty"`
+		Email            *emailAddress                `json:"email,omitempty"`
+		Method           string                       `json:"authMethod,omitempty"`
+		Provider         string                       `json:"authProvider,omitempty"`
+		LogoutMode       string                       `json:"logoutMode,omitempty"`
+		FilterSets       *map[string]filterCollection `json:"filterSets,omitempty"`
+		Cluster          string                       `json:"cluster"`
+		Favorites        *favorites                   `json:"favorites,omitempty"`
+		User             string                       `json:"user"`
+		Zone             string                       `json:"timezone"`
+		Layout           *profileLayout               `json:"layout,omitempty"`
+		StartTab         string                       `json:"startTab"`
+		Compact          bool                         `json:"compact"`
+		Persistent       bool                         `json:"persistent"`
+	}{AllowClusterJobs: a.allowClusterJobs, StartTab: "last", Cluster: a.clusterID, User: owner, Persistent: a.shares != nil}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 104<<10)
 		if r.ParseForm() != nil || r.PostForm.Get("user") != owner {

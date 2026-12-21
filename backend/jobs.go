@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 )
@@ -62,6 +63,39 @@ func (c *jobCache) forOwner(owner string) ([]job, bool, time.Time, int) {
 		jobs = []job{}
 	}
 	return jobs, c.stale, c.updatedAt, c.activeCount
+}
+
+type clusterJob struct {
+	job
+	Owner string `json:"owner"`
+}
+
+// Refreshes replace the entire immutable snapshot. Copy only its reference
+// under the lock so formatting a large response does not delay a refresh.
+func (c *jobCache) list(owner string, all bool) (any, bool, time.Time, int) {
+	if !all {
+		return c.forOwner(owner)
+	}
+	c.mu.RLock()
+	byOwner, stale, at, count := c.byOwner, c.stale, c.updatedAt, c.activeCount
+	c.mu.RUnlock()
+	owners := make([]string, 0, len(byOwner))
+	size := 0
+	for user, rows := range byOwner {
+		owners = append(owners, user)
+		size += len(rows)
+	}
+	slices.Sort(owners)
+	result := make([]clusterJob, 0, size)
+	for _, user := range owners {
+		for _, row := range byOwner[user] {
+			if user != owner {
+				row.UserHold = nil
+			}
+			result = append(result, clusterJob{row, user})
+		}
+	}
+	return result, stale, at, count
 }
 
 func (c *jobCache) queueStats() map[string]queueJobStats {

@@ -35,6 +35,10 @@ LDAP is the default. Choose `AGEUI_AUTH_MODE=oidc` or `both` for SSO. [Keycloak 
 | `SGE_CELL` | `--sge-cell` | No | `default` | Grid Engine cell name. When unset, `qstat` uses the `default` cell. |
 | `AGEUI_NODE_EXTRA_COMPLEXES` | `--node-extra-complexes` | No | `gpu,gpu_model,versionOS` | Comma-separated Grid Engine resource names. No extra resources are requested by default. An empty flag value clears the environment setting. |
 
+### Active job visibility
+
+Use `-jobs-visibility all` or `AGEUI_JOBS_VISIBILITY=all` to let signed-in users switch between **My jobs** and **All jobs**. The default is `own`. Other users’ rows are read-only. Job cards, actions and history remain personal.
+
 ### Login limits
 
 The table shows the defaults. All three limits must be positive integers. Counters are local to each backend process and reset on restart. The fixed one-minute windows start at the first admitted attempt per IP and first credential failure per username. Only the counter key ignores case and surrounding whitespace. LDAP connection failures do not count as invalid credentials. In-flight checks temporarily reserve username capacity. When a limit is reached, the backend immediately returns `429` with `Retry-After` in seconds. Existing sessions remain active.

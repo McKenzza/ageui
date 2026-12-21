@@ -98,7 +98,7 @@ window.fetch = async (input, options) => {
         }
         sessionStorage.setItem("profile-fixture", options.body.get("timezone"));
       }
-      return Response.json({ user: "alice", notifications: JSON.parse(sessionStorage.getItem("fixture-notifications")) || {}, profileEmail: "alice@example.org", email: fixtureZone ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
+      return Response.json({ user: "alice", allowClusterJobs: location.search.endsWith("job-scope"), notifications: JSON.parse(sessionStorage.getItem("fixture-notifications")) || {}, profileEmail: "alice@example.org", email: fixtureZone ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
     case "/api/events":
       if (location.search.endsWith("overview") && !searchParams.has("view")) {
         feedRequests++;
@@ -186,6 +186,12 @@ window.fetch = async (input, options) => {
       return Response.json({ events: entries, next_cursor: "older" });
     case "/api/jobs":
     case "/api/jobs/refresh":
+      if (searchParams.get("scope") === "all") {
+        return Response.json([
+          { id: 33, owner: "alice", name: "waiting job", status: "pending", slots: 4, user_hold: false },
+          { id: 52, owner: "bob", name: "cluster batch", status: "running", slots: 8, queue: "batch.q" },
+        ], { headers: { "X-AgeUI-Username": "alice" } });
+      }
       return Response.json([
         { id: 33, name: "waiting job", status: firstJobHeld ? "held" : "pending", slots: 4, user_hold: firstJobHeld },
         { id: 34, name: "unknown wait " + gridText, status: "pending", slots: 2, user_hold: false },
@@ -605,6 +611,27 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#open-settings").hidden, "jobs did not finish loading");
+    if (location.search.endsWith("job-scope")) {
+      const own = get('[data-job-scope="own"]');
+      const all = get('[data-job-scope="all"]');
+      assert(!get("#job-scope").hidden && own.getAttribute("aria-pressed") === "true", "own jobs default");
+      assert(get("#jobs-heading").textContent === get('[data-i18n="jobsTab"]').textContent, "jobs title");
+      all.click();
+      await waitFor(() => all.getAttribute("aria-pressed") === "true", "all jobs scope");
+      const foreign = get("#jobs tr:last-child");
+      assert(foreign.querySelector(".job-cell-jobFieldOwner .job-cell-value").textContent === "bob" &&
+        !foreign.querySelector("button") && get("#jobs tr:first-child .job-details-trigger"), "foreign job controls");
+      assert(get('[data-job-status="running"] strong').textContent === "1", "cluster counter");
+      assert(new URLSearchParams(sessionStorage.getItem("ageui.filters")).get("jobs-scope") === "all", "scope preference");
+      const jobs = await import("/jobs.js");
+      assert(jobs.allJobs.length === 1 && jobs.countOwnQueueJobs("batch.q") === 0, "private view leaked foreign rows");
+      jobs.showOwnStatus("pending");
+      assert(own.getAttribute("aria-pressed") === "true" && !get("#jobs .job-cell-jobFieldOwner") &&
+        !get("#jobs").textContent.includes("cluster batch"), "overview shortcut should return to own jobs");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
+    assert(get("#job-scope").hidden, "scope switch shown without permission");
     if (location.search.endsWith("notification")) {
       await waitFor(() => get("#job-details").open && get("#job-report").children.length, "email link did not open the completed job");
       assert(!location.search.includes("job="), "job link retained");

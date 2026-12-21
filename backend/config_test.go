@@ -154,3 +154,19 @@ func TestHAConfiguration(t *testing.T) {
 		t.Fatal("flag override", err)
 	}
 }
+
+func TestJobsVisibility(t *testing.T) {
+	for _, tc := range []struct{ env, flag, want string }{
+		{"", "", "own"}, {"all", "", "all"}, {"all", "own", "own"}, {"own", "all", "all"}, {"bad", "", ""},
+	} {
+		t.Setenv("AGEUI_JOBS_VISIBILITY", tc.env)
+		var args []string
+		if tc.flag != "" {
+			args = []string{"--jobs-visibility=" + tc.flag}
+		}
+		cfg, err := parseBackendConfig(flag.NewFlagSet("backend", flag.ContinueOnError), args)
+		if (tc.want == "") != (err != nil) || err == nil && cfg.jobsVisibility != tc.want {
+			t.Fatal(tc, cfg.jobsVisibility, err)
+		}
+	}
+}

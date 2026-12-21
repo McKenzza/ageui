@@ -29,9 +29,10 @@
       <section class="api-group" aria-labelledby="group-jobs">
         <h2 id="group-jobs">jobs <span>Active jobs</span></h2>
         <details class="operation" data-method="GET">
-          <summary><span class="verb">GET</span> <code>/api/jobs</code> <span class="description">List my jobs</span></summary>
+          <summary><span class="verb">GET</span> <code>/api/jobs</code> <span class="description">List active jobs</span></summary>
           <div class="operation-body">
             <p>Returns <code>200</code> and an array of the signed-in user's jobs. An empty list is <code>[]</code>. The <code>X-AgeUI-Cluster-Active-Jobs</code> header counts unique running and suspended job IDs with allocated slots across the cluster. If a refresh fails, the last available list is returned with <code>X-AgeUI-Jobs-Stale: true</code>.</p>
+            <p>GET and POST refresh default to <code>scope=own</code>. With <code>allowClusterJobs</code> enabled in the profile, use <code>?scope=all</code> to include all active jobs and their <code>owner</code>. Disabled access returns 403 and unknown scopes return 400.</p>
             <h3>Example job list</h3>
             <pre><code>[
   {

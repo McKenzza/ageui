@@ -43,6 +43,7 @@ func TestHistoryInBrowser(t *testing.T) {
 		name, path string
 		width      int
 	}{
+		{"scope", "/?test=job-scope", 1366}, {"scope mobile", "/?test=job-scope", 390},
 		{"notification", "/?test=notification&job=42&submitted=1700000000&completed=1", 1366},
 		{"500", "/", 500}, {"1366", "/", 1366}, {"filter reload", "/?test=filter-reload", 1366},
 		{"advanced", "/?test=advanced", 1366}, {"mobile advanced", "/?test=advanced", 390},

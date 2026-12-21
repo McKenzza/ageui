@@ -142,3 +142,37 @@ func TestFailedJobsRefreshKeepsSnapshotTime(t *testing.T) {
 		t.Fatalf("failed refresh changed snapshot: jobs=%v, stale=%t, time=%v", jobs, stale, gotTime)
 	}
 }
+
+func TestClusterJobsVisibility(t *testing.T) {
+	hold := true
+	a := &application{origin: localOrigin, jobs: &jobCache{byOwner: map[string][]job{"bob": {{ID: 9, Name: "foreign", UserHold: &hold}}, "alice": {{ID: 3, Name: "mine"}}}}}
+	a.sessions.start("token", "alice", time.Now().Add(time.Hour))
+	call := func(path string, auth bool, want int) string {
+		t.Helper()
+		r := httptest.NewRequest("GET", path, nil)
+		if auth {
+			r.AddCookie(&http.Cookie{Name: cookieName, Value: "token"})
+		}
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s got %d: %s", path, w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	call("/api/jobs?scope=all", true, 403)
+	call("/api/jobs?scope=invalid", true, 400)
+	a.allowClusterJobs = true
+	call("/api/jobs?scope=all", false, 401)
+	if !strings.Contains(call("/api/profile", true, 200), `"allowClusterJobs":true`) {
+		t.Fatal("missing permission")
+	}
+	var got []clusterJob
+	if err := json.Unmarshal([]byte(call("/api/jobs?scope=all", true, 200)), &got); err != nil || len(got) != 2 || got[0].Owner != "alice" || got[1].Owner != "bob" || got[1].UserHold != nil {
+		t.Fatal(got, err)
+	}
+	if strings.Contains(call("/api/jobs", true, 200), "foreign") {
+		t.Fatal("leaked into personal view")
+	}
+	call("/api/jobs/9", true, 404)
+}

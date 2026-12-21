@@ -778,6 +778,7 @@ export default {
   "signIn": "Войти",
   "signOut": "Выйти",
   "clusterActiveJobs": "Активные в кластере",
+  "clusterJobs": "Все задачи",
   "jobsHeading": "Мои задачи",
   "jobsIntro": "Статусы задач и их очереди.",
   "jobList": "Список задач",

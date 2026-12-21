@@ -32,38 +32,39 @@ const (
 )
 
 type application struct {
-	mailer          *mailer
-	providers       providerHealth
-	sso             *oidcLogin
-	clusterID       string
-	monitor         *backendMetrics
-	ha              *haCluster
-	limits          *apiLimits
-	logins          loginLimiter
-	authenticate    func(username, password string) (bool, string, error)
-	origin          string
-	secure          bool
-	sessions        sessionStore
-	sessionTTL      time.Duration
-	jobs            *jobCache
-	jobDetails      func(context.Context, int) ([]jobDetailField, error)
-	liveJobs        func(context.Context, string) (map[string][]job, error)
-	changeJob       func(context.Context, string, int) error
-	jobActions      sync.Map
-	queues          []string
-	queueCatalogOK  bool
-	queueUsage      queueUsageCache
-	queueHosts      queueHostCache
-	nodes           []string
-	nodeStatus      nodeStatusCache
-	accounting      accountingIndex
-	historyArchive  *historyArchive
-	accountingFile  string
-	accountingBytes int64
-	metricsEnabled  bool
-	metrics         *metricsStore
-	shares          *jobShareStore
-	events          eventFeed
+	allowClusterJobs bool
+	mailer           *mailer
+	providers        providerHealth
+	sso              *oidcLogin
+	clusterID        string
+	monitor          *backendMetrics
+	ha               *haCluster
+	limits           *apiLimits
+	logins           loginLimiter
+	authenticate     func(username, password string) (bool, string, error)
+	origin           string
+	secure           bool
+	sessions         sessionStore
+	sessionTTL       time.Duration
+	jobs             *jobCache
+	jobDetails       func(context.Context, int) ([]jobDetailField, error)
+	liveJobs         func(context.Context, string) (map[string][]job, error)
+	changeJob        func(context.Context, string, int) error
+	jobActions       sync.Map
+	queues           []string
+	queueCatalogOK   bool
+	queueUsage       queueUsageCache
+	queueHosts       queueHostCache
+	nodes            []string
+	nodeStatus       nodeStatusCache
+	accounting       accountingIndex
+	historyArchive   *historyArchive
+	accountingFile   string
+	accountingBytes  int64
+	metricsEnabled   bool
+	metrics          *metricsStore
+	shares           *jobShareStore
+	events           eventFeed
 
 	nodeExtraComplexes []string
 }
@@ -301,6 +302,15 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, a.nodes)
 			return
 		}
+		scope := r.URL.Query().Get("scope")
+		if scope != "" && scope != "own" && scope != "all" {
+			writeError(w, 400, "invalid_scope", "Неизвестная область просмотра задач.")
+			return
+		}
+		if scope == "all" && !a.allowClusterJobs {
+			writeError(w, 403, "forbidden", "Общий список задач недоступен.")
+			return
+		}
 		if manualRefresh {
 			if !a.jobs.waitForRefresh(r.Context()) {
 				return
@@ -309,7 +319,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		jobs, stale, updatedAt, activeCount := a.jobs.forOwner(owner)
+		jobs, stale, updatedAt, activeCount := a.jobs.list(owner, scope == "all")
 		w.Header().Set("X-AgeUI-Username", url.PathEscape(owner))
 		w.Header().Set("X-AgeUI-Build", buildID)
 		w.Header().Set("X-AgeUI-Cluster", url.PathEscape(a.clusterID))
@@ -537,7 +547,7 @@ func main() {
 		cache.lastRefresh = time.Time{}
 		cache.stale = true
 	}
-	app := &application{mailer: mailer, clusterID: cfg.metrics.clusterID, limits: newAPILimits(cfg.api, cfg.login.proxies),
+	app := &application{allowClusterJobs: cfg.jobsVisibility == "all", mailer: mailer, clusterID: cfg.metrics.clusterID, limits: newAPILimits(cfg.api, cfg.login.proxies),
 		logins: loginLimiter{config: cfg.login}, authenticate: authenticate, sso: sso, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails,
 		liveJobs: engine.jobsFor, changeJob: engine.changeJob, queues: queues, queueCatalogOK: queueCatalogOK, nodes: nodes,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL, nodeExtraComplexes: cfg.nodeExtraComplexes}

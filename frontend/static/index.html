@@ -173,7 +173,7 @@
     </section>
     <section id="my-jobs-view" class="cluster-view" aria-labelledby="jobs-heading">
       <div class="cluster-intro">
-        <h1 id="jobs-heading" data-i18n="jobsHeading">My jobs</h1>
+        <h1 id="jobs-heading" data-i18n="jobsTab">Jobs</h1>
         <p class="intro" data-i18n="jobsIntro">Job status and queue information.</p>
         <div id="job-status-overview" class="status-filters" role="group" data-i18n-aria="status" aria-label="Status" hidden>
           <button type="button" data-job-status="running" aria-pressed="false">
@@ -213,6 +213,10 @@
         <nav class="job-view-tabs" aria-label="Job views" data-i18n-aria="jobViews">
           <button id="show-active-jobs" type="button" aria-controls="active-jobs-view" aria-pressed="true" data-i18n="activeJobs">Active</button>
           <button id="show-job-history" type="button" aria-controls="job-history" aria-pressed="false" data-i18n="historyTitle">History</button>
+          <div id="job-scope" role="group" data-i18n-aria="jobList" aria-label="Job list" hidden>
+            <button type="button" data-job-scope="own" aria-controls="active-jobs-view" aria-pressed="true" data-i18n="jobsHeading">My jobs</button>
+            <button type="button" data-job-scope="all" aria-controls="active-jobs-view" aria-pressed="false" data-i18n="clusterJobs">All jobs</button>
+          </div>
         </nav>
         <div id="active-jobs-view">
           <p id="request-error" class="login-error" role="alert"></p>
@@ -268,7 +272,7 @@
             </div>
             <div class="table-wrap" tabindex="0" role="region" aria-label="Jobs table" data-i18n-aria="jobsTable">
               <table class="jobs-table" role="table">
-                <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" data-i18n="jobID">ID</th><th scope="col" role="columnheader" data-i18n="jobName">Job name</th><th scope="col" role="columnheader" data-i18n="status">Status</th><th scope="col" role="columnheader" data-i18n="queue">Queue</th><th scope="col" role="columnheader" data-i18n="node">Compute node</th><th scope="col" role="columnheader" data-i18n="slots">Slots</th><th scope="col" role="columnheader" data-i18n="historyRuntime">Run time</th><th class="job-actions-column" scope="col" role="columnheader" data-i18n="jobActions">Actions</th></tr></thead>
+                <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" data-i18n="jobID">ID</th><th scope="col" role="columnheader" data-i18n="jobName">Job name</th><th id="job-owner-column" scope="col" role="columnheader" data-i18n="jobFieldOwner" hidden>Owner</th><th scope="col" role="columnheader" data-i18n="status">Status</th><th scope="col" role="columnheader" data-i18n="queue">Queue</th><th scope="col" role="columnheader" data-i18n="node">Compute node</th><th scope="col" role="columnheader" data-i18n="slots">Slots</th><th scope="col" role="columnheader" data-i18n="historyRuntime">Run time</th><th class="job-actions-column" scope="col" role="columnheader" data-i18n="jobActions">Actions</th></tr></thead>
                 <tbody id="jobs" role="rowgroup"></tbody>
               </table>
             </div>

@@ -15,14 +15,38 @@ import { formatJobTimestamp } from "./job-timestamp.js";
 import { jobDetailLabel } from "./job-detail-help.js";
 import { renderWaitingReasons } from "./job-waiting.js";
 import { refreshInterval } from "./settings.js";
-import { clearFilterState, readSelection, saveSelection } from "./filter-state.js";
+import { clearFilterState, readFilter, saveFilter, readSelection, saveSelection } from "./filter-state.js";
 import { bindFilterReset, bindFilterSearch, createFilterPicker } from "./filter-picker.js";
 import { createJobActions } from "./job-actions.js";
 import { clearShareLinks, setShareTarget } from "./job-share-controls.js";
 
 watchAuthStatus({ timeZone });
 
+// Overview, queue shortcuts, notifications and search always use the owner's jobs.
 export let allJobs = [];
+let clusterRows;
+const scopeControl = document.querySelector("#job-scope");
+const scopeButtons = scopeControl.querySelectorAll("button");
+scopeControl.hidden = !profile?.allowClusterJobs;
+let requestCluster = !scopeControl.hidden && readFilter("jobs-scope") === "all";
+
+function useOwnJobs() {
+  requestCluster = false;
+  clusterRows = undefined;
+  saveFilter("jobs-scope", "");
+}
+
+for (const button of scopeButtons) {
+  button.addEventListener("click", () => {
+    if (button.dataset.jobScope === "own") {
+      useOwnJobs();
+      render();
+    } else if (!requestCluster && !scopeControl.hidden) {
+      requestCluster = true;
+      void refreshJobs();
+    }
+  });
+}
 export let clusterActiveJobs;
 let configuredQueues = [];
 let queueCatalogLoaded = false;
@@ -282,7 +306,9 @@ function jobRow(job) {
   }
 
   jobCell(row, "jobID", String(job.id));
-  jobCell(row, "jobName", jobDetailsButton(row, job, `/api/jobs/${encodeURIComponent(job.id)}`));
+  const own = !clusterRows || job.owner === currentUser.textContent;
+  jobCell(row, "jobName", own ? jobDetailsButton(row, job, `/api/jobs/${encodeURIComponent(job.id)}`) : job.name || String(job.id));
+  if (clusterRows) jobCell(row, "jobFieldOwner", job.owner);
   jobCell(row, "status", badges);
   jobCell(row, "queue", job.queue ?? "—");
   jobCell(row, "node", shortNode(job.node) || "—");
@@ -291,18 +317,23 @@ function jobRow(job) {
   if (job.started_at) duration.dataset.startedAt = job.started_at;
   updateJobDuration(duration, Date.now() / 1000);
   jobCell(row, "historyRuntime", duration);
-  jobCell(row, "jobActions", jobActions(job));
+  jobCell(row, "jobActions", own ? jobActions(job) : "");
   return row;
 }
 
 function render() {
-  queueFilter.update([...configuredQueues, ...allJobs.map(job => job.queue)]);
-  nodeFilter.update(allJobs.map(job => shortNode(job.node)));
+  const visibleJobs = clusterRows ?? allJobs;
+  document.querySelector("#job-owner-column").hidden = !clusterRows;
+  for (const button of scopeButtons) {
+    button.setAttribute("aria-pressed", String(button.dataset.jobScope === (clusterRows ? "all" : "own")));
+  }
+  queueFilter.update([...configuredQueues, ...visibleJobs.map(job => job.queue)]);
+  nodeFilter.update(visibleJobs.map(job => shortNode(job.node)));
   const language = document.documentElement.lang;
-  slotsFilter.update(allJobs.map(job => String(job.slots)));
+  slotsFilter.update(visibleJobs.map(job => String(job.slots)));
 
   const jobQuery = jobSearch.value.trim().toLowerCase();
-  const matching = allJobs.filter(job =>
+  const matching = visibleJobs.filter(job =>
     (!queueFilter.selected.size || queueFilter.selected.has(job.queue)) &&
     (!nodeFilter.selected.size || nodeFilter.selected.has(shortNode(job.node))) &&
     (!jobQuery || String(job.id).includes(jobQuery) || job.name?.toLowerCase().includes(jobQuery)) &&
@@ -324,8 +355,10 @@ function render() {
     !selectedStatuses.size || selectedStatuses.has(job.status)
   );
   dismissTooltipWithin(body);
-  body.replaceChildren(...jobs.map(jobRow));
-  count.value = t("count", { shown: jobs.length, total: allJobs.length });
+  const fragment = document.createDocumentFragment();
+  for (const job of jobs) fragment.append(jobRow(job));
+  body.replaceChildren(fragment);
+  count.value = t("count", { shown: jobs.length, total: visibleJobs.length });
   empty.hidden = jobs.length > 0;
 }
 
@@ -343,6 +376,7 @@ function clearJobFilters() {
 }
 
 export function showOwnStatus(status) {
+  useOwnJobs();
   clearJobFilters();
   queueFilter.reset();
   selectedStatuses.add(status);
@@ -354,6 +388,7 @@ export function showOwnStatus(status) {
 }
 
 export function showOwnQueueJobs(name) {
+  useOwnJobs();
   clearJobFilters();
   queueFilter.selected.clear();
   queueFilter.selected.add(name);
@@ -552,16 +587,26 @@ async function openNotificationJob() {
 async function loadJobs(manual) {
   clearTimeout(timer);
   refreshing = true;
+  let clusterRequest = requestCluster;
+  scopeButtons[1].disabled = true;
   updateRefreshButton();
   renderRefreshStatus();
   try {
-    const response = await fetch(manual ? "/api/jobs/refresh" : "/api/jobs", {
+    const path = manual ? "/api/jobs/refresh" : "/api/jobs";
+    let response = await fetch(path + (clusterRequest ? "?scope=all" : ""), {
       method: manual ? "POST" : "GET",
       signal: AbortSignal.timeout(manual ? 18000 : 15000),
     });
+    if (clusterRequest && response.status === 403) {
+      useOwnJobs();
+      scopeControl.hidden = true;
+      clusterRequest = false;
+      render();
+      response = await fetch("/api/jobs", { signal: AbortSignal.timeout(15000) });
+    }
     if (response.status === 401) {
       clearShareLinks();
-    signedOut = true;
+      signedOut = true;
       location.replace(loginPath());
       return;
     }
@@ -573,7 +618,7 @@ async function loadJobs(manual) {
       }
       throw new Error("Cannot load jobs");
     }
-    allJobs = await response.json();
+    const rows = await response.json();
     const total = response.headers.get("X-AgeUI-Cluster-Active-Jobs");
     clusterActiveJobs = /^\d+$/.test(total) ? Number(total) : undefined;
     const initialLoad = !jobsLoaded;
@@ -582,6 +627,11 @@ async function loadJobs(manual) {
     if (username) {
       currentUser.textContent = decodeURIComponent(username);
       document.querySelector("#open-settings").hidden = false;
+    }
+    allJobs = clusterRequest ? rows.filter(job => job.owner === currentUser.textContent) : rows;
+    if (clusterRequest && requestCluster) {
+      clusterRows = rows;
+      saveFilter("jobs-scope", "all");
     }
     buildLabel.dataset.cluster = decodeURIComponent(response.headers.get("X-AgeUI-Cluster") ?? "");
     buildLabel.textContent = response.headers.get("X-AgeUI-Build") ?? "—";
@@ -595,10 +645,12 @@ async function loadJobs(manual) {
     if (initialLoad) void openNotificationJob();
     if (!queueCatalogLoaded) void loadQueueCatalog();
   } catch {
+    if (!clusterRows) requestCluster = false;
     showError("loadFailed");
     document.dispatchEvent(new Event("jobsupdated"));
   } finally {
     refreshing = false;
+    scopeButtons[1].disabled = false;
     updateRefreshButton();
     resetRefreshInterval();
   }

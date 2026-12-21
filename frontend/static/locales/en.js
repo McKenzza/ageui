@@ -778,6 +778,7 @@ export default {
   "signIn": "Sign in",
   "signOut": "Sign out",
   "clusterActiveJobs": "Active in the cluster",
+  "clusterJobs": "All jobs",
   "jobsHeading": "My jobs",
   "jobsIntro": "Job status and queue information.",
   "jobList": "Job list",
