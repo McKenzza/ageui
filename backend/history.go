@@ -21,7 +21,7 @@ const (
 	defaultHistoryBytes    = 32 << 20
 	maxHistoryBytes        = 512 << 20
 	initialHistoryBytes    = 1 << 30
-	maxHistoryCursorLength = 224
+	maxHistoryCursorLength = 512
 	historyBlockSize       = 128 << 10
 	maxAccountingRecord    = 1 << 20
 )
@@ -32,6 +32,7 @@ var (
 )
 
 type historyJob struct {
+	Owner          string   `json:"owner,omitempty"`
 	ID             int64    `json:"id"`
 	Name           string   `json:"name"`
 	Queue          string   `json:"queue"`
@@ -46,6 +47,7 @@ type historyJob struct {
 }
 
 type historyPage struct {
+	DetailsCursor    string         `json:"details_cursor,omitempty"`
 	Jobs             []historyJob   `json:"jobs"`
 	BlockBytes       int64          `json:"block_bytes"`
 	PageCursor       string         `json:"page_cursor"`
@@ -146,6 +148,8 @@ func (idx *accountingIndex) historySnapshot(cursor string, records []accountingR
 }
 
 type historyFilters struct {
+	cluster                    bool
+	owner                      string
 	countOnly                  bool
 	global                     bool
 	search                     string
@@ -228,10 +232,32 @@ func historyMonthStart(now time.Time) int64 {
 	return now.AddDate(0, -1, min(0, lastDay-now.Day())).Unix()
 }
 
+func (idx *accountingIndex) listRecords(owner string, cluster bool) []accountingRecord {
+	if !cluster {
+		return idx.recordsForOwner(owner)
+	}
+	size := 0
+	for name := range idx.owners {
+		size += len(idx.recordsForOwner(name))
+	}
+	records := make([]accountingRecord, 0, size)
+	for name := range idx.owners {
+		for _, record := range idx.recordsForOwner(name) {
+			record.owner = &name
+			records = append(records, record)
+		}
+	}
+	sort.Slice(records, func(i, j int) bool { return records[i].offset < records[j].offset })
+	return records
+}
+
 func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string, limit int, byteLimit int64, filters historyFilters, older bool, cutoff int64, pageNumber int) (historyPage, error) {
 	page := historyPage{Jobs: make([]historyJob, 0, limit), BlockBytes: byteLimit}
 	err := idx.readSnapshot(ctx, path, byteLimit, cursor, func(file io.ReaderAt) error {
-		records := idx.recordsForOwner(owner)
+		var records []accountingRecord
+		if cursor != "" || cutoff == 0 {
+			records = idx.listRecords(owner, filters.cluster)
+		}
 		snapshot, err := idx.historySnapshot(cursor, records)
 		if err != nil {
 			return err
@@ -241,7 +267,7 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 			if err := idx.extend(ctx, file, floor); err != nil {
 				return err
 			}
-			records = idx.recordsForOwner(owner)
+			records = idx.listRecords(owner, filters.cluster)
 			snapshot.window, snapshot.cutoff = snapshot.end, cutoff
 			start := sort.Search(len(records), func(i int) bool { return records[i].offset >= floor })
 			for _, record := range records[start:] {
@@ -257,7 +283,7 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 			if err := idx.extend(ctx, file, snapshot.window); err != nil {
 				return err
 			}
-			records = idx.recordsForOwner(owner)
+			records = idx.listRecords(owner, filters.cluster)
 			snapshot.first = firstHistoryOffset(records, snapshot.window, snapshot.end)
 			snapshot.expanded = true
 		}
@@ -267,8 +293,18 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 		start, startOlder := snapshot.before, snapshot.beforeOlder
 		page.Truncated = snapshot.window > 0
 		page.SnapshotCursor = snapshot.cursor(snapshot.end, false)
+		if filters.cluster && !filters.countOnly {
+			// A personal detail request validates the first offset against the caller's records.
+			personal := snapshot
+			personal.first = firstHistoryOffset(idx.recordsForOwner(owner), snapshot.window, snapshot.end)
+			page.DetailsCursor = personal.cursor(snapshot.end, false)
+		}
 		upper := sort.Search(len(records), func(i int) bool { return records[i].offset >= snapshot.end })
-		seen := make(map[historyJobKey]struct{})
+		type ownedKey struct {
+			owner *string
+			key   historyJobKey
+		}
+		seen := make(map[ownedKey]struct{})
 		hasTextOrResultFilter := filters.search != "" || filters.query != "" || filters.queue != "" || filters.node != "" || filters.result != ""
 		var matching int
 		last, lastOlder := snapshot.before, snapshot.beforeOlder
@@ -287,10 +323,18 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 				if isOlder != olderGroup {
 					continue
 				}
-				if _, exists := seen[record.key]; exists {
+				rowOwner := owner
+				if filters.cluster {
+					rowOwner = *record.owner
+					if filters.owner != "" && !strings.Contains(strings.ToLower(rowOwner), filters.owner) {
+						continue
+					}
+				}
+				key := ownedKey{record.owner, record.key}
+				if _, exists := seen[key]; exists {
 					continue
 				}
-				seen[record.key] = struct{}{}
+				seen[key] = struct{}{}
 				if isOlder && !snapshot.expanded {
 					page.Truncated = true
 					continue
@@ -305,7 +349,7 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 				var job historyJob
 				needsRow := !filters.countOnly && !before && len(page.Jobs) < limit
 				if needsRow || hasTextOrResultFilter {
-					line, job, err = readIndexedJob(file, record, owner)
+					line, job, err = readIndexedJob(file, record, rowOwner)
 					if err != nil {
 						return err
 					}
@@ -333,6 +377,9 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 					continue
 				}
 				columns := strings.SplitN(line, ":", 37)
+				if filters.cluster {
+					job.Owner = rowOwner
+				}
 				job.TaskNumber = accountingTask(columns)
 				job.RuntimeSeconds = accountingRuntime(columns, job)
 				page.Jobs = append(page.Jobs, job)
@@ -372,7 +419,24 @@ func logHistoryFailure(ctx context.Context, operation string, err error) {
 	logging.RequestLogger(ctx).WarnContext(ctx, "accounting_read_failed", "operation", operation, "reason", reason)
 }
 
+func (a *application) clusterJobScope(w http.ResponseWriter, r *http.Request) (bool, bool) {
+	scope := r.URL.Query().Get("scope")
+	if scope != "" && scope != "own" && scope != "all" {
+		writeError(w, 400, "invalid_scope", "Неизвестная область просмотра задач.")
+		return false, false
+	}
+	if scope == "all" && !a.allowClusterJobs {
+		writeError(w, 403, "forbidden", "Общий список задач недоступен.")
+		return false, false
+	}
+	return scope == "all", true
+}
+
 func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, token, owner string) {
+	all, ok := a.clusterJobScope(w, r)
+	if !ok {
+		return
+	}
 	query := r.URL.Query()
 	limit := 20
 	if query.Has("limit") {
@@ -393,7 +457,11 @@ func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, to
 		return
 	}
 	filters, err := parseHistoryFilters(query)
-	if err != nil {
+	filters.cluster = all
+	if all {
+		filters.owner = strings.ToLower(strings.TrimSpace(query.Get("owner")))
+	}
+	if err != nil || len(filters.owner) > 256 || strings.ContainsRune(filters.owner, 0) {
 		writeError(w, http.StatusBadRequest, "invalid_history_filters", "Проверьте значения фильтров истории.")
 		return
 	}

@@ -25,12 +25,13 @@ import (
 const archiveBatchBytes = 4 << 20
 
 type historyArchive struct {
-	monitor      *backendMetrics
-	db           *sql.DB
-	dir, cluster string
-	postgres     bool
-	mu           sync.RWMutex
-	status       archiveStatus
+	needsClusterIndex bool // Only the archive worker builds the optional index.
+	monitor           *backendMetrics
+	db                *sql.DB
+	dir, cluster      string
+	postgres          bool
+	mu                sync.RWMutex
+	status            archiveStatus
 }
 
 type archiveStatus struct {
@@ -489,6 +490,14 @@ func (a *historyArchive) importAccounting(ctx context.Context, source string) (r
 				a.monitor.archive.errors.Inc()
 			}
 		}()
+	}
+	// Existing archives can be large. Keep index creation off the startup path.
+	if a.needsClusterIndex {
+		if _, err := a.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS ageui_history_cluster_ended
+          ON ageui_history_job(cluster,ended DESC,job_id DESC,submitted DESC,owner_name DESC)`); err != nil {
+			return err
+		}
+		a.needsClusterIndex = false
 	}
 	id, err := a.archiveID()
 	if err != nil {

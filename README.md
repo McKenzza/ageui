@@ -4,7 +4,7 @@
 
 A web interface for Grid Engine users with OpenLDAP and [OpenID Connect sign-in](docs/en/oidc.md).
 
-- **Jobs** shows the signed-in user's active jobs and completed job history with search, filters, and execution details. Enable `-jobs-visibility all` on the backend to also list active jobs from other users.
+- **Jobs** shows the signed-in user's active jobs and completed job history with search, filters, and execution details. Enable `-jobs-visibility all` on the backend to also list active and completed jobs from other users.
 - **Queues** shows used and configured slots, as well as slot utilization, for each cluster queue.
 - **Nodes** lists the execution hosts configured in Grid Engine.
 - **Reports** shows jobs, execution records, run hours and CPU hours by period and queue. With history archiving enabled, select **Generate report** in History or open **Reports**. **Download PDF** opens the template and section picker.

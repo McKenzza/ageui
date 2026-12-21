@@ -88,6 +88,9 @@ func (a *application) openStores(ctx context.Context, cfg backendConfig) error {
 		slog.Error("history_archive_open_failed", "error", err)
 		return err
 	}
+	if a.historyArchive != nil {
+		a.historyArchive.needsClusterIndex = a.allowClusterJobs
+	}
 	a.metricsEnabled = cfg.metrics.driver != "none"
 	a.metrics, err = openMetrics(cfg.metrics)
 	if err != nil {

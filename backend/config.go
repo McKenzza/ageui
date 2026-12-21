@@ -83,7 +83,7 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	var cfg backendConfig
 	cfg.oidc.register(flags)
 	cfg.email.register(flags)
-	flags.StringVar(&cfg.jobsVisibility, "jobs-visibility", cmp.Or(os.Getenv("AGEUI_JOBS_VISIBILITY"), "own"), "Visible active jobs: own or all")
+	flags.StringVar(&cfg.jobsVisibility, "jobs-visibility", cmp.Or(os.Getenv("AGEUI_JOBS_VISIBILITY"), "own"), "Visible active and completed jobs: own or all")
 	cfg.prometheus.Register(flags, "127.0.0.1:9091")
 	flags.StringVar(&cfg.ldapURI, "ldap-uri", os.Getenv("AGEUI_LDAP_URI"), "LDAP server URL")
 	flags.StringVar(&cfg.ldapUserDN, "ldap-user-dn", os.Getenv("AGEUI_LDAP_USER_DN"), "LDAP DN template containing {username}")

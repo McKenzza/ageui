@@ -217,6 +217,10 @@
             <button type="button" data-job-scope="own" aria-controls="active-jobs-view" aria-pressed="true" data-i18n="jobsHeading">My jobs</button>
             <button type="button" data-job-scope="all" aria-controls="active-jobs-view" aria-pressed="false" data-i18n="clusterJobs">All jobs</button>
           </div>
+          <div id="history-scope" role="group" data-i18n-aria="historyTitle" aria-label="Job list" hidden>
+            <button type="button" data-history-scope="own" aria-controls="job-history" aria-pressed="true" data-i18n="jobsHeading">My jobs</button>
+            <button type="button" data-history-scope="all" aria-controls="job-history" aria-pressed="false" data-i18n="clusterJobs">All jobs</button>
+          </div>
         </nav>
         <div id="active-jobs-view">
           <p id="request-error" class="login-error" role="alert"></p>
@@ -292,6 +296,7 @@
         <section id="job-history" class="panel" aria-labelledby="show-job-history" hidden>
           <form id="history-filters" class="history-filters mobile-filter-grid" role="search" data-i18n-aria="historyFilters" aria-label="History filters">
             <label class="mobile-filter-wide"><span data-i18n="historySearch">Job ID or name</span><input type="search" name="q" maxlength="64"></label>
+            <label id="history-owner-filter" hidden><span data-i18n="jobFieldOwner">Owner</span><input type="search" name="owner" maxlength="64" disabled></label>
             <label><span data-i18n="queue">Queue</span><input type="search" name="queue" maxlength="64"></label>
             <label><span data-i18n="node">Compute node</span><input type="search" name="node" maxlength="64"></label>
             <label class="mobile-filter-wide"><span data-i18n="historyResult">Record result</span>
@@ -318,6 +323,7 @@
               <thead role="rowgroup"><tr role="row">
                 <th scope="col" role="columnheader" data-i18n="jobID">ID</th>
                 <th scope="col" role="columnheader" data-i18n="jobName">Job name</th>
+                <th id="history-owner-column" scope="col" role="columnheader" data-i18n="jobFieldOwner" hidden>Owner</th>
                 <th scope="col" role="columnheader" data-i18n="queue">Queue</th>
                 <th scope="col" role="columnheader" data-i18n="node">Compute node</th>
                 <th scope="col" role="columnheader" data-i18n="historyLastRecord">Latest record</th>

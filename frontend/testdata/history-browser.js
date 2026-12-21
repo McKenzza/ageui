@@ -454,6 +454,12 @@ window.fetch = async (input, options) => {
     }
     case "/api/jobs/history": {
       historyRequests.push(searchParams);
+      if (searchParams.get("scope") === "all") {
+        const owner = searchParams.get("owner")?.toLowerCase() || "";
+        const jobs = ["alice", "bob"].filter(name => name.includes(owner))
+          .map(name => ({ ...job, owner: name, name: name + " task" }));
+        return Response.json({ jobs, snapshot_cursor: "cluster", total_pages: 1 });
+      }
       if (searchParams.get("pagination") === "count") {
         return Response.json({ total_jobs: 123, truncated: true, jobs: [] });
       }
@@ -665,9 +671,26 @@ window.addEventListener("load", async () => {
       jobs.showOwnStatus("pending");
       assert(get("#job-owner-filter").hidden && get("#jobs").rows.length === 1 && own.getAttribute("aria-pressed") === "true" && !get("#jobs .job-cell-jobFieldOwner") &&
         !get("#jobs").textContent.includes("cluster batch"), "overview shortcut should return to own jobs");
+      get("#show-job-history").click();
+      const historyOwner = get("#history-owner-filter input");
+      assert(historyOwner.disabled && !get("#history-scope").hidden, "personal history default");
+      get('[data-history-scope="all"]').click();
+      await waitFor(() => get("#history-rows").rows.length === 2, "cluster history");
+      assert(!historyOwner.disabled && get("#history-report").hidden &&
+        get("#history-rows tr:first-child .job-details-trigger") &&
+        !get("#history-rows tr:last-child button"), "history permissions");
+      historyOwner.value = "OB";
+      historyOwner.dispatchEvent(new Event("input", { bubbles: true }));
+      await waitFor(() => get("#history-rows").rows.length === 1 &&
+        get("#history-rows").textContent.includes("bob task"), "history owner filter");
+      get('[data-history-scope="own"]').click();
+      await waitFor(() => get("#history-rows .job-details-trigger"), "return to personal history");
+      assert(historyOwner.disabled && !get("#history-report").hidden &&
+        !historyRequests.at(-1).has("owner") && !historyRequests.at(-1).has("scope"), "personal history request");
       document.body.dataset.browserResult = "passed";
       return;
     }
+    assert(get("#history-scope").hidden && get("#history-owner-filter").hidden, "history scope without permission");
     assert(get("#job-scope").hidden, "scope switch shown without permission");
     if (location.search.endsWith("notification")) {
       await waitFor(() => get("#job-details").open && get("#job-report").children.length, "email link did not open the completed job");
@@ -2384,7 +2407,7 @@ window.addEventListener("load", async () => {
     }
     assertMobileFilters(["#job-name-search", "#queue-filter summary"], []);
     assertMobileFilters(["#node-filter summary", "#job-slots-filter summary"], []);
-    const filterOrder = [...get("#jobs-screen .toolbar").querySelectorAll(".job-filter")];
+    const filterOrder = [...get("#jobs-screen .toolbar").querySelectorAll(".job-filter")].filter(field => field.getClientRects().length);
     assert(filterOrder.map(field => field.querySelector("input, details").id).join() ===
       "job-name-search,queue-filter,node-filter,job-slots-filter", "active filters appeared out of order");
     assert(!get("#jobs-screen .toolbar #status"), "a duplicate status filter appeared above the jobs table");

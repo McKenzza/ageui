@@ -35,9 +35,11 @@ LDAP is the default. Choose `AGEUI_AUTH_MODE=oidc` or `both` for SSO. [Keycloak 
 | `SGE_CELL` | `--sge-cell` | No | `default` | Grid Engine cell name. When unset, `qstat` uses the `default` cell. |
 | `AGEUI_NODE_EXTRA_COMPLEXES` | `--node-extra-complexes` | No | `gpu,gpu_model,versionOS` | Comma-separated Grid Engine resource names. No extra resources are requested by default. An empty flag value clears the environment setting. |
 
-### Active job visibility
+### Job visibility
 
-Use `-jobs-visibility all` or `AGEUI_JOBS_VISIBILITY=all` to let signed-in users switch between **My jobs** and **All jobs**. The default is `own`. Other users’ rows are read-only. Job cards, actions and history remain personal.
+Use `-jobs-visibility all` or `AGEUI_JOBS_VISIBILITY=all` to let signed-in users switch between **My jobs** and **All jobs** independently in the active list and history. The default is `own`. Other users’ rows are read-only. Job cards, actions, reports and global search remain personal.
+
+With an archive, the background importer creates an additional index for cluster history. Allow extra disk space and time on the first run. The accounting tail is available while it builds.
 
 ### Login limits
 

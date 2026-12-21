@@ -1,5 +1,5 @@
 import { mountFilterSets, formFields, field } from "./filter-sets.js";
-import { dateFormat, dayStart } from "./time-zone.js";
+import { dateFormat, dayStart, profile } from "./time-zone.js";
 import { openReport } from "./reports.js";
 import { shortNode } from "./host-name.js";
 import { dateKey, savedCalendarDate, calendarField, mountDateRangeCalendar } from "./date-range-calendar.js";
@@ -9,7 +9,7 @@ import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 import { exitCodeBadge, schedulerCodeBadge } from "./history-codes.js";
 import { formatDuration } from "./duration.js";
 import { t } from "./i18n.js";
-import { formatRefreshAge, historyRecordLabel, jobCell, jobDetailsButton, setHistoryRefreshState } from "./jobs.js";
+import { formatRefreshAge, historyRecordLabel, jobCell, jobDetailsButton, setJobName, setHistoryRefreshState } from "./jobs.js";
 
 const active = document.querySelector("#active-jobs-view");
 const history = document.querySelector("#job-history");
@@ -18,6 +18,37 @@ const historyButton = document.querySelector("#show-job-history");
 const limit = document.querySelector("#history-limit");
 const calendar = document.querySelector("#history-calendar");
 const filtersForm = document.querySelector("#history-filters");
+const historyScope = document.querySelector("#history-scope");
+const ownerFilter = document.querySelector("#history-owner-filter");
+historyScope.hidden = !profile?.allowClusterJobs;
+let clusterHistory = !historyScope.hidden && readFilter("history-scope") === "all";
+
+function syncScope() {
+  for (const button of historyScope.querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.historyScope === (clusterHistory ? "all" : "own")));
+  }
+  ownerFilter.hidden = !clusterHistory;
+  filtersForm.elements.owner.disabled = !clusterHistory;
+  document.querySelector("#history-owner-column").hidden = !clusterHistory;
+  document.querySelector("#history-report").hidden = clusterHistory;
+}
+
+function setScope(all) {
+  clusterHistory = all;
+  saveFilter("history-scope", all ? "all" : "");
+  syncScope();
+  storeHistoryFilters();
+}
+
+historyScope.addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button || historyScope.hidden) return;
+  const all = button.dataset.historyScope === "all";
+  if (all === clusterHistory) return;
+  setScope(all);
+  void reloadHistory();
+});
+
 const rows = document.querySelector("#history-rows");
 const status = document.querySelector("#history-status");
 const windowNote = document.querySelector("#history-window");
@@ -70,13 +101,15 @@ function render() {
   rows.replaceChildren(...(page?.jobs ?? []).map(job => {
     const row = document.createElement("tr");
     row.setAttribute("role", "row");
-    const endpoint = historyEndpoint(job, page.snapshot_cursor);
-    const details = jobDetailsButton(row, {
+    const endpoint = historyEndpoint(job, page.details_cursor || page.snapshot_cursor);
+    const own = !clusterHistory || job.owner === profile.user;
+    const details = own ? jobDetailsButton(row, {
       ...job,
       status: "historyLastRecord",
-    }, endpoint);
+    }, endpoint) : setJobName(document.createElement("span"), job);
     jobCell(row, "jobID", String(job.id));
     jobCell(row, "jobName", details);
+    if (clusterHistory) jobCell(row, "jobFieldOwner", job.owner);
     jobCell(row, "queue", job.queue || "—");
     jobCell(row, "node", shortNode(job.node) || "—");
     jobCell(row, "historyLastRecord", historyRecordLabel(job));
@@ -245,7 +278,9 @@ function showHistory(show) {
 }
 
 function historyRequestParams() {
-  return historyDates(dateRange, new URLSearchParams(appliedFilters));
+  const params = historyDates(dateRange, new URLSearchParams(appliedFilters));
+  if (clusterHistory) params.set("scope", "all");
+  return params;
 }
 
 export function historyDates(dateRange, params = new URLSearchParams()) {
@@ -440,6 +475,7 @@ const dateRange = mountDateRangeCalendar(calendar, document.querySelector("#hist
     }
   }, initialRange);
 
+syncScope();
 const savedFilters = new URLSearchParams(readFilter("history-filters"));
 for (const control of filtersForm.elements) {
   if (control.name) control.value = savedFilters.get(control.name) ?? "";
@@ -455,7 +491,7 @@ if (readFilter("jobs-view") === "history") showHistory(true);
 
 export function showTodayHistory() {
   filtersForm.reset();
-  storeHistoryFilters();
+  setScope(false);
   loadedSnapshot = "";
   dateRange.setRange({ preset: "today" });
   document.querySelector('.cluster-nav [aria-controls="my-jobs-view"]').click();

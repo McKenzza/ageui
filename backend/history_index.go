@@ -28,6 +28,7 @@ func (job historyJob) key() historyJobKey {
 }
 
 type accountingRecord struct {
+	owner  *string // Populated only in the merged cluster view.
 	key    historyJobKey
 	offset int64
 	ended  int64

@@ -882,7 +882,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   background: var(--job-tab-active);
   color: #fff;
 }
-#job-scope:not([hidden]) {
+:is(#job-scope, #history-scope):not([hidden]) {
   display: flex;
   align-self: center;
   margin-inline-start: auto;
@@ -891,16 +891,17 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   border-radius: .55rem;
   margin-bottom: .25rem;
 }
-#job-scope button { min-block-size: 2rem; padding: .4rem .8rem; font-size: .9rem; border-radius: .4rem; }
+:is(#job-scope, #history-scope) button { min-block-size: 2rem; padding: .4rem .8rem; font-size: .9rem; border-radius: .4rem; }
 .job-view-tabs:has(+ #active-jobs-view[hidden]) #job-scope { display: none; }
-#job-owner-column[hidden] { display: none; }
+.job-view-tabs:has(+ #active-jobs-view:not([hidden])) #history-scope,
+#history-owner-column[hidden], #history-owner-filter[hidden], #job-owner-column[hidden] { display: none; }
 @media (width <= 52rem) {
   .job-view-tabs { flex-wrap: wrap; }
-  #job-scope:not([hidden]) { order: -1; width: 100%; }
-  #job-scope button { flex: 1; min-height: 2.5rem; }
+  :is(#job-scope, #history-scope):not([hidden]) { order: -1; width: 100%; }
+  :is(#job-scope, #history-scope) button { flex: 1; min-height: 2.5rem; }
 }
 @media (width <= 40rem) {
-  #jobs .job-cell-jobFieldOwner { grid-column: 1 / -1; }
+  :is(#jobs, #history-rows) .job-cell-jobFieldOwner { grid-column: 1 / -1; }
   #jobs .job-cell-jobActions:has(.job-cell-value:empty) { display: none; }
 }
 #jobs-screen, #job-history { border-start-start-radius: 0; border-start-end-radius: 0; }

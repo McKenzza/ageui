@@ -257,7 +257,7 @@ jobDetails.addEventListener("close", () => {
   target?.focus({ preventScroll: true });
 });
 
-function setJobName(element, job) {
+export function setJobName(element, job) {
   element.classList.add("job-name");
   element.textContent = job.name || String(job.id);
   attachTooltip(element, { label: t("jobName"), content: element.textContent, onlyWhenClipped: true });

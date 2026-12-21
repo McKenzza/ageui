@@ -54,7 +54,7 @@ func (a *historyArchive) snapshot(ctx context.Context, cursor string) (archiveSn
 		return archiveSnapshot{end: current}, nil
 	}
 	parts := strings.Split(strings.TrimPrefix(cursor, archiveCursorPrefix), ":")
-	if len(parts) != 2 && len(parts) != 3 && len(parts) != 5 {
+	if len(parts) != 2 && len(parts) != 3 && len(parts) != 5 && len(parts) != 6 {
 		return archiveSnapshot{}, errHistoryCursor
 	}
 	end, err := strconv.ParseInt(parts[0], 10, 64)
@@ -86,6 +86,9 @@ func (a *historyArchive) snapshot(ctx context.Context, cursor string) (archiveSn
 			return archiveSnapshot{}, errHistoryCursor
 		}
 	}
+	if len(parts) == 6 {
+		key.Owner = parts[5]
+	}
 	snapshot.seek = &archiveSeek{key: key, reverse: parts[1] == "previous"}
 	return snapshot, nil
 }
@@ -95,7 +98,11 @@ func archiveCursor(end int64, offset int) string {
 }
 
 func archiveSeekCursor(end int64, direction string, job historyJob) string {
-	return fmt.Sprintf("%s%d:%s:%d:%d:%d", archiveCursorPrefix, end, direction, job.Ended, job.ID, job.Submitted)
+	cursor := fmt.Sprintf("%s%d:%s:%d:%d:%d", archiveCursorPrefix, end, direction, job.Ended, job.ID, job.Submitted)
+	if job.Owner != "" {
+		cursor += ":" + job.Owner
+	}
+	return cursor
 }
 
 func historyCondition(where string, args []any, condition string, values ...any) (string, []any) {
@@ -110,6 +117,9 @@ func historyCondition(where string, args []any, condition string, values ...any)
 func applyHistoryFilters(where string, args []any, filters historyFilters) (string, []any) {
 	contains := func(s string) string {
 		return "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(s) + "%"
+	}
+	if filters.cluster && filters.owner != "" {
+		where, args = historyCondition(where, args, ` AND LOWER(owner_name) LIKE %s ESCAPE '!'`, contains(filters.owner))
 	}
 	if filters.exactID != 0 {
 		where, args = historyCondition(where, args, " AND job_id=%s", filters.exactID)
@@ -162,9 +172,12 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 		return historyPage{}, errHistoryCursor
 	}
 	cursorPagination = cursorPagination || snapshot.seek != nil || snapshot.lastSize > 0
-	where := ` FROM ageui_history_job WHERE cluster=$1 AND owner_name=$2 AND version_at<=$3
-	  AND (valid_until IS NULL OR valid_until>$3)`
-	args := []any{a.cluster, owner, end}
+	where := ` FROM ageui_history_job WHERE cluster=$1 AND version_at<=$2
+	  AND (valid_until IS NULL OR valid_until>$2)`
+	args := []any{a.cluster, end}
+	if !filters.cluster {
+		where, args = historyCondition(where, args, " AND owner_name=%s", owner)
+	}
 	where, args = applyHistoryFilters(where, args, filters)
 	result := historyPage{Jobs: []historyJob{}, BlockBytes: defaultHistoryBytes,
 		SnapshotCursor: archiveCursor(end, 0), PageCursor: archiveCursor(end, offset), CursorPagination: cursorPagination}
@@ -189,7 +202,7 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 
 	order := " ORDER BY ended DESC,job_id DESC,submitted DESC"
 	reverse := false
-	if filters.exactID != 0 {
+	if filters.exactID != 0 && !filters.cluster {
 		// The primary key starts with cluster, owner, job ID and submission time.
 		// Keep repeated IDs in that order even when their completion order differs.
 		order = " ORDER BY submitted DESC"
@@ -199,11 +212,18 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 	} else if seek := snapshot.seek; seek != nil {
 		result.PageCursor = cursor
 		reverse = seek.reverse
+		op := "<"
 		if reverse {
-			where, args = historyCondition(where, args, ` AND (ended,job_id,submitted)>(%s,%s,%s)`, seek.key.Ended, seek.key.ID, seek.key.Submitted)
+			op = ">"
 			order = " ORDER BY ended ASC,job_id ASC,submitted ASC"
+		}
+		if filters.cluster {
+			if seek.key.Owner == "" {
+				return historyPage{}, errHistoryCursor
+			}
+			where, args = historyCondition(where, args, " AND (ended,job_id,submitted,owner_name)"+op+"(%s,%s,%s,%s)", seek.key.Ended, seek.key.ID, seek.key.Submitted, seek.key.Owner)
 		} else {
-			where, args = historyCondition(where, args, ` AND (ended,job_id,submitted)<(%s,%s,%s)`, seek.key.Ended, seek.key.ID, seek.key.Submitted)
+			where, args = historyCondition(where, args, " AND (ended,job_id,submitted)"+op+"(%s,%s,%s)", seek.key.Ended, seek.key.ID, seek.key.Submitted)
 		}
 	} else if snapshot.lastSize > 0 {
 		result.PageCursor = cursor
@@ -211,7 +231,14 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 		order = " ORDER BY ended ASC,job_id ASC,submitted ASC"
 		limit = snapshot.lastSize
 	}
-	query := "SELECT payload" + where + order + fmt.Sprintf(" LIMIT $%d", len(args)+1)
+	if filters.cluster {
+		if reverse {
+			order += ",owner_name ASC"
+		} else {
+			order += ",owner_name DESC"
+		}
+	}
+	query := "SELECT payload,owner_name" + where + order + fmt.Sprintf(" LIMIT $%d", len(args)+1)
 	args = append(args, limit+1)
 	if offset != 0 {
 		query += fmt.Sprintf(" OFFSET $%d", len(args)+1)
@@ -225,11 +252,15 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 	for rows.Next() {
 		var payload string
 		var job historyJob
-		if err := rows.Scan(&payload); err != nil {
+		var rowOwner string
+		if err := rows.Scan(&payload, &rowOwner); err != nil {
 			return historyPage{}, err
 		}
 		if err := json.Unmarshal([]byte(payload), &job); err != nil {
 			return historyPage{}, err
+		}
+		if filters.cluster {
+			job.Owner = rowOwner
 		}
 		result.Jobs = append(result.Jobs, job)
 	}

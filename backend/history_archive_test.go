@@ -63,7 +63,7 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	}
 	jan, feb := record("alice", "old_name", first, 1), record("alice", "new_name", second, 2)
 	bob := record("bob", "private", first, 1)
-	write(jan + bob + strings.TrimSuffix(feb, "\n"))
+	write(bob + jan + strings.TrimSuffix(feb, "\n"))
 	app := &application{historyArchive: a, accountingFile: path, accountingBytes: defaultHistoryBytes}
 	app.sessions.start("token", "alice", time.Now().Add(defaultSessionTTL))
 	request := func(path string, want int, out any) {
@@ -81,6 +81,10 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 			}
 		}
 	}
+	request("/api/jobs/history?scope=all", 403, nil)
+	request("/api/jobs/history?scope=invalid", 400, nil)
+	app.allowClusterJobs = true
+	a.needsClusterIndex = true
 	var tail historyPage
 	request("/api/jobs/history", 200, &tail)
 	if strings.HasPrefix(tail.SnapshotCursor, archiveCursorPrefix) || tail.Import == nil || tail.Import.State != "importing" {
@@ -90,6 +94,44 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	for _, indexed := range []bool{false, true} {
 		if indexed {
 			ingest()
+		}
+		// The owners share the job ID, submission time and end time.
+		filters := historyFilters{cluster: true}
+		if indexed {
+			first, err := a.page(ctx, "alice", "", 1, filters, 0, true)
+			if err != nil || len(first.Jobs) != 1 || first.Jobs[0].Owner != "bob" || first.NextCursor == "" {
+				t.Fatalf("first: %+v %v", first, err)
+			}
+			next, err := a.page(ctx, "alice", first.NextCursor, 1, filters, 0, true)
+			if err != nil || len(next.Jobs) != 1 || next.Jobs[0].Owner != "alice" || next.PreviousCursor == "" {
+				t.Fatalf("next: %+v %v", next, err)
+			}
+			prev, err := a.page(ctx, "alice", next.PreviousCursor, 1, filters, 0, true)
+			if err != nil || len(prev.Jobs) != 1 || prev.Jobs[0].Owner != "bob" {
+				t.Fatalf("previous: %+v %v", prev, err)
+			}
+		} else {
+			tail, err := app.accounting.page(ctx, path, "alice", "", 20, defaultHistoryBytes, filters, false, 0, 0)
+			if err != nil || len(tail.Jobs) != 2 || tail.Jobs[0].Owner != "alice" || tail.Jobs[1].Owner != "bob" {
+				t.Fatalf("tail: %+v %v", tail, err)
+			}
+			if tail.DetailsCursor == "" || tail.DetailsCursor == tail.SnapshotCursor {
+				t.Fatal("missing owner-specific snapshot")
+			}
+			request(fmt.Sprintf("/api/jobs/history/912?submission_time=%d&cursor=%s", submitted, url.QueryEscape(tail.DetailsCursor)), 200, nil)
+		}
+		var shared historyPage
+		request("/api/jobs/history?scope=all&owner=OB", 200, &shared)
+		if shared.Truncated {
+			request("/api/jobs/history?scope=all&owner=OB&older=1&cursor="+url.QueryEscape(shared.PageCursor), 200, &shared)
+		}
+		if len(shared.Jobs) != 1 || shared.Jobs[0].Owner != "bob" {
+			t.Fatalf("filtered: %+v", shared)
+		}
+		var counted historyPage
+		request("/api/jobs/history?scope=all&owner=OB&pagination=count", 200, &counted)
+		if indexed && (counted.TotalJobs == nil || *counted.TotalJobs != 1) {
+			t.Fatalf("count: %+v", counted)
 		}
 		for _, tc := range []struct {
 			query string
@@ -152,7 +194,7 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(jan + bob + feb + record("alice", "late older", first-10, 3))
+	write(bob + jan + feb + record("alice", "late older", first-10, 3))
 	ingest()
 	ingest()
 	got, err := a.page(ctx, "alice", "", 20, historyFilters{}, 0, false)
@@ -232,7 +274,7 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 		line := record("alice", "many", second, i)
 		many.WriteString(strings.Replace(line, ":912:acct:", ":913:acct:", 1))
 	}
-	write(jan + bob + feb + record("alice", "late older", first-10, 3) + many.String())
+	write(bob + jan + feb + record("alice", "late older", first-10, 3) + many.String())
 	ingest()
 	details, err := a.details(ctx, "alice", historyJobKey{913, submitted}, "", true)
 	if err != nil || len(details.Records) != count {
@@ -247,7 +289,7 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 		line := record("alice", "page", second, 0)
 		many.WriteString(strings.Replace(line, ":912:acct:", fmt.Sprintf(":%d:acct:", id), 1))
 	}
-	write(jan + bob + feb + record("alice", "late older", first-10, 3) + many.String())
+	write(bob + jan + feb + record("alice", "late older", first-10, 3) + many.String())
 	ingest()
 	fetchPage := func(cursor string, number int, wantFirst int64, wantLength int) historyPage {
 		t.Helper()
@@ -295,7 +337,7 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	}
 	// A recycled job ID must preserve both submissions, even in reverse completion order.
 	many.WriteString(strings.ReplaceAll(record("alice", "recycled", first-15, 0), fmt.Sprint(submitted), fmt.Sprint(submitted+30)))
-	write(jan + bob + feb + record("alice", "late older", first-10, 3) + many.String())
+	write(bob + jan + feb + record("alice", "late older", first-10, 3) + many.String())
 	ingest()
 	for _, tc := range []struct {
 		q             string

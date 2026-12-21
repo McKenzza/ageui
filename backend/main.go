@@ -302,13 +302,8 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, a.nodes)
 			return
 		}
-		scope := r.URL.Query().Get("scope")
-		if scope != "" && scope != "own" && scope != "all" {
-			writeError(w, 400, "invalid_scope", "Неизвестная область просмотра задач.")
-			return
-		}
-		if scope == "all" && !a.allowClusterJobs {
-			writeError(w, 403, "forbidden", "Общий список задач недоступен.")
+		all, ok := a.clusterJobScope(w, r)
+		if !ok {
 			return
 		}
 		if manualRefresh {
@@ -319,7 +314,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		jobs, stale, updatedAt, activeCount := a.jobs.list(owner, scope == "all")
+		jobs, stale, updatedAt, activeCount := a.jobs.list(owner, all)
 		w.Header().Set("X-AgeUI-Username", url.PathEscape(owner))
 		w.Header().Set("X-AgeUI-Build", buildID)
 		w.Header().Set("X-AgeUI-Cluster", url.PathEscape(a.clusterID))
