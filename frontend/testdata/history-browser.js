@@ -1996,6 +1996,16 @@ window.addEventListener("load", async () => {
       cards[59].scrollIntoView({ behavior: "instant" });
       updateViewport();
       await waitFor(() => cards[59].querySelector(".node-spark"), "scrolled node history missing");
+      const toggle = get("#node-sparklines");
+      assert(toggle.checked, "mini charts disabled by default");
+      toggle.click();
+      assert(!get(".node-spark") && get(".node-card meter"), "hiding charts affected meters");
+      assert(new URLSearchParams(sessionStorage.getItem("ageui.filters")).get(toggle.id) === "off",
+        "mini chart preference not saved");
+      toggle.click();
+      get(".node-card").scrollIntoView({ behavior: "instant" });
+      updateViewport();
+      await waitFor(() => get(".node-card .node-spark"), "mini charts did not return");
       get('[data-node-view="table"]').click();
       assert(!get(".node-spark"), "table contains sparklines");
       document.body.dataset.browserResult = "passed";

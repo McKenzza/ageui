@@ -137,6 +137,7 @@ export default {
   "resetZoom": "ज़ूम रीसेट करें",
   "nodeGroupBy": "समूह बनाएँ",
   "nodeUngrouped": "कोई समूह नहीं",
+  "nodeSparklines": "छोटे ग्राफ़ दिखाएँ",
   "nodeSparkHour": "1 घंटा",
   "nodeView": "नोड दृश्य",
   "nodeCards": "कार्ड",

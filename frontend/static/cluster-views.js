@@ -37,6 +37,12 @@ const queuePicker = createFilterPicker(queuesPanel.querySelector(".queue-picker"
 const nodeQueuePicker = createFilterPicker(nodesPanel.querySelector(".queue-picker"), updateNodes, {
   searchable: true, storageName: "node-queue",
 });
+const nodeSparklines = nodesPanel.querySelector("#node-sparklines");
+nodeSparklines.checked = readFilter(nodeSparklines.id) !== "off";
+nodeSparklines.addEventListener("change", () => {
+  saveFilter(nodeSparklines.id, nodeSparklines.checked ? "" : "off");
+  updateNodes();
+});
 const nodeMetricDefaults = ["nodeCPU", "nodeRAM", "nodeSlotUsage"];
 const nodeMetricPicker = createFilterPicker(nodesPanel.querySelector("#node-metric-picker"), updateNodes, {
   storageName: "node-card-metrics",

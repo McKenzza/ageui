@@ -137,6 +137,7 @@ export default {
   "resetZoom": "重置缩放",
   "nodeGroupBy": "分组依据",
   "nodeUngrouped": "不分组",
+  "nodeSparklines": "显示迷你图表",
   "nodeSparkHour": "1 小时",
   "nodeView": "节点视图",
   "nodeCards": "卡片",

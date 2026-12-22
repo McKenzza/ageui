@@ -710,6 +710,7 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
     return card;
   }
   const rows = [];
+  const showSparklines = view === "cards" && panel.querySelector("#node-sparklines").checked;
   const cards = [];
   for (const group of groups) {
     if (group.key) rows.push(groupHeading(group, view === "table", number));
@@ -717,7 +718,7 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
     for (const node of group.nodes) {
       const row = renderNode(node, group.key);
       rows.push(row);
-      if (view === "cards") cards.push(row);
+      if (showSparklines) cards.push(row);
     }
   }
   if (view === "table" && rows.length) list.replaceChildren(nodeTable(panel, rows, extras));

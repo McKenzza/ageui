@@ -137,6 +137,7 @@ export default {
   "resetZoom": "Сбросить масштаб",
   "nodeGroupBy": "Группировать по",
   "nodeUngrouped": "Без группировки",
+  "nodeSparklines": "Показывать мини-графики",
   "nodeSparkHour": "1 ч",
   "nodeView": "Представление узлов",
   "nodeCards": "Плитки",

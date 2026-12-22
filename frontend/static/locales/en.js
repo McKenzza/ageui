@@ -137,6 +137,7 @@ export default {
   "resetZoom": "Reset zoom",
   "nodeGroupBy": "Group by",
   "nodeUngrouped": "No grouping",
+  "nodeSparklines": "Show mini charts",
   "nodeSparkHour": "1 h",
   "nodeView": "Node view",
   "nodeCards": "Cards",

@@ -137,6 +137,7 @@ export default {
   "resetZoom": "Врати размеру",
   "nodeGroupBy": "Групиши по",
   "nodeUngrouped": "Без груписања",
+  "nodeSparklines": "Prikaži mini grafikone",
   "nodeSparkHour": "1 ч",
   "nodeView": "Приказ чворова",
   "nodeCards": "Картице",
