@@ -69,6 +69,20 @@ func TestProfileAPI(t *testing.T) {
 				return w.Body.String()
 			}
 			request("GET", "", "", "", 401)
+			for _, tc := range []struct {
+				roles *gridRoles
+				want  string
+			}{
+				{nil, "unknown"},
+				{&gridRoles{map[string]bool{}, map[string]bool{}}, "user"},
+				{&gridRoles{map[string]bool{}, map[string]bool{"alice": true}}, "operator"},
+				{&gridRoles{map[string]bool{"alice": true}, map[string]bool{"alice": true}}, "manager"},
+			} {
+				app.roles.Store(tc.roles)
+				if !strings.Contains(request("GET", "session", "", "", 200), `"role":"`+tc.want+`"`) {
+					t.Errorf("missing role %s", tc.want)
+				}
+			}
 			t.Run("notifications", func(t *testing.T) {
 				if _, err := s.db.Exec(notificationSchema); err != nil {
 					t.Fatal(err)

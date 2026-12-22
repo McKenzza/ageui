@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"ageui/internal/buildinfo"
@@ -32,6 +33,7 @@ const (
 )
 
 type application struct {
+	roles            atomic.Pointer[gridRoles]
 	allowClusterJobs bool
 	mailer           *mailer
 	providers        providerHealth
@@ -587,6 +589,7 @@ func main() {
 		observer = m.Metrics
 		go app.sampleMonitoring(ctx)
 	}
+	go engine.watchRoles(ctx, &app.roles)
 	if app.ha == nil {
 		go app.runWorkers(ctx, cfg, engine)
 	} else {

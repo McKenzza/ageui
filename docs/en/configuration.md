@@ -245,6 +245,12 @@ At startup the backend runs `qconf -sc` once to select supported resources for n
 
 The backend refreshes one shared `qstat -g c` snapshot per minute. Queue utilization divides the used slots by the configured total, which can include slots unavailable for new jobs. Queues without counters or with zero total slots show no percentage. The browser polls roughly once per minute while the Queues view is visible.
 
+## Profile role
+
+Each API instance reads the Grid Engine lists using `qconf -sm` and `qconf -so` at startup and every five minutes. Session usernames are matched exactly, including case. Manager takes precedence over operator. Accounts absent from both lists display User. Failed checks retry after one minute. Unconfirmed roles display Role unknown. Reload the page to fetch the latest profile.
+
+The badge reflects explicit membership only. It does not change AgeUI permissions or account for root privileges on administration hosts.
+
 ## Prometheus
 
 [Grafana dashboard and alerts](monitoring.md)

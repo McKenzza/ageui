@@ -374,6 +374,14 @@ function startSMTPStatus() {
   void poll();
 }
 
+if (profile?.role) {
+  const badge = settings.querySelector("#profile-role");
+  const key = ["manager", "operator", "user"].includes(profile.role) ? profile.role : "unknown";
+  badge.dataset.i18n = "profileRole_" + key;
+  badge.textContent = t(badge.dataset.i18n);
+  badge.hidden = false;
+}
+
 if (profile?.profileEmail) {
   const email = settings.querySelector("#profile-email");
   email.querySelector("bdi").textContent = profile.profileEmail;
