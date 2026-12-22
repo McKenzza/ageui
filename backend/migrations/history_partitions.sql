@@ -21,6 +21,7 @@ BEGIN
         -- Free the names used by optional cluster-wide indexes.
         ALTER INDEX IF EXISTS ageui_history_cluster_ended RENAME TO ageui_history_cluster_ended_legacy;
         ALTER INDEX IF EXISTS ageui_history_cluster_id RENAME TO ageui_history_cluster_id_legacy;
+        ALTER INDEX IF EXISTS ageui_history_cluster_failed_id RENAME TO ageui_history_cluster_failed_id_legacy;
     END IF;
 
     CREATE TABLE ageui_history_execution (

@@ -629,3 +629,20 @@ func TestArchiveSingleRecordIntegrity(t *testing.T) {
 		t.Fatal("ignored gzip checksum failure after selected line")
 	}
 }
+
+func TestHistoryIndexedFilterPredicates(t *testing.T) {
+	for _, tc := range []struct {
+		query, result string
+		numeric       bool
+	}{
+		{"12", "error", true}, {"012", "success", true}, {"12a", "error", false}, {"%_!", "success", false}, {"задача", "error", false},
+	} {
+		where, args := applyHistoryFilters("WHERE cluster=$1", []any{"test"}, historyFilters{query: tc.query, result: tc.result, from: 123})
+		if strings.Contains(where, "CAST(job_id AS TEXT)") != tc.numeric || !strings.Contains(where, "name_search LIKE") || args[len(args)-1] != int64(123) {
+			t.Fatalf("unexpected predicate for %q: %s %v", tc.query, where, args)
+		}
+		if (tc.result == "error" && !strings.Contains(where, " AND failed")) || (tc.result == "success" && !strings.Contains(where, " AND NOT failed")) {
+			t.Fatalf("failure predicate: %s", where)
+		}
+	}
+}

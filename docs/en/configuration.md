@@ -88,6 +88,22 @@ WHERE isleaf ORDER BY 1;
 
 4. Start the updated backends and verify history, job details and reports. The legacy tables no longer receive writes. If upgrading a GZIP index, keep the original `accounting` file available for the raw record backfill.
 
+#### PostgreSQL history indexes
+
+With `-jobs-visibility all`, the background importer creates the partial index `ageui_history_cluster_failed_id` for failed jobs ordered by ID. The first run after upgrading scans existing rows and can delay import. There is no need to reimport accounting.
+
+Optional indexes consume disk space and increase write costs. Choose a script based on `EXPLAIN (ANALYZE, BUFFERS)` on your data.
+
+- `history_filter_indexes.sql` adds B-tree indexes for exact queue and node selections ordered by ID in cluster history.
+- `history_search_indexes.sql` adds GIN indexes for job name and ID substrings in `q`. One- or two-character terms may see little benefit. Ask your DBA to install the `pg_trgm` extension in the target database and ensure it is visible on the search path.
+
+Run the selected command from the repository root after partition migration and initial import. Verify the connection and schema. Stop importers during index creation because the scripts block writes to the jobs table. Future partitions inherit the indexes automatically.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -1 -f backend/migrations/history_filter_indexes.sql
+psql -X -v ON_ERROR_STOP=1 -1 -f backend/migrations/history_search_indexes.sql
+```
+
 ### Metrics storage
 
 The backend can store queue and node metrics in SQLite or PostgreSQL. Storage is disabled by default.

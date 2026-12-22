@@ -146,7 +146,13 @@ func applyHistoryFilters(where string, args []any, filters historyFilters) (stri
 	}
 	if filters.query != "" {
 		pattern := contains(filters.query)
-		where, args = historyCondition(where, args, ` AND (CAST(job_id AS TEXT) LIKE %s ESCAPE '!' OR name_search LIKE %s ESCAPE '!')`, pattern, pattern)
+		// Job IDs are positive integers. A non-digit term can only match
+		// the name, so PostgreSQL can use the name index alone.
+		if strings.Trim(filters.query, "0123456789") == "" {
+			where, args = historyCondition(where, args, ` AND (CAST(job_id AS TEXT) LIKE %s ESCAPE '!' OR name_search LIKE %s ESCAPE '!')`, pattern, pattern)
+		} else {
+			where, args = historyCondition(where, args, ` AND name_search LIKE %s ESCAPE '!'`, pattern)
+		}
 	}
 	if filters.queue != "" {
 		where, args = historyCondition(where, args, ` AND queue_search LIKE %s ESCAPE '!'`, contains(filters.queue))
@@ -160,8 +166,12 @@ func applyHistoryFilters(where string, args []any, filters historyFilters) (stri
 	if filters.until != 0 {
 		where, args = historyCondition(where, args, ` AND ended<%s`, filters.until)
 	}
-	if filters.result != "" {
-		where, args = historyCondition(where, args, ` AND failed=%s`, filters.result == "error")
+	// Keep the partial index predicate visible even in generic plans.
+	switch filters.result {
+	case "error":
+		where += " AND failed"
+	case "success":
+		where += " AND NOT failed"
 	}
 	return where, args
 }

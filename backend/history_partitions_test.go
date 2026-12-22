@@ -119,6 +119,13 @@ func TestHistoryPostgresPartitions(t *testing.T) {
 	add("march", feb+29*86400)
 	check("", "march")
 	check(old.SnapshotCursor, "jan")
+	// Check both the migration and automatic index creation on future months.
+	var indexed, months int
+	if err := db.QueryRow(`SELECT
+ (SELECT count(*) FROM pg_inherits WHERE inhparent='ageui_history_cluster_failed_id'::regclass),
+ (SELECT count(*) FROM pg_inherits WHERE inhparent='ageui_history_job'::regclass)`).Scan(&indexed, &months); err != nil || indexed != months || months == 0 {
+		t.Fatalf("failure index covers %d/%d partitions: %v", indexed, months, err)
+	}
 	records, err := collectArchiveRecords(ctx, a, "alice", historyJobKey{42, 100}, "", true)
 	if err != nil || len(records) != 5 {
 		t.Fatalf("records after migration: %d %v", len(records), err)
@@ -132,7 +139,6 @@ func TestHistoryPostgresPartitions(t *testing.T) {
 	}
 }
 
-// Use -benchtime=1x -count=3 to compare complete imports in fresh schemas.
 func historyBenchmarkSource(b *testing.B, count int) (string, int64) {
 	b.Helper()
 	var data strings.Builder
@@ -177,6 +183,7 @@ func BenchmarkHistoryPostgresSummary(b *testing.B) {
 	}
 }
 
+// Use -benchtime=1x -count=3 to compare complete imports in fresh schemas.
 func BenchmarkHistoryPostgresImport(b *testing.B) {
 	b.StopTimer()
 	const count = 20000
