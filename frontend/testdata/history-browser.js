@@ -510,7 +510,7 @@ window.fetch = async (input, options) => {
         return Response.json({ total_jobs: 123, truncated: true, jobs: [] });
       }
       if (archiveFixture) {
-        if (!searchParams.has("pagination")) {
+        if (searchParams.get("pagination") === "summary") {
           return new Promise(resolve => {
             completeArchiveCount = () => resolve(Response.json({ total_pages: 2, last_cursor: "last-page", outcomes: { successful: 19, failed: 3 } }));
           });
@@ -2396,7 +2396,7 @@ window.addEventListener("load", async () => {
       archivePageInput.value = "2";
       archivePageInput.dispatchEvent(new Event("change"));
       await waitFor(() => page() === "Page 2/2" && get("#history-next").disabled, "direct archive page navigation failed");
-      assert(historyRequests.at(-1)?.get("page") === "2", "direct archive page navigation lost the page number");
+      assert(historyRequests.at(-1)?.get("cursor") === "last-page" && !historyRequests.at(-1).has("page"), "direct jump ignored known cursor");
       assert(seriesRequests().length === 1, "paging refetched charts");
       get("#history-queue-filter summary").click();
       await waitFor(() => get('#history-queue-filter input[value="compute.q"]'), "archive queue options");

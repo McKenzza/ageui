@@ -91,6 +91,7 @@ const outcomeSummary = document.querySelector("#history-outcomes");
 let outcomes;
 let totalPages = 0;
 let lastPageCursor;
+const pageCursors = new Map();
 let countRequest;
 let statusKey = "";
 let request;
@@ -180,12 +181,21 @@ function renderPagination(syncInput = true) {
 
 async function loadPageCount() {
   if (!page?.cursor_pagination || totalPages || countRequest) return;
+  if (currentPage === 0 && !page.next_cursor) {
+    // All matching jobs fit on this page, including the empty result.
+    const failed = page.jobs.filter(job => job.failed || job.exit_status).length;
+    outcomes = { successful: page.jobs.length - failed, failed };
+    totalPages = 1;
+    renderPagination(false);
+    return;
+  }
   const controller = new AbortController();
   countRequest = controller;
   renderPagination(false);
   const params = historyRequestParams();
   params.set("limit", limit.value);
   params.set("cursor", loadedSnapshot);
+  params.set("pagination", "summary");
   try {
     const response = await fetch(`/api/jobs/history?${params}`, { signal: controller.signal });
     if (!response.ok || countRequest !== controller) return;
@@ -248,6 +258,13 @@ async function load(targetPage, cursor, { older = false, seek = false } = {}) {
         renderArchiveStatus();
       }
       currentPage = targetPage;
+      if (result.cursor_pagination) {
+        for (const [index, token] of [[targetPage - 1, result.previous_cursor], [targetPage + 1, result.next_cursor]]) {
+          if (!token || index <= 0) continue;
+          pageCursors.set(index, token);
+          if (pageCursors.size > 128) pageCursors.delete(pageCursors.keys().next().value);
+        }
+      }
       if (!result.cursor_pagination) {
         totalPages = result.total_pages;
         outcomes = result.outcomes;
@@ -278,6 +295,7 @@ function resetHistory(cursor) {
   totalPages = 0;
   outcomes = undefined;
   lastPageCursor = undefined;
+  pageCursors.clear();
   currentPage = 0;
   page = undefined;
   return load(0, cursor);
@@ -413,7 +431,10 @@ function choosePage() {
     pageInput.value = String(currentPage + 1);
     return;
   }
-  if (targetPage !== currentPage) void load(targetPage, loadedSnapshot);
+  if (targetPage === currentPage) return;
+  const cursor = targetPage === totalPages - 1 && lastPageCursor ? lastPageCursor : pageCursors.get(targetPage);
+  if (cursor) void load(targetPage, cursor, { seek: true });
+  else void load(targetPage, loadedSnapshot);
 }
 
 pageInput.addEventListener("change", choosePage);

@@ -165,7 +165,7 @@ type historyFilters struct {
 	queues, nodes, owners      []string
 	cluster                    bool
 	owner                      string
-	countOnly                  bool
+	countOnly, summaryOnly     bool
 	global                     bool
 	search                     string
 	exactID                    int64
@@ -557,6 +557,11 @@ func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, to
 			writeError(w, 400, "invalid_history_filters", "Проверьте параметры графика.")
 			return
 		}
+	}
+	filters.summaryOnly = query.Get("pagination") == "summary"
+	if filters.summaryOnly && (!strings.HasPrefix(cursor, archiveCursorPrefix) || older || pageNumber > 0) {
+		writeError(w, 400, "invalid_history_page", "Для итогов укажите снимок индексированной истории.")
+		return
 	}
 	filters.countOnly = query.Get("pagination") == "count"
 	if filters.countOnly && (cursor != "" || older || pageNumber > 0) {

@@ -177,6 +177,19 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	if !strings.HasPrefix(imported.SnapshotCursor, archiveCursorPrefix) {
 		t.Fatalf("history did not switch to the archive: %+v", imported)
 	}
+	summaryURL := "/api/jobs/history?pagination=summary&cursor=" + url.QueryEscape(imported.SnapshotCursor)
+	var summary historyPage
+	request(summaryURL, 200, &summary)
+	if len(summary.Jobs) != 0 || summary.TotalJobs == nil || *summary.TotalJobs != 1 || summary.TotalPages != 1 || summary.Outcomes == nil || *summary.Outcomes != *imported.Outcomes {
+		t.Fatalf("summary: %+v", summary)
+	}
+	var empty historyPage
+	request(summaryURL+"&q=private", 200, &empty)
+	if empty.TotalJobs == nil || *empty.TotalJobs != 0 {
+		t.Fatalf("filter leaked: %+v", empty)
+	}
+	request(summaryURL+"&page=1", 400, nil)
+	request("/api/jobs/history?pagination=summary", 400, nil)
 	request("/api/jobs/history?cursor="+url.QueryEscape(tail.SnapshotCursor), 200, nil)
 	for _, search := range []string{"912", "12"} {
 		var found historyPage

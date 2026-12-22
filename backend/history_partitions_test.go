@@ -133,10 +133,8 @@ func TestHistoryPostgresPartitions(t *testing.T) {
 }
 
 // Use -benchtime=1x -count=3 to compare complete imports in fresh schemas.
-func BenchmarkHistoryPostgresImport(b *testing.B) {
-	b.StopTimer()
-	const count = 20000
-	ctx := context.Background()
+func historyBenchmarkSource(b *testing.B, count int) (string, int64) {
+	b.Helper()
 	var data strings.Builder
 	padding := strings.Repeat("x", 380)
 	for i := 0; i < count; i++ {
@@ -147,7 +145,44 @@ func BenchmarkHistoryPostgresImport(b *testing.B) {
 	if err := os.WriteFile(path, []byte(data.String()), 0600); err != nil {
 		b.Fatal(err)
 	}
-	b.SetBytes(int64(data.Len()))
+	return path, int64(data.Len())
+}
+
+func BenchmarkHistoryPostgresSummary(b *testing.B) {
+	ctx := context.Background()
+	const count = 20000
+	path, _ := historyBenchmarkSource(b, count)
+	db := partitionTestDB(b)
+	defer db.Close()
+	a := &historyArchive{db: db, cluster: "bench", postgres: true, needsClusterIndex: true}
+	if err := a.init(ctx); err != nil {
+		b.Fatal(err)
+	}
+	if err := a.importAccounting(ctx, path); err != nil {
+		b.Fatal(err)
+	}
+	for _, mode := range []string{"totals_with_rows", "summary", "cached_summary"} {
+		b.Run(mode, func(b *testing.B) {
+			f := historyFilters{cluster: true, sortBy: "id", summaryOnly: mode != "totals_with_rows"}
+			for b.Loop() {
+				if mode != "cached_summary" {
+					a.summaries.entries = nil
+				}
+				page, err := a.page(ctx, "", "", 20, f, 0, false)
+				if err != nil || page.TotalPages != count/20 || (f.summaryOnly && len(page.Jobs) != 0) {
+					b.Fatalf("invalid summary: %v pages=%d", err, page.TotalPages)
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkHistoryPostgresImport(b *testing.B) {
+	b.StopTimer()
+	const count = 20000
+	ctx := context.Background()
+	path, size := historyBenchmarkSource(b, count)
+	b.SetBytes(size)
 	for i := 0; i < b.N; i++ {
 		db := partitionTestDB(b)
 		a := &historyArchive{db: db, cluster: "bench", postgres: true, needsClusterIndex: true}

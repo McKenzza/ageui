@@ -175,6 +175,9 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 	if err != nil {
 		return historyPage{}, err
 	}
+	if filters.summaryOnly && (snapshot.seek != nil || snapshot.lastSize != 0 || snapshot.offset != 0) {
+		return historyPage{}, errHistoryCursor
+	}
 	end, offset := snapshot.end, snapshot.offset
 	if pageNumber > 0 {
 		if pageNumber-1 > math.MaxInt/limit {
@@ -202,22 +205,25 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 		return result, err
 	}
 	if !cursorPagination {
-		var count, failed int64
-		if filters.countOnly {
-			if err := a.db.QueryRowContext(ctx, "SELECT COUNT(*)"+where, args...).Scan(&count); err != nil {
-				return historyPage{}, err
-			}
-			result.TotalJobs = &count
-			return result, nil
-		}
-		if err := a.db.QueryRowContext(ctx, "SELECT COUNT(*), COUNT(*) FILTER (WHERE failed)"+where, args...).Scan(&count, &failed); err != nil {
+		summary, err := a.summary(ctx, where, args, filters.countOnly)
+		if err != nil {
 			return historyPage{}, err
+		}
+		count, failed := summary.total, summary.failed
+		if filters.countOnly || filters.summaryOnly {
+			result.TotalJobs = &count
+			if filters.countOnly {
+				return result, nil
+			}
 		}
 		result.Outcomes = &historyOutcomes{Successful: count - failed, Failed: failed}
 		result.TotalPages = int(max(1, (count+int64(limit)-1)/int64(limit)))
 		if result.TotalPages > 1 {
 			lastSize := (count-1)%int64(limit) + 1
 			result.LastCursor = fmt.Sprintf("%s%d:last:%d", archiveCursorPrefix, end, lastSize)
+		}
+		if filters.summaryOnly {
+			return result, nil
 		}
 		if pageNumber > result.TotalPages {
 			return historyPage{}, errHistoryPage
