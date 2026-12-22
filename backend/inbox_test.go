@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -95,6 +96,96 @@ func TestInbox(t *testing.T) {
 			var n int
 			if err := s.db.QueryRow("SELECT COUNT(*) FROM ageui_inbox WHERE (cluster_id=$1 OR cluster_id=$2) AND NOT is_read", cfg.clusterID, cfg.clusterID+"-other").Scan(&n); err != nil || n != 3 {
 				t.Fatal(n, err)
+			}
+		})
+	}
+}
+
+func TestInboxJobPreferences(t *testing.T) {
+	for _, driver := range []string{"sqlite", "postgres"} {
+		t.Run(driver, func(t *testing.T) {
+			ctx := t.Context()
+			cfg := metricsConfig{driver: driver, sqlitePath: t.TempDir() + "/test.db", postgresDSN: os.Getenv("AGEUI_TEST_POSTGRES_DSN"), clusterID: fmt.Sprintf("jobs-%d", time.Now().UnixNano())}
+			if driver == "postgres" && cfg.postgresDSN == "" {
+				t.Skip("no PostgreSQL test DSN")
+			}
+			s, err := openJobShares(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.db.Close()
+			n, err := s.inboxPreferences(ctx, "alice")
+			if err != nil || n != (inboxPreferences{jobNotifications: jobNotifications{Failed: true}}) {
+				t.Fatal(n, err)
+			}
+			for _, table := range []string{"ageui_inbox", "ageui_inbox_checkpoint", "ageui_inbox_preferences"} {
+				defer s.db.Exec("DELETE FROM "+table+" WHERE cluster_id=$1", s.cluster)
+			}
+			f, err := os.CreateTemp(t.TempDir(), "accounting")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			now := time.Now()
+			cache := &jobCache{updatedAt: now, byOwner: map[string][]job{}}
+			a := application{shares: s, jobs: cache, accountingFile: f.Name()}
+			var w notificationWatcher
+			poll := func(want int) inboxPage {
+				t.Helper()
+				if err := a.pollInbox(ctx, &w, now); err != nil {
+					t.Fatal(err)
+				}
+				p, err := s.inbox(ctx, "alice", "jobs", "", "", 0, false)
+				if err != nil || p.Unread != want {
+					t.Fatal(p, err)
+				}
+				return p
+			}
+			save := func(value string, want int) {
+				t.Helper()
+				r := httptest.NewRequest("POST", "/api/profile", strings.NewReader(url.Values{"user": {"alice"}, "inboxNotifications": {value}}.Encode()))
+				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				rec := httptest.NewRecorder()
+				a.serveProfile(rec, r, "alice", "")
+				if rec.Code != want {
+					t.Fatal(rec.Code, rec.Body.String())
+				}
+			}
+			line := func(owner string, failed, exit int) {
+				if _, err := fmt.Fprintf(f, "q:n:g:%s:task:42:a:0:1:2:%d:%d:%d:12\n", owner, now.Unix(), failed, exit); err != nil {
+					t.Fatal(err)
+				}
+			}
+			line("alice", 1, 0)
+			poll(0)
+			a.notifyInbox(ctx, "alice", inboxItem{Category: "jobs", Kind: "hold"})
+			line("alice", 0, 0)
+			line("bob", 1, 1)
+			line("alice", 1, 0)
+			line("alice", 0, 9)
+			p := poll(2)
+			if p.Items[0].Kind != "failed" || !strings.Contains(string(p.Items[0].Details), `"exit":9`) {
+				t.Fatal(p)
+			}
+			w = notificationWatcher{}
+			poll(2)
+			save(`{"waitMinutes":-1}`, 400)
+			save(`{}`, 204)
+			n, err = s.inboxPreferences(ctx, "alice")
+			if err != nil || n != (inboxPreferences{}) {
+				t.Fatal(n, err)
+			}
+			line("alice", 1, 0)
+			poll(2)
+			save(`{"started":true,"held":true,"suspended":true,"resumed":true,"errorState":true}`, 204)
+			poll(2)
+			for i, status := range []string{"held", "running", "suspended", "running", "error"} {
+				cache.byOwner["alice"] = []job{{ID: 7, Status: status, SubmittedAt: 5}}
+				page := poll(i + 3)
+				if got := page.Items[0].Kind; got != []string{"held", "started", "suspended", "resumed", "errorState"}[i] {
+					t.Fatal(got)
+				}
+				poll(i + 3)
 			}
 		})
 	}

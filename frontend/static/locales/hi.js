@@ -11,6 +11,8 @@ export default {
   "inboxSeverity": "गंभीरता",
   "inboxRevoked": "अन्य सत्र समाप्त हुए",
   "notifyTitle": "ईमेल सूचनाएँ",
+  "notifyResumed": "निष्पादन फिर से शुरू",
+  "notifyActions": "कार्य पर की गई कार्रवाइयों के परिणाम",
   "notifyStarted": "कार्य शुरू हुआ",
   "notifySucceeded": "सफलतापूर्वक पूरा हुआ",
   "notifyFailed": "त्रुटि के साथ समाप्त",

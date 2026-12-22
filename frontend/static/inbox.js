@@ -50,6 +50,12 @@ function count(n) {
   trigger.setAttribute("aria-label", t("inboxTitle") + (n ? " · " + t("inboxUnread") + " " + n : ""));
 }
 
+const eventLabels = {
+  started: "notifyStarted", succeeded: "notifySucceeded", failed: "notifyFailed", errorState: "notifyErrorState",
+  held: "held", suspended: "suspended", resumed: "notifyResumed", waitMinutes: "notifyWait", runMinutes: "notifyRun",
+  hold: "jobHold", resume: "jobResume", cancel: "jobCancel",
+};
+
 function render() {
   const day = dateFormat(document.documentElement.lang, { dateStyle: "long" });
   const time = dateFormat(document.documentElement.lang, { timeStyle: "short" });
@@ -68,17 +74,26 @@ function render() {
     icon.setAttribute("aria-label", t(error ? "error" : "eventInfo"));
     icon.setAttribute("role", "img");
     const body = element("div");
-    const action = { hold: "jobHold", resume: "jobResume", cancel: "jobCancel" }[item.kind];
-    const label = item.job ? t(action) + " · #" + item.job : t("inboxRevoked");
+    const details = item.details;
+    const event = t(eventLabels[item.kind] || "jobsHeading");
+    const id = item.job + (details?.tasks ? "." + details.tasks : "");
+    const label = item.job ? event + (details?.minutes ? " " + details.minutes : "") + " · #" + id : t("inboxRevoked");
     const title = element(item.submitted ? "a" : "strong", label);
     if (item.submitted) {
-      title.href = "/?" + new URLSearchParams({ job: item.job, submitted: item.submitted });
+      const params = new URLSearchParams({ job: item.job, submitted: item.submitted });
+      if (["failed", "succeeded"].includes(item.kind)) params.set("completed", "1");
+      title.href = "/?" + params;
       title.addEventListener("click", () => {
         if (!item.read) save({ id: item.id });
       });
     }
     body.append(title);
-    if (item.job) body.append(element("div", t(error ? "jobActionFailed" : "jobActionAccepted", { id: item.job })));
+    if (details) {
+      const info = [details.name];
+      if (details.exit) info.push(t("historyExit") + " " + details.exit);
+      if (details.failed) info.push(t("historyFailedCode") + " " + details.failed);
+      body.append(element("div", info.filter(Boolean).join(" · ")));
+    } else if (item.job) body.append(element("div", t(error ? "jobActionFailed" : "jobActionAccepted", { id: item.job })));
     row.append(icon, body, element("time", time.format(when)));
     if (!item.read) {
       const button = element("button", t("inboxMark"), "settings-action");

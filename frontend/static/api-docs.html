@@ -239,6 +239,7 @@
         <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/profile</code> <span class="description">Read profile preferences</span></summary>
           <div class="operation-body">
+            <p>With profile storage, <code>inboxNotifications</code> contains in-app job preferences. Only failed completions are enabled by default.</p>
             <p>With SMTP and profile storage, <code>notifications</code> contains the user's job email preferences.</p>
             <p>Returns the session user, <code>authMethod</code> for new sessions, <code>authProvider</code> and <code>logoutMode</code> when applicable, IANA time zone, <code>startTab</code>, <code>compact</code> display preference, <code>persistent</code> flag and, when available, <code>layout</code>, <code>favorites</code> with node and queue lists. Also includes <code>cluster</code> and, when available, <code>filterSets</code> by scope with revision and items.</p>
           </div>
@@ -246,7 +247,8 @@
         <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/api/profile</code> <span class="description">Update profile preferences</span></summary>
           <div class="operation-body">
-            <p>To replace personal job subscriptions send <code>user</code> and a JSON form field <code>notifications</code> with booleans <code>started</code>, <code>succeeded</code>, <code>failed</code>, <code>errorState</code> and integer thresholds <code>waitMinutes</code>, <code>runMinutes</code> (0–525600, zero disables). Send <code>{}</code> to unsubscribe.</p>
+            <p>To replace personal email subscriptions send <code>user</code> and a JSON form field <code>notifications</code> with booleans <code>started</code>, <code>succeeded</code>, <code>failed</code>, <code>errorState</code> and integer thresholds <code>waitMinutes</code>, <code>runMinutes</code> (0–525600, zero disables). Send <code>{}</code> to unsubscribe.</p>
+            <p>For in-app job notices, send <code>user</code> and <code>inboxNotifications</code> instead. The same flags and thresholds apply, plus <code>held</code>, <code>suspended</code>, <code>resumed</code> and <code>actions</code>. Email settings are independent.</p>
             <p>Send form fields <code>user</code> and <code>timezone</code> with a matching Origin. Use an empty time zone to restore the browser default.</p>
             <p>To customize the overview and mobile menu, send <code>user</code> and a JSON-encoded <code>layout</code> in a separate form when <code>persistent</code> is true. For example, <code>{"overview":["summary","load"],"mobile":["jobs","events"]}</code>. Select 1–6 unique blocks (summary, load, jobs, queues, problems, recent) and 1–4 unique tabs (overview, jobs, queues, nodes, events, reports). Other tabs remain under More. Returns 204 on success.</p>
             <p>To choose the start tab, send <code>user</code> and <code>startTab</code> in a separate form when <code>persistent</code> is true. Values are <code>overview</code>, <code>jobs</code>, <code>queues</code>, <code>nodes</code>, <code>events</code>, <code>reports</code> and <code>last</code> (default). Returns 204 on success.</p>

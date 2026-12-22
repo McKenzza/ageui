@@ -22,27 +22,32 @@ func profileLocation(name string) (*time.Location, error) {
 
 func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner, token string) {
 	profile := struct {
-		AllowClusterJobs bool                         `json:"allowClusterJobs,omitempty"`
-		ProfileEmail     string                       `json:"profileEmail,omitempty"`
-		Notifications    *jobNotifications            `json:"notifications,omitempty"`
-		Email            *emailAddress                `json:"email,omitempty"`
-		Method           string                       `json:"authMethod,omitempty"`
-		Provider         string                       `json:"authProvider,omitempty"`
-		LogoutMode       string                       `json:"logoutMode,omitempty"`
-		FilterSets       *map[string]filterCollection `json:"filterSets,omitempty"`
-		Cluster          string                       `json:"cluster"`
-		Favorites        *favorites                   `json:"favorites,omitempty"`
-		User             string                       `json:"user"`
-		Zone             string                       `json:"timezone"`
-		Layout           *profileLayout               `json:"layout,omitempty"`
-		StartTab         string                       `json:"startTab"`
-		Compact          bool                         `json:"compact"`
-		Persistent       bool                         `json:"persistent"`
+		AllowClusterJobs   bool                         `json:"allowClusterJobs,omitempty"`
+		ProfileEmail       string                       `json:"profileEmail,omitempty"`
+		InboxNotifications *inboxPreferences            `json:"inboxNotifications,omitempty"`
+		Notifications      *jobNotifications            `json:"notifications,omitempty"`
+		Email              *emailAddress                `json:"email,omitempty"`
+		Method             string                       `json:"authMethod,omitempty"`
+		Provider           string                       `json:"authProvider,omitempty"`
+		LogoutMode         string                       `json:"logoutMode,omitempty"`
+		FilterSets         *map[string]filterCollection `json:"filterSets,omitempty"`
+		Cluster            string                       `json:"cluster"`
+		Favorites          *favorites                   `json:"favorites,omitempty"`
+		User               string                       `json:"user"`
+		Zone               string                       `json:"timezone"`
+		Layout             *profileLayout               `json:"layout,omitempty"`
+		StartTab           string                       `json:"startTab"`
+		Compact            bool                         `json:"compact"`
+		Persistent         bool                         `json:"persistent"`
 	}{AllowClusterJobs: a.allowClusterJobs, StartTab: "last", Cluster: a.clusterID, User: owner, Persistent: a.shares != nil}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 104<<10)
 		if r.ParseForm() != nil || r.PostForm.Get("user") != owner {
 			writeError(w, 400, "invalid_profile", "Некорректный профиль.")
+			return
+		}
+		if r.PostForm.Has("inboxNotifications") {
+			a.saveInboxPreferences(w, r, owner)
 			return
 		}
 		if r.PostForm.Has("notifications") {
@@ -128,6 +133,13 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 			if saved, err := s.favorites(ctx, owner); err == nil {
 				profile.Favorites = saved
 			}
+		}
+	}
+	if r.Method == http.MethodGet && a.shares != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if n, err := a.shares.inboxPreferences(ctx, owner); err == nil {
+			profile.InboxNotifications = &n
 		}
 	}
 	if r.Method == http.MethodGet || a.mailer != nil {

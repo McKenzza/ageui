@@ -11,6 +11,8 @@ export default {
   "inboxSeverity": "Severity",
   "inboxRevoked": "Other sessions ended",
   "notifyTitle": "Email notifications",
+  "notifyResumed": "Resumed",
+  "notifyActions": "Job action results",
   "notifyStarted": "Job started",
   "notifySucceeded": "Completed successfully",
   "notifyFailed": "Completed with errors",

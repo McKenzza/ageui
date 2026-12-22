@@ -11,6 +11,8 @@ export default {
   "inboxSeverity": "严重程度",
   "inboxRevoked": "其他会话已结束",
   "notifyTitle": "邮件通知",
+  "notifyResumed": "恢复运行",
+  "notifyActions": "作业操作结果",
   "notifyStarted": "作业已启动",
   "notifySucceeded": "成功完成",
   "notifyFailed": "失败结束",

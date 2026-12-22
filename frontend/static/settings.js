@@ -411,17 +411,38 @@ if (profile?.email) {
   });
 }
 
+if (profile?.persistent) {
+  settings.querySelector('[data-open-panel="inbox-settings"]').hidden = false;
+  const panel = settings.querySelector("#inbox-notifications");
+  // Reuse the email event controls, but keep labels, state and saves independent.
+  const source = settings.querySelector("#job-notifications");
+  const extra = panel.querySelector("label");
+  for (const control of source.querySelectorAll(":scope > :is(label, div)")) {
+    const copy = control.cloneNode(true);
+    const minutes = copy.querySelector("[data-minutes]");
+    if (minutes) {
+      const label = copy.querySelector("span");
+      label.id = "inbox-" + label.id;
+      minutes.setAttribute("aria-labelledby", label.id);
+    }
+    panel.insertBefore(copy, extra);
+  }
+  setupNotifications(panel, settings.querySelector("#inbox-notify-status"), "inboxNotifications");
+}
+
 if (profile?.email?.address) {
-  const panel = settings.querySelector("#job-notifications");
-  const status = settings.querySelector("#notify-status");
+  setupNotifications(settings.querySelector("#job-notifications"), settings.querySelector("#notify-status"), "notifications");
+}
+
+function setupNotifications(panel, status, key) {
   const toggles = [...panel.querySelectorAll('input[type="checkbox"]')];
-  let notice = profile.notifications ? "" : (profile.persistent ? "notifyError" : "notifyDB");
+  let notice = profile[key] ? "" : (profile.persistent ? "notifyError" : "notifyDB");
   function renderNotifications() {
     status.textContent = notice ? t(notice) : "";
-    panel.hidden = !profile.notifications;
+    panel.hidden = !profile[key];
     if (panel.hidden) return;
     for (const toggle of toggles) {
-      const value = profile.notifications[toggle.name];
+      const value = profile[key][toggle.name];
       toggle.checked = Boolean(value);
       const minutes = panel.querySelector(`[data-minutes="${toggle.name}"]`);
       if (minutes) {
@@ -439,16 +460,17 @@ if (profile?.email?.address) {
     const toggle = panel.elements.namedItem(name);
     const minutes = panel.querySelector(`[data-minutes="${name}"]`);
     const value = minutes ? (toggle.checked ? minutes.valueAsNumber : 0) : toggle.checked;
-    const next = { ...profile.notifications, language: document.documentElement.lang, [name]: value };
+    const next = { ...profile[key], [name]: value };
+    if (key === "notifications") next.language = document.documentElement.lang;
     panel.disabled = true;
     status.textContent = "";
     try {
       const response = await fetch("/api/profile", {
-        method: "POST", body: new URLSearchParams({ user: profile.user, notifications: JSON.stringify(next) }),
+        method: "POST", body: new URLSearchParams({ user: profile.user, [key]: JSON.stringify(next) }),
         signal: AbortSignal.timeout(6000),
       });
       if (response.status !== 204) throw new Error();
-      profile.notifications = next;
+      profile[key] = next;
       notice = "notifySaved";
     } catch {
       notice = "notifyError";

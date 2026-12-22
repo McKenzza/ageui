@@ -32,6 +32,7 @@ func (n jobNotifications) valid() bool {
 }
 
 type subscription struct {
+	transitions inboxTransitions
 	jobNotifications
 	emailAddress
 	updated int64

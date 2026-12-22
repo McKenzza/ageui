@@ -11,6 +11,8 @@ export default {
   "inboxSeverity": "Важност",
   "inboxRevoked": "Друге сесије су завршене",
   "notifyTitle": "Обавештења е-поштом",
+  "notifyResumed": "Наставак извршавања",
+  "notifyActions": "Резултати радњи над задацима",
   "notifyStarted": "Задатак је покренут",
   "notifySucceeded": "Успешан завршетак",
   "notifyFailed": "Завршетак са грешком",

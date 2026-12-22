@@ -11,6 +11,8 @@ export default {
   "inboxSeverity": "Gravedad",
   "inboxRevoked": "Otras sesiones finalizadas",
   "notifyTitle": "Avisos por correo",
+  "notifyResumed": "Ejecución reanudada",
+  "notifyActions": "Resultados de acciones sobre trabajos",
   "notifyStarted": "Inicio de tarea",
   "notifySucceeded": "Finalización correcta",
   "notifyFailed": "Finalización con errores",

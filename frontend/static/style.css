@@ -408,13 +408,13 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 #session-list { margin: 0; padding: 0; list-style: none; }
 #reload-sessions { margin-inline-start: auto; }
 .settings-menu .settings-option[hidden] { display: none; }
-#job-notifications { margin: 1rem 0 0; border: 0; border-top: 1px solid var(--divider); padding: .5rem; min-width: 0; }
-#job-notifications legend { padding-inline: .4rem; font-weight: 600; }
-#job-notifications :is(label, div) { display: flex; align-items: center; gap: .6rem; min-height: 2.4rem; }
-#job-notifications label { flex: 1; cursor: pointer; }
-#job-notifications input[type="number"] { width: 6rem; padding: .35rem; background: transparent; color: inherit; border: 1px solid var(--divider); border-radius: .35rem; }
-#job-notifications input:disabled { opacity: .5; }
-#notify-status { color: var(--muted); padding-inline: .6rem; }
+.notification-options { margin: 1rem 0 0; border: 0; border-top: 1px solid var(--divider); padding: .5rem; min-width: 0; }
+.notification-options legend { padding-inline: .4rem; font-weight: 600; }
+.notification-options :is(label, div) { display: flex; align-items: center; gap: .6rem; min-height: 2.4rem; }
+.notification-options label { flex: 1; cursor: pointer; }
+.notification-options input[type="number"] { width: 6rem; padding: .35rem; background: transparent; color: inherit; border: 1px solid var(--divider); border-radius: .35rem; }
+.notification-options input:disabled { opacity: .5; }
+#notify-status, #inbox-notify-status { color: var(--muted); padding-inline: .6rem; }
 #smtp-health { display: flex; align-items: center; gap: .35rem; margin: .5rem .6rem .9rem .15rem; font-size: .9rem; }
 #smtp-latency { color: var(--muted); margin-inline-start: auto; white-space: nowrap; }
 #email-address { margin: .75rem .6rem; overflow-wrap: anywhere; }
@@ -2875,6 +2875,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 #inbox-list p { text-align: center; padding-block: 3rem; }
 #inbox-list article { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: .6rem; padding: .85rem 1rem; border-top: 1px solid var(--divider); }
 #inbox-list .unread { background: var(--selected); }
+#inbox-list article > div { min-width: 0; overflow-wrap: anywhere; }
 #inbox-list article div div, #inbox-list time { font-size: .86rem; color: var(--muted); }
 #inbox-list a { font-weight: bold; }
 :root[data-theme="dark"] #inbox-list :is(a, .icon-info-circle) { color: #9dc1ff; }

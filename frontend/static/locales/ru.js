@@ -11,6 +11,8 @@ export default {
   "inboxSeverity": "Важность",
   "inboxRevoked": "Другие сеансы завершены",
   "notifyTitle": "Уведомления по почте",
+  "notifyResumed": "Возобновление выполнения",
+  "notifyActions": "Результаты действий с задачами",
   "notifyStarted": "Задача запущена",
   "notifySucceeded": "Успешное завершение",
   "notifyFailed": "Завершение с ошибкой",

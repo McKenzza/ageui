@@ -6,20 +6,28 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"strconv"
 	"time"
 )
 
+type noticeSink interface{ add(string, jobNotice) }
+type observedJob struct {
+	jobNotifications
+	held, suspended bool
+	submitted       int64
+}
 type notificationWatcher struct {
+	inApp       bool
 	arrays      map[arrayKey]*arrayUpdate
 	since       int64
 	initialized bool
 	boundary    string
 	offset      int64
-	active      map[string]map[int]jobNotifications
+	active      map[string]map[int]observedJob
 }
 
 // Only follow new, complete accounting lines. Never walk the archive on import.
-func (w *notificationWatcher) completions(ctx context.Context, path string, subs map[string]subscription, mail jobMail) error {
+func (w *notificationWatcher) completions(ctx context.Context, path string, subs map[string]subscription, mail noticeSink) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
@@ -50,12 +58,32 @@ func (w *notificationWatcher) completions(ctx context.Context, path string, subs
 	}
 	// Bound per-poll array aggregation when catching up after downtime.
 	start := w.offset
-	end := min(info.Size(), start+(16<<20))
+	limit := int64(16 << 20)
+	if w.inApp {
+		// In-app events are inserted individually, so bound the write transaction.
+		limit = maxAccountingRecord + 1
+	}
+	end := min(info.Size(), start+limit)
 	w.offset, err = readAccountingRecords(ctx, f, w.offset, end, func(line []byte, _ int64) {
 		lineText := string(line)
 		j, user, ok := parseAccountingRecord(lineText)
 		sub, found := subs[user]
 		if !ok || !found || (!sub.Succeeded && !sub.Failed) || j.Ended < max(w.since, sub.updated) {
+			return
+		}
+		if w.inApp {
+			failed := j.Failed != 0 || j.ExitStatus != 0
+			if (failed && !sub.Failed) || (!failed && !sub.Succeeded) {
+				return
+			}
+			n := jobNotice{id: j.ID, submitted: j.Submitted, name: j.Name, event: "completed successfully", failed: j.Failed, exit: j.ExitStatus}
+			if failed {
+				n.event = "failed"
+			}
+			if task := accountingTask(extendedAccountingFields(lineText)); task != nil && *task > 0 {
+				n.tasks = strconv.FormatInt(*task, 10)
+			}
+			mail.add(user, n)
 			return
 		}
 		cols := extendedAccountingFields(lineText)
@@ -84,10 +112,10 @@ func (w *notificationWatcher) completions(ctx context.Context, path string, subs
 	return err
 }
 
-func (w *notificationWatcher) activeJobs(cache *jobCache, subs map[string]subscription, now int64, mail jobMail) {
-	next := make(map[string]map[int]jobNotifications)
+func (w *notificationWatcher) activeJobs(cache *jobCache, subs map[string]subscription, now int64, mail noticeSink) {
+	next := make(map[string]map[int]observedJob)
 	for owner, sub := range subs {
-		if !sub.Started && !sub.ErrorState && sub.WaitMinutes == 0 && sub.RunMinutes == 0 {
+		if sub.transitions == (inboxTransitions{}) && !sub.Started && !sub.ErrorState && sub.WaitMinutes == 0 && sub.RunMinutes == 0 {
 			continue
 		}
 		jobs, stale, at, _ := cache.forOwner(owner)
@@ -96,7 +124,7 @@ func (w *notificationWatcher) activeJobs(cache *jobCache, subs map[string]subscr
 			next[owner] = prev
 			continue
 		}
-		current := make(map[int]jobNotifications)
+		current := make(map[int]observedJob)
 		type sampleKey struct {
 			id     int
 			status string
@@ -109,6 +137,9 @@ func (w *notificationWatcher) activeJobs(cache *jobCache, subs map[string]subscr
 				samples[key] = j
 			}
 			state := current[j.ID]
+			state.submitted = j.SubmittedAt
+			state.held = state.held || j.Status == "held"
+			state.suspended = state.suspended || j.Status == "suspended"
 			state.Started = state.Started || j.Status == "running" || j.Status == "suspended"
 			state.ErrorState = state.ErrorState || j.Status == "error"
 			if sub.WaitMinutes > 0 && j.Status == "pending" && j.SubmittedAt > 0 && now-j.SubmittedAt >= int64(sub.WaitMinutes)*60 {
@@ -121,7 +152,19 @@ func (w *notificationWatcher) activeJobs(cache *jobCache, subs map[string]subscr
 		}
 		for id, state := range current {
 			old := prev[id]
+			if w.inApp && old.submitted != state.submitted {
+				old = observedJob{}
+			}
 			if prev != nil {
+				if sub.transitions.Held && state.held && !old.held {
+					mail.add(owner, activeNotice(*samples[sampleKey{id, "held"}], "held", 0))
+				}
+				if sub.transitions.Suspended && state.suspended && !old.suspended {
+					mail.add(owner, activeNotice(*samples[sampleKey{id, "suspended"}], "suspended", 0))
+				}
+				if sub.transitions.Resumed && old.suspended && !state.suspended && samples[sampleKey{id, "running"}] != nil {
+					mail.add(owner, activeNotice(*samples[sampleKey{id, "running"}], "resumed", 0))
+				}
 				if sub.Started && state.Started && !old.Started {
 					j := samples[sampleKey{id, "running"}]
 					if j == nil {

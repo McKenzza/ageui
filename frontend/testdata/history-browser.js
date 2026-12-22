@@ -73,6 +73,10 @@ window.fetch = async (input, options) => {
     case "/api/profile":
       if (options?.method === "POST") {
         if (options.body.get("user") !== "alice") return new Response(null, {status:400});
+        if (options.body.has("inboxNotifications")) {
+          sessionStorage.setItem("fixture-inbox", options.body.get("inboxNotifications"));
+          return new Response(null, {status:204});
+        }
         if (options.body.has("notifications")) {
           sessionStorage.setItem("fixture-notifications", options.body.get("notifications"));
           return new Response(null, {status:204});
@@ -113,7 +117,7 @@ window.fetch = async (input, options) => {
         }
         sessionStorage.setItem("profile-fixture", options.body.get("timezone"));
       }
-      return Response.json({ user: "alice", allowClusterJobs: location.search.endsWith("job-scope"), notifications: JSON.parse(sessionStorage.getItem("fixture-notifications")) || {}, profileEmail: "alice@example.org", email: fixtureZone ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
+      return Response.json({ user: "alice", allowClusterJobs: location.search.endsWith("job-scope"), inboxNotifications: JSON.parse(sessionStorage.getItem("fixture-inbox")) || {failed:true}, notifications: JSON.parse(sessionStorage.getItem("fixture-notifications")) || {}, profileEmail: "alice@example.org", email: fixtureZone ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
     case "/api/events":
       if (location.search.endsWith("overview") && !searchParams.has("view")) {
         feedRequests++;
@@ -764,6 +768,15 @@ window.addEventListener("load", async () => {
       await waitFor(() => get("#inbox-count").hidden, "mark all");
       get("#inbox-close").click();
       assert(!get("#inbox").open, "inbox close");
+      get("#open-settings").click();
+      get('[data-open-panel="inbox-settings"]').click();
+      const panel = get("#inbox-notifications");
+      assert(!panel.hidden && panel.querySelectorAll("input:checked").length === 1 && panel.elements.failed.checked, "failed only");
+      panel.elements.failed.click();
+      await waitFor(() => JSON.parse(sessionStorage.getItem("fixture-inbox"))?.failed === false, "disable failures");
+      panel.elements.waitMinutes.click();
+      await waitFor(() => JSON.parse(sessionStorage.getItem("fixture-inbox"))?.waitMinutes === 30, "enable waiting");
+      assert(!sessionStorage.getItem("fixture-notifications"), "email preferences changed");
       document.body.dataset.browserResult = "passed";
       return;
     }

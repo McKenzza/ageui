@@ -3,21 +3,24 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 )
 
 type inboxItem struct {
-	ID        int64  `json:"id"`
-	Category  string `json:"category"`
-	Severity  string `json:"severity"`
-	Kind      string `json:"kind"`
-	Job       int    `json:"job,omitempty"`
-	Submitted int64  `json:"submitted,omitempty"`
-	Created   int64  `json:"created"`
-	Read      bool   `json:"read"`
+	Details   json.RawMessage `json:"details,omitempty"`
+	ID        int64           `json:"id"`
+	Category  string          `json:"category"`
+	Severity  string          `json:"severity"`
+	Kind      string          `json:"kind"`
+	Job       int             `json:"job,omitempty"`
+	Submitted int64           `json:"submitted,omitempty"`
+	Created   int64           `json:"created"`
+	Read      bool            `json:"read"`
 }
 
 type inboxPage struct {
@@ -47,14 +50,30 @@ func (s *jobShareStore) ensureInbox(ctx context.Context) error {
 		id = "BIGSERIAL PRIMARY KEY"
 	}
 	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS ageui_inbox_preferences(cluster_id TEXT NOT NULL, owner TEXT NOT NULL, preferences TEXT NOT NULL, updated BIGINT NOT NULL, PRIMARY KEY(cluster_id,owner))`,
+		`CREATE TABLE IF NOT EXISTS ageui_inbox_checkpoint(cluster_id TEXT PRIMARY KEY, source TEXT NOT NULL, position BIGINT NOT NULL, boundary TEXT NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS ageui_inbox (
  id ` + id + `, cluster_id TEXT NOT NULL, owner TEXT NOT NULL, category TEXT NOT NULL,
  severity TEXT NOT NULL, kind TEXT NOT NULL, job_id BIGINT NOT NULL, submitted BIGINT NOT NULL,
- created BIGINT NOT NULL, is_read BOOLEAN NOT NULL DEFAULT FALSE)`,
+ details TEXT, created BIGINT NOT NULL, is_read BOOLEAN NOT NULL DEFAULT FALSE)`,
 		`CREATE INDEX IF NOT EXISTS ageui_inbox_owner ON ageui_inbox(cluster_id,owner,id DESC)`,
 		`CREATE INDEX IF NOT EXISTS ageui_inbox_unread ON ageui_inbox(cluster_id,owner,id DESC) WHERE NOT is_read`,
 	} {
 		if _, err = tx.ExecContext(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT * FROM ageui_inbox WHERE 1=0")
+	if err != nil {
+		return err
+	}
+	columns, err := rows.Columns()
+	rows.Close()
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(columns, "details") {
+		if _, err = tx.ExecContext(ctx, "ALTER TABLE ageui_inbox ADD COLUMN details TEXT"); err != nil {
 			return err
 		}
 	}
@@ -69,8 +88,14 @@ func (s *jobShareStore) addInbox(ctx context.Context, owner string, item inboxIt
 	if err := s.ensureInbox(ctx); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO ageui_inbox(cluster_id,owner,category,severity,kind,job_id,submitted,created)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, s.cluster, owner, item.Category, item.Severity, item.Kind, item.Job, item.Submitted, time.Now().Unix())
+	return s.insertInbox(ctx, s.db, owner, item, time.Now().Unix())
+}
+
+func (s *jobShareStore) insertInbox(ctx context.Context, db interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, owner string, item inboxItem, created int64) error {
+	_, err := db.ExecContext(ctx, `INSERT INTO ageui_inbox(cluster_id,owner,category,severity,kind,job_id,submitted,created,details)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,''))`, s.cluster, owner, item.Category, item.Severity, item.Kind, item.Job, item.Submitted, created, string(item.Details))
 	return err
 }
 
@@ -81,6 +106,12 @@ func (a *application) notifyInbox(parent context.Context, owner string, item inb
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), time.Second)
 	defer cancel()
+	if item.Category == "jobs" {
+		n, err := a.shares.inboxPreferences(ctx, owner)
+		if err != nil || !n.Actions {
+			return
+		}
+	}
 	if err := a.shares.addInbox(ctx, owner, item); err != nil {
 		slog.Warn("inbox_write_failed", "kind", item.Kind)
 	}
@@ -99,7 +130,7 @@ func (s *jobShareStore) inbox(ctx context.Context, owner, category, severity, st
 	if err != nil || countOnly {
 		return p, err
 	}
-	query := `SELECT id,category,severity,kind,job_id,submitted,created,is_read FROM ageui_inbox WHERE cluster_id=$1 AND owner=$2`
+	query := `SELECT id,category,severity,kind,job_id,submitted,created,is_read,details FROM ageui_inbox WHERE cluster_id=$1 AND owner=$2`
 	args := []any{s.cluster, owner}
 	if before > 0 {
 		args = append(args, before)
@@ -128,8 +159,12 @@ func (s *jobShareStore) inbox(ctx context.Context, owner, category, severity, st
 			break
 		}
 		var i inboxItem
-		if err = rows.Scan(&i.ID, &i.Category, &i.Severity, &i.Kind, &i.Job, &i.Submitted, &i.Created, &i.Read); err != nil {
+		var details sql.NullString
+		if err = rows.Scan(&i.ID, &i.Category, &i.Severity, &i.Kind, &i.Job, &i.Submitted, &i.Created, &i.Read, &details); err != nil {
 			return p, err
+		}
+		if details.Valid {
+			i.Details = json.RawMessage(details.String)
 		}
 		p.Items = append(p.Items, i)
 	}

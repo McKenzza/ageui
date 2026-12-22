@@ -872,6 +872,13 @@
           </span>
         </button>
       </div>
+      <button hidden class="settings-option" type="button" data-open-panel="inbox-settings" aria-controls="inbox-settings-panel" aria-expanded="false">
+        <span class="settings-option-label">
+          <span class="semantic-icon icon-bell" aria-hidden="true"></span>
+          <span data-i18n="inboxTitle">Notifications</span>
+        </span>
+        <span class="semantic-icon icon-angle-right" aria-hidden="true"></span>
+      </button>
       <button hidden class="settings-option" type="button" data-open-panel="email" aria-controls="email-panel" aria-expanded="false">
         <span class="settings-option-label">
           <span class="semantic-icon icon-envelope" aria-hidden="true"></span>
@@ -897,6 +904,20 @@
         <span class="semantic-icon icon-sign-out" aria-hidden="true"></span>
       </button>
     </section>
+    <section id="inbox-settings-panel" class="settings-panel settings-submenu" aria-labelledby="inbox-heading" hidden>
+      <div class="settings-panel-header">
+        <h2 id="inbox-heading" data-i18n="inboxTitle">Notifications</h2>
+        <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
+      </div>
+      <fieldset id="inbox-notifications" class="notification-options" hidden>
+        <legend data-i18n="jobsHeading">My jobs</legend>
+        <label><input type="checkbox" name="held"><span data-i18n="held">On hold</span></label>
+        <label><input type="checkbox" name="suspended"><span data-i18n="suspended">Suspended</span></label>
+        <label><input type="checkbox" name="resumed"><span data-i18n="notifyResumed">Resumed</span></label>
+        <label><input type="checkbox" name="actions"><span data-i18n="notifyActions">Job action results</span></label>
+      </fieldset>
+      <div id="inbox-notify-status" role="status"></div>
+    </section>
     <section id="email-panel" class="settings-panel settings-submenu" aria-labelledby="email-heading" hidden>
       <div class="settings-panel-header">
         <h2 id="email-heading" data-i18n="profileEmail">Email</h2>
@@ -910,7 +931,7 @@
       </div>
       <button class="settings-action" type="button" id="test-email" data-i18n="sendTestEmail" disabled>Send test email</button>
       <div id="email-status" role="status"></div>
-      <fieldset id="job-notifications" hidden>
+      <fieldset id="job-notifications" class="notification-options" hidden>
         <legend><span data-i18n="jobsHeading">My jobs</span> · <span data-i18n="notifyTitle">Email notifications</span></legend>
         <label><input type="checkbox" name="started"><span data-i18n="notifyStarted">Job started</span></label>
         <label><input type="checkbox" name="succeeded"><span data-i18n="notifySucceeded">Completed successfully</span></label>
