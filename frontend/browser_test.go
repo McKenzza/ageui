@@ -35,6 +35,10 @@ func TestHistoryInBrowser(t *testing.T) {
 	mux.HandleFunc("GET /browser-fixture.js", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, "testdata/history-browser.js")
 	})
+	mux.HandleFunc("/api/traffic-test", func(w http.ResponseWriter, r *http.Request) {
+		reportUploadSize(w.Header(), r.ContentLength)
+		fmt.Fprint(w, strings.Repeat("x", 1500))
+	})
 	mux.Handle("/", static)
 	server := httptest.NewServer(mux)
 	defer server.Close()
@@ -43,6 +47,7 @@ func TestHistoryInBrowser(t *testing.T) {
 		name, path string
 		width      int
 	}{
+		{"traffic", "/?test=traffic", 1366}, {"mobile traffic", "/?test=traffic", 390},
 		{"watch", "/?test=watch", 1366}, {"mobile watch", "/?test=watch", 390},
 		{"inbox", "/?test=inbox", 1366}, {"mobile inbox", "/?test=inbox", 390},
 		{"scope", "/?test=job-scope", 1366}, {"scope mobile", "/?test=job-scope", 390},

@@ -25,6 +25,14 @@ import (
 //go:embed static templates/error.html
 var assets embed.FS
 
+// Resource Timing exposes response sizes but has no request body size field.
+// Report only the known byte count, without reading or buffering the body.
+func reportUploadSize(header http.Header, size int64) {
+	if size > 0 {
+		header.Add("Server-Timing", fmt.Sprintf(`ageui-body;desc="%d"`, size))
+	}
+}
+
 func main() {
 	if buildinfo.PrintVersion(os.Args[1:], "") {
 		return
@@ -78,6 +86,7 @@ func main() {
 	proxy.ModifyResponse = func(response *http.Response) error {
 		// The frontend already sets the same ID on the client response.
 		response.Header.Del(logging.RequestIDHeader)
+		reportUploadSize(response.Header, response.Request.ContentLength)
 		response.Header.Set("Cache-Control", "no-store")
 		// The frontend owns browser-facing security policy.
 		for name := range browserHeaders {

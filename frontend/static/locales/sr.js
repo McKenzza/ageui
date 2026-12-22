@@ -820,6 +820,8 @@ export default {
   "minute1": "~1 минут",
   "minute2": "~2 минута",
   "minute5": "~5 минута",
+  "traffic": "API · Poslato {up} · Primljeno {down}",
+  "trafficHint": "Od učitavanja stranice. Uključuje putanje, parametre, tela zahteva poznate veličine i tela odgovora pre dekompresije. Bez zaglavlja i dodatnih podataka protokola.",
   "build": "Верзија",
   "darkTheme": "Тамна тема",
   "language": "Језик",

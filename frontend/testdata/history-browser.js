@@ -667,6 +667,24 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#open-settings").hidden, "jobs did not finish loading");
+    if (location.search.endsWith("traffic")) {
+      const counter = get("#api-traffic");
+      const path = "/api/traffic-test?q=1";
+      const format = (n, unit) => new Intl.NumberFormat(document.documentElement.lang, { style: "unit", unit }).format(n);
+      for (let i = 1; i <= 2; i++) {
+        const response = await realFetch(path, { method: "POST", body: "тест" });
+        await response.text();
+        await waitFor(() => counter.querySelector("[data-received]").textContent === "↓ " + format(i * 1.5, "kilobyte"),
+          "missing download size: " + counter.textContent);
+        assert(counter.querySelector("[data-sent]").textContent === "↑ " + format(i * (path.length + 8), "byte"),
+          "incorrect request size: " + counter.textContent);
+      }
+      assert(counter.checkVisibility() && counter.getBoundingClientRect().right <= innerWidth, "traffic counter overflow");
+      counter.focus();
+      assert(get(".table-tooltip").textContent.includes("Since page load"), "missing traffic explanation");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (location.search.endsWith("watch")) {
       const bell = get("#job-watch-trigger");
       const form = get("#job-watch");

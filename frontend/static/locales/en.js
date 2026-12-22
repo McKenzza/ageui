@@ -820,6 +820,8 @@ export default {
   "minute1": "~1 minute",
   "minute2": "~2 minutes",
   "minute5": "~5 minutes",
+  "traffic": "API · Sent {up} · Received {down}",
+  "trafficHint": "Since page load. Counts request paths, query strings, known request body sizes and response bodies before decompression. Excludes headers and protocol overhead.",
   "build": "Build",
   "darkTheme": "Dark theme",
   "language": "Language",

@@ -820,6 +820,8 @@ export default {
   "minute1": "约 1 分钟",
   "minute2": "约 2 分钟",
   "minute5": "约 5 分钟",
+  "traffic": "API · 已发送 {up} · 已接收 {down}",
+  "trafficHint": "自页面加载以来，统计请求路径、查询参数、已知大小的请求体和解压前的响应体。不含标头和协议开销。",
   "build": "构建版本",
   "darkTheme": "深色主题",
   "language": "语言",
