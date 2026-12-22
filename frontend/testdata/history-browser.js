@@ -37,6 +37,9 @@ let sessions = ["current", "second", "third"].map((id, i) => ({
   started: "2026-03-01T08:00:00Z", last: "2026-03-01T10:00:00Z", expires: "2026-03-02T08:00:00Z",
 }));
 const inboxItems = [
+  { id: 8, category: "manager", severity: "warning", kind: "tls", created: 1700100000, read: true, details: { expiry: 1700200000 } },
+  { id: 7, category: "admin", severity: "recovery", kind: "qhost", created: 1700100000, read: true, details: { since: 1700099800 } },
+  { id: 6, category: "data", severity: "info", kind: "import_complete", created: 1700100000, read: true },
   { id: 5, category: "jobs", severity: "info", kind: "succeeded", created: 1700100000, read: true,
     details: { count: 2, members: [10, 11].map(job => ({ category: "jobs", job, kind: "succeeded", submitted: 1700000000, details: {name: "task"} })) } },
   { id: 4, category: "node", severity: "warning", kind: "load_alarm", created: 1700100000, read: true, details: { name: "node1.example.org", related: "compute.q", change: "- → a" } },
@@ -121,7 +124,7 @@ window.fetch = async (input, options) => {
         }
         sessionStorage.setItem("profile-fixture", options.body.get("timezone"));
       }
-      return Response.json({ user: "alice", allowClusterJobs: location.search.endsWith("job-scope"), inboxNotifications: JSON.parse(sessionStorage.getItem("fixture-inbox")) || {failed:true}, notifications: JSON.parse(sessionStorage.getItem("fixture-notifications")) || {}, profileEmail: "alice@example.org", email: fixtureZone ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
+      return Response.json({ user: "alice", role: location.search.endsWith("inbox") ? "manager" : "user", allowClusterJobs: location.search.endsWith("job-scope"), inboxNotifications: JSON.parse(sessionStorage.getItem("fixture-inbox")) || {failed:true}, notifications: JSON.parse(sessionStorage.getItem("fixture-notifications")) || {}, profileEmail: "alice@example.org", email: fixtureZone ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
     case "/api/events":
       if (location.search.endsWith("overview") && !searchParams.has("view")) {
         feedRequests++;
@@ -771,9 +774,15 @@ window.addEventListener("load", async () => {
       get("#inbox-list article button").click();
       await waitFor(() => get("#inbox-count").textContent === "1", "mark one");
       const category = get("#inbox-filters select[name=category]");
+      for (const [value, text] of [["manager", "AgeUI HTTPS"], ["admin", "qhost"], ["data", "Job history import completed"]]) {
+        category.value = value;
+        assert(category.value === value, "system filter " + value);
+        category.dispatchEvent(new Event("change", { bubbles: true }));
+        await waitFor(() => document.querySelectorAll("#inbox-list article").length === 1 && get("#inbox-list").textContent.includes(text), value);
+      }
       category.value = "sessions";
       category.dispatchEvent(new Event("change", { bubbles: true }));
-      await waitFor(() => document.querySelectorAll("#inbox-list article").length === 1, "category");
+      await waitFor(() => document.querySelectorAll("#inbox-list article").length === 1 && get("#inbox-list article button"), "category");
       get("#inbox-all").click();
       await waitFor(() => get("#inbox-count").hidden, "mark all");
       get("#inbox-close").click();
@@ -798,6 +807,11 @@ window.addEventListener("load", async () => {
     if (location.search.endsWith("notification")) {
       await waitFor(() => get("#job-details").open && get("#job-report").children.length, "email link did not open the completed job");
       assert(!location.search.includes("job="), "job link retained");
+      const categories = get("#inbox-filters select[name=category]");
+      assert(categories.querySelector('[value="jobs"]'), "personal category missing");
+      for (const value of ["data", "admin", "manager"]) {
+        assert(!categories.querySelector(`[value="${value}"]`), "system category shown to regular user");
+      }
       document.body.dataset.browserResult = "passed";
       return;
     }

@@ -222,7 +222,7 @@
         </details>
         <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/notifications</code> <span class="description">List your notifications</span></summary>
-          <div class="operation-body"><p>Requires persistent storage. Returns up to 25 items newest first, global unread count (unread), latest unread ID (latest) and optional next cursor. Pass next as before. Optional filters: category (jobs, sessions, node, queue), severity (info, error, warning, recovery), state (read, unread). Use count=1 to omit the list. Groups have details.count and up to 50 details.members. Incident records retain their ID on recovery and include details.started, details.ended (Unix seconds), details.change and details.transitions.</p></div>
+          <div class="operation-body"><p>Requires persistent storage. Returns up to 25 items newest first, global unread count (unread), latest unread ID (latest) and optional next cursor. Pass next as before. Optional filters: category (jobs, sessions, node, queue, data, admin, manager), severity (info, error, warning, recovery), state (read, unread). Use count=1 to omit the list. The server limits data and admin items to Grid Engine operators and managers and manager items to managers, including counts and read operations. System notices may include details.since and details.expiry in Unix seconds. Groups have details.count and up to 50 details.members. Incident records retain their ID on recovery and include details.started, details.ended (Unix seconds), details.change and details.transitions.</p></div>
         </details>
         <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/api/notifications</code> <span class="description">Mark notifications as read</span></summary>
@@ -241,7 +241,7 @@
           <div class="operation-body">
             <p>With profile storage, <code>inboxNotifications</code> contains in-app job preferences. Only failed completions are enabled by default.</p>
             <p>With SMTP and profile storage, <code>notifications</code> contains the user's job email preferences.</p>
-            <p>Returns the session user, a read-only <code>role</code> (<code>manager</code>, <code>operator</code>, <code>user</code> or <code>unknown</code>, for display only), <code>authMethod</code> for new sessions, <code>authProvider</code> and <code>logoutMode</code> when applicable, IANA time zone, <code>startTab</code>, <code>compact</code> display preference, <code>persistent</code> flag and, when available, <code>layout</code>, <code>favorites</code> with node and queue lists. Also includes <code>cluster</code> and, when available, <code>filterSets</code> by scope with revision and items.</p>
+            <p>Returns the session user, a read-only <code>role</code> (<code>manager</code>, <code>operator</code>, <code>user</code> or <code>unknown</code>, used for notification access), <code>authMethod</code> for new sessions, <code>authProvider</code> and <code>logoutMode</code> when applicable, IANA time zone, <code>startTab</code>, <code>compact</code> display preference, <code>persistent</code> flag and, when available, <code>layout</code>, <code>favorites</code> with node and queue lists. Also includes <code>cluster</code> and, when available, <code>filterSets</code> by scope with revision and items.</p>
           </div>
         </details>
         <details class="operation" data-method="POST">

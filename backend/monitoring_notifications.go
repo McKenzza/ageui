@@ -75,7 +75,7 @@ func (a *application) initNoticeMetrics(f promauto.Factory, c notificationRetent
 		delay:           f.NewHistogram(prometheus.HistogramOpts{Name: prefix + "delay_seconds", Help: "Age of the oldest matching job completion per inbox batch.", Buckets: []float64{1, 5, 10, 30, 60, 120, 300, 900, 3600, 86400}}),
 		cleanupDuration: f.NewHistogram(prometheus.HistogramOpts{Name: prefix + "cleanup_duration_seconds", Help: "Duration of an inbox cleanup run."}),
 	}
-	for _, op := range []string{"write", "api", "accounting", "poll", "favorites", "cleanup", "sample"} {
+	for _, op := range []string{"write", "api", "accounting", "poll", "favorites", "system", "cleanup", "sample"} {
 		m.failures.WithLabelValues(op)
 	}
 	return m

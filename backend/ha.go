@@ -185,6 +185,7 @@ func (a *application) runWorkers(ctx context.Context, cfg backendConfig, engine 
 	if a.shares != nil {
 		run(func() { a.shares.maintain(ctx) })
 		run(func() { a.watchInbox(ctx) })
+		run(func() { a.watchSystemNotices(ctx) })
 		run(func() { a.shares.maintainNotifications(ctx, cfg.retention) })
 		if a.mailer != nil {
 			run(func() { a.watchJobNotifications(ctx) })

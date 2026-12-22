@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -34,6 +35,8 @@ const (
 
 type application struct {
 	roles            atomic.Pointer[gridRoles]
+	tlsExpiry        time.Time
+	inboxOutage      atomic.Int64
 	allowClusterJobs bool
 	mailer           *mailer
 	providers        providerHealth
@@ -576,6 +579,9 @@ func main() {
 			os.Exit(1)
 		}
 		certificate = &pair
+		if leaf, err := x509.ParseCertificate(pair.Certificate[0]); err == nil {
+			app.tlsExpiry = leaf.NotAfter
+		}
 	}
 	var observer logging.Observer
 	if cfg.prometheus.Enabled {
@@ -590,6 +596,9 @@ func main() {
 		go app.sampleMonitoring(ctx)
 	}
 	go engine.watchRoles(ctx, &app.roles)
+	if app.shares != nil {
+		go app.watchInboxDatabase(ctx)
+	}
 	if app.ha == nil {
 		go app.runWorkers(ctx, cfg, engine)
 	} else {

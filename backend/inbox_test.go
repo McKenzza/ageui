@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
@@ -189,4 +190,8 @@ func TestInboxJobPreferences(t *testing.T) {
 			}
 		})
 	}
+}
+
+func (s *jobShareStore) inbox(ctx context.Context, owner, category, severity, state string, before int64, countOnly bool) (inboxPage, error) {
+	return s.visibleInbox(ctx, owner, category, severity, state, before, countOnly, "user")
 }

@@ -54,7 +54,7 @@ func (s *jobShareStore) ensureInbox(ctx context.Context) error {
  severity TEXT NOT NULL, kind TEXT NOT NULL, job_id BIGINT NOT NULL, submitted BIGINT NOT NULL,
  updated BIGINT, details TEXT, created BIGINT NOT NULL, is_read BOOLEAN NOT NULL DEFAULT FALSE)`
 	for _, stmt := range []string{
-		inboxGroupsSchema, incidentSchema,
+		inboxGroupsSchema, incidentSchema, systemNoticeSchema,
 		`CREATE TABLE IF NOT EXISTS ageui_inbox_preferences(cluster_id TEXT NOT NULL, owner TEXT NOT NULL, preferences TEXT NOT NULL, updated BIGINT NOT NULL, PRIMARY KEY(cluster_id,owner))`,
 		`CREATE TABLE IF NOT EXISTS ageui_inbox_checkpoint(cluster_id TEXT PRIMARY KEY, source TEXT NOT NULL, position BIGINT NOT NULL, boundary TEXT NOT NULL)`,
 		schema,
@@ -152,18 +152,31 @@ func (a *application) notifyInbox(parent context.Context, owner string, item inb
 
 const inboxLimit = 25
 
-func (s *jobShareStore) inbox(ctx context.Context, owner, category, severity, state string, before int64, countOnly bool) (inboxPage, error) {
+// The API derives role from the authenticated session on every request.
+func inboxVisibility(role string) string {
+	switch role {
+	case "manager":
+		return ""
+	case "operator":
+		return " AND category <> 'manager'"
+	default:
+		return " AND category NOT IN ('data','admin','manager')"
+	}
+}
+
+func (s *jobShareStore) visibleInbox(ctx context.Context, owner, category, severity, state string, before int64, countOnly bool, role string) (inboxPage, error) {
+	visibility := inboxVisibility(role)
 	var p inboxPage
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
 	if err != nil {
 		return p, err
 	}
 	defer tx.Rollback()
-	err = tx.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(MAX(id),0) FROM ageui_inbox WHERE cluster_id=$1 AND owner=$2 AND NOT is_read`, s.cluster, owner).Scan(&p.Unread, &p.Latest)
+	err = tx.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(MAX(id),0) FROM ageui_inbox WHERE cluster_id=$1 AND owner=$2 AND NOT is_read`+visibility, s.cluster, owner).Scan(&p.Unread, &p.Latest)
 	if err != nil || countOnly {
 		return p, err
 	}
-	query := `SELECT id,category,severity,kind,job_id,submitted,created,is_read,details FROM ageui_inbox WHERE cluster_id=$1 AND owner=$2`
+	query := `SELECT id,category,severity,kind,job_id,submitted,created,is_read,details FROM ageui_inbox WHERE cluster_id=$1 AND owner=$2` + visibility
 	args := []any{s.cluster, owner}
 	if before > 0 {
 		args = append(args, before)
@@ -217,6 +230,7 @@ func (a *application) serveInbox(w http.ResponseWriter, r *http.Request, owner s
 		haUnavailable(w)
 		return
 	}
+	role := a.roles.Load().role(owner)
 	invalid := func() { writeError(w, 400, "invalid_notification", "Некорректный запрос.") }
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 1024)
@@ -233,7 +247,7 @@ func (a *application) serveInbox(w http.ResponseWriter, r *http.Request, owner s
 			invalid()
 			return
 		}
-		result, err := s.db.ExecContext(ctx, "UPDATE ageui_inbox SET is_read=TRUE WHERE cluster_id=$1 AND owner=$2 AND NOT is_read AND id"+op+"$3", s.cluster, owner, id)
+		result, err := s.db.ExecContext(ctx, "UPDATE ageui_inbox SET is_read=TRUE WHERE cluster_id=$1 AND owner=$2 AND NOT is_read AND id"+op+"$3"+inboxVisibility(role), s.cluster, owner, id)
 		if err != nil {
 			s.notificationMetrics().fail("api")
 			haUnavailable(w)
@@ -252,12 +266,12 @@ func (a *application) serveInbox(w http.ResponseWriter, r *http.Request, owner s
 	state, category, severity := q.Get("state"), q.Get("category"), q.Get("severity")
 	if (q.Has("before") && (err != nil || before <= 0)) ||
 		!slices.Contains([]string{"", "read", "unread"}, state) ||
-		!slices.Contains([]string{"", "jobs", "sessions", "node", "queue"}, category) ||
+		!slices.Contains([]string{"", "jobs", "sessions", "node", "queue", "data", "admin", "manager"}, category) ||
 		!slices.Contains([]string{"", "info", "error", "warning", "recovery"}, severity) {
 		invalid()
 		return
 	}
-	p, err := s.inbox(ctx, owner, category, severity, state, before, q.Get("count") == "1")
+	p, err := s.visibleInbox(ctx, owner, category, severity, state, before, q.Get("count") == "1", role)
 	if err != nil {
 		s.notificationMetrics().fail("api")
 		haUnavailable(w)

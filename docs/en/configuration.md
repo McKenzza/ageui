@@ -249,7 +249,7 @@ The backend refreshes one shared `qstat -g c` snapshot per minute. Queue utiliza
 
 Each API instance reads the Grid Engine lists using `qconf -sm` and `qconf -so` at startup and every five minutes. Session usernames are matched exactly, including case. Manager takes precedence over operator. Accounts absent from both lists display User. Failed checks retry after one minute. Unconfirmed roles display Role unknown. Reload the page to fetch the latest profile.
 
-The badge reflects explicit membership only. It does not change AgeUI permissions or account for root privileges on administration hosts.
+Explicit role membership controls access to infrastructure notifications. Root privileges on administration hosts are excluded. Job control permissions remain unchanged.
 
 ## Prometheus
 
@@ -394,6 +394,22 @@ Messages include available job, queue, node and slot details. Completed jobs inc
 - With a recognized explicit numeric `qsub -t` range (e.g. `1-99:2`, up to one million tasks), AgeUI aggregates one result per task number from subscription onward and compares the count with the expected range. Progress is stored by cluster, owner, job ID and submission time. It expires after 90 days of inactivity. Changing the subscription resets aggregation.
 - Without a recognized range, the summary covers only the current accounting read. Disappearance from the active snapshot does not confirm array completion.
 - Summaries include success and failure counts, up to 30 failed task IDs, the span from earliest start to latest end, summed CPU when every task has a value and maximum `maxvmem`. Either completion subscription enables both counters. Only matching events trigger delivery.
+
+### System notifications
+
+The inbox requires SQLite or PostgreSQL. Loading the profile registers a recipient. System notifications reach registered operators and managers in the app, even when offline. These notices do not trigger email.
+
+| Filter | Recipients | Events |
+|---|---|---|
+| Cluster data | Operators and managers | Initial history archive import completed, stale and restored job, queue and node snapshots |
+| Infrastructure | Operators and managers | Failures and recoveries of qstat, qstat -g c, qhost, accounting import, database connections, SMTP, LDAP and OIDC. HA leader changes |
+| Certificates | Managers | Backend HTTPS or SMTP certificate expires within 14 days, expires or is renewed |
+
+The backend checks every 15 seconds. A failed poll or two missed refresh intervals (60 seconds for jobs, 120 for nodes and queues) mark a snapshot stale. Repeated checks of the same failure generate no duplicates. Recovery appears separately with the outage interval. Routine archive updates do not trigger import completion notices.
+
+In HA the leader distributes notifications. For every read, unread count or read receipt the API uses the latest role on that replica. System notifications are hidden when the role is unknown. When recipient lists are unavailable, the latest transition for each affected source is retained until the lists refresh. Upgrade all API replicas in HA.
+
+During an inbox database outage the process remembers the start time in memory. The notice appears when connectivity returns if that state survives. Use Prometheus for independent monitoring. SMTP certificate expiry requires a successful TLS connection. Monitor frontend and external proxy certificates separately.
 
 ### Inbox retention
 

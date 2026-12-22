@@ -27,9 +27,16 @@ function element(tag, text, className) {
   return node;
 }
 
+const categories = { jobs: "jobsTab", node: "nodesTab", queue: "queuesTab", sessions: "activeSessions" };
+if (["operator", "manager"].includes(profile?.role)) {
+  categories.data = "inboxData";
+  categories.admin = "inboxAdmin";
+}
+if (profile?.role === "manager") categories.manager = "inboxCertificates";
+
 for (const [name, title, choices] of [
   ["state", "status", { unread: "inboxUnread", read: "inboxRead" }],
-  ["category", "inboxCategory", { jobs: "jobsTab", node: "nodesTab", queue: "queuesTab", sessions: "activeSessions" }],
+  ["category", "inboxCategory", categories],
   ["severity", "inboxSeverity", { info: "eventInfo", warning: "eventWarning", error: "error", recovery: "eventRecovery" }],
 ]) {
   const label = element("label");
@@ -60,7 +67,37 @@ const eventLabels = {
   hold: "jobHold", resume: "jobResume", cancel: "jobCancel",
 };
 
+function systemBody(item, stamp) {
+  const { kind, severity, details = {} } = item;
+  const recovered = severity === "recovery";
+  const body = element("div");
+  let title;
+  if (kind === "import_complete") title = t("inboxImported");
+  else if (kind === "ha_leader") title = t("inboxLeader");
+  else if (item.category === "data") {
+    title = t(kind + "Tab") + " · " + t(recovered ? "inboxFresh" : "inboxStale");
+  } else if (item.category === "manager") {
+    const source = kind === "smtp_tls" ? "SMTP" : "AgeUI HTTPS";
+    const key = recovered ? "inboxRenewed" : severity === "error" ? "inboxExpired" : "inboxExpiring";
+    title = source + " · " + t(key);
+    body.append(element("div", stamp.format(details.expiry * 1000)));
+  } else if (kind === "accounting") {
+    title = t(recovered ? "eventHistoryImportRecovered" : "eventHistoryImportFailed");
+  } else if (["qstat", "qstat_queues", "qhost"].includes(kind)) {
+    title = (kind === "qstat_queues" ? "qstat -g c" : kind) + " · " + t(recovered ? "eventPollRecovered" : "eventPollFailed");
+  } else {
+    const source = kind === "database" ? t("inboxDatabase") : kind === "inbox_database" ? t("inboxStore") : kind.toUpperCase();
+    title = source + " · " + t(recovered ? "inboxRestored" : "authStatus_unavailable");
+  }
+  body.prepend(element("strong", title));
+  if (recovered && details.since) {
+    body.append(element("div", stamp.format(details.since * 1000) + " → " + stamp.format(item.created * 1000)));
+  }
+  return body;
+}
+
 function notificationBody(item, stamp, parent = item) {
+  if (["data", "admin", "manager"].includes(item.category)) return systemBody(item, stamp);
   if (item.details?.members) {
     const body = element("details", "", "notification-group");
     const { members, count } = item.details;

@@ -32,6 +32,7 @@ type historyArchive struct {
 	postgres          bool
 	mu                sync.RWMutex
 	status            archiveStatus
+	initialImportID   string
 }
 
 type archiveStatus struct {
@@ -535,6 +536,11 @@ func (a *historyArchive) importAccounting(ctx context.Context, source string) (r
 	}
 	if a.monitor != nil {
 		a.monitor.archive.checkpoint(info.Size(), cp.offset)
+	}
+	if !cp.ready {
+		a.mu.Lock()
+		a.initialImportID = id
+		a.mu.Unlock()
 	}
 	if !cp.ready && info.Size() < cp.target {
 		return errors.New("accounting shrank before the initial history import completed")
