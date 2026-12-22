@@ -334,6 +334,12 @@ func (a *historyArchive) recordRefs(ctx context.Context, owner string, key histo
 	}
 	query := `SELECT ` + a.recordColumn() + `,record_offset,record_length,ended,position FROM ageui_history_execution
 	  WHERE cluster=$1 AND owner_name=$2 AND job_id=$3 AND submitted=$4 AND position<$5`
+	if a.months != nil {
+		// The head spans all attempts, including late arrivals. The position
+		// predicate still enforces the requested historical snapshot.
+		const head = " FROM ageui_history_job_head WHERE cluster=$1 AND owner_name=$2 AND job_id=$3 AND submitted=$4)"
+		query += " AND ended BETWEEN (SELECT first_ended" + head + " AND (SELECT ended" + head
+	}
 	args := []any{a.cluster, owner, key.id, key.submitted, end, limit}
 	if before != nil {
 		query += " AND (ended,position)<($7,$8)"

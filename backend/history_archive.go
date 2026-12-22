@@ -31,6 +31,7 @@ type historyArchive struct {
 	db                *sql.DB
 	dir, cluster      string
 	postgres          bool
+	months            map[int64]bool // Non-nil for partitioned PostgreSQL history.
 	mu                sync.RWMutex
 	status            archiveStatus
 	initialImportID   string
@@ -107,25 +108,15 @@ func (a *historyArchive) init(ctx context.Context) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, statement := range []string{
+	if a.postgres {
+		if err := a.initPartitions(ctx, tx); err != nil {
+			return err
+		}
+	}
+	statements := []string{
 		`CREATE TABLE IF NOT EXISTS ageui_history_checkpoint (
 		   cluster TEXT PRIMARY KEY, source_path TEXT NOT NULL, archive_id TEXT NOT NULL, committed BIGINT NOT NULL,
 		   target BIGINT NOT NULL, boundary TEXT NOT NULL, ready BOOLEAN NOT NULL, updated BIGINT NOT NULL)`,
-		`CREATE TABLE IF NOT EXISTS ageui_history_execution (
-		   cluster TEXT NOT NULL, position BIGINT NOT NULL, owner_name TEXT NOT NULL, job_id BIGINT NOT NULL,
-		   submitted BIGINT NOT NULL, ended BIGINT NOT NULL, block_path TEXT NOT NULL, record_offset BIGINT NOT NULL, record_length BIGINT NOT NULL,
-		   PRIMARY KEY (cluster,position))`,
-		`CREATE INDEX IF NOT EXISTS ageui_history_execution_job
-		   ON ageui_history_execution(cluster,owner_name,job_id,submitted,ended DESC,position DESC)`,
-		`CREATE TABLE IF NOT EXISTS ageui_history_job (
-		   cluster TEXT NOT NULL, owner_name TEXT NOT NULL, job_id BIGINT NOT NULL, submitted BIGINT NOT NULL,
-		   ended BIGINT NOT NULL, version_at BIGINT NOT NULL, valid_until BIGINT, name_search TEXT NOT NULL,
-		   queue_search TEXT NOT NULL, node_search TEXT NOT NULL, failed BOOLEAN NOT NULL, payload TEXT NOT NULL,
-		   PRIMARY KEY(cluster,owner_name,job_id,submitted,version_at))`,
-		`CREATE UNIQUE INDEX IF NOT EXISTS ageui_history_job_current
-		   ON ageui_history_job(cluster,owner_name,job_id,submitted) WHERE valid_until IS NULL`,
-		`CREATE INDEX IF NOT EXISTS ageui_history_job_page
-		   ON ageui_history_job(cluster,owner_name,ended DESC,job_id DESC,submitted DESC)`,
 		`CREATE TABLE IF NOT EXISTS ageui_history_daily (
 		   cluster TEXT NOT NULL, owner_name TEXT NOT NULL, day_start BIGINT NOT NULL, queue_name TEXT NOT NULL,
 		   executions BIGINT NOT NULL, runtime_seconds DOUBLE PRECISION, cpu_seconds DOUBLE PRECISION,
@@ -133,12 +124,32 @@ func (a *historyArchive) init(ctx context.Context) error {
 		`CREATE TABLE IF NOT EXISTS ageui_history_active (
 		   cluster TEXT NOT NULL, owner_name TEXT NOT NULL, payload TEXT NOT NULL, observed BIGINT NOT NULL,
 		   PRIMARY KEY(cluster,owner_name))`,
-	} {
+	}
+	if a.months == nil {
+		statements = append(statements,
+			`CREATE TABLE IF NOT EXISTS ageui_history_execution (
+		   cluster TEXT NOT NULL, position BIGINT NOT NULL, owner_name TEXT NOT NULL, job_id BIGINT NOT NULL,
+		   submitted BIGINT NOT NULL, ended BIGINT NOT NULL, block_path TEXT NOT NULL, record_offset BIGINT NOT NULL, record_length BIGINT NOT NULL,
+		   PRIMARY KEY (cluster,position))`,
+			`CREATE INDEX IF NOT EXISTS ageui_history_execution_job
+		   ON ageui_history_execution(cluster,owner_name,job_id,submitted,ended DESC,position DESC)`,
+			`CREATE TABLE IF NOT EXISTS ageui_history_job (
+		   cluster TEXT NOT NULL, owner_name TEXT NOT NULL, job_id BIGINT NOT NULL, submitted BIGINT NOT NULL,
+		   ended BIGINT NOT NULL, version_at BIGINT NOT NULL, valid_until BIGINT, name_search TEXT NOT NULL,
+		   queue_search TEXT NOT NULL, node_search TEXT NOT NULL, failed BOOLEAN NOT NULL, payload TEXT NOT NULL,
+		   PRIMARY KEY(cluster,owner_name,job_id,submitted,version_at))`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS ageui_history_job_current
+		   ON ageui_history_job(cluster,owner_name,job_id,submitted) WHERE valid_until IS NULL`,
+			`CREATE INDEX IF NOT EXISTS ageui_history_job_page
+		   ON ageui_history_job(cluster,owner_name,ended DESC,job_id DESC,submitted DESC)`,
+		)
+	}
+	for _, statement := range statements {
 		if _, err := tx.ExecContext(ctx, statement); err != nil {
 			return err
 		}
 	}
-	if a.postgres {
+	if a.postgres && a.months == nil {
 		if _, err := tx.ExecContext(ctx, `ALTER TABLE ageui_history_execution ADD COLUMN IF NOT EXISTS raw_record BYTEA`); err != nil {
 			return err
 		}
@@ -335,7 +346,8 @@ func (a *historyArchive) readBatch(ctx context.Context, file *os.File, cp archiv
 		indices []int
 	}
 	months := make(map[string]*monthBlock)
-	var records []archivedExecution
+	// Reserve for typical accounting lines without growing the batch for small appends.
+	records := make([]archivedExecution, 0, (end-cp.offset)/512)
 	next, err := readAccountingRecords(ctx, file, cp.offset, end, func(line []byte, position int64) {
 		if !validArchiveRecord(line) {
 			if a.monitor != nil {
@@ -344,7 +356,16 @@ func (a *historyArchive) readBatch(ctx context.Context, file *os.File, cp archiv
 			return
 		}
 		text := string(line)
-		job, owner, ok := parseAccountingRecord(text)
+		// Header, task, runtime and CPU all fit in the first 37 columns.
+		var fields [37]string
+		columns := fields[:0]
+		for field := range strings.SplitSeq(text, ":") {
+			columns = append(columns, field)
+			if len(columns) == len(fields) {
+				break
+			}
+		}
+		job, owner, ok := parseAccountingFields(columns)
 		if !ok {
 			if a.monitor != nil {
 				if trimmed := bytes.TrimSpace(line); len(trimmed) > 0 && trimmed[0] != '#' {
@@ -353,7 +374,6 @@ func (a *historyArchive) readBatch(ctx context.Context, file *os.File, cp archiv
 			}
 			return
 		}
-		columns := strings.SplitN(text, ":", 38)
 		job.TaskNumber = accountingTask(columns)
 		job.RuntimeSeconds = accountingRuntime(columns, job)
 		cpu := accountingCPU(columns)
@@ -396,9 +416,47 @@ func (a *historyArchive) readBatch(ctx context.Context, file *os.File, cp archiv
 	return next, records, nil
 }
 
+type archiveJobKey struct {
+	owner string
+	historyJobKey
+}
+type archiveDailyKey struct {
+	owner, queue string
+	day          int64
+}
+type archiveDailyTotal struct {
+	count        int64
+	runtime, cpu *float64
+}
+type archiveJobSpan struct {
+	latest     *historyJob
+	firstEnded int64
+}
+
+const dailyUpsert = ` ON CONFLICT(cluster,owner_name,day_start,queue_name) DO UPDATE SET
+	  executions=ageui_history_daily.executions+excluded.executions,
+	  runtime_seconds=CASE WHEN ageui_history_daily.runtime_seconds IS NULL AND excluded.runtime_seconds IS NULL THEN NULL
+	    ELSE COALESCE(ageui_history_daily.runtime_seconds,0)+COALESCE(excluded.runtime_seconds,0) END,
+	  cpu_seconds=CASE WHEN ageui_history_daily.cpu_seconds IS NULL AND excluded.cpu_seconds IS NULL THEN NULL
+	    ELSE COALESCE(ageui_history_daily.cpu_seconds,0)+COALESCE(excluded.cpu_seconds,0) END`
+
 func (a *historyArchive) saveBatch(ctx context.Context, cp archiveCheckpoint, next int64, boundary string, ready bool, records []archivedExecution) (opErr error) {
 	if a.monitor != nil {
 		defer a.monitor.observeDB("history_batch", time.Now(), &opErr)
+	}
+	if a.months != nil {
+		// Partitioned primary keys include ended. Enforce global position uniqueness
+		// across months by checking the source interval before advancing the checkpoint.
+		prior := cp.offset - 1
+		for _, row := range records {
+			if row.position <= prior || row.position >= next {
+				return errors.New("execution outside accounting batch")
+			}
+			prior = row.position
+		}
+		if err := a.ensureMonths(ctx, records); err != nil {
+			return err
+		}
 	}
 	tx, err := workerTx(ctx, a.db)
 	if err != nil {
@@ -413,20 +471,8 @@ func (a *historyArchive) saveBatch(ctx context.Context, cp archiveCheckpoint, ne
 	if changed, err := result.RowsAffected(); err != nil || changed != 1 {
 		return errors.New("accounting checkpoint changed during import")
 	}
-	type jobKey struct {
-		owner string
-		historyJobKey
-	}
-	type dailyKey struct {
-		owner, queue string
-		day          int64
-	}
-	type dailyTotal struct {
-		count        int64
-		runtime, cpu *float64
-	}
-	latest := make(map[jobKey]historyJob)
-	days := make(map[dailyKey]dailyTotal)
+	jobs := make(map[archiveJobKey]archiveJobSpan, len(records))
+	days := make(map[archiveDailyKey]archiveDailyTotal)
 	sum := func(dst, value *float64) *float64 {
 		if value == nil {
 			return dst
@@ -456,33 +502,48 @@ func (a *historyArchive) saveBatch(ctx context.Context, cp archiveCheckpoint, ne
 			}
 		}
 	}
-	for _, row := range records {
-		job := row.job
-		key := jobKey{row.owner, job.key()}
-		if prior, ok := latest[key]; !ok || job.Ended >= prior.Ended {
-			latest[key] = job
+	for i := range records {
+		row := &records[i]
+		job := &row.job
+		key := archiveJobKey{row.owner, job.key()}
+		span, ok := jobs[key]
+		if !ok || job.Ended >= span.latest.Ended {
+			span.latest = job
 		}
-		dk := dailyKey{row.owner, job.Queue, job.Ended - job.Ended%86400}
+		if !ok || job.Ended < span.firstEnded {
+			span.firstEnded = job.Ended
+		}
+		jobs[key] = span
+		dk := archiveDailyKey{row.owner, job.Queue, job.Ended - job.Ended%86400}
 		daily := days[dk]
 		daily.count++
 		daily.runtime, daily.cpu = sum(daily.runtime, job.RuntimeSeconds), sum(daily.cpu, row.cpu)
 		days[dk] = daily
 	}
-	expire, err := tx.PrepareContext(ctx, `UPDATE ageui_history_job SET valid_until=$1
-	  WHERE cluster=$2 AND owner_name=$3 AND job_id=$4 AND submitted=$5 AND valid_until IS NULL AND ended<=$6`)
+	if a.postgres {
+		if err := a.writePostgresSummaries(ctx, tx, next, jobs, days); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+	expireSQL := `UPDATE ageui_history_job SET valid_until=$1
+	  WHERE cluster=$2 AND owner_name=$3 AND job_id=$4 AND submitted=$5 AND valid_until IS NULL AND ended<=$6`
+	insertSQL := `INSERT INTO ageui_history_job
+	  (cluster,owner_name,job_id,submitted,ended,version_at,name_search,queue_search,node_search,failed,payload)
+	  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+	  ON CONFLICT(cluster,owner_name,job_id,submitted) WHERE valid_until IS NULL DO NOTHING`
+	expire, err := tx.PrepareContext(ctx, expireSQL)
 	if err != nil {
 		return err
 	}
 	defer expire.Close()
-	insert, err := tx.PrepareContext(ctx, `INSERT INTO ageui_history_job
-	  (cluster,owner_name,job_id,submitted,ended,version_at,name_search,queue_search,node_search,failed,payload)
-	  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-	  ON CONFLICT(cluster,owner_name,job_id,submitted) WHERE valid_until IS NULL DO NOTHING`)
+	insert, err := tx.PrepareContext(ctx, insertSQL)
 	if err != nil {
 		return err
 	}
 	defer insert.Close()
-	for key, job := range latest {
+	for key, span := range jobs {
+		job := span.latest
 		if _, err := expire.ExecContext(ctx, next, a.cluster, key.owner, job.ID, job.Submitted, job.Ended); err != nil {
 			return err
 		}
@@ -490,20 +551,16 @@ func (a *historyArchive) saveBatch(ctx context.Context, cp archiveCheckpoint, ne
 		if err != nil {
 			return err
 		}
-		if _, err := insert.ExecContext(ctx, a.cluster, key.owner, job.ID, job.Submitted, job.Ended, next,
+		args := []any{a.cluster, key.owner, job.ID, job.Submitted, job.Ended, next,
 			strings.ToLower(job.Name), strings.ToLower(job.Queue), strings.ToLower(job.Node),
-			job.Failed != 0 || job.ExitStatus != 0, string(payload)); err != nil {
+			job.Failed != 0 || job.ExitStatus != 0, string(payload)}
+		if _, err := insert.ExecContext(ctx, args...); err != nil {
 			return err
 		}
 	}
 	daily, err := tx.PrepareContext(ctx, `INSERT INTO ageui_history_daily
 	  (cluster,owner_name,day_start,queue_name,executions,runtime_seconds,cpu_seconds)
-	  VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(cluster,owner_name,day_start,queue_name) DO UPDATE SET
-	  executions=ageui_history_daily.executions+excluded.executions,
-	  runtime_seconds=CASE WHEN ageui_history_daily.runtime_seconds IS NULL AND excluded.runtime_seconds IS NULL THEN NULL
-	    ELSE COALESCE(ageui_history_daily.runtime_seconds,0)+COALESCE(excluded.runtime_seconds,0) END,
-	  cpu_seconds=CASE WHEN ageui_history_daily.cpu_seconds IS NULL AND excluded.cpu_seconds IS NULL THEN NULL
-	    ELSE COALESCE(ageui_history_daily.cpu_seconds,0)+COALESCE(excluded.cpu_seconds,0) END`)
+	  VALUES ($1,$2,$3,$4,$5,$6,$7)`+dailyUpsert)
 	if err != nil {
 		return err
 	}

@@ -79,8 +79,11 @@ func accountingSeconds(value int64) int64 {
 }
 
 func parseAccountingRecord(line string) (historyJob, string, bool) {
-	fields := strings.SplitN(line, ":", 14)
-	if len(fields) != 14 || fields[3] == "" || strings.HasPrefix(line, "#") {
+	return parseAccountingFields(strings.SplitN(line, ":", 14))
+}
+
+func parseAccountingFields(fields []string) (historyJob, string, bool) {
+	if len(fields) < 14 || fields[3] == "" || strings.HasPrefix(fields[0], "#") {
 		return historyJob{}, "", false
 	}
 	job := historyJob{Name: fields[4], Queue: fields[0], Node: fields[1]}

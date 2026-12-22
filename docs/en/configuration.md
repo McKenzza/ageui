@@ -58,6 +58,36 @@ The importer reads `accounting` without modifying it. The first background pass 
 
 **Moving to PostgreSQL.** Stop the previous importer, take backups and verify that the complete original `accounting` file is available. A new database imports from that file, leaving SQLite and GZIP files untouched. For existing PostgreSQL indexes the backend adds a column and fills missing records from their original offsets in the background. Restarts skip committed batches. Keep the source path and cluster ID unchanged. Allow schema changes and space for full records, indexes and WAL. To roll back, restore the previous database backup together with its archive.
 
+#### Monthly PostgreSQL partitions
+
+For a new database the backend creates `ageui_history_job_YYYY_MM` and `ageui_history_execution_YYYY_MM` partitions by UTC completion month, including the first second and excluding the start of the next month. The importer creates tables as records arrive, including late arrivals. It needs table ownership and `CREATE` on the schema. The shared `ageui_history_job_head` index tracks the first and latest completions by cluster, owner, job ID and submission time. History shows the latest job version and retains older versions for open snapshots. Partitions are never dropped automatically.
+
+**Upgrading an existing unpartitioned database.** The backend logs `history_unpartitioned` and continues to use the old layout until you migrate. Plan a maintenance window. The script exclusively locks both tables while copying every cluster in the schema. Allow additional space for a full copy, indexes, temporary files and WAL.
+
+1. Back up the database and stop every backend using this schema. To roll back a completed migration, restore the backup and the previous backend version.
+2. Select the target database via `PGDATABASE`, `PGHOST` and `PGUSER`. Verify `search_path`. From the repository root, run the following command as the backend role that owns the tables.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -1 -f backend/migrations/history_partitions.sql
+```
+
+Any error rolls back the transaction. The script checks current jobs against the latest execution times and retains the original tables with the `_legacy` suffix. Import checkpoints and daily totals remain in place. Rerunning the script after a successful conversion skips migration.
+
+3. Before restarting the backends, compare the counts for each pair of tables and check the partition list. Counting large tables may take time.
+
+```sql
+SELECT (SELECT count(*) FROM ageui_history_job_legacy) AS jobs_before,
+       (SELECT count(*) FROM ageui_history_job) AS jobs_after,
+       (SELECT count(*) FROM ageui_history_execution_legacy) AS executions_before,
+       (SELECT count(*) FROM ageui_history_execution) AS executions_after;
+
+SELECT relid::regclass
+FROM pg_partition_tree('ageui_history_execution')
+WHERE isleaf ORDER BY 1;
+```
+
+4. Start the updated backends and verify history, job details and reports. The legacy tables no longer receive writes. If upgrading a GZIP index, keep the original `accounting` file available for the raw record backfill.
+
 ### Metrics storage
 
 The backend can store queue and node metrics in SQLite or PostgreSQL. Storage is disabled by default.
