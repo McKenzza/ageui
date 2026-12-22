@@ -668,6 +668,13 @@ window.addEventListener("load", async () => {
         const row = [...get("#jobs").rows].find(row => row.textContent.includes("running in compute"));
         row.querySelector(".job-details-trigger").click();
         await waitFor(() => !bell.hidden, "watch missing");
+        const centerY = element => {
+          const rect = element.getBoundingClientRect();
+          return rect.top + rect.height / 2;
+        };
+        const close = bell.parentElement.querySelector('[type="submit"]');
+        const icon = bell.querySelector(bell.dataset.active === "true" ? "span" : "svg");
+        assert(Math.abs(centerY(icon) - centerY(close)) <= 1, "watch icon is off center");
         bell.click();
         assert(!form.hidden && form.scrollWidth <= form.clientWidth, "watch panel overflow");
       };

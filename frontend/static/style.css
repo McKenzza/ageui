@@ -1794,6 +1794,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 
 #job-share { --details-width: 38rem; }
 .job-details-header-actions { display: flex; align-items: center; gap: .5rem; }
+.job-details-header-actions button:not([hidden]) { display: grid; place-items: center; }
 #job-share-trigger, #job-watch-trigger { inline-size: 2.75rem; }
 #job-watch-trigger[data-active="false"] span, #job-watch-trigger[data-active="true"] svg { display: none; }
 #job-watch-trigger[data-active="true"] { background: var(--selected); color: var(--utilization-history-line); }
