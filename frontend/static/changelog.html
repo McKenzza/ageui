@@ -15,6 +15,20 @@
   <main class="api-docs" aria-labelledby="changelog-heading">
     <a href="/">Back to AgeUI</a>
     <h1 id="changelog-heading">Changelog</h1>
+    <section class="panel api-docs-section" aria-labelledby="release-v1.12.0">
+      <h2 id="release-v1.12.0">AgeUI v1.12.0</h2>
+      <p><time datetime="2026-12-22">December 22, 2026</time></p>
+      <ul>
+        <li>Open the notification center from the bell to see unread counts, filter messages, mark them as read and jump to job, node or queue details.</li>
+        <li>Choose in-app and email delivery independently for your jobs. Job failures are enabled in the app by default. Use the bell on an active non-array job to request a one-time completion alert without changing your profile preferences.</li>
+        <li>Follow favorite nodes and queues for availability, load alarms, slot changes and recovery. Related events are grouped and brief disruptions are suppressed.</li>
+        <li>See your Grid Engine role in Settings. Operators and managers receive data freshness, history import and infrastructure alerts. Managers also receive certificate expiry warnings.</li>
+        <li>See successful and failed job counts across all matching history pages. Each job is counted once using its latest accounting record. The owner column is wider in All jobs history.</li>
+        <li>Monitor the notification center with new Prometheus metrics, alert rules and Grafana panels. Configure retention separately for read and unread notifications.</li>
+        <li>Upgrade the frontend and all backend replicas together. The inbox needs writable SQLite or PostgreSQL storage and works independently of SMTP. Allow schema creation and space for a temporary table copy when upgrading an existing SQLite inbox. No accounting reimport is required.</li>
+        <li>Allow the backend to read the Grid Engine manager and operator lists with qconf -sm and qconf -so. Unknown roles do not receive infrastructure alerts. By default, cleanup runs hourly and keeps read notices for 30 days and unread notices for 90 days, with up to 1,000 entries per user. Open incidents are protected.</li>
+      </ul>
+    </section>
     <section class="panel api-docs-section" aria-labelledby="release-v1.11.0">
       <h2 id="release-v1.11.0">AgeUI v1.11.0</h2>
       <p><time datetime="2026-12-21">December 21, 2026</time></p>
