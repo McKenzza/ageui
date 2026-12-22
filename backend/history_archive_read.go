@@ -307,9 +307,24 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 const archiveRecordBatchSize = 128
 
 type archiveRecordRef struct {
+	raw             []byte
 	block           string
 	offset, length  int64
 	ended, position int64
+}
+
+func (a *historyArchive) recordColumn() string {
+	if a.postgres {
+		return "raw_record"
+	}
+	return "block_path"
+}
+
+func (ref *archiveRecordRef) recordTarget(postgres bool) any {
+	if postgres {
+		return &ref.raw
+	}
+	return &ref.block
 }
 
 func (a *historyArchive) recordRefs(ctx context.Context, owner string, key historyJobKey, end int64,
@@ -317,7 +332,7 @@ func (a *historyArchive) recordRefs(ctx context.Context, owner string, key histo
 	if a.monitor != nil {
 		defer a.monitor.observeDB("history_details", time.Now(), &opErr)
 	}
-	query := `SELECT block_path,record_offset,record_length,ended,position FROM ageui_history_execution
+	query := `SELECT ` + a.recordColumn() + `,record_offset,record_length,ended,position FROM ageui_history_execution
 	  WHERE cluster=$1 AND owner_name=$2 AND job_id=$3 AND submitted=$4 AND position<$5`
 	args := []any{a.cluster, owner, key.id, key.submitted, end, limit}
 	if before != nil {
@@ -333,7 +348,7 @@ func (a *historyArchive) recordRefs(ctx context.Context, owner string, key histo
 	var refs []archiveRecordRef
 	for rows.Next() {
 		var ref archiveRecordRef
-		if err := rows.Scan(&ref.block, &ref.offset, &ref.length, &ref.ended, &ref.position); err != nil {
+		if err := rows.Scan(ref.recordTarget(a.postgres), &ref.offset, &ref.length, &ref.ended, &ref.position); err != nil {
 			return nil, err
 		}
 		refs = append(refs, ref)
@@ -350,6 +365,10 @@ func (a *historyArchive) visitRecords(ctx context.Context, owner string, key his
 	limit := 1
 	if all {
 		limit = archiveRecordBatchSize
+		if a.postgres {
+			// A batch contains full records (up to 1 MiB each), not just offsets.
+			limit = 16
+		}
 	}
 
 	// Close each query before decompressing its blocks so a large card does
@@ -366,7 +385,9 @@ func (a *historyArchive) visitRecords(ctx context.Context, owner string, key his
 				return err
 			}
 			data, ok := blocks[ref.block]
-			if !all {
+			if a.postgres {
+				data = ref.raw
+			} else if !all {
 				data, err = a.readBlock(ref.block, &ref)
 				if err != nil {
 					return err
@@ -391,7 +412,8 @@ func (a *historyArchive) visitRecords(ctx context.Context, owner string, key his
 		if !all || len(refs) < limit {
 			return nil
 		}
-		before = &refs[len(refs)-1]
+		last := refs[len(refs)-1]
+		before = &archiveRecordRef{ended: last.ended, position: last.position}
 	}
 }
 

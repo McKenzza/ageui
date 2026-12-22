@@ -17,9 +17,9 @@ type metricsConfig struct {
 }
 
 func (cfg *metricsConfig) registerFlags(flags *flag.FlagSet) {
-	flags.StringVar(&cfg.driver, "db-driver", cmp.Or(os.Getenv("AGEUI_DB_DRIVER"), "none"), "Metrics database: none, sqlite, or postgres")
+	flags.StringVar(&cfg.driver, "db-driver", cmp.Or(os.Getenv("AGEUI_DB_DRIVER"), "none"), "Database driver: none, sqlite, or postgres (postgres automatically imports accounting)")
 	flags.StringVar(&cfg.sqlitePath, "db-sqlite-path", os.Getenv("AGEUI_DB_SQLITE_PATH"), "Path to the SQLite metrics database")
-	flags.StringVar(&cfg.postgresDSN, "db-postgres-dsn", "", "PostgreSQL connection string for metrics")
+	flags.StringVar(&cfg.postgresDSN, "db-postgres-dsn", "", "PostgreSQL connection string for AgeUI")
 	flags.StringVar(&cfg.postgresDSNFile, "db-postgres-dsn-file", "", "File containing the PostgreSQL connection string")
 	flags.StringVar(&cfg.clusterID, "metrics-cluster-id", os.Getenv("AGEUI_METRICS_CLUSTER_ID"), "Stable cluster identifier for metrics (defaults to the Grid Engine cell)")
 	flags.BoolVar(&cfg.write, "metrics-write", false, "Store and expire metrics on this backend")

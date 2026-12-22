@@ -69,8 +69,8 @@
 <path d="M900 285 H923" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
 <rect x="926" y="247" width="248" height="76" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
 <rect x="927" y="260" width="5" height="50" rx="2" fill="#a9560d" stroke="none" stroke-width="1.5"/>
-<text x="1050.0" y="282.0" text-anchor="middle" font-size="20" fill="#a9560d" font-weight="700">Shared HA volume</text>
-<text x="1050.0" y="306.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">History blocks · gzip</text>
+<text x="1050.0" y="282.0" text-anchor="middle" font-size="20" fill="#a9560d" font-weight="700">Accounting source</text>
+<text x="1050.0" y="306.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">Read-only file</text>
 <path d="M900 385 H923" stroke="#627e96" stroke-width="2.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
 <rect x="926" y="347" width="248" height="76" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
 <rect x="927" y="360" width="5" height="50" rx="2" fill="#6843af" stroke="none" stroke-width="1.5"/>
@@ -80,7 +80,7 @@
 <rect x="926" y="447" width="248" height="76" rx="14" fill="white" stroke="#c6d5e4" stroke-width="1.5"/>
 <rect x="927" y="460" width="5" height="50" rx="2" fill="#6843af" stroke="none" stroke-width="1.5"/>
 <text x="1050.0" y="482.0" text-anchor="middle" font-size="20" fill="#6843af" font-weight="700">Grid Engine</text>
-<text x="1050.0" y="506.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">qmaster and accounting</text>
+<text x="1050.0" y="506.0" text-anchor="middle" font-size="16" fill="#455f75" font-weight="500">qmaster and commands</text>
 <text x="529" y="422" text-anchor="middle" font-size="15" fill="#455f75" font-weight="600">Redundant</text>
 <rect x="30" y="556" width="1140" height="80" rx="14" fill="#e0f3f0" stroke="none" stroke-width="1.5"/>
 <text x="51" y="587" text-anchor="start" font-size="18" fill="#00786d" font-weight="700">Scale the frontend and backend pools independently. One backend polls the cluster.</text>

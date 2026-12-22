@@ -289,9 +289,15 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	if err != nil || len(report) != 1 || report[0].Executions != 3 || *report[0].CPUSeconds != 126 || *report[0].RuntimeSeconds != 36 {
 		t.Fatalf("unexpected report: %+v, %v", report, err)
 	}
-	for _, month := range []string{"2026-01", "2026-02"} {
-		if files, err := filepath.Glob(filepath.Join(a.dir, month, "*.gz")); err != nil || len(files) == 0 {
-			t.Fatalf("no archive blocks for %s: %v", month, err)
+	if a.postgres {
+		if _, err := os.Stat(out); !os.IsNotExist(err) {
+			t.Fatalf("PostgreSQL created archive directory: %v", err)
+		}
+	} else {
+		for _, month := range []string{"2026-01", "2026-02"} {
+			if files, err := filepath.Glob(filepath.Join(a.dir, month, "*.gz")); err != nil || len(files) == 0 {
+				t.Fatalf("no archive blocks for %s: %v", month, err)
+			}
 		}
 	}
 	if err := a.saveActive(ctx, map[string][]job{"alice": {{ID: 10}}}, time.Now()); err != nil {

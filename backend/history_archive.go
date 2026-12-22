@@ -22,6 +22,7 @@ import (
 	"unicode/utf8"
 )
 
+const postgresArchiveID = "postgres-v1"
 const archiveBatchBytes = 4 << 20
 
 type historyArchive struct {
@@ -42,6 +43,7 @@ type archiveStatus struct {
 }
 
 type archiveCheckpoint struct {
+	legacyID       string
 	offset, target int64
 	boundary       string
 	ready          bool
@@ -49,19 +51,19 @@ type archiveCheckpoint struct {
 }
 
 func openHistoryArchive(ctx context.Context, cfg metricsConfig, directory string) (*historyArchive, error) {
-	if directory == "" {
-		return nil, nil
-	}
-	dir, err := filepath.Abs(directory)
-	if err != nil {
-		return nil, err
-	}
-	dir = filepath.Join(dir, hex.EncodeToString([]byte(cfg.clusterID)))
-	if err := makeArchiveDir(dir); err != nil {
-		return nil, err
-	}
-	metricsPath := ""
+	var dir, metricsPath string
 	if cfg.driver != "postgres" {
+		if directory == "" {
+			return nil, nil
+		}
+		root, err := filepath.Abs(directory)
+		if err != nil {
+			return nil, err
+		}
+		dir = filepath.Join(root, hex.EncodeToString([]byte(cfg.clusterID)))
+		if err := makeArchiveDir(dir); err != nil {
+			return nil, err
+		}
 		if cfg.driver == "sqlite" {
 			metricsPath = cfg.sqlitePath
 		}
@@ -136,6 +138,11 @@ func (a *historyArchive) init(ctx context.Context) error {
 			return err
 		}
 	}
+	if a.postgres {
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE ageui_history_execution ADD COLUMN IF NOT EXISTS raw_record BYTEA`); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 
@@ -170,6 +177,9 @@ func syncArchiveDir(dir string) error {
 }
 
 func (a *historyArchive) archiveID() (string, error) {
+	if a.postgres {
+		return postgresArchiveID, nil
+	}
 	path := filepath.Join(a.dir, ".archive-id")
 	data, err := os.ReadFile(path)
 	if err == nil {
@@ -210,6 +220,12 @@ func (a *historyArchive) loadCheckpoint(ctx context.Context, source, id string) 
 	err := a.db.QueryRowContext(ctx, `SELECT source_path,archive_id,committed,target,boundary,ready,updated
 	  FROM ageui_history_checkpoint WHERE cluster=$1`, a.cluster).
 		Scan(&recordedPath, &recordedID, &cp.offset, &cp.target, &cp.boundary, &cp.ready, &cp.updated)
+	if err == nil && a.postgres && recordedPath == source && id == postgresArchiveID {
+		if old, decodeErr := hex.DecodeString(recordedID); decodeErr == nil && len(old) == 16 {
+			cp.legacyID = recordedID
+			return cp, nil
+		}
+	}
 	if err == nil && (source != recordedPath || id != recordedID) {
 		return cp, errors.New("accounting path or archive directory differs from the stored checkpoint")
 	}
@@ -239,6 +255,7 @@ func archiveBoundary(file io.ReaderAt, end int64) (string, error) {
 }
 
 type archivedExecution struct {
+	raw                      []byte
 	position, offset, length int64
 	owner, block             string
 	job                      historyJob
@@ -340,6 +357,15 @@ func (a *historyArchive) readBatch(ctx context.Context, file *os.File, cp archiv
 		job.TaskNumber = accountingTask(columns)
 		job.RuntimeSeconds = accountingRuntime(columns, job)
 		cpu := accountingCPU(columns)
+		if a.postgres {
+			// The accounting reader reuses its buffer. Keep the original bytes,
+			// including Grid Engine's 0xff escapes and the record delimiter.
+			raw := make([]byte, len(line)+1)
+			copy(raw, line)
+			raw[len(line)] = '\n'
+			records = append(records, archivedExecution{position: position, length: int64(len(line)), owner: owner, job: job, cpu: cpu, raw: raw})
+			return
+		}
 		month := time.Unix(job.Ended, 0).UTC().Format("2006-01")
 		block := months[month]
 		if block == nil {
@@ -411,19 +437,27 @@ func (a *historyArchive) saveBatch(ctx context.Context, cp archiveCheckpoint, ne
 		total := *dst + *value
 		return &total
 	}
-	execution, err := tx.PrepareContext(ctx, `INSERT INTO ageui_history_execution
-	  (cluster,position,owner_name,job_id,submitted,ended,block_path,record_offset,record_length)
-	  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`)
-	if err != nil {
-		return err
-	}
-	defer execution.Close()
-	for _, row := range records {
-		job := row.job
-		if _, err := execution.ExecContext(ctx, a.cluster, row.position, row.owner, job.ID, job.Submitted, job.Ended,
-			row.block, row.offset, row.length); err != nil {
+	if a.postgres {
+		if err := a.copyExecutions(ctx, tx, records); err != nil {
 			return err
 		}
+	} else {
+		execution, err := tx.PrepareContext(ctx, `INSERT INTO ageui_history_execution
+		  (cluster,position,owner_name,job_id,submitted,ended,block_path,record_offset,record_length)
+		  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`)
+		if err != nil {
+			return err
+		}
+		defer execution.Close()
+		for _, row := range records {
+			job := row.job
+			if _, err := execution.ExecContext(ctx, a.cluster, row.position, row.owner, job.ID, job.Submitted, job.Ended, row.block, row.offset, row.length); err != nil {
+				return err
+			}
+		}
+	}
+	for _, row := range records {
+		job := row.job
 		key := jobKey{row.owner, job.key()}
 		if prior, ok := latest[key]; !ok || job.Ended >= prior.Ended {
 			latest[key] = job
@@ -513,7 +547,7 @@ func (a *historyArchive) importAccounting(ctx context.Context, source string) (r
 	if err != nil && !missingCheckpoint {
 		return err
 	}
-	if !missingCheckpoint {
+	if !missingCheckpoint && cp.legacyID == "" {
 		a.updateStatus(cp, false)
 	}
 	file, err := os.Open(source)
@@ -548,6 +582,11 @@ func (a *historyArchive) importAccounting(ctx context.Context, source string) (r
 	boundary, err := archiveBoundary(file, cp.offset)
 	if err != nil || boundary != cp.boundary || info.Size() < cp.offset {
 		return errors.New("accounting was truncated or rewritten at the history checkpoint")
+	}
+	if cp.legacyID != "" {
+		if err := a.backfillPostgres(ctx, file, cp); err != nil {
+			return err
+		}
 	}
 	for {
 		a.updateStatus(cp, false)

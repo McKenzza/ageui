@@ -47,13 +47,16 @@ The table shows the defaults. All three limits must be positive integers. Counte
 
 The backend accepts a single IP in `X-Forwarded-For` only from a trusted peer. For a separate frontend host, specify its actual source address, for example `--login-trusted-proxies=192.0.2.10`. Only trust proxies that replace incoming headers. The AgeUI frontend forwards its immediate peer address. Clients behind shared NAT or another proxy in front of AgeUI may share an IP limit.
 
-### Local job history archive
+### Job history storage
 
-Set `AGEUI_HISTORY_ARCHIVE_DIR=/var/lib/ageui/accounting` or pass `--history-archive-dir`. The backend needs write access to this directory. With `--db-driver=none` or `sqlite`, the index uses a separate `history.sqlite` file in the archive directory. On first startup, an earlier index in the metrics SQLite database is copied along with its import checkpoint. The copy requires additional disk space. With `--db-driver=postgres`, the archive uses the configured database and `--metrics-cluster-id`. The `--metrics-write` flag controls metrics separately.
+The backend selects storage at startup. The `--metrics-write` flag controls metrics independently.
 
-The first background pass imports `accounting` from the start. History remains available from the tail while the footer shows import progress. New history requests use the index after the first pass, and the importer checks for appended records every minute. Independent gzip blocks are grouped by completion month in UTC. Late records go into their corresponding month. Active `qstat` snapshots are stored separately. Only accounting records are archived.
+- **PostgreSQL.** Setting `--db-driver=postgres` or `AGEUI_DB_DRIVER=postgres` automatically starts history import. Set `AGEUI_DB_POSTGRES_DSN_FILE` and a stable `AGEUI_METRICS_CLUSTER_ID`. The backend ignores `--history-archive-dir` and `AGEUI_HISTORY_ARCHIVE_DIR`. Completed execution records, including commands and paths, are stored in `ageui_history_execution.raw_record` (BYTEA). Each batch commits records, indexes, summaries and the checkpoint together. Job details and reports read from the database. Restrict access to the database and backups.
+- **Local archive.** With `--db-driver=none` or `sqlite`, set a writable directory using `--history-archive-dir` or `AGEUI_HISTORY_ARCHIVE_DIR`. Back up the entire directory, including `history.sqlite` and GZIP blocks grouped by UTC completion month. An older index from the metrics SQLite database is copied along with its checkpoint. Without a directory, only the file tail is available.
 
-Run one importer per accounting source. This version expects an append-only `accounting` file. Import stops on detected truncation or changes at the checkpoint. Back up the database together with the archive directory. A backend using the same PostgreSQL history index needs access to its referenced archive files.
+The importer reads `accounting` without modifying it. The first background pass starts at the beginning, then checks for appended records every minute. History uses the file tail while the footer shows progress. Active `qstat` snapshots are stored separately. Run one importer per source. The file must be append-only. Import stops on detected truncation or changes at the checkpoint.
+
+**Moving to PostgreSQL.** Stop the previous importer, take backups and verify that the complete original `accounting` file is available. A new database imports from that file, leaving SQLite and GZIP files untouched. For existing PostgreSQL indexes the backend adds a column and fills missing records from their original offsets in the background. Restarts skip committed batches. Keep the source path and cluster ID unchanged. Allow schema changes and space for full records, indexes and WAL. To roll back, restore the previous database backup together with its archive.
 
 ### Metrics storage
 
@@ -312,12 +315,11 @@ export AGEUI_DB_DRIVER=postgres
 export AGEUI_DB_POSTGRES_DSN_FILE=/run/secrets/ageui-postgres
 export AGEUI_METRICS_CLUSTER_ID=production-ge
 export AGEUI_METRICS_WRITE=true
-export AGEUI_HISTORY_ARCHIVE_DIR=/mnt/ageui/accounting
 export AGEUI_ACCESS_URL=https://ageui.example.org
 ```
 
 1. Use one writable PostgreSQL 14+ primary with permission to create tables and indexes. Advisory locks require session affinity to PostgreSQL. Avoid transaction pooling. Set `connect_timeout` in the DSN. Use a unique cluster ID per cluster and authentication domain.
-2. For archived history, mount the same `accounting` source at the same path and share a writable archive directory supporting hard links and `fsync`. Startup checks the archive identity. Back up files and database together. When moving from SQLite, stop the old importer, back up existing data and use a separate empty directory for a fresh import. SQLite data is not automatically migrated to PostgreSQL.
+2. Mount the same read-only `accounting` source at the same path on every replica. PostgreSQL stores the full history. Stop all older replicas before starting the new version.
 3. Balance multiple frontend/backend pairs behind one public origin or point `AGEUI_BACKEND_URL` at an API load balancer. Route to both `200` responses from `GET /api/readyz` (`{"leader":true}` and `{"leader":false}`). Remove replicas returning `503`. Avoid automatic retries of mutations. Configure trusted proxies according to the source addresses visible to the frontend.
 4. Match limits, session TTL, resource settings and metrics configuration on all replicas. API and login quotas are shared across replicas. Concurrency caps remain per process. PostgreSQL stores token digests, expiration times, usernames and snapshots. Sign in again when switching from standalone mode.
 

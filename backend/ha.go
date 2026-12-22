@@ -126,16 +126,23 @@ func (a *application) openStores(ctx context.Context, cfg backendConfig) error {
 	if a.ha == nil {
 		return nil
 	}
-	archive := ""
+	archive, legacy := "", ""
 	if a.historyArchive != nil {
 		archive, err = a.historyArchive.archiveID()
 		if err != nil {
 			return err
 		}
-		if _, err = a.historyArchive.loadCheckpoint(ctx, a.accountingFile, archive); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
+		cp, loadErr := a.historyArchive.loadCheckpoint(ctx, a.accountingFile, archive)
+		if loadErr != nil && !errors.Is(loadErr, sql.ErrNoRows) {
+			return loadErr
+		}
+		if cp.legacyID != "" {
+			legacy = cp.legacyID + ":" + a.accountingFile
 		}
 		archive += ":" + a.accountingFile
+	}
+	if _, err = setup.ExecContext(ctx, `UPDATE ageui_ha_cluster SET archive=$1 WHERE cluster=$2 AND (archive='' OR archive=$3)`, archive, a.ha.cluster, legacy); err != nil {
+		return err
 	}
 	var stored string
 	if _, err = setup.ExecContext(ctx, `INSERT INTO ageui_ha_cluster(cluster,archive) VALUES($1,$2)

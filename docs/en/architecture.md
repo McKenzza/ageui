@@ -27,11 +27,11 @@ Set `AGEUI_HISTORY_ARCHIVE_DIR` to a persistent directory. Back up the entire di
 
 ## 3. Two replicas with shared state
 
-![Two frontend and backend pairs share PostgreSQL and a history archive](../architecture/03-ha-pairs.svg)
+![Two frontend and backend pairs share PostgreSQL and the accounting source](../architecture/03-ha-pairs.svg)
 
 Enable [high availability](configuration.md#multiple-replicas) on both backends. Both pairs serve requests. Configure the external load balancer to check `GET /api/readyz` through each frontend. Route traffic to either role when the probe returns `200`. Remove a pair from rotation on `502`, `503` or connection failure. A request in progress may fail during a switch. Avoid automatically retrying requests that modify jobs.
 
-PostgreSQL 14 or later stores sessions, per-minute quotas, snapshots, metrics, events, shared links and the history index. For archived history, both replicas need access to the same `accounting` file and shared archive directory. A PostgreSQL advisory lock determines which backend runs background tasks. If the leader fails, the standby resumes import from the saved checkpoint. Do not run a separate importer against the same source.
+PostgreSQL 14 or later stores sessions, per-minute quotas, snapshots, metrics, events, shared links and full job history. Both replicas read the same `accounting` file at the same path. A PostgreSQL advisory lock determines which backend runs background tasks. If the leader fails, the standby resumes import from the saved checkpoint. Do not run a separate importer against the same source.
 
 ## 4. Independent scaling and high availability
 
@@ -39,7 +39,7 @@ PostgreSQL 14 or later stores sessions, per-minute quotas, snapshots, metrics, e
 
 Point `AGEUI_BACKEND_URL` on each frontend at the API load balancer. Use the same public `AGEUI_ACCESS_URL` on all instances. Configure the public load balancer to check `/healthz` on each frontend and the internal load balancer to check `/api/readyz` on each backend. Use `/api/healthz` to monitor the path through the frontend to the backend. See [API health checks](api.md).
 
-Adding backend replicas increases API capacity. One leader continues to poll Grid Engine, collect metrics and import history. Provide redundancy separately for the load balancers, PostgreSQL with a single writable primary, the shared volume, LDAP and Grid Engine. Store backups outside the working volume.
+Adding backend replicas increases API capacity. One leader continues to poll Grid Engine, collect metrics and import history. Provide redundancy separately for the load balancers, PostgreSQL with a single writable primary, the accounting source, LDAP and Grid Engine. Store backups outside the working volume.
 
 ## Test coverage
 

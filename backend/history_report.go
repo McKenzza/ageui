@@ -157,11 +157,14 @@ func (a *historyArchive) filteredUsage(ctx context.Context, tx *sql.Tx, b usageB
 	filters.from = 0
 	where, args := applyHistoryFilters(" FROM ageui_history_job WHERE cluster=$1 AND owner_name=$2 AND valid_until IS NULL AND ended>=$3", []any{a.cluster, owner, f.from}, filters)
 	args = append(args, f.until)
-	rows, err := tx.QueryContext(ctx, `SELECT e.position,e.job_id,e.submitted,e.block_path,e.record_offset,e.record_length
+	order := " ORDER BY e.block_path,e.record_offset"
+	if a.postgres {
+		order = ""
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT e.position,e.job_id,e.submitted,e.`+a.recordColumn()+`,e.record_offset,e.record_length
  FROM ageui_history_execution e JOIN (SELECT cluster,owner_name,job_id,submitted`+where+`) j
  USING(cluster,owner_name,job_id,submitted)
- WHERE e.cluster=$1 AND e.owner_name=$2 AND e.ended>=$3 AND e.ended<$`+strconv.Itoa(len(args))+`
- ORDER BY e.block_path,e.record_offset`, args...)
+ WHERE e.cluster=$1 AND e.owner_name=$2 AND e.ended>=$3 AND e.ended<$`+strconv.Itoa(len(args))+order, args...)
 	if err != nil {
 		return err
 	}
@@ -175,10 +178,12 @@ func (a *historyArchive) filteredUsage(ctx context.Context, tx *sql.Tx, b usageB
 		var position int64
 		var k historyJobKey
 		var ref archiveRecordRef
-		if err := rows.Scan(&position, &k.id, &k.submitted, &ref.block, &ref.offset, &ref.length); err != nil {
+		if err := rows.Scan(&position, &k.id, &k.submitted, ref.recordTarget(a.postgres), &ref.offset, &ref.length); err != nil {
 			return err
 		}
-		if data == nil || block != ref.block {
+		if a.postgres {
+			data = ref.raw
+		} else if data == nil || block != ref.block {
 			data, err = a.readBlock(ref.block, nil)
 			if err != nil {
 				return err
