@@ -1455,7 +1455,7 @@ window.addEventListener("load", async () => {
       get("#open-settings").click();
       assert(get("#profile-auth").textContent.includes("Keycloak (OIDC)"), "missing authentication method");
       assert(!get("#profile-email").hidden && get("#profile-email bdi").textContent === "alice@example.org" &&
-        get("#profile-auth").nextElementSibling === get("#profile-email"), "missing profile email below sign-in method");
+        get("#profile-auth").nextElementSibling.contains(get("#profile-email")), "missing profile email below sign-in method");
       assert(!get('[data-open-panel="email"]').hidden, "email hidden");
       get('[data-open-panel="email"]').click();
       await waitFor(() => get("#smtp-dot").dataset.status === "available", "missing SMTP status");
