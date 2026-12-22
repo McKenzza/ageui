@@ -1262,11 +1262,13 @@ window.addEventListener("load", async () => {
       const reload = sessionStorage.getItem("test-sets-reload");
       for (const [scope, selector] of Object.entries({
         jobs: "#job-name-search", history: "#history-filters [name=q]", nodes: "#node-name-search",
-        queues: "#queue-name-search", events: "#events-object", reports: "#report-form [name=q]",
+        queues: "#queue-sort-by", events: "#events-object", reports: "#report-form [name=q]",
       })) {
         if (scope === "history") get("#show-job-history").click();
         else get('[aria-controls="' + (scope === "jobs" ? "my-jobs" : scope) + '-view"]').click();
         const field = get(selector);
+        const [defaultValue, savedValue, updatedValue] = scope === "queues"
+          ? ["name", "usage", "job_count"] : ["", scope, "updated"];
         const menu = get("#" + scope + "-filter-sets");
         const open = () => get('[aria-controls="' + menu.id + '"]').click();
         const row = () => menu.querySelector(".filter-set-row");
@@ -1277,8 +1279,8 @@ window.addEventListener("load", async () => {
             get("#node-sort-by").value = "extra:gpu";
             get("#node-architecture-filter").value = "lx-arm64";
           }
-          field.value = scope;
-          field.dispatchEvent(new Event("input", { bubbles: true }));
+          field.value = savedValue;
+          field.dispatchEvent(new Event(scope === "queues" ? "change" : "input", { bubbles: true }));
           if (scope === "history") get('#history-calendar [data-calendar-preset="week"]').click();
           open();
           assert(!row(), "sets not scoped to tab");
@@ -1290,43 +1292,43 @@ window.addEventListener("load", async () => {
           row().firstChild.click();
           await waitFor(() => row().firstChild.getAttribute("aria-pressed") === "true", "default not set");
           menu.hidePopover();
-          field.value = "";
+          field.value = defaultValue;
           get("#open-search").click();
           get('[data-scope="filters"]').click();
           const item = get('[data-key="filters/' + scope + '/<b>demo</b>"]');
           assert(item && !item.querySelector("b"), "new filter missing or markup rendered");
           item.click();
-          assert(field.value === scope, "search did not apply " + scope);
+          assert(field.value === savedValue, "search did not apply " + scope);
           const bookmark = get('[aria-controls="' + menu.id + '"]');
           const eraser = bookmark.nextElementSibling;
           assert(bookmark.querySelector("svg path") && bookmark.hasAttribute("data-filter-active"), "missing active bookmark " + scope);
           checkTooltip(bookmark);
           eraser.click();
           await Promise.resolve();
-          assert(!field.value && !bookmark.hasAttribute("data-filter-active"), "eraser kept saved filter " + scope);
+          assert(field.value === defaultValue && !bookmark.hasAttribute("data-filter-active"), "eraser kept saved filter " + scope);
           if (scope === "history") assert(get('#history-calendar [data-calendar-preset="days30"]').getAttribute("aria-pressed") === "true", "saved dates not reset");
           if (scope === "nodes") assert(get("#node-sort-by").value === "name", "saved sort not reset");
           open();
           checkTooltip(row().firstChild, menu);
           assert(row().firstChild.getAttribute("aria-pressed") === "true", "reset removed default " + scope);
           row().children[1].click();
-          assert(field.value === scope, "filter lost after reset " + scope);
+          assert(field.value === savedValue, "filter lost after reset " + scope);
           open();
           row().children[1].click();
           await Promise.resolve();
-          assert(!field.value && !bookmark.hasAttribute("data-filter-active"), "filter toggle failed " + scope);
+          assert(field.value === defaultValue && !bookmark.hasAttribute("data-filter-active"), "filter toggle failed " + scope);
         } else {
-          assert(field.value === scope, "missing default " + scope);
+          assert(field.value === savedValue, "missing default " + scope);
           if (scope === "nodes") {
             assert(get("#node-sort-by").value === "extra:gpu" && get("#node-architecture-filter").value === "lx-arm64",
               "dynamic options lost on reload");
           }
-          field.value = "";
-          field.dispatchEvent(new Event("input", { bubbles: true }));
+          field.value = defaultValue;
+          field.dispatchEvent(new Event(scope === "queues" ? "change" : "input", { bubbles: true }));
           if (scope === "history") get('#history-calendar [data-calendar-preset="today"]').click();
           open();
           row().children[1].click();
-          assert(field.value === scope, "saved filter not applied " + scope);
+          assert(field.value === savedValue, "saved filter not applied " + scope);
           if (scope === "history") assert(get('#history-calendar [data-calendar-preset="week"]').getAttribute("aria-pressed") === "true", "relative dates lost");
           open();
           row().lastChild.click();
@@ -1335,15 +1337,15 @@ window.addEventListener("load", async () => {
           submit();
           await waitFor(() => row()?.textContent.includes("renamed"), "rename failed");
           menu.hidePopover();
-          field.value = "updated";
+          field.value = updatedValue;
           open();
           row().lastChild.click();
           menu.querySelectorAll("button")[1].click();
           submit();
           await waitFor(row, "update failed");
-          field.value = "";
+          field.value = defaultValue;
           row().children[1].click();
-          assert(field.value === "updated", "updated values not restored");
+          assert(field.value === updatedValue, "updated values not restored");
           open();
           row().lastChild.click();
           menu.querySelectorAll("button")[2].click();
@@ -2426,7 +2428,6 @@ window.addEventListener("load", async () => {
       const yesterday = calendar.querySelector('[data-calendar-preset="yesterday"]');
       const nodesTab = get('[aria-controls="nodes-view"]');
       const queuesTab = get('[aria-controls="queues-view"]');
-      const queueSearch = get("#queue-name-search");
       const queueReset = get("#reset-queue-filters");
       const jobReset = get("#reset-job-filters");
       const nodeReset = get("#reset-node-filters");
@@ -2463,8 +2464,6 @@ window.addEventListener("load", async () => {
         queuesTab.click();
         await waitFor(() => get('#queues-view input[value="compute.q"]'), "queue options did not load");
         get('#queues-view input[value="compute.q"]').click();
-        queueSearch.value = "compute";
-        queueSearch.dispatchEvent(new Event("input"));
         nodesTab.click();
         await waitFor(() => [...architecture.options].some(option => option.value === "lx-arm64"),
           "node architectures did not load");
@@ -2506,7 +2505,7 @@ window.addEventListener("load", async () => {
         await waitFor(() => get('#queues-view input[value="compute.q"]') &&
           queueReset.getAttribute("aria-disabled") === "false", "queue reset did not activate");
         queueReset.click();
-        assert(!queueSearch.value && !get('#queues-view input[value="compute.q"]').checked &&
+        assert(!get('#queues-view input[value="compute.q"]').checked &&
           queueReset.getAttribute("aria-disabled") === "true", "queue reset did not clear all queue filters");
         checkSortReset("queue", queueReset);
         get('[aria-controls="my-jobs-view"]').click();
@@ -2531,7 +2530,7 @@ window.addEventListener("load", async () => {
         historyRequests.length > 0 && historyRequests.every(params => !params.has("q") && !params.has("queue_is") && !params.has("ended_before")),
       "cleared history filters returned after reload");
       assert(status.getAttribute("aria-pressed") === "false" && !queueOption.checked &&
-        !jobSearch.value && !jobSlots.querySelector("input:checked") && !nodeSearch.value && !architecture.value && !queueSearch.value,
+        !jobSearch.value && !jobSlots.querySelector("input:checked") && !nodeSearch.value && !architecture.value,
         "reset filters returned after reload");
       document.body.dataset.browserResult = "passed";
       return;
@@ -3077,12 +3076,10 @@ window.addEventListener("load", async () => {
     const queueStatus = get("#queues-view .catalog-status").textContent;
     assert(queueStatus.includes("Datos de slots desactualizados") && queueStatus.includes("cqueues"),
       "queue list did not show stale slots and the unavailable catalog");
-    const queueSearch = get("#queue-name-search");
-    const clearQueueSearch = get("#queues-view .filter-search-clear");
+    assert(!get("#queue-name-search"), "duplicate queue search field");
     const queueFilterSummary = get("#queues-view .queue-picker summary");
-    assertMobileFilters(["#queue-sort-by", "#queue-sort-order"], ["#queue-name-search", "#queues-view .queue-picker summary"]);
+    assertMobileFilters(["#queue-sort-by", "#queue-sort-order"], ["#queues-view .queue-picker summary"]);
     for (const [label, field] of [
-      ['label[for="queue-name-search"]', "#queue-name-search"],
       ['#queues-view label:has(#queue-sort-by) > span', "#queue-sort-by"],
       ['#queues-view label:has(#queue-sort-order) > span', "#queue-sort-order"],
     ]) {
@@ -3091,26 +3088,15 @@ window.addEventListener("load", async () => {
       assert(labelBounds.bottom <= fieldBounds.top && Math.abs(labelBounds.left - fieldBounds.left) <= 1,
         `the label for ${field} was not above the field`);
     }
-    queueSearch.value = " IDLE ";
-    queueSearch.dispatchEvent(new Event("input"));
-    assert(queues().join() === "compute.q-idle" && overviewSlots.textContent === "0 de 20 slots" && overviewJobs.textContent === "0" &&
-      /^0\s*%$/.test(slotPercent.textContent) && chart.data.datasets[0].data.join() === "0,20",
-      "queue search did not filter the slot chart");
-    assert(hasFilterOutline(queueSearch) && !hasFilterOutline(queueFilterSummary),
-      "queue search did not outline only the applied search filter");
-    queueSearch.value = "missing-name";
-    queueSearch.dispatchEvent(new Event("input"));
-    assert(queues().length === 0 && !get(".queue-filter-empty").hidden &&
-      overviewSlots.textContent === "—" && overviewJobs.textContent === "0" &&
-      slotPercent.textContent === "—" && chart.data.datasets[0].data.join() === "0,0",
-      "empty queue search left stale rows or chart data");
-    assert(!clearQueueSearch.hidden && clearQueueSearch.getAttribute("aria-label") === "Borrar búsqueda",
-      "the queue search clear button was hidden or untranslated");
-    clearQueueSearch.click();
-    assert(queueSearch.value === "" && clearQueueSearch.hidden && document.activeElement === queueSearch &&
-      queues().length > 1 && overviewSlots.textContent !== "—", "clearing the queue search did not restore the rows and chart");
     const picker = get("#queues-view .queue-picker");
     picker.querySelector("summary").click();
+    const pickerSearch = picker.querySelector('input[type="search"]');
+    pickerSearch.value = " IDLE ";
+    pickerSearch.dispatchEvent(new Event("input"));
+    assert(picker.querySelector('input[value="compute.q"]').closest("label").hidden &&
+      !picker.querySelector('input[value="compute.q-idle"]').closest("label").hidden &&
+      queues().length === 3, "picker search should narrow only the queue options");
+    picker.querySelector(".filter-search-clear").click();
     picker.querySelector('input[value="compute.q"]').click();
     assert(queues().join() === "compute.q" && overviewSlots.textContent === "10 de 20 slots" &&
       /^50\s*%$/.test(slotPercent.textContent), "single queue selection did not filter the list and chart");
@@ -3119,26 +3105,14 @@ window.addEventListener("load", async () => {
       overviewJobs.textContent === "4" &&
       picker.querySelector("summary").textContent === "Colas seleccionadas: 2",
       "multiple queue selection did not filter the list and chart");
-    queueSearch.value = "idle";
-    queueSearch.dispatchEvent(new Event("input"));
-    assert(queues().join() === "compute.q-idle" && overviewSlots.textContent === "0 de 20 slots",
-      "queue selection and search did not intersect");
-    assert(hasFilterOutline(queueSearch) && hasFilterOutline(queueFilterSummary),
-      "queues did not outline both applied filters");
-    queueSearch.value = "unavailable";
-    queueSearch.dispatchEvent(new Event("input"));
-    assert(queues().length === 0, "queue search ignored the current selection");
+    assert(hasFilterOutline(queueFilterSummary), "queue selection missing outline");
     picker.querySelector(".queue-picker-clear").click();
-    assert(queues().join() === "unavailable.q" && !picker.querySelector("input:checked"),
-      "clearing the selection did not preserve the search");
-    queueSearch.value = "";
-    queueSearch.dispatchEvent(new Event("input"));
     assert(queues().length === 3 && overviewSlots.textContent === "10 de 40 slots", "clearing filters did not restore the queue totals");
     const sort = get("#queue-sort-by");
     sort.value = "job_count";
     sort.dispatchEvent(new Event("change"));
     assert(queues().join() === "compute.q-idle,compute.q,unavailable.q", "ascending job sort mishandled zero or missing counts");
-    assert([sort, queueSearch, queueFilterSummary].every(control => !hasFilterOutline(control)),
+    assert([sort, queueFilterSummary].every(control => !hasFilterOutline(control)),
       "queue sorting was outlined or a cleared filter stayed outlined");
     const order = get("#queue-sort-order");
     order.value = "desc";
@@ -3154,7 +3128,7 @@ window.addEventListener("load", async () => {
         "queue chart did not use the same utilization thresholds as the meters");
       reference.remove();
     }
-    queueSearch.dispatchEvent(new Event("input"));
+    sort.dispatchEvent(new Event("change"));
     const historyTrigger = get("#queue-history-trigger");
     const slotHistoryDialog = get("#utilization-history");
     assert(queueHistoryRequests.length === 0, "queue overview requested history before opening the dialog");
@@ -3226,7 +3200,7 @@ window.addEventListener("load", async () => {
     linePage.dispatchEvent(new Event("change"));
     assert(queueHistoryRequests.at(-1).getAll("name").join() === "extra-9.q",
       "changing the line page did not request the remaining queue");
-    queueSearch.dispatchEvent(new Event("input"));
+    sort.dispatchEvent(new Event("change"));
     changeHistoryMode("sum");
     await waitFor(() => plottedLines().length === 1 && plottedLines()[0].data[0].y === 25,
       "queue history did not return to the total line");
@@ -3249,24 +3223,15 @@ window.addEventListener("load", async () => {
         !window.Chart.getChart(slotHistoryCanvas), "slot history did not close or restore focus");
     };
     await closeSlotHistory();
-    picker.querySelector('input[value="compute.q"]').click();
     picker.querySelector('input[value="compute.q-idle"]').click();
-    queueSearch.value = "idle";
-    queueSearch.dispatchEvent(new Event("input"));
     historyTrigger.click();
     await waitFor(() => window.Chart.getChart(slotHistoryCanvas)?.data.datasets[0].data[0].y === 0,
       "slot history did not update for the filtered queue");
     assert(queueHistoryRequests.at(-1).getAll("name").join() === "compute.q-idle" &&
       queueHistoryRequests.at(-1).get("to") - queueHistoryRequests.at(-1).get("from") === 900,
-      "reopening the chart did not combine queue filters or preserve the custom period");
-    queueSearch.value = "missing-name";
-    queueSearch.dispatchEvent(new Event("input"));
-    assert(get("#utilization-history-status").textContent.includes("coincide") && !window.Chart.getChart(slotHistoryCanvas),
-      "slot history kept a stale chart when no queues matched");
+      "reopening the chart did not apply queue selection or preserve the custom period");
     await closeSlotHistory();
     picker.querySelector(".queue-picker-clear").click();
-    queueSearch.value = "";
-    queueSearch.dispatchEvent(new Event("input"));
     const jobsTrigger = get("#queue-jobs-trigger");
     jobsTrigger.click();
     await waitFor(() => plottedLines()[0]?.data[0].y === 150, "queue job history should show counts above 100");

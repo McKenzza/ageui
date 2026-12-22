@@ -52,7 +52,7 @@ queueDetails.addEventListener("close", () => {
   if (!["jobs", "events"].includes(queueDetails.returnValue)) {
     const trigger = document.querySelector(`.queue-usage-name[data-queue="${CSS.escape(selectedQueue)}"]`);
     if (returnTarget) returnTarget.focus({ preventScroll: true });
-    else (trigger ?? document.querySelector("#queue-name-search")).focus();
+    else (trigger ?? document.querySelector("#queue-sort-by")).focus();
   }
   hostRequest?.abort();
   hostRequest = undefined;

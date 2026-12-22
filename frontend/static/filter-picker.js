@@ -56,7 +56,7 @@ export function updateFilterOptions(select, values, collator) {
   select.value = selected;
 }
 
-function createOptionSearch(picker, options) {
+function createOptionSearch(picker, options, searchThreshold) {
   const field = document.createElement("div");
   field.className = "filter-search";
   field.innerHTML = `<input type="search" autocomplete="off">
@@ -103,7 +103,7 @@ function createOptionSearch(picker, options) {
   return {
     reset,
     update(count, total) {
-      field.hidden = status.hidden = total <= 10;
+      field.hidden = status.hidden = total <= searchThreshold;
       options.classList.toggle("picker-searchable", !field.hidden);
       if (field.hidden) input.value = "";
       input.placeholder = t("pickerSearch");
@@ -117,6 +117,7 @@ function createOptionSearch(picker, options) {
 
 export function createFilterPicker(picker, onChange, {
   searchable = false,
+  searchThreshold = 10,
   keepVisible = false,
   allLabel = "allQueues",
   selectedLabel = "queueSelectedCount",
@@ -132,7 +133,7 @@ export function createFilterPicker(picker, onChange, {
   const clear = picker.querySelector(".queue-picker-clear");
   let search;
   function updateSearch(total) {
-    if (searchable && total > 10) search ??= createOptionSearch(picker, options);
+    if (searchable && total > searchThreshold) search ??= createOptionSearch(picker, options, searchThreshold);
     search?.update(selected.size, total);
   }
   const selected = storageName ? readSelection(storageName) : new Set();

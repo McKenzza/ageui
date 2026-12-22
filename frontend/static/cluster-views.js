@@ -30,10 +30,9 @@ const queuesPanel = document.querySelector("#queues-view");
 const nodesPanel = document.querySelector("#nodes-view");
 const queueSortBy = document.querySelector("#queue-sort-by");
 const queueSortOrder = document.querySelector("#queue-sort-order");
-const queueSearch = document.querySelector("#queue-name-search");
 const nodeSearch = document.querySelector("#node-name-search");
 const queuePicker = createFilterPicker(queuesPanel.querySelector(".queue-picker"), renderQueueUsage, {
-  searchable: true, storageName: "queue-list",
+  searchable: true, searchThreshold: 0, storageName: "queue-list",
 });
 const nodeQueuePicker = createFilterPicker(nodesPanel.querySelector(".queue-picker"), updateNodes, {
   searchable: true, storageName: "node-queue",
@@ -60,12 +59,10 @@ const selectedNodeAvailability = readSelection("node-availability");
 const nodeArchitecture = nodesPanel.querySelector("#node-architecture-filter");
 const savedArchitecture = readFilter(nodeArchitecture.id);
 if (savedArchitecture) nodeArchitecture.add(new Option(savedArchitecture, savedArchitecture, false, true));
-const setQueueSearch = bindFilterSearch(queueSearch, updateQueueUsage);
 const setNodeSearch = bindFilterSearch(nodeSearch, updateNodes);
 const nodeSelection = createNodeSelection(nodeSearch, setNodeSearch, updateNodes);
 const updateQueueReset = bindFilterReset(document.querySelector("#reset-queue-filters"), () => {
   queuePicker.reset();
-  setQueueSearch();
   updateQueueUsage();
 });
 const updateNodeReset = bindFilterReset(document.querySelector("#reset-node-filters"), () => {
@@ -152,12 +149,11 @@ function renderQueueUsage() {
   const number = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
   const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
   const list = queuesPanel.querySelector(".cluster-list");
-  const search = queueSearch.value.trim().toLowerCase();
-  updateQueueReset(queueSearch.value !== "" || queuePicker.selected.size > 0 ||
+  updateQueueReset(queuePicker.selected.size > 0 ||
     queueSortBy.value !== "name" || queueSortOrder.value !== "asc");
   queuePicker.update(queueUsage.map(({ name }) => name));
   const matching = queueUsage.filter(({ name }) =>
-    (queuePicker.selected.size === 0 || queuePicker.selected.has(name)) && name.toLowerCase().includes(search)
+    queuePicker.selected.size === 0 || queuePicker.selected.has(name)
   );
   renderQueueSlotChart(queueOverview, matching);
   queueOverview.querySelector("#queue-overview-job-count").textContent = matching.every(queue => queue.jobs?.count != null)
@@ -671,7 +667,6 @@ function sortField(select) {
 }
 
 mountFilterSets("queues", document.querySelector("#reset-queue-filters"), {
-  search: { read: () => [queueSearch.value], write: ([value]) => setQueueSearch(value) },
   queues: selection("queue-list", queuePicker.selected),
   sort: sortField(queueSortBy),
   order: sortField(queueSortOrder),
