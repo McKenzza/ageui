@@ -2749,7 +2749,7 @@ window.addEventListener("load", async () => {
         const expected = [...usage.querySelectorAll("dt")].map((term, i) => term.textContent + ": " + values[i]).join("\n");
         await check(usage.querySelector("summary .job-copy"), expected);
         assert(wasOpen === usage.open, "copy toggled resource usage");
-        await check(usage.querySelector("dd .job-copy"), values[0]);
+        assert(usage.querySelectorAll(".job-copy").length === 1, "only the usage heading should have a copy button");
       } finally {
         delete navigator.clipboard;
       }

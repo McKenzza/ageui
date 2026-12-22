@@ -99,7 +99,7 @@ function visibleRows(list, rows, showMissing = false) {
     } else {
       definition.textContent = present(value) ? value : "—";
     }
-    if (present(value) && (copyFields.has(field) || usage.contains(list))) {
+    if (present(value) && copyFields.has(field)) {
       const text = definition.textContent;
       const span = document.createElement("span");
       span.textContent = text;
