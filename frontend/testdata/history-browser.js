@@ -3018,6 +3018,19 @@ window.addEventListener("load", async () => {
     settingsTrigger.click();
     const settings = get("#settings");
     assert(settings.matches(":modal"), "settings not modal");
+    for (const zoom of mobile ? [1] : [1, 1.5]) {
+      settings.style.zoom = zoom;
+      for (const label of settings.querySelectorAll(".settings-menu .settings-option-label [data-i18n]")) {
+        if (!label.offsetWidth) continue;
+        const row = label.closest(".settings-option, .settings-row");
+        assert(row.scrollWidth <= row.clientWidth + 1, "settings row overflow");
+        if (mobile) continue;
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        assert(text.getClientRects().length === 1, "wrapped settings label: " + label.textContent);
+      }
+    }
+    settings.style.removeProperty("zoom");
     const settingsBounds = settings.getBoundingClientRect();
     assert(settingsBounds.left > 0 && settingsBounds.right < innerWidth &&
       Math.abs(settingsBounds.left + settingsBounds.right - document.documentElement.getBoundingClientRect().width) < 2, "settings not centered");
