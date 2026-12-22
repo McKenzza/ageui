@@ -676,6 +676,8 @@ export default {
   "catalogUnavailable": "सूची लोड नहीं हो सकी।",
   "historyInvalidPage": "यह पेज उपलब्ध नहीं है।",
   "historyCurrentPage": "पेज {number}",
+  "historySuccessfulCount": "सफल · {count}",
+  "historyErrorCount": "विफल · {count}",
   "historyPageNumber": "पेज {number}/{total}",
   "exitCodeSuccess": "प्रोग्राम ने शून्य लौटाया और Grid Engine ने कोई विफलता दर्ज नहीं की।",
   "exitCodeZeroWithFailure": "रिकॉर्ड में निकास कोड शून्य है और Grid Engine की अलग विफलता दर्ज है। शेड्यूलर कोड देखें।",

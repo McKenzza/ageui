@@ -676,6 +676,8 @@ export default {
   "catalogUnavailable": "Učitavanje liste nije uspelo.",
   "historyInvalidPage": "Ta stranica nije dostupna.",
   "historyCurrentPage": "Stranica {number}",
+  "historySuccessfulCount": "Успешно · {count}",
+  "historyErrorCount": "Са грешком · {count}",
   "historyPageNumber": "Stranica {number}/{total}",
   "exitCodeSuccess": "Program je vratio nulu i Grid Engine nije prijavio grešku.",
   "exitCodeZeroWithFailure": "Zapis sadrži nulti izlazni kod i zasebnu grešku Grid Engine-a. Pogledajte kod planera.",

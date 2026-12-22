@@ -676,6 +676,8 @@ export default {
   "catalogUnavailable": "无法加载列表。",
   "historyInvalidPage": "该页不可用。",
   "historyCurrentPage": "第 {number} 页",
+  "historySuccessfulCount": "成功 · {count}",
+  "historyErrorCount": "失败 · {count}",
   "historyPageNumber": "第 {number}/{total} 页",
   "exitCodeSuccess": "程序返回零，Grid Engine 未报告故障。",
   "exitCodeZeroWithFailure": "记录中的退出码为零，但 Grid Engine 报告了故障。请查看调度器错误码。",

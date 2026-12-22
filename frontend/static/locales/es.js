@@ -676,6 +676,8 @@ export default {
   "catalogUnavailable": "No se pudo cargar la lista.",
   "historyInvalidPage": "Esa página no está disponible.",
   "historyCurrentPage": "Página {number}",
+  "historySuccessfulCount": "Correctas · {count}",
+  "historyErrorCount": "Con error · {count}",
   "historyPageNumber": "Página {number}/{total}",
   "exitCodeSuccess": "El programa devolvió cero y Grid Engine no registró ningún fallo.",
   "exitCodeZeroWithFailure": "El registro contiene un código de salida cero y un fallo de Grid Engine. Consulta el código del planificador.",

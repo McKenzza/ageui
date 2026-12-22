@@ -676,6 +676,8 @@ export default {
   "catalogUnavailable": "Не удалось загрузить список.",
   "historyInvalidPage": "Эта страница недоступна.",
   "historyCurrentPage": "Страница {number}",
+  "historySuccessfulCount": "Успешных · {count}",
+  "historyErrorCount": "С ошибкой · {count}",
   "historyPageNumber": "Страница {number}/{total}",
   "exitCodeSuccess": "Программа вернула ноль, Grid Engine не зарегистрировал сбой.",
   "exitCodeZeroWithFailure": "В записи указан нулевой код выхода и отдельный сбой Grid Engine. См. код планировщика.",

@@ -379,7 +379,7 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 		}
 	}
 	counted, err := a.page(ctx, "alice", initial.SnapshotCursor, 20, historyFilters{query: "page"}, 0, false)
-	if err != nil || counted.TotalPages != 3 || counted.LastCursor == "" {
+	if err != nil || counted.TotalPages != 3 || counted.LastCursor == "" || counted.Outcomes == nil || *counted.Outcomes != (historyOutcomes{Successful: 53}) || initial.Outcomes != nil {
 		t.Fatalf("archive count did not provide a last page cursor: %+v, %v", counted, err)
 	}
 	lastJump := fetchPage(counted.LastCursor, 0, 1012, 13)

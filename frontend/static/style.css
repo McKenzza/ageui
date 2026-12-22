@@ -1941,6 +1941,8 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   gap: .6rem;
   padding: .5rem .65rem;
 }
+#history-outcomes:not([hidden]) { display: flex; flex-wrap: wrap; gap: .45rem; }
+#history-outcomes span { padding: .25rem .6rem; border-radius: .4rem; font-size: .875rem; font-weight: 600; }
 .history-period #history-calendar-status, .report-heading h2 { margin: 0; }
 #history-report, #report-form button[type="reset"] { background: var(--selected); color: var(--text); }
 #report-form { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 1rem; }

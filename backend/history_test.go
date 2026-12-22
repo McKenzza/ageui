@@ -100,6 +100,9 @@ func TestHistoryReadsBoundedWindowAndPagesByOwner(t *testing.T) {
 		t.Fatalf("unexpected daily count: %+v", stats)
 	}
 	first := request("limit=10&owner=bob", true, http.StatusOK)
+	if first.Outcomes == nil || *first.Outcomes != (historyOutcomes{Successful: 23}) {
+		t.Fatalf("unfiltered outcomes: %+v", first.Outcomes)
+	}
 	if !first.Truncated || first.TotalPages != 3 || len(first.Jobs) != 10 || first.Jobs[0].ID != 23 || first.Jobs[9].ID != 14 || first.NextCursor == "" {
 		t.Fatalf("unexpected first page: %+v", first)
 	}
@@ -267,6 +270,9 @@ func TestHistoryFiltersBeforePaginationAndAfterDeduplication(t *testing.T) {
 		return page
 	}
 	first := read("", filters)
+	if first.Outcomes == nil || *first.Outcomes != (historyOutcomes{Failed: 2}) {
+		t.Fatalf("filtered outcomes: %+v", first.Outcomes)
+	}
 	if len(first.Jobs) != 1 || first.Jobs[0].ID != 2 || first.NextCursor == "" {
 		t.Fatalf("unexpected first filtered page: %+v", first)
 	}

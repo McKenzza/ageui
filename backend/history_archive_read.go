@@ -198,14 +198,18 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 	result := historyPage{Jobs: []historyJob{}, BlockBytes: defaultHistoryBytes,
 		SnapshotCursor: archiveCursor(end, 0), PageCursor: archiveCursor(end, offset), CursorPagination: cursorPagination}
 	if !cursorPagination {
-		var count int64
-		if err := a.db.QueryRowContext(ctx, "SELECT COUNT(*)"+where, args...).Scan(&count); err != nil {
-			return historyPage{}, err
-		}
+		var count, failed int64
 		if filters.countOnly {
+			if err := a.db.QueryRowContext(ctx, "SELECT COUNT(*)"+where, args...).Scan(&count); err != nil {
+				return historyPage{}, err
+			}
 			result.TotalJobs = &count
 			return result, nil
 		}
+		if err := a.db.QueryRowContext(ctx, "SELECT COUNT(*), COUNT(*) FILTER (WHERE failed)"+where, args...).Scan(&count, &failed); err != nil {
+			return historyPage{}, err
+		}
+		result.Outcomes = &historyOutcomes{Successful: count - failed, Failed: failed}
 		result.TotalPages = int(max(1, (count+int64(limit)-1)/int64(limit)))
 		if result.TotalPages > 1 {
 			lastSize := (count-1)%int64(limit) + 1

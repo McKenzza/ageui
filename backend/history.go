@@ -47,20 +47,26 @@ type historyJob struct {
 	RuntimeSeconds *float64 `json:"runtime_seconds"`
 }
 
+type historyOutcomes struct {
+	Successful int64 `json:"successful"`
+	Failed     int64 `json:"failed"`
+}
+
 type historyPage struct {
-	DetailsCursor    string         `json:"details_cursor,omitempty"`
-	Jobs             []historyJob   `json:"jobs"`
-	BlockBytes       int64          `json:"block_bytes"`
-	PageCursor       string         `json:"page_cursor"`
-	SnapshotCursor   string         `json:"snapshot_cursor"`
-	NextCursor       string         `json:"next_cursor,omitempty"`
-	LastCursor       string         `json:"last_cursor,omitempty"`
-	PreviousCursor   string         `json:"previous_cursor,omitempty"`
-	CursorPagination bool           `json:"cursor_pagination,omitempty"`
-	TotalJobs        *int64         `json:"total_jobs,omitempty"`
-	TotalPages       int            `json:"total_pages"`
-	Truncated        bool           `json:"truncated"`
-	Import           *archiveStatus `json:"archive_import,omitempty"`
+	Outcomes         *historyOutcomes `json:"outcomes,omitempty"`
+	DetailsCursor    string           `json:"details_cursor,omitempty"`
+	Jobs             []historyJob     `json:"jobs"`
+	BlockBytes       int64            `json:"block_bytes"`
+	PageCursor       string           `json:"page_cursor"`
+	SnapshotCursor   string           `json:"snapshot_cursor"`
+	NextCursor       string           `json:"next_cursor,omitempty"`
+	LastCursor       string           `json:"last_cursor,omitempty"`
+	PreviousCursor   string           `json:"previous_cursor,omitempty"`
+	CursorPagination bool             `json:"cursor_pagination,omitempty"`
+	TotalJobs        *int64           `json:"total_jobs,omitempty"`
+	TotalPages       int              `json:"total_pages"`
+	Truncated        bool             `json:"truncated"`
+	Import           *archiveStatus   `json:"archive_import,omitempty"`
 }
 
 func accountingSeconds(value int64) int64 {
@@ -332,7 +338,7 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 		}
 		seen := make(map[ownedKey]struct{})
 		hasTextOrResultFilter := len(filters.queues) > 0 || len(filters.nodes) > 0 || filters.search != "" || filters.query != "" || filters.queue != "" || filters.node != "" || filters.result != ""
-		var matching int
+		var matching, failed int
 		var sorted tailSort
 		sorting := filters.sortBy != "" && !filters.countOnly
 		needsSortData := sorting && filters.sortBy != "id" && filters.sortBy != "ended" && filters.sortBy != "owner"
@@ -387,6 +393,9 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 					}
 				}
 				matching++
+				if record.failed {
+					failed++
+				}
 				if filters.countOnly {
 					continue
 				}
@@ -427,6 +436,7 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 			page.TotalJobs = &count
 			return nil
 		}
+		page.Outcomes = &historyOutcomes{Successful: int64(matching - failed), Failed: int64(failed)}
 		page.TotalPages = max(1, (matching+limit-1)/limit)
 		if pageNumber > page.TotalPages {
 			return errHistoryPage

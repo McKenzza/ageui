@@ -84,6 +84,8 @@ let appliedFilters = new URLSearchParams();
 let page;
 let loadedSnapshot = "";
 let currentPage = 0;
+const outcomeSummary = document.querySelector("#history-outcomes");
+let outcomes;
 let totalPages = 0;
 let lastPageCursor;
 let countRequest;
@@ -132,6 +134,12 @@ function render() {
 function renderPagination(syncInput = true) {
   windowNote.hidden = !page?.truncated;
   pageNumber.hidden = !page;
+  outcomeSummary.hidden = !page || !outcomes;
+  if (!outcomeSummary.hidden) {
+    const format = new Intl.NumberFormat(document.documentElement.lang);
+    outcomeSummary.firstElementChild.textContent = t("historySuccessfulCount", { count: format.format(outcomes.successful) });
+    outcomeSummary.lastElementChild.textContent = t("historyErrorCount", { count: format.format(outcomes.failed) });
+  }
   if (page) {
     const numberFormat = new Intl.NumberFormat(document.documentElement.lang);
     const countKnown = totalPages > 0;
@@ -180,6 +188,7 @@ async function loadPageCount() {
     const result = await response.json();
     if (countRequest !== controller || !Number.isSafeInteger(result.total_pages) || result.total_pages <= 0) return;
     totalPages = result.total_pages;
+    outcomes = result.outcomes;
     lastPageCursor = result.last_cursor;
   } catch {
     // Navigation by cursor remains available when the count cannot be read.
@@ -235,7 +244,10 @@ async function load(targetPage, cursor, { older = false, seek = false } = {}) {
         renderArchiveStatus();
       }
       currentPage = targetPage;
-      if (!result.cursor_pagination) totalPages = result.total_pages;
+      if (!result.cursor_pagination) {
+        totalPages = result.total_pages;
+        outcomes = result.outcomes;
+      }
       loadedSnapshot = result.snapshot_cursor;
       if (!cursor) updatedAt = Date.now();
       if (!older || !result.truncated || block + 1 === blocks) {
@@ -260,6 +272,7 @@ function resetHistory(cursor) {
   countRequest?.abort();
   countRequest = undefined;
   totalPages = 0;
+  outcomes = undefined;
   lastPageCursor = undefined;
   currentPage = 0;
   page = undefined;

@@ -498,7 +498,7 @@ window.fetch = async (input, options) => {
         const owner = searchParams.get("owner_is") || "";
         const jobs = ["alice", "bob"].filter(name => name.includes(owner))
           .map(name => ({ ...job, owner: name, name: name + " task" }));
-        return Response.json({ jobs, snapshot_cursor: "cluster", total_pages: 1 });
+        return Response.json({ jobs, snapshot_cursor: "cluster", total_pages: 1, outcomes: { successful: jobs.length, failed: 0 } });
       }
       if (searchParams.get("pagination") === "count") {
         return Response.json({ total_jobs: 123, truncated: true, jobs: [] });
@@ -506,7 +506,7 @@ window.fetch = async (input, options) => {
       if (archiveFixture) {
         if (!searchParams.has("pagination")) {
           return new Promise(resolve => {
-            completeArchiveCount = () => resolve(Response.json({ total_pages: 2, last_cursor: "last-page" }));
+            completeArchiveCount = () => resolve(Response.json({ total_pages: 2, last_cursor: "last-page", outcomes: { successful: 19, failed: 3 } }));
           });
         }
         const cursor = searchParams.get("cursor");
@@ -2309,10 +2309,13 @@ window.addEventListener("load", async () => {
       const pageSuffix = get("#history-page-suffix");
       assert(pageSuffix.textContent === "/" && pageSuffix.querySelector(".history-page-spinner")?.checkVisibility(),
         "pending archive count did not show a spinner after the slash");
+      assert(get("#history-outcomes").hidden, "premature outcomes");
       completeArchiveCount();
       await waitFor(() => page() === "Page 1/2" && !get("#history-last").disabled, "archive did not show the total page count");
       assert(!pageSuffix.querySelector(".history-page-spinner") && pageSuffix.textContent === "/2",
         "archive page total did not replace the spinner");
+      assert(get("#history-outcomes").checkVisibility() && get("#history-outcomes .history-code-success").textContent.includes("19") &&
+        get("#history-outcomes .history-code-error").textContent.includes("3"), "missing snapshot outcomes");
       get("#history-last").click();
       await waitFor(() => page() === "Page 2/2" && get("#history-last").disabled, "last page jump did not navigate");
       assert(historyRequests.at(-1)?.get("cursor") === "last-page" && !historyRequests.at(-1)?.has("page"),

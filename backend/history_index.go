@@ -32,7 +32,8 @@ type accountingRecord struct {
 	key    historyJobKey
 	offset int64
 	ended  int64
-	size   int
+	size   int32 // Bounded by maxAccountingRecord.
+	failed bool
 }
 
 type historyLocation struct{ queue, node string }
@@ -260,7 +261,7 @@ func indexAccountingRange(ctx context.Context, file io.ReaderAt, start, end, bef
 			history.locations[historyLocation{strings.Clone(job.Queue), strings.Clone(job.Node)}] = last
 		}
 		*last = offset
-		history.records = append(history.records, accountingRecord{key: job.key(), offset: offset, ended: job.Ended, size: len(line)})
+		history.records = append(history.records, accountingRecord{key: job.key(), offset: offset, ended: job.Ended, size: int32(len(line)), failed: job.Failed != 0 || job.ExitStatus != 0})
 	})
 	return owners, complete, err
 }

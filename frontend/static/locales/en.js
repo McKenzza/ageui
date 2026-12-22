@@ -676,6 +676,8 @@ export default {
   "catalogUnavailable": "Could not load this list.",
   "historyInvalidPage": "That page is unavailable.",
   "historyCurrentPage": "Page {number}",
+  "historySuccessfulCount": "Successful · {count}",
+  "historyErrorCount": "Failed · {count}",
   "historyPageNumber": "Page {number}/{total}",
   "exitCodeSuccess": "The program returned zero and Grid Engine reported no failure.",
   "exitCodeZeroWithFailure": "The record contains a zero exit code and a separate Grid Engine failure. See the scheduler code.",
