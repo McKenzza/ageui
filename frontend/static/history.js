@@ -19,6 +19,8 @@ const history = document.querySelector("#job-history");
 const activeButton = document.querySelector("#show-active-jobs");
 const historyButton = document.querySelector("#show-job-history");
 const limit = document.querySelector("#history-limit");
+const savedLimit = readFilter(limit.id);
+if ([...limit.options].some(option => option.value === savedLimit)) limit.value = savedLimit;
 const calendar = document.querySelector("#history-calendar");
 const filtersForm = document.querySelector("#history-filters");
 const historyScope = document.querySelector("#history-scope");
@@ -319,7 +321,6 @@ const updateHistoryReset = bindFilterReset(document.querySelector("#history-clea
   sorting.reset();
   filtersForm.reset();
   if (named) {
-    limit.value = "20";
     storeHistoryFilters();
     dateRange.setRange({ preset: "days30" });
   } else {
@@ -374,7 +375,10 @@ historyButton.addEventListener("click", () => {
   saveFilter("jobs-view", "history");
   showHistory(true);
 });
-limit.addEventListener("change", () => resetHistory(loadedSnapshot));
+limit.addEventListener("change", () => {
+  saveFilter(limit.id, limit.value);
+  void resetHistory(loadedSnapshot);
+});
 first.addEventListener("click", () => {
   void load(0, loadedSnapshot);
 });
@@ -508,7 +512,7 @@ updateHistoryFilters(new FormData(filtersForm));
 mountFilterSets("history", document.querySelector("#history-clear-filters"), {
   ...formFields(filtersForm),
   ...picks.fields,
-  limit: field(limit),
+  limit: field(limit, true),
   range: calendarField(dateRange, storeHistoryFilters),
 });
 

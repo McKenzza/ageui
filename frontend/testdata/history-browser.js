@@ -2494,7 +2494,11 @@ window.addEventListener("load", async () => {
         jobSearch.dispatchEvent(new Event("input"));
         jobSlots.querySelector('input[value="2"]').click();
         jobSlots.querySelector('input[value="4"]').click();
+        get("#jobs-limit").value = "10";
+        get("#jobs-limit").dispatchEvent(new Event("change"));
         get("#show-job-history").click();
+        get("#history-limit").value = "50";
+        get("#history-limit").dispatchEvent(new Event("change"));
         search.value = "sample";
         assert(last30Days.getAttribute("aria-pressed") === "true", "last 30 days was not selected by default");
         yesterday.click();
@@ -2519,6 +2523,8 @@ window.addEventListener("load", async () => {
         location.reload();
         return;
       }
+      assert(get("#jobs-limit").value === "10" && get("#history-limit").value === "50" &&
+        historyRequests[0]?.get("limit") === "50", "page sizes did not survive reload independently");
       if (stage === "restore") {
         assert(!get("#nodes-view").hidden && nodeSearch.value === "node2" && architecture.value === "lx-arm64",
           "node view and filters did not survive reload");
