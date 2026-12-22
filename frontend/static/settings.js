@@ -413,70 +413,110 @@ if (profile?.email) {
 
 if (profile?.persistent) {
   settings.querySelector('[data-open-panel="inbox-settings"]').hidden = false;
-  const panel = settings.querySelector("#inbox-notifications");
-  // Reuse the email event controls, but keep labels, state and saves independent.
-  const source = settings.querySelector("#job-notifications");
-  const extra = panel.querySelector("label");
-  for (const control of source.querySelectorAll(":scope > :is(label, div)")) {
-    const copy = control.cloneNode(true);
-    const minutes = copy.querySelector("[data-minutes]");
-    if (minutes) {
-      const label = copy.querySelector("span");
-      label.id = "inbox-" + label.id;
-      minutes.setAttribute("aria-labelledby", label.id);
+  setupDeliveryChannels();
+} else if (profile?.email) {
+  settings.querySelector("#email-db-required").hidden = false;
+}
+
+function setupDeliveryChannels() {
+  const table = settings.querySelector("#delivery-channels");
+  const hint = settings.querySelector("#channel-hint");
+  const status = settings.querySelector("#channel-status");
+  const channels = [
+    { key: "inboxNotifications", heading: "channel-inbox" },
+    { key: "notifications", heading: "channel-email" },
+  ];
+  const events = [
+    ["started", "notifyStarted"], ["succeeded", "notifySucceeded"], ["failed", "notifyFailed"],
+    ["errorState", "notifyErrorState"], ["held", "held"], ["suspended", "suspended"],
+    ["resumed", "notifyResumed"], ["actions", "notifyActions"],
+    ["waitMinutes", "notifyWait", 30], ["runMinutes", "notifyRun", 1440],
+  ];
+  const notices = new Map();
+  const controls = [];
+  for (const [name, title, initial] of events) {
+    const row = table.tBodies[0].insertRow();
+    const label = document.createElement("th");
+    label.scope = "row";
+    label.id = "notify-" + name;
+    label.dataset.i18n = title;
+    label.textContent = t(title);
+    row.append(label);
+    for (const { key, heading } of channels) {
+      const cell = row.insertCell();
+      const toggle = document.createElement("input");
+      toggle.type = "checkbox";
+      toggle.name = name;
+      toggle.dataset.channel = key;
+      toggle.setAttribute("aria-labelledby", label.id + " " + heading);
+      const target = document.createElement("label");
+      target.append(toggle);
+      cell.append(target);
+      let minutes;
+      if (initial) {
+        minutes = document.createElement("input");
+        Object.assign(minutes, { type: "number", min: "1", max: "525600", required: true });
+        minutes.setAttribute("aria-labelledby", label.id + " " + heading);
+        cell.append(minutes);
+      }
+      controls.push({ key, toggle, minutes, initial });
+      cell.addEventListener("change", async event => {
+        if (!event.target.reportValidity()) return;
+        const value = minutes ? (toggle.checked ? minutes.valueAsNumber : 0) : toggle.checked;
+        const next = { ...profile[key], [name]: value };
+        if (key === "notifications") next.language = document.documentElement.lang;
+        // Each request replaces one complete subscription. Serialize edits within that column.
+        for (const control of controls.filter(c => c.key === key)) {
+          control.toggle.disabled = true;
+          if (control.minutes) control.minutes.disabled = true;
+        }
+        notices.delete(key);
+        showStatus();
+        try {
+          const response = await fetch("/api/profile", {
+            method: "POST", body: new URLSearchParams({ user: profile.user, [key]: JSON.stringify(next) }),
+            signal: AbortSignal.timeout(6000),
+          });
+          if (response.status !== 204) throw new Error();
+          profile[key] = next;
+          notices.set(key, "notifySaved");
+        } catch {
+          notices.set(key, "notifyError");
+        } finally {
+          renderColumn(key);
+          showStatus();
+        }
+      });
     }
-    panel.insertBefore(copy, extra);
   }
-  setupNotifications(panel, settings.querySelector("#inbox-notify-status"), "inboxNotifications");
-}
 
-if (profile?.email?.address) {
-  setupNotifications(settings.querySelector("#job-notifications"), settings.querySelector("#notify-status"), "notifications");
-}
-
-function setupNotifications(panel, status, key) {
-  const toggles = [...panel.querySelectorAll('input[type="checkbox"]')];
-  let notice = profile[key] ? "" : (profile.persistent ? "notifyError" : "notifyDB");
-  function renderNotifications() {
-    status.textContent = notice ? t(notice) : "";
-    panel.hidden = !profile[key];
-    if (panel.hidden) return;
-    for (const toggle of toggles) {
-      const value = profile[key][toggle.name];
+  function renderColumn(key) {
+    const available = !!profile[key] && (key !== "notifications" || !!profile.email?.address);
+    for (const { toggle, minutes, initial } of controls.filter(c => c.key === key)) {
+      const value = profile[key]?.[toggle.name];
       toggle.checked = Boolean(value);
-      const minutes = panel.querySelector(`[data-minutes="${toggle.name}"]`);
+      toggle.disabled = !available;
       if (minutes) {
-        minutes.disabled = !toggle.checked;
-        minutes.value = value || minutes.defaultValue;
+        minutes.disabled = !available || !toggle.checked;
+        minutes.value = value || initial;
       }
     }
   }
-  renderNotifications();
-  document.addEventListener("languagechange", renderNotifications);
-  panel.addEventListener("change", async event => {
-    const input = event.target;
-    if (!input.reportValidity()) return;
-    const name = input.dataset.minutes || input.name;
-    const toggle = panel.elements.namedItem(name);
-    const minutes = panel.querySelector(`[data-minutes="${name}"]`);
-    const value = minutes ? (toggle.checked ? minutes.valueAsNumber : 0) : toggle.checked;
-    const next = { ...profile[key], [name]: value };
-    if (key === "notifications") next.language = document.documentElement.lang;
-    panel.disabled = true;
-    status.textContent = "";
-    try {
-      const response = await fetch("/api/profile", {
-        method: "POST", body: new URLSearchParams({ user: profile.user, [key]: JSON.stringify(next) }),
-        signal: AbortSignal.timeout(6000),
-      });
-      if (response.status !== 204) throw new Error();
-      profile[key] = next;
-      notice = "notifySaved";
-    } catch {
-      notice = "notifyError";
-    } finally {
-      panel.disabled = false;
-      renderNotifications();
+
+  function showStatus() {
+    const reason = !profile.inboxNotifications ? "notifyError" : !profile.email ? "notifySMTPRequired"
+      : !profile.email.address ? "emailMissing" : !profile.notifications ? "notifyError" : "";
+    hint.hidden = !reason;
+    hint.textContent = reason ? t(reason) : "";
+    status.replaceChildren();
+    for (const { key, heading } of channels) {
+      if (!notices.has(key)) continue;
+      const line = document.createElement("div");
+      line.textContent = document.getElementById(heading).textContent + " · " + t(notices.get(key));
+      status.append(line);
     }
-  });
+  }
+  for (const { key } of channels) renderColumn(key);
+  showStatus();
+  document.addEventListener("languagechange", showStatus);
 }

@@ -59,6 +59,10 @@ func (s *jobShareStore) initNotifications(ctx context.Context) error {
 func (sub subscription) fingerprint() string {
 	// Keep the pre-localization representation for already queued messages.
 	value := fmt.Sprintf("%d:%s:%s:{%t %t %t %t %d %d}", sub.updated, sub.Source, sub.Address, sub.Started, sub.Succeeded, sub.Failed, sub.ErrorState, sub.WaitMinutes, sub.RunMinutes)
+	// Do not invalidate queued deliveries for existing subscriptions.
+	if sub.Held || sub.Suspended || sub.Resumed || sub.Actions {
+		value += fmt.Sprintf(":events:%t:%t:%t:%t", sub.Held, sub.Suspended, sub.Resumed, sub.Actions)
+	}
 	if sub.Language != "" {
 		value += ":" + sub.Language
 	}

@@ -43,6 +43,7 @@ type jobNotice struct {
 	runtime, cpu                    *float64
 	vmem                            float64
 	array                           *arraySummary
+	actionFailed                    bool
 }
 
 func activeNotice(j job, event string, minutes int) jobNotice {

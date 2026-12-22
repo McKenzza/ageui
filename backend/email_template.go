@@ -30,7 +30,7 @@ type mailView struct {
 
 func (n jobNotice) tone() string {
 	switch {
-	case n.failed != 0 || n.exit != 0 || n.event == "entered error state (Eqw)" || n.array != nil && n.array.Errors > 0:
+	case n.actionFailed || n.failed != 0 || n.exit != 0 || n.event == "entered error state (Eqw)" || n.array != nil && n.array.Errors > 0:
 		return "error"
 	case n.minutes > 0:
 		return "warning"

@@ -13,21 +13,9 @@ import (
 	"time"
 )
 
-type inboxTransitions struct {
-	Held      bool `json:"held"`
-	Suspended bool `json:"suspended"`
-	Resumed   bool `json:"resumed"`
-}
-
-type inboxPreferences struct {
-	jobNotifications
-	inboxTransitions
-	Actions bool `json:"actions"`
-}
-
 // Register only actual AgeUI users, never every account in accounting.
-func (s *jobShareStore) inboxPreferences(ctx context.Context, owner string) (inboxPreferences, error) {
-	var n inboxPreferences
+func (s *jobShareStore) inboxPreferences(ctx context.Context, owner string) (jobNotifications, error) {
+	var n jobNotifications
 	if err := s.ensureInbox(ctx); err != nil {
 		return n, err
 	}
@@ -55,7 +43,7 @@ func (a *application) saveInboxPreferences(w http.ResponseWriter, r *http.Reques
 		http.NotFound(w, r)
 		return
 	}
-	var n *inboxPreferences
+	var n *jobNotifications
 	form := r.PostForm
 	dec := json.NewDecoder(strings.NewReader(form.Get("inboxNotifications")))
 	dec.DisallowUnknownFields()
@@ -91,9 +79,9 @@ func (s *jobShareStore) inboxSubscriptions(ctx context.Context) (map[string]subs
 		if err = rows.Scan(&owner, &raw, &updated); err != nil {
 			return nil, err
 		}
-		var n inboxPreferences
-		if json.Unmarshal([]byte(raw), &n) == nil && n.valid() && (n.jobNotifications != (jobNotifications{}) || n.inboxTransitions != (inboxTransitions{})) {
-			subs[owner] = subscription{jobNotifications: n.jobNotifications, transitions: n.inboxTransitions, updated: updated}
+		var n jobNotifications
+		if json.Unmarshal([]byte(raw), &n) == nil && n.valid() && n != (jobNotifications{Actions: n.Actions}) {
+			subs[owner] = subscription{jobNotifications: n, updated: updated}
 		}
 	}
 	return subs, rows.Err()

@@ -150,13 +150,13 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 	}
 	if err := a.changeJob(ctx, request.Action, id); err != nil {
 		notice.Severity = "error"
-		a.notifyInbox(ctx, owner, notice)
+		a.notifyJobAction(ctx, owner, notice, request.Name)
 		logger.WarnContext(r.Context(), "grid_engine_job_action", "result", "command_failed", "timeout", ctx.Err() == context.DeadlineExceeded)
 		writeError(w, http.StatusBadGateway, "job_action_failed", "Grid Engine не подтвердил действие над задачей.")
 		return
 	}
 	a.jobs.markChanged()
-	a.notifyInbox(ctx, owner, notice)
+	a.notifyJobAction(ctx, owner, notice, request.Name)
 	logger.InfoContext(r.Context(), "grid_engine_job_action", "result", "success")
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -10,6 +10,8 @@ export default {
   "inboxCategory": "Categoría",
   "inboxSeverity": "Gravedad",
   "inboxRevoked": "Otras sesiones finalizadas",
+  "notifyInApp": "En la aplicación",
+  "notifySMTPRequired": "Las notificaciones por correo requieren SMTP habilitado en el servidor.",
   "notifyTitle": "Avisos por correo",
   "notifyResumed": "Ejecución reanudada",
   "notifyActions": "Resultados de acciones sobre trabajos",

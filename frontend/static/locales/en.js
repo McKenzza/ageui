@@ -10,6 +10,8 @@ export default {
   "inboxCategory": "Category",
   "inboxSeverity": "Severity",
   "inboxRevoked": "Other sessions ended",
+  "notifyInApp": "In app",
+  "notifySMTPRequired": "Email notifications require SMTP to be enabled on the server.",
   "notifyTitle": "Email notifications",
   "notifyResumed": "Resumed",
   "notifyActions": "Job action results",

@@ -15,6 +15,10 @@ const notificationSchema = `CREATE TABLE IF NOT EXISTS ageui_notification_prefer
  preferences TEXT NOT NULL, updated BIGINT NOT NULL, PRIMARY KEY(cluster_id,owner))`
 
 type jobNotifications struct {
+	Held        bool   `json:"held"`
+	Suspended   bool   `json:"suspended"`
+	Resumed     bool   `json:"resumed"`
+	Actions     bool   `json:"actions"`
 	Language    string `json:"language,omitempty"`
 	Started     bool   `json:"started"`
 	Succeeded   bool   `json:"succeeded"`
@@ -32,7 +36,6 @@ func (n jobNotifications) valid() bool {
 }
 
 type subscription struct {
-	transitions inboxTransitions
 	jobNotifications
 	emailAddress
 	updated int64
@@ -114,5 +117,38 @@ func (a *application) checkNotificationAddress(ctx context.Context, owner string
 	_, err := s.db.ExecContext(ctx, `DELETE FROM ageui_notification_preferences WHERE cluster_id=$1 AND owner=$2 AND address<>$3`, s.cluster, owner, email.Address)
 	if err != nil {
 		a.emailDBError("notification_address_check_failed")
+	}
+}
+
+// Queue the result on the API replica that ran the command. Only the normal
+// delivery worker talks to SMTP, including when another replica is leader.
+func (a *application) notifyJobAction(parent context.Context, owner string, item inboxItem, name string) {
+	a.notifyInbox(parent, owner, item)
+	if a.mailer == nil || a.shares == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), time.Second)
+	defer cancel()
+	subs, err := a.shares.subscriptions(ctx, owner)
+	if err != nil {
+		a.emailDBError("notification_preferences_read_failed")
+		return
+	}
+	if !subs[owner].Actions {
+		return
+	}
+	action := item.Kind
+	if action == "resume" {
+		action = "release"
+	}
+	failed := item.Severity == "error"
+	event := action + " request accepted"
+	if failed {
+		event = action + " not confirmed"
+	}
+	mail := make(jobMail)
+	mail.add(owner, jobNotice{id: int64(item.Job), submitted: item.Submitted, name: name, event: event, actionFailed: failed})
+	if err = a.shares.enqueue(ctx, subs, mail, "", nil, time.Now(), a.origin); err != nil {
+		a.emailDBError("notification_enqueue_failed")
 	}
 }

@@ -10,6 +10,8 @@ export default {
   "inboxCategory": "类别",
   "inboxSeverity": "严重程度",
   "inboxRevoked": "其他会话已结束",
+  "notifyInApp": "应用内",
+  "notifySMTPRequired": "请在服务器上启用 SMTP 以发送邮件通知。",
   "notifyTitle": "邮件通知",
   "notifyResumed": "恢复运行",
   "notifyActions": "作业操作结果",

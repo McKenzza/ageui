@@ -361,9 +361,10 @@ Each variable has a backend flag. Remove the `AGEUI_` prefix, lowercase the name
 - Configure all HA replicas identically. Address and source are stored in the session, backed by PostgreSQL in HA. After changing settings, sign in again and open Settings → Email → Send test email. Success means acceptance by the SMTP server.
 ### My jobs
 
-Select events under Email. All subscriptions are off by default. Changes save automatically. Notifications require SMTP, an address in your profile and writable SQLite or PostgreSQL storage. Clear all checkboxes to unsubscribe.
+In Settings → Notifications, choose In app, Email, both or neither for each event. Waiting and running thresholds are independent for each channel. Changes save automatically. By default only failed completions are enabled in the app and email is opt-in. Existing subscriptions are preserved. Both channels require writable SQLite or PostgreSQL storage. Email also requires SMTP and a profile address.
 
-- Active job snapshots detect starts, entry into the error state (Eqw), long waits and long runs. The first snapshot is a baseline. Short transitions between snapshots may be missed. Thresholds accept 1 to 525600 minutes.
+- Job action results indicate whether Grid Engine acknowledged a hold, release or cancellation request from AgeUI. State transitions are tracked separately.
+- Active job snapshots detect starts, holds, suspensions, resumptions, entry into the error state (Eqw), long waits and long runs. The first snapshot is a baseline. Short transitions between snapshots may be missed. Thresholds accept 1 to 525600 minutes.
 - New accounting lines determine completion. A nonzero failed or exit_status indicates failure. Historical imports do not trigger messages.
 - The backend checks available data every 5 seconds and immediately sends each user's events together in one message with up to 50 entries and a count of the remainder. Active snapshots normally update every 30 seconds.
 - The profile database stores the subscription and address. Delivery continues after logout. Signing in with a different or unavailable address removes the previous subscription. In HA only the leader sends messages. Profile test emails are sent separately without retries.

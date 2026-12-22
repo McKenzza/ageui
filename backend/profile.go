@@ -24,7 +24,7 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 	profile := struct {
 		AllowClusterJobs   bool                         `json:"allowClusterJobs,omitempty"`
 		ProfileEmail       string                       `json:"profileEmail,omitempty"`
-		InboxNotifications *inboxPreferences            `json:"inboxNotifications,omitempty"`
+		InboxNotifications *jobNotifications            `json:"inboxNotifications,omitempty"`
 		Notifications      *jobNotifications            `json:"notifications,omitempty"`
 		Email              *emailAddress                `json:"email,omitempty"`
 		Method             string                       `json:"authMethod,omitempty"`

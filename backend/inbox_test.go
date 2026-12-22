@@ -115,7 +115,7 @@ func TestInboxJobPreferences(t *testing.T) {
 			}
 			defer s.db.Close()
 			n, err := s.inboxPreferences(ctx, "alice")
-			if err != nil || n != (inboxPreferences{jobNotifications: jobNotifications{Failed: true}}) {
+			if err != nil || n != (jobNotifications{Failed: true}) {
 				t.Fatal(n, err)
 			}
 			for _, table := range []string{"ageui_inbox", "ageui_inbox_checkpoint", "ageui_inbox_preferences"} {
@@ -172,7 +172,7 @@ func TestInboxJobPreferences(t *testing.T) {
 			save(`{"waitMinutes":-1}`, 400)
 			save(`{}`, 204)
 			n, err = s.inboxPreferences(ctx, "alice")
-			if err != nil || n != (inboxPreferences{}) {
+			if err != nil || n != (jobNotifications{}) {
 				t.Fatal(n, err)
 			}
 			line("alice", 1, 0)

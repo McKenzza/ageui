@@ -10,6 +10,8 @@ export default {
   "inboxCategory": "Категорија",
   "inboxSeverity": "Важност",
   "inboxRevoked": "Друге сесије су завршене",
+  "notifyInApp": "У апликацији",
+  "notifySMTPRequired": "За обавештења е-поштом омогућите SMTP на серверу.",
   "notifyTitle": "Обавештења е-поштом",
   "notifyResumed": "Наставак извршавања",
   "notifyActions": "Резултати радњи над задацима",

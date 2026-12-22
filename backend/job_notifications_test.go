@@ -83,3 +83,62 @@ func TestNotificationAccounting(t *testing.T) {
 		t.Fatal("unbounded batch")
 	}
 }
+
+func TestNotificationDeliveryChannels(t *testing.T) {
+	ctx := t.Context()
+	s, err := openJobShares(metricsConfig{driver: "sqlite", sqlitePath: t.TempDir() + "/channels.db", clusterID: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.db.Close()
+	if err = s.initNotifications(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.db.Exec(`INSERT INTO ageui_notification_preferences VALUES ('test','alice','alice@example.org','ldap','{"language":"ru","held":true,"suspended":true,"resumed":true,"actions":true}',1)`); err != nil {
+		t.Fatal(err)
+	}
+	a := application{shares: s, mailer: &mailer{}}
+	subs, err := s.subscriptions(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := &jobCache{updatedAt: time.Now(), byOwner: map[string][]job{}}
+	var watcher notificationWatcher
+	mail := make(jobMail)
+	for _, state := range []string{"pending", "held", "held", "running", "suspended", "running"} {
+		cache.byOwner["alice"] = []job{{ID: 7, Status: state}}
+		watcher.activeJobs(cache, subs, 1, mail)
+	}
+	if mail["alice"] == nil || mail["alice"].count != 3 {
+		t.Fatal(mail)
+	}
+	text := mail["alice"].render("test", "alice", "", "ru", time.UTC)
+	for _, label := range []string{"поставлена на удержание", "приостановлена", "выполнение возобновлено"} {
+		if !strings.Contains(text, label) {
+			t.Fatal(text)
+		}
+	}
+	item := inboxItem{Category: "jobs", Kind: "resume", Job: 7, Severity: "info"}
+	a.notifyJobAction(ctx, "alice", item, "sample")
+	var body string
+	if err = s.db.QueryRow("SELECT body FROM ageui_notification_queue").Scan(&body); err != nil || !strings.Contains(body, "запрос на снятие удержания принят") {
+		t.Fatal(body, err)
+	}
+	if p, err := s.inbox(ctx, "alice", "", "", "", 0, false); err != nil || p.Unread != 0 {
+		t.Fatal(p, err)
+	}
+	if _, err = s.db.Exec(`UPDATE ageui_notification_preferences SET preferences='{"failed":true}'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.db.Exec(`UPDATE ageui_inbox_preferences SET preferences='{"actions":true}'`); err != nil {
+		t.Fatal(err)
+	}
+	a.notifyJobAction(ctx, "alice", item, "sample")
+	var count int
+	if err = s.db.QueryRow("SELECT count(*) FROM ageui_notification_queue").Scan(&count); err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+	if p, err := s.inbox(ctx, "alice", "", "", "", 0, false); err != nil || p.Unread != 1 {
+		t.Fatal(p, err)
+	}
+}

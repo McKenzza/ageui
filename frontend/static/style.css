@@ -408,13 +408,23 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 #session-list { margin: 0; padding: 0; list-style: none; }
 #reload-sessions { margin-inline-start: auto; }
 .settings-menu .settings-option[hidden] { display: none; }
-.notification-options { margin: 1rem 0 0; border: 0; border-top: 1px solid var(--divider); padding: .5rem; min-width: 0; }
-.notification-options legend { padding-inline: .4rem; font-weight: 600; }
-.notification-options :is(label, div) { display: flex; align-items: center; gap: .6rem; min-height: 2.4rem; }
-.notification-options label { flex: 1; cursor: pointer; }
-.notification-options input[type="number"] { width: 6rem; padding: .35rem; background: transparent; color: inherit; border: 1px solid var(--divider); border-radius: .35rem; }
-.notification-options input:disabled { opacity: .5; }
-#notify-status, #inbox-notify-status { color: var(--muted); padding-inline: .6rem; }
+#delivery-channels { table-layout: fixed; }
+#delivery-channels :is(th, td) { padding: .48rem .3rem; white-space: normal; overflow-wrap: anywhere; }
+#delivery-channels tr > :not(:first-child) { width: 26%; text-align: center; }
+#delivery-channels tbody th { background: transparent; color: var(--text); font-weight: 400; }
+#delivery-channels td { font-weight: 400; }
+#delivery-channels label { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; }
+#delivery-channels input[type="checkbox"] { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: #335cc1; }
+#delivery-channels input[type="checkbox"]:enabled, #delivery-channels label:has(:enabled) { cursor: pointer; }
+#delivery-channels input[type="number"] { box-sizing: border-box; width: min(100%, 6rem); padding: .3rem; background: transparent; color: inherit; border: 1px solid var(--field-border); border-radius: .35rem; }
+#delivery-channels input:disabled { opacity: .5; }
+#channel-status, #channel-hint { color: var(--muted); font-size: .9rem; margin: .55rem .3rem 0; }
+#channel-status { min-height: 1.25rem; }
+@media (max-width: 34rem) {
+  #delivery-channels tr > :not(:first-child) { width: 28%; }
+  #delivery-channels input[type="number"] { appearance: textfield; padding-inline: .12rem; font-size: .85rem; }
+  #delivery-channels input::-webkit-inner-spin-button { appearance: none; }
+}
 #smtp-health { display: flex; align-items: center; gap: .35rem; margin: .5rem .6rem .9rem .15rem; font-size: .9rem; }
 #smtp-latency { color: var(--muted); margin-inline-start: auto; white-space: nowrap; }
 #email-address { margin: .75rem .6rem; overflow-wrap: anywhere; }

@@ -10,6 +10,8 @@ export default {
   "inboxCategory": "श्रेणी",
   "inboxSeverity": "गंभीरता",
   "inboxRevoked": "अन्य सत्र समाप्त हुए",
+  "notifyInApp": "ऐप में",
+  "notifySMTPRequired": "ईमेल सूचनाओं के लिए सर्वर पर SMTP सक्षम करें।",
   "notifyTitle": "ईमेल सूचनाएँ",
   "notifyResumed": "निष्पादन फिर से शुरू",
   "notifyActions": "कार्य पर की गई कार्रवाइयों के परिणाम",

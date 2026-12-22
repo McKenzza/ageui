@@ -10,6 +10,8 @@ export default {
   "inboxCategory": "Категория",
   "inboxSeverity": "Важность",
   "inboxRevoked": "Другие сеансы завершены",
+  "notifyInApp": "В приложении",
+  "notifySMTPRequired": "Для уведомлений по email нужно включить SMTP на сервере.",
   "notifyTitle": "Уведомления по почте",
   "notifyResumed": "Возобновление выполнения",
   "notifyActions": "Результаты действий с задачами",

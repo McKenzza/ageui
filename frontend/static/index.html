@@ -909,14 +909,18 @@
         <h2 id="inbox-heading" data-i18n="inboxTitle">Notifications</h2>
         <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
       </div>
-      <fieldset id="inbox-notifications" class="notification-options" hidden>
-        <legend data-i18n="jobsHeading">My jobs</legend>
-        <label><input type="checkbox" name="held"><span data-i18n="held">On hold</span></label>
-        <label><input type="checkbox" name="suspended"><span data-i18n="suspended">Suspended</span></label>
-        <label><input type="checkbox" name="resumed"><span data-i18n="notifyResumed">Resumed</span></label>
-        <label><input type="checkbox" name="actions"><span data-i18n="notifyActions">Job action results</span></label>
-      </fieldset>
-      <div id="inbox-notify-status" role="status"></div>
+      <table id="delivery-channels">
+        <thead>
+          <tr>
+            <th scope="col" data-i18n="jobsHeading">My jobs</th>
+            <th scope="col" id="channel-inbox" data-i18n="notifyInApp">In app</th>
+            <th scope="col" id="channel-email">Email</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <p id="channel-hint" hidden></p>
+      <div id="channel-status" role="status"></div>
     </section>
     <section id="email-panel" class="settings-panel settings-submenu" aria-labelledby="email-heading" hidden>
       <div class="settings-panel-header">
@@ -931,22 +935,7 @@
       </div>
       <button class="settings-action" type="button" id="test-email" data-i18n="sendTestEmail" disabled>Send test email</button>
       <div id="email-status" role="status"></div>
-      <fieldset id="job-notifications" class="notification-options" hidden>
-        <legend><span data-i18n="jobsHeading">My jobs</span> · <span data-i18n="notifyTitle">Email notifications</span></legend>
-        <label><input type="checkbox" name="started"><span data-i18n="notifyStarted">Job started</span></label>
-        <label><input type="checkbox" name="succeeded"><span data-i18n="notifySucceeded">Completed successfully</span></label>
-        <label><input type="checkbox" name="failed"><span data-i18n="notifyFailed">Completed with errors</span></label>
-        <label><input type="checkbox" name="errorState"><span data-i18n="notifyErrorState">Entered error state (Eqw)</span></label>
-        <div>
-          <label><input type="checkbox" name="waitMinutes"><span id="notify-wait" data-i18n="notifyWait">Waiting longer than (min)</span></label>
-          <input type="number" min="1" max="525600" value="30" required data-minutes="waitMinutes" aria-labelledby="notify-wait" disabled>
-        </div>
-        <div>
-          <label><input type="checkbox" name="runMinutes"><span id="notify-run" data-i18n="notifyRun">Running longer than (min)</span></label>
-          <input type="number" min="1" max="525600" value="1440" required data-minutes="runMinutes" aria-labelledby="notify-run" disabled>
-        </div>
-      </fieldset>
-      <div id="notify-status" role="status"></div>
+      <p id="email-db-required" data-i18n="notifyDB" hidden></p>
     </section>
     <section id="sessions-panel" class="settings-panel settings-submenu" aria-labelledby="sessions-heading" hidden>
       <div class="settings-panel-header">

@@ -115,7 +115,7 @@ func (w *notificationWatcher) completions(ctx context.Context, path string, subs
 func (w *notificationWatcher) activeJobs(cache *jobCache, subs map[string]subscription, now int64, mail noticeSink) {
 	next := make(map[string]map[int]observedJob)
 	for owner, sub := range subs {
-		if sub.transitions == (inboxTransitions{}) && !sub.Started && !sub.ErrorState && sub.WaitMinutes == 0 && sub.RunMinutes == 0 {
+		if !sub.Held && !sub.Suspended && !sub.Resumed && !sub.Started && !sub.ErrorState && sub.WaitMinutes == 0 && sub.RunMinutes == 0 {
 			continue
 		}
 		jobs, stale, at, _ := cache.forOwner(owner)
@@ -152,17 +152,17 @@ func (w *notificationWatcher) activeJobs(cache *jobCache, subs map[string]subscr
 		}
 		for id, state := range current {
 			old := prev[id]
-			if w.inApp && old.submitted != state.submitted {
+			if old.submitted != state.submitted {
 				old = observedJob{}
 			}
 			if prev != nil {
-				if sub.transitions.Held && state.held && !old.held {
+				if sub.Held && state.held && !old.held {
 					mail.add(owner, activeNotice(*samples[sampleKey{id, "held"}], "held", 0))
 				}
-				if sub.transitions.Suspended && state.suspended && !old.suspended {
+				if sub.Suspended && state.suspended && !old.suspended {
 					mail.add(owner, activeNotice(*samples[sampleKey{id, "suspended"}], "suspended", 0))
 				}
-				if sub.transitions.Resumed && old.suspended && !state.suspended && samples[sampleKey{id, "running"}] != nil {
+				if sub.Resumed && old.suspended && !state.suspended && samples[sampleKey{id, "running"}] != nil {
 					mail.add(owner, activeNotice(*samples[sampleKey{id, "running"}], "resumed", 0))
 				}
 				if sub.Started && state.Started && !old.Started {
