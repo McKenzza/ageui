@@ -1,3 +1,7 @@
+export function activeDurationStart(job) {
+  return job.status === "pending" ? job.submitted_at : job.started_at;
+}
+
 let language;
 let units;
 

@@ -735,6 +735,7 @@ export default {
   "historyArrayTask": "Tarea del array {number}",
   "historyRunRecord": "Ejecución",
   "historyNumberedRecord": "{task} · Registro {number}",
+  "jobWaitTime": "Tiempo de espera",
   "historyRuntime": "Duración",
   "historyLastRecord": "Último registro",
   "historyExecutions": "Registros de ejecución",

@@ -735,6 +735,7 @@ export default {
   "historyArrayTask": "अरे कार्य {number}",
   "historyRunRecord": "रन",
   "historyNumberedRecord": "{task} · रिकॉर्ड {number}",
+  "jobWaitTime": "प्रतीक्षा समय",
   "historyRuntime": "चलने का समय",
   "historyLastRecord": "नवीनतम रिकॉर्ड",
   "historyExecutions": "निष्पादन रिकॉर्ड",

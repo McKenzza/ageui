@@ -110,6 +110,8 @@ td:nth-child(2) { font-weight: 600; }
 .running { background: var(--running-bg); color: var(--running-text); }
 .pending { background: var(--pending-bg); color: var(--pending-text); }
 .held { background: var(--held-bg); color: var(--held-text); }
+.job-wait-time { display: inline-flex; align-items: center; gap: .35rem; }
+.job-wait-time .icon-clock { color: var(--pending-text); }
 .job-status-badges { display: flex; flex-wrap: wrap; gap: .25rem; }
 .error { background: var(--error-bg); color: var(--error-text); }
 .suspended, .unknown { background: var(--selected); color: var(--text); }

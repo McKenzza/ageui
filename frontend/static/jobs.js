@@ -9,7 +9,7 @@ import { dateFormat, profile, timeZone } from "./time-zone.js";
 import { executionDownload } from "./execution-report.js";
 import { shortNode } from "./host-name.js";
 import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
-import { formatDuration } from "./duration.js";
+import { activeDurationStart, formatDuration } from "./duration.js";
 import { t } from "./i18n.js";
 import { renderJobContext, renderDependencies } from "./job-detail-context.js";
 import { renderJobBinding, resetJobBinding } from "./job-binding.js";
@@ -300,7 +300,7 @@ export function jobCell(row, field, value) {
 }
 
 function updateJobDuration(value, now) {
-  const started = Number(value.dataset.startedAt);
+  const started = Number(value.dataset.durationSince);
   const seconds = started > 0 ? now - started : NaN;
   const minute = String(Math.floor(seconds / 60));
   if (value.dataset.minute !== minute) {
@@ -333,9 +333,22 @@ function jobRow(job) {
   jobCell(row, "node", shortNode(job.node) || "—");
   jobCell(row, "slots", String(job.slots));
   const duration = document.createElement("span");
-  if (job.started_at) duration.dataset.startedAt = job.started_at;
+  const since = activeDurationStart(job);
+  if (since > 0) duration.dataset.durationSince = since;
   updateJobDuration(duration, Date.now() / 1000);
-  jobCell(row, "historyRuntime", duration);
+  if (job.status === "pending" && since > 0) {
+    const wait = document.createElement("span");
+    wait.className = "job-wait-time";
+    const clock = document.createElement("span");
+    clock.className = "semantic-icon icon-clock";
+    clock.setAttribute("role", "img");
+    clock.setAttribute("aria-label", t("jobWaitTime"));
+    wait.append(clock, duration);
+    attachTooltip(wait, { label: t("jobWaitTime") });
+    jobCell(row, "historyRuntime", wait);
+  } else {
+    jobCell(row, "historyRuntime", duration);
+  }
   jobCell(row, "jobActions", own ? jobActions(job) : "");
   return row;
 }
@@ -573,7 +586,7 @@ export function formatRefreshAge(updatedAt, language) {
 function renderRefreshStatus() {
   if (!historyRefresh) {
     const now = Date.now() / 1000;
-    for (const value of body.querySelectorAll("[data-started-at]")) updateJobDuration(value, now);
+    for (const value of body.querySelectorAll("[data-duration-since]")) updateJobDuration(value, now);
   }
   const language = document.documentElement.lang;
   const updatedAt = historyRefresh ? historyRefresh.updatedAt : snapshotUpdatedAt;

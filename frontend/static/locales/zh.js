@@ -735,6 +735,7 @@ export default {
   "historyArrayTask": "数组任务 {number}",
   "historyRunRecord": "运行",
   "historyNumberedRecord": "{task} · 第 {number} 条记录",
+  "jobWaitTime": "等待时间",
   "historyRuntime": "运行时长",
   "historyLastRecord": "最新记录",
   "historyExecutions": "执行记录",

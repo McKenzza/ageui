@@ -220,7 +220,7 @@ window.fetch = async (input, options) => {
     case "/api/jobs/refresh":
       if (searchParams.get("scope") === "all") {
         return Response.json([
-          { id: 33, owner: "alice", name: "waiting job", status: "pending", slots: 4, user_hold: false },
+          { id: 33, owner: "alice", name: "waiting job", status: "pending", submitted_at: Math.floor(Date.now()/1000) - 3600, slots: 4, user_hold: false },
           ...Array.from({ length: 300 }, (_, i) => ({
             id: 100 + i, owner: "user" + i, name: "test", status: "pending", slots: 1,
             queue: "queue" + i, node: "node" + i,
@@ -697,6 +697,9 @@ window.addEventListener("load", async () => {
       assert(get("#jobs").rows.length === 20 && activeInput.max === "2", "personal job pages");
       get("#jobs-next").click();
       assert(activeInput.value === "2" && get("#jobs").rows.length === 5 && get("#jobs-next").disabled, "personal last page");
+      const wait = get("#jobs .job-cell-historyRuntime .job-wait-time");
+      assert(wait?.querySelector(".icon-clock") && wait.textContent.includes("2h"), "personal waiting time");
+      assert(get("#jobs tr:last-child .job-cell-historyRuntime .job-cell-value").textContent === "—", "missing submission time");
       await jobs.refreshJobs();
       assert(activeInput.value === "2" && get("#jobs").rows.length === 5, "refresh lost current page");
       get("#job-name-search").value = "personal";
@@ -711,6 +714,7 @@ window.addEventListener("load", async () => {
         get("#jobs tr:first-child").textContent.includes("user299"), "first cluster page");
       get("#jobs-last").click();
       assert(activeInput.value === "16" && get("#jobs").rows.length === 2, "cluster last page");
+      assert(get("#jobs tr:last-child .job-wait-time")?.textContent.includes("1h"), "cluster waiting time");
       const foreign = get("#jobs tr:first-child");
       assert(foreign.querySelector(".job-cell-jobFieldOwner .job-cell-value").textContent === "bob" &&
         !foreign.querySelector("button") && get("#jobs tr:last-child .job-details-trigger"), "foreign job controls");

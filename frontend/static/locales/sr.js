@@ -735,6 +735,7 @@ export default {
   "historyArrayTask": "Zadatak niza {number}",
   "historyRunRecord": "Pokretanje",
   "historyNumberedRecord": "{task} · Zapis {number}",
+  "jobWaitTime": "Време чекања",
   "historyRuntime": "Vreme izvršavanja",
   "historyLastRecord": "Poslednji zapis",
   "historyExecutions": "Zapisi izvršavanja",

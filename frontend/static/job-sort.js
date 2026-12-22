@@ -1,3 +1,4 @@
+import { activeDurationStart } from "./duration.js";
 import { readFilter, saveFilter } from "./filter-state.js";
 import { t } from "./i18n.js";
 import { shortNode } from "./host-name.js";
@@ -84,7 +85,10 @@ export function sortActiveJobs(jobs, sort) {
   const collator = new Intl.Collator(document.documentElement.lang, { numeric: true, sensitivity: "base" });
   const value = job => {
     switch (sort.field) {
-      case "runtime": return job.started_at ? -job.started_at : null;
+      case "runtime": {
+        const since = activeDurationStart(job);
+        return since > 0 ? -since : null;
+      }
       case "status": return t(job.status);
       case "node": return shortNode(job.node);
       default: return job[sort.field];

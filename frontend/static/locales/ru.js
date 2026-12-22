@@ -735,6 +735,7 @@ export default {
   "historyArrayTask": "Задача массива {number}",
   "historyRunRecord": "Запуск",
   "historyNumberedRecord": "{task} · Запись {number}",
+  "jobWaitTime": "Время ожидания",
   "historyRuntime": "Время выполнения",
   "historyLastRecord": "Последняя запись",
   "historyExecutions": "Записи о выполнении",
