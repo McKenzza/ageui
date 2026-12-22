@@ -328,7 +328,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .jobs-footer-statuses, .jobs-refresh { flex-wrap: wrap; gap: .45rem .8rem; }
 .last-refresh, #refresh-countdown { font-size: .875rem; font-variant-numeric: tabular-nums; }
 .last-refresh { color: var(--muted); }
-#api-traffic { white-space: nowrap; }
+#api-traffic, #api-latency { white-space: nowrap; }
 #refresh-countdown { min-inline-size: 4ch; text-align: start; }
 .build-number {
   margin-inline-start: auto;

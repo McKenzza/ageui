@@ -821,6 +821,8 @@ export default {
   "minute2": "~2 minutes",
   "minute5": "~5 minutes",
   "traffic": "API · Sent {up} · Received {down}",
+  "apiLatency": "API latency · {value}",
+  "latencyHint": "Time from sending the last completed API request to the first response byte, including server processing.",
   "trafficHint": "Since page load. Counts request paths, query strings, known request body sizes and response bodies before decompression. Excludes headers and protocol overhead.",
   "build": "Build",
   "darkTheme": "Dark theme",

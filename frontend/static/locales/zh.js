@@ -821,6 +821,8 @@ export default {
   "minute2": "约 2 分钟",
   "minute5": "约 5 分钟",
   "traffic": "API · 已发送 {up} · 已接收 {down}",
+  "apiLatency": "API 延迟 · {value}",
+  "latencyHint": "最近完成的 API 请求从发送到收到响应首字节的时间，包含服务器处理时间。",
   "trafficHint": "自页面加载以来，统计请求路径、查询参数、已知大小的请求体和解压前的响应体。不含标头和协议开销。",
   "build": "构建版本",
   "darkTheme": "深色主题",

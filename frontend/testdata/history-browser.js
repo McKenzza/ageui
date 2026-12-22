@@ -682,6 +682,15 @@ window.addEventListener("load", async () => {
       assert(counter.checkVisibility() && counter.getBoundingClientRect().right <= innerWidth, "traffic counter overflow");
       counter.focus();
       assert(get(".table-tooltip").textContent.includes("Since page load"), "missing traffic explanation");
+      const latency = get("#api-latency");
+      const entry = performance.getEntriesByName(location.origin + path).at(-1);
+      const ms = new Intl.NumberFormat(document.documentElement.lang, {
+        style: "unit", unit: "millisecond", maximumFractionDigits: 0,
+      }).format(entry.responseStart - entry.requestStart);
+      assert(latency.checkVisibility() && latency.textContent === "↔ " + ms &&
+        latency.getBoundingClientRect().right <= innerWidth, "incorrect API latency");
+      latency.focus();
+      assert(get(".table-tooltip").textContent.includes("first response byte"), "missing latency explanation");
       document.body.dataset.browserResult = "passed";
       return;
     }

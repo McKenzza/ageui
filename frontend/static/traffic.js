@@ -5,10 +5,15 @@ const counter = document.querySelector("#api-traffic");
 const sentLabel = counter.querySelector("[data-sent]");
 const receivedLabel = counter.querySelector("[data-received]");
 const refreshTooltip = attachTooltip(counter, { content: () => t("trafficHint") });
+const latency = document.querySelector("#api-latency");
+const refreshLatency = attachTooltip(latency, { content: () => t("latencyHint") });
 const units = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"];
 let sent = 0;
 let received = 0;
 let formats;
+let milliseconds;
+let lastResponse = -1;
+let delay;
 
 function size(bytes) {
   let index = 0;
@@ -26,9 +31,19 @@ function render() {
   receivedLabel.textContent = "↓ " + down;
   counter.setAttribute("aria-label", t("traffic", { up, down }));
   refreshTooltip();
+  if (delay !== undefined) {
+    const value = milliseconds.format(delay);
+    latency.hidden = false;
+    latency.textContent = "↔ " + value;
+    latency.setAttribute("aria-label", t("apiLatency", { value }));
+    refreshLatency();
+  }
 }
 
 function localize() {
+  milliseconds = new Intl.NumberFormat(document.documentElement.lang, {
+    style: "unit", unit: "millisecond", maximumFractionDigits: 0,
+  });
   formats = units.map(unit => new Intl.NumberFormat(document.documentElement.lang, {
     style: "unit", unit, maximumFractionDigits: 1,
   }));
@@ -49,6 +64,11 @@ if (globalThis.PerformanceObserver?.supportedEntryTypes?.includes("resource")) {
       sent += url.pathname.length + url.search.length;
       if (Number.isSafeInteger(upload) && upload > 0) sent += upload;
       received += entry.encodedBodySize || 0;
+      // Overlapping requests can finish in a different order than they started.
+      if (entry.responseEnd >= lastResponse && entry.requestStart > 0 && entry.responseStart >= entry.requestStart) {
+        lastResponse = entry.responseEnd;
+        delay = entry.responseStart - entry.requestStart;
+      }
       changed = true;
     }
     if (changed) render();
