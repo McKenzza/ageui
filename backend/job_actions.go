@@ -141,12 +141,22 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 	if !a.sessionValid(w, r, token) {
 		return
 	}
+	notice := inboxItem{Category: "jobs", Severity: "info", Kind: request.Action, Job: id}
+	for _, j := range live[owner] {
+		if request.matches(j, id) {
+			notice.Submitted = j.SubmittedAt
+			break
+		}
+	}
 	if err := a.changeJob(ctx, request.Action, id); err != nil {
+		notice.Severity = "error"
+		a.notifyInbox(ctx, owner, notice)
 		logger.WarnContext(r.Context(), "grid_engine_job_action", "result", "command_failed", "timeout", ctx.Err() == context.DeadlineExceeded)
 		writeError(w, http.StatusBadGateway, "job_action_failed", "Grid Engine не подтвердил действие над задачей.")
 		return
 	}
 	a.jobs.markChanged()
+	a.notifyInbox(ctx, owner, notice)
 	logger.InfoContext(r.Context(), "grid_engine_job_action", "result", "success")
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -221,6 +221,14 @@
           <div class="operation-body"><p>With SMTP enabled, GET /api/profile includes email.address and email.source when available. Send only the signed-in account name in the form field <code>user</code>. One attempt per minute. Returns <code>204</code> when the SMTP server accepts the message.</p></div>
         </details>
         <details class="operation" data-method="GET">
+          <summary><span class="verb">GET</span> <code>/api/notifications</code> <span class="description">List your notifications</span></summary>
+          <div class="operation-body"><p>Requires persistent storage. Returns up to 25 items newest first, global unread count (unread), latest unread ID (latest) and optional next cursor. Pass next as before. Optional filters: category (jobs, sessions), severity (info, error), state (read, unread). Use count=1 to omit the list.</p></div>
+        </details>
+        <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/api/notifications</code> <span class="description">Mark notifications as read</span></summary>
+          <div class="operation-body"><p>Send one form field: id for a single item or through for all your notifications up to and including the latest unread ID across all filters. Returns 204.</p></div>
+        </details>
+        <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/profile/sessions</code> <span class="description">List your active sessions</span></summary>
           <div class="operation-body"><p>Returns the current session first, with public ID, method, sign-in IP, device, start time, last request and expiry when available. Automatic polling counts as activity.</p></div>
         </details>

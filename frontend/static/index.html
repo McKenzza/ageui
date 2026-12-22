@@ -12,6 +12,7 @@
   <script type="module" src="/cluster-views.js"></script>
   <script type="module" src="/events.js"></script>
   <script type="module" src="/overview-events.js"></script>
+  <script type="module" src="/inbox.js"></script>
   <script type="module" src="/global-search.js"></script>
 </head>
 <body class="jobs-page">
@@ -24,6 +25,10 @@
     <button id="open-search" type="button" aria-haspopup="dialog" aria-controls="global-search" data-i18n-aria="globalSearch" aria-label="Search">
       <span class="semantic-icon icon-search" aria-hidden="true"></span>
       <span data-i18n="globalSearch">Search</span><kbd>Ctrl K</kbd>
+    </button>
+    <button id="open-inbox" type="button" aria-haspopup="dialog" aria-controls="inbox" data-i18n-aria="inboxTitle" hidden>
+      <span class="semantic-icon icon-bell" aria-hidden="true"></span>
+      <span id="inbox-count" hidden></span>
     </button>
     <div class="cluster-toolbar">
       <nav class="cluster-nav" aria-label="Cluster views" data-i18n-aria="clusterViews">
@@ -1015,6 +1020,21 @@
       <button class="settings-option" type="button" data-interval="120" data-i18n="minute2">~2 minutes</button>
       <button class="settings-option" type="button" data-interval="300" data-i18n="minute5">~5 minutes</button>
     </section>
+  </dialog>
+  <dialog id="inbox" aria-labelledby="inbox-title">
+    <div class="inbox-header">
+      <strong id="inbox-title" data-i18n="inboxTitle"></strong>
+      <button id="inbox-all" class="settings-action" type="button" data-i18n="inboxMarkAll" disabled></button>
+      <button id="inbox-close" class="settings-action" type="button" data-i18n-aria="close" autofocus>
+        <span class="semantic-icon icon-close" aria-hidden="true"></span>
+      </button>
+    </div>
+    <form id="inbox-filters"></form>
+    <div id="inbox-list" aria-live="polite"></div>
+    <div class="inbox-footer">
+      <button type="button" class="settings-action" id="inbox-prev" data-i18n="historyPrevious" disabled></button>
+      <button type="button" class="settings-action" id="inbox-next" data-i18n="historyNext" disabled></button>
+    </div>
   </dialog>
   <dialog id="global-search" data-i18n-aria="globalSearch" aria-label="Search">
     <div class="search-input">

@@ -24,11 +24,12 @@ type jobShareKey struct {
 }
 
 type jobShareStore struct {
-	monitor *backendMetrics
-	db      *sql.DB
-	cluster string
-	mu      sync.Mutex
-	ready   bool
+	monitor              *backendMetrics
+	db                   *sql.DB
+	cluster              string
+	mu                   sync.Mutex
+	ready                bool
+	postgres, inboxReady bool
 }
 
 func openJobShares(cfg metricsConfig) (*jobShareStore, error) {
@@ -36,7 +37,7 @@ func openJobShares(cfg metricsConfig) (*jobShareStore, error) {
 	if db == nil || err != nil {
 		return nil, err
 	}
-	return &jobShareStore{db: db, cluster: cfg.clusterID}, nil
+	return &jobShareStore{db: db, cluster: cfg.clusterID, postgres: cfg.driver == "postgres"}, nil
 }
 
 func (s *jobShareStore) ensureSchema(ctx context.Context) error {

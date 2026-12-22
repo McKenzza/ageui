@@ -1,0 +1,188 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"time"
+)
+
+type inboxItem struct {
+	ID        int64  `json:"id"`
+	Category  string `json:"category"`
+	Severity  string `json:"severity"`
+	Kind      string `json:"kind"`
+	Job       int    `json:"job,omitempty"`
+	Submitted int64  `json:"submitted,omitempty"`
+	Created   int64  `json:"created"`
+	Read      bool   `json:"read"`
+}
+
+type inboxPage struct {
+	Items  []inboxItem `json:"items"`
+	Unread int         `json:"unread"`
+	Latest int64       `json:"latest"`
+	Next   int64       `json:"next,omitempty"`
+}
+
+func (s *jobShareStore) ensureInbox(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.inboxReady {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	id := "INTEGER PRIMARY KEY"
+	if s.postgres {
+		// Serialize first-use DDL across replicas, including a simultaneous rollout.
+		if _, err = tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(174321, 901)"); err != nil {
+			return err
+		}
+		id = "BIGSERIAL PRIMARY KEY"
+	}
+	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS ageui_inbox (
+ id ` + id + `, cluster_id TEXT NOT NULL, owner TEXT NOT NULL, category TEXT NOT NULL,
+ severity TEXT NOT NULL, kind TEXT NOT NULL, job_id BIGINT NOT NULL, submitted BIGINT NOT NULL,
+ created BIGINT NOT NULL, is_read BOOLEAN NOT NULL DEFAULT FALSE)`,
+		`CREATE INDEX IF NOT EXISTS ageui_inbox_owner ON ageui_inbox(cluster_id,owner,id DESC)`,
+		`CREATE INDEX IF NOT EXISTS ageui_inbox_unread ON ageui_inbox(cluster_id,owner,id DESC) WHERE NOT is_read`,
+	} {
+		if _, err = tx.ExecContext(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	s.inboxReady = true
+	return nil
+}
+
+func (s *jobShareStore) addInbox(ctx context.Context, owner string, item inboxItem) error {
+	if err := s.ensureInbox(ctx); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO ageui_inbox(cluster_id,owner,category,severity,kind,job_id,submitted,created)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, s.cluster, owner, item.Category, item.Severity, item.Kind, item.Job, item.Submitted, time.Now().Unix())
+	return err
+}
+
+// A failed notification must never cause a completed command to be retried.
+func (a *application) notifyInbox(parent context.Context, owner string, item inboxItem) {
+	if a.shares == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), time.Second)
+	defer cancel()
+	if err := a.shares.addInbox(ctx, owner, item); err != nil {
+		slog.Warn("inbox_write_failed", "kind", item.Kind)
+	}
+}
+
+const inboxLimit = 25
+
+func (s *jobShareStore) inbox(ctx context.Context, owner, category, severity, state string, before int64, countOnly bool) (inboxPage, error) {
+	var p inboxPage
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
+	if err != nil {
+		return p, err
+	}
+	defer tx.Rollback()
+	err = tx.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(MAX(id),0) FROM ageui_inbox WHERE cluster_id=$1 AND owner=$2 AND NOT is_read`, s.cluster, owner).Scan(&p.Unread, &p.Latest)
+	if err != nil || countOnly {
+		return p, err
+	}
+	query := `SELECT id,category,severity,kind,job_id,submitted,created,is_read FROM ageui_inbox WHERE cluster_id=$1 AND owner=$2`
+	args := []any{s.cluster, owner}
+	if before > 0 {
+		args = append(args, before)
+		query += " AND id<$3"
+	}
+	for _, f := range []struct{ column, value string }{{"category", category}, {"severity", severity}} {
+		if f.value != "" {
+			args = append(args, f.value)
+			query += " AND " + f.column + "=$" + strconv.Itoa(len(args))
+		}
+	}
+	if state == "read" {
+		query += " AND is_read"
+	} else if state == "unread" {
+		query += " AND NOT is_read"
+	}
+	rows, err := tx.QueryContext(ctx, query+" ORDER BY id DESC LIMIT "+strconv.Itoa(inboxLimit+1), args...)
+	if err != nil {
+		return p, err
+	}
+	defer rows.Close()
+	p.Items = []inboxItem{}
+	for rows.Next() {
+		if len(p.Items) == inboxLimit {
+			p.Next = p.Items[inboxLimit-1].ID
+			break
+		}
+		var i inboxItem
+		if err = rows.Scan(&i.ID, &i.Category, &i.Severity, &i.Kind, &i.Job, &i.Submitted, &i.Created, &i.Read); err != nil {
+			return p, err
+		}
+		p.Items = append(p.Items, i)
+	}
+	return p, rows.Err()
+}
+
+func (a *application) serveInbox(w http.ResponseWriter, r *http.Request, owner string) {
+	s := a.shares
+	if s == nil {
+		http.NotFound(w, r)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	if err := s.ensureInbox(ctx); err != nil {
+		haUnavailable(w)
+		return
+	}
+	invalid := func() { writeError(w, 400, "invalid_notification", "Некорректный запрос.") }
+	if r.Method == http.MethodPost {
+		r.Body = http.MaxBytesReader(w, r.Body, 1024)
+		if r.ParseForm() != nil || len(r.PostForm) != 1 {
+			invalid()
+			return
+		}
+		key, op := "id", "="
+		if r.PostForm.Has("through") {
+			key, op = "through", "<="
+		}
+		id, err := strconv.ParseInt(r.PostForm.Get(key), 10, 64)
+		if err != nil || id <= 0 || len(r.PostForm[key]) != 1 {
+			invalid()
+			return
+		}
+		_, err = s.db.ExecContext(ctx, "UPDATE ageui_inbox SET is_read=TRUE WHERE cluster_id=$1 AND owner=$2 AND NOT is_read AND id"+op+"$3", s.cluster, owner, id)
+		if err != nil {
+			haUnavailable(w)
+			return
+		}
+		w.WriteHeader(204)
+		return
+	}
+	q := r.URL.Query()
+	before, err := strconv.ParseInt(q.Get("before"), 10, 64)
+	state, category, severity := q.Get("state"), q.Get("category"), q.Get("severity")
+	if (q.Has("before") && (err != nil || before <= 0)) || (state != "" && state != "read" && state != "unread") || (category != "" && category != "jobs" && category != "sessions") || (severity != "" && severity != "info" && severity != "error") {
+		invalid()
+		return
+	}
+	p, err := s.inbox(ctx, owner, category, severity, state, before, q.Get("count") == "1")
+	if err != nil {
+		haUnavailable(w)
+		return
+	}
+	writeJSON(w, 200, p)
+}

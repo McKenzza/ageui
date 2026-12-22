@@ -77,6 +77,7 @@ async function loadSessions(body) {
     if (body) {
       const response = await fetch(endpoint, { method: "POST", body, signal: AbortSignal.timeout(10000) });
       if (!response.ok) throw new Error("Cannot revoke session");
+      document.dispatchEvent(new Event("inboxchange"));
     }
     const response = await fetch(endpoint, { signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("Cannot read sessions");

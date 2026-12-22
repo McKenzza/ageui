@@ -36,6 +36,10 @@ let sessions = ["current", "second", "third"].map((id, i) => ({
   ip: "192.0.2." + (10+i), method: i === 1 ? "ldap" : "oidc",
   started: "2026-03-01T08:00:00Z", last: "2026-03-01T10:00:00Z", expires: "2026-03-02T08:00:00Z",
 }));
+const inboxItems = [
+  { id: 2, category: "jobs", severity: "error", job: 42, submitted: 1700000000, kind: "hold", created: 1700100000 },
+  { id: 1, category: "sessions", severity: "info", kind: "revoked", created: 1700000000 },
+];
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, options) => {
   if (String(input).startsWith("/vendor/pdfkit/") || input === "/ageui-mark.svg") return realFetch(input, options);
@@ -43,6 +47,17 @@ window.fetch = async (input, options) => {
   switch (pathname) {
     case "/api/auth/status":
       return Response.json({ ldap: { status: "available", checked_at: "2026-03-01T10:00:00Z", latency_ms: 21 }, oidc: { status: "slow" } });
+    case "/api/notifications": {
+      if (options?.method === "POST") {
+        for (const item of inboxItems) {
+          if (item.id === Number(options.body.get("id")) || item.id <= Number(options.body.get("through"))) item.read = true;
+        }
+        return new Response(null, { status: 204 });
+      }
+      const unread = inboxItems.filter(item => !item.read);
+      const items = inboxItems.filter(item => !searchParams.get("category") || item.category === searchParams.get("category"));
+      return Response.json({ items, unread: unread.length, latest: unread[0]?.id });
+    }
     case "/api/profile/sessions":
       if (options?.method === "POST") {
         if (options.body.get("current") !== "current") return new Response(null, {status:400});
@@ -732,6 +747,26 @@ window.addEventListener("load", async () => {
     }
     assert(get("#history-scope").hidden && get("#history-owner-filter").hidden, "history scope without permission");
     assert(get("#job-scope").hidden, "scope switch shown without permission");
+    if (location.search.endsWith("inbox")) {
+      await waitFor(() => get("#inbox-count").textContent === "2", "inbox count");
+      get("#open-inbox").click();
+      await waitFor(() => get("#inbox-list article button"), "inbox open");
+      assert(document.querySelectorAll("#inbox-list h3").length === 2, "date groups");
+      assert(get("#inbox-list a").search.includes("job=42"), "job link");
+      assert(get("#inbox").scrollWidth <= get("#inbox").clientWidth, "inbox overflow");
+      get("#inbox-list article button").click();
+      await waitFor(() => get("#inbox-count").textContent === "1", "mark one");
+      const category = get("#inbox-filters select[name=category]");
+      category.value = "sessions";
+      category.dispatchEvent(new Event("change", { bubbles: true }));
+      await waitFor(() => document.querySelectorAll("#inbox-list article").length === 1, "category");
+      get("#inbox-all").click();
+      await waitFor(() => get("#inbox-count").hidden, "mark all");
+      get("#inbox-close").click();
+      assert(!get("#inbox").open, "inbox close");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (location.search.endsWith("notification")) {
       await waitFor(() => get("#job-details").open && get("#job-report").children.length, "email link did not open the completed job");
       assert(!location.search.includes("job="), "job link retained");

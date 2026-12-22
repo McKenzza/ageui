@@ -47,6 +47,7 @@ export function createJobActions(refresh) {
         body: JSON.stringify({ action, name: job.name, submission_time: job.submission_time, start_time: job.start_time }),
         signal: AbortSignal.timeout(15000),
       });
+      if (response.ok || response.status === 502) document.dispatchEvent(new Event("inboxchange"));
       if (response.status === 401) {
         location.replace("/login");
         return;

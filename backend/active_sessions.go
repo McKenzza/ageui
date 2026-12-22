@@ -174,6 +174,9 @@ func (a *application) serveSessions(w http.ResponseWriter, r *http.Request, owne
 			haUnavailable(w)
 			return
 		}
+		if n > 0 {
+			a.notifyInbox(ctx, owner, inboxItem{Category: "sessions", Severity: "info", Kind: "revoked"})
+		}
 		a.limits.securityLog(r).InfoContext(ctx, "sessions_revoked", "count", n, "others", target == "others")
 		w.WriteHeader(http.StatusNoContent)
 		return
