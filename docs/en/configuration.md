@@ -359,6 +359,12 @@ Each variable has a backend flag. Remove the `AGEUI_` prefix, lowercase the name
 - In `auto` mode LDAP reads the signed-in user's own `AGEUI_LDAP_EMAIL_ATTRIBUTE` (default `mail`) after bind. OIDC requests the `email` scope and reads `AGEUI_OIDC_EMAIL_CLAIM` (default `email`) from the ID token only when `email_verified=true`. Ensure verification applies to the selected claim.
 - Optionally set `AGEUI_EMAIL_TEMPLATE='{username}@example.org'` for fallback only when usernames reliably map to mailboxes. Modes `ldap`, `oidc` and `template` restrict resolution to one source. Missing addresses do not block sign-in.
 - Configure all HA replicas identically. Address and source are stored in the session, backed by PostgreSQL in HA. After changing settings, sign in again and open Settings → Email → Send test email. Success means acceptance by the SMTP server.
+### Favorite nodes and queues
+
+In Settings → Notifications, choose channels under Favorite nodes and Favorite queues. These options are off by default. Each setting applies to all starred objects of that type in the current cluster. Removing a star stops new notices for that object.
+
+AgeUI compares successful qhost snapshots. Node events cover availability, configured slots and Grid Engine load alarms (`a`, `A`) including recovery. Queue events cover instance state, slots per host and membership changes. When the same load alarm matches both subscriptions, the node takes precedence. The first snapshot and past events do not trigger notices.
+
 ### My jobs
 
 In Settings → Notifications, choose In app, Email, both or neither for each event. Waiting and running thresholds are independent for each channel. Changes save automatically. By default only failed completions are enabled in the app and email is opt-in. Existing subscriptions are preserved. Both channels require writable SQLite or PostgreSQL storage. Email also requires SMTP and a profile address.
@@ -366,7 +372,7 @@ In Settings → Notifications, choose In app, Email, both or neither for each ev
 - Job action results indicate whether Grid Engine acknowledged a hold, release or cancellation request from AgeUI. State transitions are tracked separately.
 - Active job snapshots detect starts, holds, suspensions, resumptions, entry into the error state (Eqw), long waits and long runs. The first snapshot is a baseline. Short transitions between snapshots may be missed. Thresholds accept 1 to 525600 minutes.
 - New accounting lines determine completion. A nonzero failed or exit_status indicates failure. Historical imports do not trigger messages.
-- The backend checks available data every 5 seconds and immediately sends each user's events together in one message with up to 50 entries and a count of the remainder. Active snapshots normally update every 30 seconds.
+- The backend checks job data every 5 seconds. Active snapshots normally update every 30 seconds. Each email contains up to 50 entries and a count of the remainder.
 - The profile database stores the subscription and address. Delivery continues after logout. Signing in with a different or unavailable address removes the previous subscription. In HA only the leader sends messages. Profile test emails are sent separately without retries.
 
 ### Email contents
@@ -383,9 +389,17 @@ Messages include available job, queue, node and slot details. Completed jobs inc
 - Without a recognized range, the summary covers only the current accounting read. Disappearance from the active snapshot does not confirm array completion.
 - Summaries include success and failure counts, up to 30 failed task IDs, the span from earliest start to latest end, summed CPU when every task has a value and maximum `maxvmem`. Either completion subscription enables both counters. Only matching events trigger delivery.
 
+### Grouping and recovery
+
+- The inbox shows the first event immediately and groups similar notices for 60 seconds. Array groups use job ID, submission time and outcome. Individual job failures remain separate. Summaries show a total and up to 50 examples. See job history and cluster events for details.
+- The first successful snapshot establishes a baseline for favorite nodes and queue instances. Problems require two consecutive successful observations. Brief changes remain in the event feed. Capacity and queue membership changes require no confirmation.
+- Intermediate states update the same record silently. AgeUI keeps the start time, transition count and up to 20 recent states. An ongoing problem triggers a reminder after 30 minutes. Recovery marks the entry unread again and shows its duration. Groups of up to 50 incidents show partial recovery.
+- Email batches cover 60 seconds. Individual job failures and Eqw bypass this delay. Each recipient in a cluster has a rolling limit of 10 automatic SMTP attempts per five minutes including retries. Excess messages wait for capacity and compatible new deliveries are combined. Deferrals do not consume retry attempts. Test messages have a separate limit.
+- Incident state and delivery limits persist in the database. Intervals are shared across users.
+
 ### Notification queue
 
-AgeUI persists messages in SQLite or PostgreSQL. Delivery starts at the next queue check (once per second when idle). Before each attempt AgeUI checks the address and preferences. Changing either cancels pending messages from the previous subscription.
+AgeUI persists messages in SQLite or PostgreSQL. Eligible messages are sent at the next queue check (once per second when idle). Before each attempt AgeUI checks the address and preferences. Changing either cancels pending messages from the previous subscription.
 
 - Transient SMTP or network errors trigger retries at intervals of 1, 5, 15, 60 and 240 minutes. Messages leave the queue after six attempts, an SMTP 5xx response or 24 hours. Look for `job_notification_retry` and `job_notification_failed` in the logs.
 - AgeUI commits the accounting offset together with queued messages. After restart or failover it catches up on new completions from the past 24 hours. First startup, a path change, truncation or a checkpoint content mismatch starts reading at the end of the file. The first active job snapshot after restart establishes a new baseline.

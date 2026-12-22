@@ -111,6 +111,9 @@ func (a *application) openStores(ctx context.Context, cfg backendConfig) error {
 			return err
 		}
 	}
+	if a.shares != nil {
+		a.events.notify = a.notifyFavorites
+	}
 	a.events.jobs = a.jobs
 	a.events.cluster = cfg.metrics.clusterID
 	a.events.db, err = openDatabase(cfg.metrics, true)

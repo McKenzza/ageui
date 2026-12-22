@@ -36,6 +36,7 @@ func mailDuration(seconds float64) string {
 }
 
 type jobNotice struct {
+	favorite                        *favoriteNotice
 	id, submitted, started, ended   int64
 	name, queue, node, event, tasks string
 	slots, minutes                  int
@@ -71,6 +72,7 @@ func completedNotice(j historyJob, cols []string) jobNotice {
 }
 
 type notificationBatch struct {
+	urgent bool
 	events []jobNotice
 	count  int
 }
@@ -83,6 +85,9 @@ func (mail jobMail) add(owner string, n jobNotice) {
 		mail[owner] = b
 	}
 	b.count++
+	if n.event == "failed" || n.event == "entered error state (Eqw)" || n.actionFailed {
+		b.urgent = true
+	}
 	if len(b.events) < maxNotices {
 		b.events = append(b.events, n)
 	}
@@ -99,6 +104,10 @@ func (b *notificationBatch) view(cluster, owner, origin, language string, loc *t
 	view := mailView{Language: language, Cluster: mailLabel(cluster), Owner: mailLabel(owner), Zone: loc.String()}
 	t := notificationText(language)
 	for _, n := range b.events {
+		if n.favorite != nil {
+			view.Cards = append(view.Cards, n.favorite.card(t, origin, loc))
+			continue
+		}
 		title := t("Job")
 		if n.array != nil {
 			title = t("Array")
@@ -189,6 +198,7 @@ func (b *notificationBatch) view(cluster, owner, origin, language string, loc *t
 		view.Cards = append(view.Cards, c)
 	}
 	if more := b.count - len(b.events); more > 0 {
+		view.Omitted = more
 		view.More = fmt.Sprintf("... %d %s.", more, t("more events"))
 	}
 	return view

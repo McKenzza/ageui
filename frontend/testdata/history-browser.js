@@ -37,6 +37,10 @@ let sessions = ["current", "second", "third"].map((id, i) => ({
   started: "2026-03-01T08:00:00Z", last: "2026-03-01T10:00:00Z", expires: "2026-03-02T08:00:00Z",
 }));
 const inboxItems = [
+  { id: 5, category: "jobs", severity: "info", kind: "succeeded", created: 1700100000, read: true,
+    details: { count: 2, members: [10, 11].map(job => ({ category: "jobs", job, kind: "succeeded", submitted: 1700000000, details: {name: "task"} })) } },
+  { id: 4, category: "node", severity: "warning", kind: "load_alarm", created: 1700100000, read: true, details: { name: "node1.example.org", related: "compute.q", change: "- → a" } },
+  { id: 3, category: "queue", severity: "recovery", kind: "queue_changed", created: 1700100000, read: true, details: { name: "compute.q", related: "node1.example.org", change: "d → -", started: 1700099900, ended: 1700100000 } },
   { id: 2, category: "jobs", severity: "error", job: 42, submitted: 1700000000, kind: "hold", created: 1700100000 },
   { id: 1, category: "sessions", severity: "info", kind: "revoked", created: 1700000000 },
 ];
@@ -756,7 +760,13 @@ window.addEventListener("load", async () => {
       get("#open-inbox").click();
       await waitFor(() => get("#inbox-list article button"), "inbox open");
       assert(document.querySelectorAll("#inbox-list h3").length === 2, "date groups");
-      assert(get("#inbox-list a").search.includes("job=42"), "job link");
+      assert(get('#inbox-list a[href*="job=42"]'), "job link");
+      assert(get('#inbox-list a[href*="node=node1.example.org"]').textContent === "node1", "node link");
+      assert(get('#inbox-list a[href*="queue=compute.q"]') && get('#inbox-list [data-level="recovery"]'), "queue link");
+      get("#inbox-list summary").click();
+      assert(get("#inbox-list details").open && get("#inbox-list details").querySelectorAll("a").length === 2, "batch links");
+      assert(get("#inbox-list").textContent.includes("00:01:40"), "recovery duration");
+      assert(!get("#inbox-list").textContent.includes(".example.org"), "short node labels");
       assert(get("#inbox").scrollWidth <= get("#inbox").clientWidth, "inbox overflow");
       get("#inbox-list article button").click();
       await waitFor(() => get("#inbox-count").textContent === "1", "mark one");
@@ -772,13 +782,15 @@ window.addEventListener("load", async () => {
       get('[data-open-panel="inbox-settings"]').click();
       const panel = get("#delivery-channels");
       const inboxToggle = name => panel.querySelector(`[data-channel="inboxNotifications"][name="${name}"]`);
-      assert(panel.querySelectorAll('[data-channel="notifications"]:disabled').length === 10 && !get("#channel-hint").hidden, "email unavailable");
+      assert(panel.querySelectorAll('[data-channel="notifications"]:disabled').length === 16 && !get("#channel-hint").hidden, "email unavailable");
       assert(panel.scrollWidth <= panel.clientWidth + 1, "channels overflow");
       assert(!panel.hidden && panel.querySelectorAll("input:checked").length === 1 && inboxToggle("failed").checked, "failed only");
       inboxToggle("failed").click();
       await waitFor(() => JSON.parse(sessionStorage.getItem("fixture-inbox"))?.failed === false, "disable failures");
       inboxToggle("waitMinutes").click();
       await waitFor(() => JSON.parse(sessionStorage.getItem("fixture-inbox"))?.waitMinutes === 30, "enable waiting");
+      inboxToggle("favoriteNodeSlots").click();
+      await waitFor(() => JSON.parse(sessionStorage.getItem("fixture-inbox"))?.favoriteNodeSlots, "enable slot notifications");
       assert(!sessionStorage.getItem("fixture-notifications"), "email preferences changed");
       document.body.dataset.browserResult = "passed";
       return;
@@ -1449,7 +1461,7 @@ window.addEventListener("load", async () => {
       minutes.value = "60";
       minutes.dispatchEvent(new Event("change", { bubbles: true }));
       await waitFor(() => emailPrefs()?.waitMinutes === 60, "email threshold");
-      for (const name of ["held", "suspended", "resumed", "actions"]) {
+      for (const name of ["held", "suspended", "resumed", "actions", "favoriteQueueState"]) {
         emailToggle(name).click();
         await waitFor(() => emailPrefs()?.[name], "email " + name);
       }

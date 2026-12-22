@@ -195,7 +195,7 @@ func TestSMTP(t *testing.T) {
 				a.pollNotifications(t.Context(), &watcher)
 				a.jobs.byOwner = map[string][]job{"alice": {{ID: 7, Status: "running"}}, "bob": {{ID: 9, Status: "running"}}}
 				a.pollNotifications(t.Context(), &watcher)
-				now := time.Now()
+				now := time.Now().Add(time.Minute)
 				if sent, err := a.deliverNotification(t.Context(), now); err != nil || !sent {
 					t.Fatal("attempt", sent, err)
 				}

@@ -7,12 +7,28 @@ func notificationText(language string) func(string) string {
 		if v := notificationTranslations[language][key]; v != "" {
 			return v
 		}
+		if label := favoriteEventEnglish[key]; label != "" {
+			return label
+		}
 		return key
 	}
 }
 
 var notificationTranslations = map[string]map[string]string{
 	"ru": {
+		"load_alarm":          "Превышен порог нагрузки",
+		"load_recovered":      "Нагрузка вернулась в норму",
+		"node_unreachable":    "Узел недоступен",
+		"node_reachable":      "Узел снова доступен",
+		"node_added":          "Узел появился в снимке",
+		"node_missing":        "Узел отсутствует в двух успешных снимках",
+		"node_returned":       "Узел вернулся в снимок",
+		"slots_changed":       "Число настроенных слотов изменилось",
+		"queue_added":         "Экземпляр очереди добавлен",
+		"queue_removed":       "Экземпляр очереди удалён",
+		"queue_slots_changed": "Число слотов очереди изменилось",
+		"queue_changed":       "Состояние очереди изменилось",
+
 		"Last task end":             "Последнее завершение подзадачи",
 		"Observed span":             "Интервал наблюдаемых запусков",
 		"Job":                       "Задача",
@@ -61,6 +77,19 @@ var notificationTranslations = map[string]map[string]string{
 		"all expected tasks reported":                          "получены результаты всех ожидаемых подзадач",
 	},
 	"es": {
+		"load_alarm":          "Alarma de carga activada",
+		"load_recovered":      "Carga normalizada",
+		"node_unreachable":    "Nodo inaccesible",
+		"node_reachable":      "Nodo accesible de nuevo",
+		"node_added":          "El nodo apareció en la captura",
+		"node_missing":        "Nodo ausente en dos capturas correctas",
+		"node_returned":       "El nodo volvió a aparecer",
+		"slots_changed":       "Cambió el número de ranuras configuradas",
+		"queue_added":         "Instancia de cola añadida",
+		"queue_removed":       "Instancia de cola eliminada",
+		"queue_slots_changed": "Cambió el número de ranuras de la cola",
+		"queue_changed":       "Cambió el estado de la cola",
+
 		"Last task end":             "Fin de la última subtarea",
 		"Observed span":             "Intervalo observado",
 		"Job":                       "Tarea",
@@ -109,6 +138,19 @@ var notificationTranslations = map[string]map[string]string{
 		"all expected tasks reported":                          "se recibieron todos los resultados previstos",
 	},
 	"zh": {
+		"load_alarm":          "负载超过阈值",
+		"load_recovered":      "负载恢复正常",
+		"node_unreachable":    "节点不可达",
+		"node_reachable":      "节点恢复可达",
+		"node_added":          "节点出现在快照中",
+		"node_missing":        "节点在两次成功的快照中均未出现",
+		"node_returned":       "节点重新出现在快照中",
+		"slots_changed":       "已配置的槽位数发生变化",
+		"queue_added":         "已添加队列实例",
+		"queue_removed":       "已移除队列实例",
+		"queue_slots_changed": "队列槽位数发生变化",
+		"queue_changed":       "队列状态发生变化",
+
 		"Last task end":             "最近子任务结束时间",
 		"Observed span":             "观测时间跨度",
 		"Job":                       "作业",
@@ -157,6 +199,19 @@ var notificationTranslations = map[string]map[string]string{
 		"all expected tasks reported":                          "已收到全部预期子任务的结果",
 	},
 	"sr": {
+		"load_alarm":          "Праг оптерећења је премашен",
+		"load_recovered":      "Оптерећење је нормализовано",
+		"node_unreachable":    "Čvor je nedostupan",
+		"node_reachable":      "Čvor je ponovo dostupan",
+		"node_added":          "Čvor se pojavio u snimku",
+		"node_missing":        "Čvor nedostaje u dva uspešna snimka",
+		"node_returned":       "Čvor se vratio u snimak",
+		"slots_changed":       "Promenjen je broj konfigurisanih slotova",
+		"queue_added":         "Instanca reda je dodata",
+		"queue_removed":       "Instanca reda je uklonjena",
+		"queue_slots_changed": "Promenjen je broj slotova reda",
+		"queue_changed":       "Promenjeno je stanje reda",
+
 		"Last task end":             "Последњи завршетак подзадатка",
 		"Observed span":             "Посматрани период",
 		"Job":                       "Задатак",
@@ -205,6 +260,19 @@ var notificationTranslations = map[string]map[string]string{
 		"all expected tasks reported":                          "примљени су сви очекивани резултати",
 	},
 	"hi": {
+		"load_alarm":          "लोड सीमा पार हुई",
+		"load_recovered":      "लोड सामान्य हुआ",
+		"node_unreachable":    "नोड तक पहुँच उपलब्ध नहीं है",
+		"node_reachable":      "नोड फिर से उपलब्ध है",
+		"node_added":          "नोड स्नैपशॉट में दिखाई दिया",
+		"node_missing":        "नोड दो सफल स्नैपशॉट में नहीं मिला",
+		"node_returned":       "नोड स्नैपशॉट में वापस आया",
+		"slots_changed":       "कॉन्फ़िगर किए गए स्लॉट की संख्या बदली",
+		"queue_added":         "कतार इंस्टेंस जोड़ा गया",
+		"queue_removed":       "कतार इंस्टेंस हटाया गया",
+		"queue_slots_changed": "कतार के स्लॉट की संख्या बदली",
+		"queue_changed":       "कतार की स्थिति बदली",
+
 		"Last task end":             "अंतिम उपकार्य की समाप्ति",
 		"Observed span":             "देखी गई अवधि",
 		"Job":                       "कार्य",
@@ -252,4 +320,19 @@ var notificationTranslations = map[string]map[string]string{
 		"progress":                                             "अंतरिम परिणाम",
 		"all expected tasks reported":                          "सभी अपेक्षित उपकार्यों के परिणाम मिल गए",
 	},
+}
+
+var favoriteEventEnglish = map[string]string{
+	"load_alarm":          "Load alarm triggered",
+	"load_recovered":      "Load alarm cleared",
+	"node_unreachable":    "Node is unreachable",
+	"node_reachable":      "Node is reachable again",
+	"node_added":          "Node appeared in the snapshot",
+	"node_missing":        "Node missing from two successful snapshots",
+	"node_returned":       "Node returned to the snapshot",
+	"slots_changed":       "Configured slots changed",
+	"queue_added":         "Queue instance added",
+	"queue_removed":       "Queue instance removed",
+	"queue_slots_changed": "Queue slot count changed",
+	"queue_changed":       "Queue state changed",
 }

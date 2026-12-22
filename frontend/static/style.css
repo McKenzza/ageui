@@ -412,6 +412,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 #delivery-channels :is(th, td) { padding: .48rem .3rem; white-space: normal; overflow-wrap: anywhere; }
 #delivery-channels tr > :not(:first-child) { width: 26%; text-align: center; }
 #delivery-channels tbody th { background: transparent; color: var(--text); font-weight: 400; }
+#delivery-channels tbody th.delivery-group { background: var(--table-head); font-weight: 600; }
 #delivery-channels td { font-weight: 400; }
 #delivery-channels label { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; }
 #delivery-channels input[type="checkbox"] { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: #335cc1; }
@@ -2885,7 +2886,9 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 #inbox-list p { text-align: center; padding-block: 3rem; }
 #inbox-list article { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: .6rem; padding: .85rem 1rem; border-top: 1px solid var(--divider); }
 #inbox-list .unread { background: var(--selected); }
-#inbox-list article > div { min-width: 0; overflow-wrap: anywhere; }
+#inbox-list .notification-group summary { cursor: pointer; font-weight: 600; }
+#inbox-list .notification-group > div { padding-block: .45rem; border-bottom: 1px solid var(--divider); }
+#inbox-list article > :is(div, details) { min-width: 0; overflow-wrap: anywhere; }
 #inbox-list article div div, #inbox-list time { font-size: .86rem; color: var(--muted); }
 #inbox-list a { font-weight: bold; }
 :root[data-theme="dark"] #inbox-list :is(a, .icon-info-circle) { color: #9dc1ff; }

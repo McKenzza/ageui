@@ -15,6 +15,7 @@ const notificationSchema = `CREATE TABLE IF NOT EXISTS ageui_notification_prefer
  preferences TEXT NOT NULL, updated BIGINT NOT NULL, PRIMARY KEY(cluster_id,owner))`
 
 type jobNotifications struct {
+	favoriteNotifications
 	Held        bool   `json:"held"`
 	Suspended   bool   `json:"suspended"`
 	Resumed     bool   `json:"resumed"`

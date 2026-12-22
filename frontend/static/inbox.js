@@ -1,3 +1,6 @@
+import { eventTypes } from "./event-types.js";
+import { eventIndicator } from "./events.js";
+import { shortNode } from "./host-name.js";
 import { attachTooltip } from "./tooltip.js";
 import { t } from "./i18n.js";
 import { profile, dateFormat } from "./time-zone.js";
@@ -26,8 +29,8 @@ function element(tag, text, className) {
 
 for (const [name, title, choices] of [
   ["state", "status", { unread: "inboxUnread", read: "inboxRead" }],
-  ["category", "inboxCategory", { jobs: "jobsTab", sessions: "activeSessions" }],
-  ["severity", "inboxSeverity", { info: "eventInfo", error: "error" }],
+  ["category", "inboxCategory", { jobs: "jobsTab", node: "nodesTab", queue: "queuesTab", sessions: "activeSessions" }],
+  ["severity", "inboxSeverity", { info: "eventInfo", warning: "eventWarning", error: "error", recovery: "eventRecovery" }],
 ]) {
   const label = element("label");
   const caption = element("span");
@@ -51,14 +54,81 @@ function count(n) {
 }
 
 const eventLabels = {
+  load_alarm: "notifyAlarm", load_recovered: "notifyRecovered",
   started: "notifyStarted", succeeded: "notifySucceeded", failed: "notifyFailed", errorState: "notifyErrorState",
   held: "held", suspended: "suspended", resumed: "notifyResumed", waitMinutes: "notifyWait", runMinutes: "notifyRun",
   hold: "jobHold", resume: "jobResume", cancel: "jobCancel",
 };
 
+function notificationBody(item, stamp, parent = item) {
+  if (item.details?.members) {
+    const body = element("details", "", "notification-group");
+    const { members, count } = item.details;
+    const event = t(eventLabels[item.kind] || eventTypes[item.kind]?.[1] || "jobsHeading");
+    const recovered = members.filter(m => m.severity === "recovery").length;
+    const progress = recovered && recovered < count ? " · " + t("eventRecovery") + " " + recovered + "/" + count : "";
+    body.append(element("summary", event + " × " + count + progress));
+    for (const member of members) {
+      const entry = notificationBody(member, stamp, item);
+      if (member.details?.started) entry.prepend(eventIndicator(member.severity));
+      body.append(entry);
+    }
+    if (count > members.length) body.append(element("div", "… +" + (count - members.length)));
+    return body;
+  }
+  const error = item.severity === "error";
+  const body = element("div");
+  const details = item.details;
+  const favorite = item.category === "node" || item.category === "queue";
+  const event = t(eventLabels[item.kind] || eventTypes[item.kind]?.[1] || "jobsHeading");
+  const id = item.job + (details?.tasks ? "." + details.tasks : "");
+  let label = t("inboxRevoked");
+  let params;
+  if (favorite) {
+    label = item.category === "node" ? shortNode(details.name) : details.name;
+    params = new URLSearchParams({ [item.category]: details.name });
+  } else if (item.job) {
+    label = event + (details?.minutes ? " " + details.minutes : "") + " · #" + id;
+    if (item.submitted) {
+      params = new URLSearchParams({ job: item.job, submitted: item.submitted });
+      if (["failed", "succeeded"].includes(item.kind)) params.set("completed", "1");
+    }
+  }
+  const title = element(params ? "a" : "strong", label);
+  if (params) {
+    title.href = "/?" + params;
+    title.addEventListener("click", () => {
+      if (!parent.read) save({ id: parent.id });
+    });
+  }
+  body.append(title);
+  if (favorite) {
+    if (details.started) {
+      const finish = details.ended || Math.floor(Date.now() / 1000);
+      const seconds = Math.max(0, finish - details.started);
+      const duration = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+        .map(value => String(value).padStart(2, "0")).join(":");
+      const range = [stamp.format(details.started * 1000)];
+      if (details.ended) range.push(stamp.format(finish * 1000));
+      body.append(element("div", range.join(" → ") + " · " + duration));
+    }
+    const related = item.category === "queue" ? shortNode(details.related) : details.related;
+    body.append(element("div", [event, related, details.change].filter(Boolean).join(" · ")));
+  } else if (details) {
+    const info = [details.name];
+    if (details.exit) info.push(t("historyExit") + " " + details.exit);
+    if (details.failed) info.push(t("historyFailedCode") + " " + details.failed);
+    body.append(element("div", info.filter(Boolean).join(" · ")));
+  } else if (item.job) body.append(element("div", t(error ? "jobActionFailed" : "jobActionAccepted", { id: item.job })));
+  return body;
+}
+
 function render() {
+  const stamp = dateFormat(document.documentElement.lang, { dateStyle: "short", timeStyle: "medium" });
   const day = dateFormat(document.documentElement.lang, { dateStyle: "long" });
   const time = dateFormat(document.documentElement.lang, { timeStyle: "short" });
+  const expanded = new Set([...list.querySelectorAll("details[open]")].map(node => node.closest("article").dataset.id));
+  const scroll = list.scrollTop;
   let group;
   list.replaceChildren();
   if (!page.items.length) list.append(element("p", t("inboxEmpty")));
@@ -69,31 +139,10 @@ function render() {
       list.append(element("h3", group));
     }
     const row = element("article", "", item.read ? "" : "unread");
-    const error = item.severity === "error";
-    const icon = element("span", "", "semantic-icon " + (error ? "icon-times-circle" : "icon-info-circle"));
-    icon.setAttribute("aria-label", t(error ? "error" : "eventInfo"));
-    icon.setAttribute("role", "img");
-    const body = element("div");
-    const details = item.details;
-    const event = t(eventLabels[item.kind] || "jobsHeading");
-    const id = item.job + (details?.tasks ? "." + details.tasks : "");
-    const label = item.job ? event + (details?.minutes ? " " + details.minutes : "") + " · #" + id : t("inboxRevoked");
-    const title = element(item.submitted ? "a" : "strong", label);
-    if (item.submitted) {
-      const params = new URLSearchParams({ job: item.job, submitted: item.submitted });
-      if (["failed", "succeeded"].includes(item.kind)) params.set("completed", "1");
-      title.href = "/?" + params;
-      title.addEventListener("click", () => {
-        if (!item.read) save({ id: item.id });
-      });
-    }
-    body.append(title);
-    if (details) {
-      const info = [details.name];
-      if (details.exit) info.push(t("historyExit") + " " + details.exit);
-      if (details.failed) info.push(t("historyFailedCode") + " " + details.failed);
-      body.append(element("div", info.filter(Boolean).join(" · ")));
-    } else if (item.job) body.append(element("div", t(error ? "jobActionFailed" : "jobActionAccepted", { id: item.job })));
+    row.dataset.id = item.id;
+    const icon = eventIndicator(item.severity);
+    const body = notificationBody(item, stamp);
+    if (expanded.has(String(item.id))) body.open = true;
     row.append(icon, body, element("time", time.format(when)));
     if (!item.read) {
       const button = element("button", t("inboxMark"), "settings-action");
@@ -103,16 +152,18 @@ function render() {
     }
     list.append(row);
   }
+  list.scrollTop = scroll;
   markAll.disabled = !page.unread;
   prev.disabled = !cursors.length;
   next.disabled = !page.next;
 }
 
-async function load() {
+async function load(background = false) {
+  background = background === true;
   if (saving || document.hidden) return;
   const request = ++revision;
   const full = dialog.open;
-  if (full) prev.disabled = next.disabled = markAll.disabled = true;
+  if (full && !background) prev.disabled = next.disabled = markAll.disabled = true;
   const query = full ? new URLSearchParams(new FormData(filters)) : new URLSearchParams({ count: 1 });
   if (full && cursors.length) query.set("before", cursors.at(-1));
   try {
@@ -129,7 +180,7 @@ async function load() {
     page = data;
     render();
   } catch {
-    if (request === revision && full) list.replaceChildren(element("p", t("inboxUnavailable")));
+    if (request === revision && full && !background) list.replaceChildren(element("p", t("inboxUnavailable")));
   }
 }
 
@@ -177,5 +228,7 @@ if (profile?.persistent) {
   load();
   document.addEventListener("visibilitychange", load);
   document.addEventListener("languagechange", load);
-  setInterval(() => { if (!dialog.open) load(); }, 30000);
+  setInterval(() => {
+    if (!dialog.open || (!list.contains(document.activeElement) && !list.matches(":hover"))) load(true);
+  }, 30000);
 }

@@ -36,6 +36,7 @@ type observedNode struct {
 }
 
 type eventFeed struct {
+	notify      func(context.Context, time.Time, []nodeStatus, []clusterEvent) error
 	jobs        *jobCache
 	monitor     *backendMetrics
 	mu          sync.Mutex
@@ -49,7 +50,6 @@ type eventFeed struct {
 
 func (f *eventFeed) observe(ctx context.Context, at time.Time, source string, nodes []nodeStatus, pollErr error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	var events []clusterEvent
 	add := func(kind, object, before, after string) {
 		events = append(events, clusterEvent{At: at, Object: object, Kind: kind, Source: source, Before: before, After: after})
@@ -80,6 +80,13 @@ func (f *eventFeed) observe(ctx context.Context, at time.Time, source string, no
 		}
 	}
 	f.appendEvents(ctx, events)
+	f.mu.Unlock()
+	// Match only the new snapshot, never the retry buffer or historical feed.
+	if source == "qhost" && pollErr == nil && f.notify != nil {
+		if err := f.notify(ctx, at, nodes, events); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "favorite_notifications_failed", "error_type", fmt.Sprintf("%T", err))
+		}
+	}
 }
 
 // Caller holds f.mu.

@@ -67,7 +67,7 @@ func TestArrayNotifications(t *testing.T) {
 			check := func(want ...string) {
 				t.Helper()
 				a.pollNotifications(ctx, &notificationWatcher{})
-				d, err := s.claimDelivery(ctx, time.Now())
+				d, err := s.claimDelivery(ctx, time.Now().Add(time.Minute))
 				if err != nil {
 					t.Fatal(err)
 				}

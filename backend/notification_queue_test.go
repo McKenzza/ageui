@@ -61,7 +61,7 @@ func TestNotificationQueue(t *testing.T) {
 			a.pollNotifications(ctx, &notificationWatcher{})
 			// The same checkpoint is used by a newly started worker.
 			a.pollNotifications(ctx, &notificationWatcher{})
-			now := time.Now()
+			now := time.Now().Add(time.Minute)
 			claims := make(chan error, 2)
 			for range 2 {
 				go func() {

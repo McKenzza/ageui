@@ -160,10 +160,8 @@ func (a *application) pollInbox(ctx context.Context, w *notificationWatcher, now
 		}
 		defer tx.Rollback()
 		for owner, items := range batch {
-			for _, item := range items {
-				if err = s.insertInbox(ctx, tx, owner, item, now.Unix()); err != nil {
-					return err
-				}
+			if err = s.groupJobs(ctx, tx, owner, items, now.Unix()); err != nil {
+				return err
 			}
 		}
 		if checkpoint {

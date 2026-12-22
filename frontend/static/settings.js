@@ -431,9 +431,16 @@ function setupDeliveryChannels() {
     ["errorState", "notifyErrorState"], ["held", "held"], ["suspended", "suspended"],
     ["resumed", "notifyResumed"], ["actions", "notifyActions"],
     ["waitMinutes", "notifyWait", 30], ["runMinutes", "notifyRun", 1440],
+    [null, "notifyFavNodes"],
+    ["favoriteNodeAvailability", "notifyAvailability"], ["favoriteNodeLoad", "notifyLoad"],
+    ["favoriteNodeSlots", "notifySlots"],
+    [null, "notifyFavQueues"],
+    ["favoriteQueueState", "notifyState"], ["favoriteQueueSlots", "notifySlots"],
+    ["favoriteQueueMembers", "notifyMembers"],
   ];
   const notices = new Map();
   const controls = [];
+  let group = "";
   for (const [name, title, initial] of events) {
     const row = table.tBodies[0].insertRow();
     const label = document.createElement("th");
@@ -442,13 +449,29 @@ function setupDeliveryChannels() {
     label.dataset.i18n = title;
     label.textContent = t(title);
     row.append(label);
+    if (!name) {
+      group = title + " ";
+      label.id = title;
+      label.scope = "col";
+      label.className = "delivery-group";
+      for (const { heading } of channels) {
+        const cell = document.createElement("th");
+        cell.scope = "col";
+        cell.className = "delivery-group";
+        const source = document.getElementById(heading);
+        if (source.dataset.i18n) cell.dataset.i18n = source.dataset.i18n;
+        cell.textContent = source.textContent;
+        row.append(cell);
+      }
+      continue;
+    }
     for (const { key, heading } of channels) {
       const cell = row.insertCell();
       const toggle = document.createElement("input");
       toggle.type = "checkbox";
       toggle.name = name;
       toggle.dataset.channel = key;
-      toggle.setAttribute("aria-labelledby", label.id + " " + heading);
+      toggle.setAttribute("aria-labelledby", group + label.id + " " + heading);
       const target = document.createElement("label");
       target.append(toggle);
       cell.append(target);
@@ -456,7 +479,7 @@ function setupDeliveryChannels() {
       if (initial) {
         minutes = document.createElement("input");
         Object.assign(minutes, { type: "number", min: "1", max: "525600", required: true });
-        minutes.setAttribute("aria-labelledby", label.id + " " + heading);
+        minutes.setAttribute("aria-labelledby", group + label.id + " " + heading);
         cell.append(minutes);
       }
       controls.push({ key, toggle, minutes, initial });

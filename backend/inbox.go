@@ -50,6 +50,7 @@ func (s *jobShareStore) ensureInbox(ctx context.Context) error {
 		id = "BIGSERIAL PRIMARY KEY"
 	}
 	for _, stmt := range []string{
+		inboxGroupsSchema, incidentSchema,
 		`CREATE TABLE IF NOT EXISTS ageui_inbox_preferences(cluster_id TEXT NOT NULL, owner TEXT NOT NULL, preferences TEXT NOT NULL, updated BIGINT NOT NULL, PRIMARY KEY(cluster_id,owner))`,
 		`CREATE TABLE IF NOT EXISTS ageui_inbox_checkpoint(cluster_id TEXT PRIMARY KEY, source TEXT NOT NULL, position BIGINT NOT NULL, boundary TEXT NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS ageui_inbox (
@@ -210,7 +211,10 @@ func (a *application) serveInbox(w http.ResponseWriter, r *http.Request, owner s
 	q := r.URL.Query()
 	before, err := strconv.ParseInt(q.Get("before"), 10, 64)
 	state, category, severity := q.Get("state"), q.Get("category"), q.Get("severity")
-	if (q.Has("before") && (err != nil || before <= 0)) || (state != "" && state != "read" && state != "unread") || (category != "" && category != "jobs" && category != "sessions") || (severity != "" && severity != "info" && severity != "error") {
+	if (q.Has("before") && (err != nil || before <= 0)) ||
+		!slices.Contains([]string{"", "read", "unread"}, state) ||
+		!slices.Contains([]string{"", "jobs", "sessions", "node", "queue"}, category) ||
+		!slices.Contains([]string{"", "info", "error", "warning", "recovery"}, severity) {
 		invalid()
 		return
 	}

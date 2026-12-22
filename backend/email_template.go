@@ -24,6 +24,7 @@ type mailCard struct {
 	Fields                     []mailField
 }
 type mailView struct {
+	Omitted                              int `json:",omitempty"`
 	Language, Cluster, Owner, Zone, More string
 	Cards                                []mailCard
 }
