@@ -17,7 +17,8 @@ import (
 )
 
 type backendMetrics struct {
-	email *emailMetrics
+	email   *emailMetrics
+	notices *noticeMetrics
 	clusterMetrics
 	*monitoring.Metrics
 	dbReady                                        atomic.Bool
@@ -55,6 +56,9 @@ func (a *application) initMonitoring(cfg backendConfig) *backendMetrics {
 		return f.NewHistogram(prometheus.HistogramOpts{Name: "ageui_" + name, Help: help})
 	}
 	m.email = a.initEmailMetrics(f)
+	if a.shares != nil {
+		m.notices = a.initNoticeMetrics(f, cfg.retention)
+	}
 	m.initCluster(f, a.historyArchive != nil, a.shares != nil)
 	m.auth = f.NewCounterVec(prometheus.CounterOpts{Name: "ageui_auth_attempts_total", Help: "Login attempts by outcome."}, []string{"result"})
 	m.providerErrors = f.NewCounterVec(prometheus.CounterOpts{Name: "ageui_auth_provider_check_errors_total", Help: "Failed authentication connectivity checks on this instance."}, []string{"provider"})
@@ -202,6 +206,7 @@ func (a *application) sampleState(parent context.Context) {
 	m := a.monitor
 	a.sampleCluster(parent)
 	a.sampleEmailQueue(parent)
+	a.sampleNotifications(parent)
 	for pool, db := range m.pools {
 		ctx, cancel := context.WithTimeout(parent, 2*time.Second)
 		start := time.Now()

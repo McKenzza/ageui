@@ -389,6 +389,21 @@ Messages include available job, queue, node and slot details. Completed jobs inc
 - Without a recognized range, the summary covers only the current accounting read. Disappearance from the active snapshot does not confirm array completion.
 - Summaries include success and failure counts, up to 30 failed task IDs, the span from earliest start to latest end, summed CPU when every task has a value and maximum `maxvmem`. Either completion subscription enables both counters. Only matching events trigger delivery.
 
+### Inbox retention
+
+| Backend flag | Environment variable | Default |
+|---|---|---|
+| `-notifications-read-days` | `AGEUI_NOTIFICATIONS_READ_DAYS` | `30` |
+| `-notifications-unread-days` | `AGEUI_NOTIFICATIONS_UNREAD_DAYS` | `90` |
+| `-notifications-max-per-user` | `AGEUI_NOTIFICATIONS_MAX_PER_USER` | `1000` |
+| `-notifications-cleanup-interval` | `AGEUI_NOTIFICATIONS_CLEANUP_INTERVAL` | `1h` |
+
+The backend cleans the inbox when workers start and then at the configured interval. In HA only the leader runs cleanup. Read and unread lifetimes start at creation or the last group update, including recovery. Marking an entry read changes its lifetime without resetting its age.
+
+After expiry, the per-user cap applies separately in each cluster. Cleanup removes the oldest read entries first, then the oldest unread entries. Open incidents count towards the cap and survive even above it. Set retention to 1–36500 days, a positive cap and an interval of at least one minute.
+
+On first use of an existing SQLite inbox, the backend rebuilds the table in a transaction preserving IDs. Allow disk space for a temporary copy of the inbox table. Cleanup leaves the email queue and job history intact.
+
 ### Grouping and recovery
 
 - The inbox shows the first event immediately and groups similar notices for 60 seconds. Array groups use job ID, submission time and outcome. Individual job failures remain separate. Summaries show a total and up to 50 examples. See job history and cluster events for details.

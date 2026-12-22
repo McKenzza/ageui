@@ -76,3 +76,14 @@ In HA the leader probes SMTP and shares results through cluster snapshots. For s
 Reasons are limited to `dns_error`, `connection_refused`, `timeout`, `connection_error`, `tls_error`, `auth_failed`, `recipient_rejected`, `temporary_failure`, `permanent_failure` and `database_error`. Labels exclude addresses and server replies.
 
 The [rules](../../monitoring/ageui.rules.yml) include `AgeUISMTPDown` (5 minutes), `AgeUIEmailQueueBacklog` (over 100 messages), `AgeUIEmailDeliveryDelayed` (over 15 minutes), `AgeUIEmailDeliveryFailed` (final failure in 10 minutes), `AgeUISMTPCertificateExpiring` (under 14 days) and `AgeUIEmailQueueStalled` (queue growth without successful queued delivery in 10 minutes and oldest message at least 10 minutes old). Profile test messages cannot mask a stalled queue.
+
+## Notification center
+
+With inbox storage enabled the backend exposes metrics prefixed with `ageui_notifications_`. Six Inbox panels in Grafana show processing health without user or object names.
+
+- `created_total`, `read_total`, `aggregated_total`, `suppressed_total` and `cleanup_total` count new entries, reads, merged events, transient problems cleared before confirmation and removed entries. Counters are local to each instance.
+- `worker_active` identifies the active worker. Use `unread` and `incidents_active` only from the active worker with `sample_success=1`. Incidents are counted per subscription.
+- `delay_seconds` measures the age of the oldest matching job completion per batch. `cleanup_duration_seconds` measures cleanup runtime.
+- `errors_total{operation}` separates failures by operation. Check `last_poll_timestamp_seconds`, `last_cleanup_timestamp_seconds` and `cleanup_interval_seconds` for worker progress.
+
+`AgeUINotificationsWorkerStalled`, `AgeUINotificationsSampleFailed` and `AgeUINotificationsCleanupOverdue` check the active instance. Check database connectivity and worker logs for missed polls, samples or cleanups. `AgeUINotificationsErrors` reports errors in the last ten minutes. `AgeUINotificationsDelayed` reports delays above 120 seconds during that window. Check accounting availability and freshness when delayed.

@@ -46,7 +46,7 @@ func TestNotificationGroups(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer tx.Rollback()
-				if err = s.groupJobs(ctx, tx, "alice", b["alice"], at); err != nil {
+				if err = s.groupJobs(ctx, tx, "alice", b["alice"], at, &noticeStats{}); err != nil {
 					t.Fatal(err)
 				}
 				if err = tx.Commit(); err != nil {

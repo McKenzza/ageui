@@ -84,6 +84,9 @@ func (f *eventFeed) observe(ctx context.Context, at time.Time, source string, no
 	// Match only the new snapshot, never the retry buffer or historical feed.
 	if source == "qhost" && pollErr == nil && f.notify != nil {
 		if err := f.notify(ctx, at, nodes, events); err != nil && ctx.Err() == nil {
+			if f.monitor != nil {
+				f.monitor.notices.fail("favorites")
+			}
 			slog.WarnContext(ctx, "favorite_notifications_failed", "error_type", fmt.Sprintf("%T", err))
 		}
 	}

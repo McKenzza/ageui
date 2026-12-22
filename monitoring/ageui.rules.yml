@@ -166,3 +166,44 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: 'Email queue growing without successful deliveries for {{ $labels.cluster }}'
+
+      - alert: AgeUINotificationsWorkerStalled
+        expr: |
+          (time() - ageui_notifications_last_poll_timestamp_seconds > 120 or ageui_notifications_last_poll_timestamp_seconds == 0)
+          and ageui_notifications_worker_active == 1
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: 'Inbox worker stalled for {{ $labels.cluster }} on {{ $labels.instance }}'
+
+      - alert: AgeUINotificationsSampleFailed
+        expr: |
+          ageui_notifications_sample_success == 0
+          and ageui_notifications_worker_active == 1
+        for: 3m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Inbox state unavailable for {{ $labels.cluster }} on {{ $labels.instance }}'
+
+      - alert: AgeUINotificationsCleanupOverdue
+        expr: |
+          (time() - ageui_notifications_last_cleanup_timestamp_seconds > 2 * ageui_notifications_cleanup_interval_seconds or ageui_notifications_last_cleanup_timestamp_seconds == 0)
+          and ageui_notifications_worker_active == 1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Inbox cleanup overdue for {{ $labels.cluster }} on {{ $labels.instance }}'
+
+      - alert: AgeUINotificationsErrors
+        expr: |
+          sum without (operation) (increase(ageui_notifications_errors_total[10m])) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: 'Inbox operation failed for {{ $labels.cluster }} on {{ $labels.instance }}'
+
+      - alert: AgeUINotificationsDelayed
+        expr: |
+          increase(ageui_notifications_delay_seconds_count[10m]) - ignoring(le) increase(ageui_notifications_delay_seconds_bucket{le="120"}[10m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: 'Inbox job completion delay exceeded 120 seconds for {{ $labels.cluster }} on {{ $labels.instance }}'

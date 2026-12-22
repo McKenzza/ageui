@@ -41,7 +41,7 @@ func (s *jobShareStore) ensureInbox(ctx context.Context) error {
 		return err
 	}
 	defer tx.Rollback()
-	id := "INTEGER PRIMARY KEY"
+	id := "INTEGER PRIMARY KEY AUTOINCREMENT"
 	if s.postgres {
 		// Serialize first-use DDL across replicas, including a simultaneous rollout.
 		if _, err = tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(174321, 901)"); err != nil {
@@ -49,16 +49,15 @@ func (s *jobShareStore) ensureInbox(ctx context.Context) error {
 		}
 		id = "BIGSERIAL PRIMARY KEY"
 	}
+	schema := `CREATE TABLE IF NOT EXISTS ageui_inbox (
+ id ` + id + `, cluster_id TEXT NOT NULL, owner TEXT NOT NULL, category TEXT NOT NULL,
+ severity TEXT NOT NULL, kind TEXT NOT NULL, job_id BIGINT NOT NULL, submitted BIGINT NOT NULL,
+ updated BIGINT, details TEXT, created BIGINT NOT NULL, is_read BOOLEAN NOT NULL DEFAULT FALSE)`
 	for _, stmt := range []string{
 		inboxGroupsSchema, incidentSchema,
 		`CREATE TABLE IF NOT EXISTS ageui_inbox_preferences(cluster_id TEXT NOT NULL, owner TEXT NOT NULL, preferences TEXT NOT NULL, updated BIGINT NOT NULL, PRIMARY KEY(cluster_id,owner))`,
 		`CREATE TABLE IF NOT EXISTS ageui_inbox_checkpoint(cluster_id TEXT PRIMARY KEY, source TEXT NOT NULL, position BIGINT NOT NULL, boundary TEXT NOT NULL)`,
-		`CREATE TABLE IF NOT EXISTS ageui_inbox (
- id ` + id + `, cluster_id TEXT NOT NULL, owner TEXT NOT NULL, category TEXT NOT NULL,
- severity TEXT NOT NULL, kind TEXT NOT NULL, job_id BIGINT NOT NULL, submitted BIGINT NOT NULL,
- details TEXT, created BIGINT NOT NULL, is_read BOOLEAN NOT NULL DEFAULT FALSE)`,
-		`CREATE INDEX IF NOT EXISTS ageui_inbox_owner ON ageui_inbox(cluster_id,owner,id DESC)`,
-		`CREATE INDEX IF NOT EXISTS ageui_inbox_unread ON ageui_inbox(cluster_id,owner,id DESC) WHERE NOT is_read`,
+		schema,
 	} {
 		if _, err = tx.ExecContext(ctx, stmt); err != nil {
 			return err
@@ -78,6 +77,34 @@ func (s *jobShareStore) ensureInbox(ctx context.Context) error {
 			return err
 		}
 	}
+	if s.postgres && !slices.Contains(columns, "updated") {
+		if _, err = tx.ExecContext(ctx, "ALTER TABLE ageui_inbox ADD COLUMN updated BIGINT"); err != nil {
+			return err
+		}
+	}
+	// A stale read request must never match a new notification after cleanup.
+	// SQLite can only add AUTOINCREMENT by rebuilding the table.
+	if !s.postgres && !slices.Contains(columns, "updated") {
+		const fields = "id,cluster_id,owner,category,severity,kind,job_id,submitted,details,created,is_read"
+		for _, stmt := range []string{
+			"ALTER TABLE ageui_inbox RENAME TO ageui_inbox_legacy",
+			schema,
+			"INSERT INTO ageui_inbox (" + fields + ") SELECT " + fields + " FROM ageui_inbox_legacy",
+			"DROP TABLE ageui_inbox_legacy",
+		} {
+			if _, err = tx.ExecContext(ctx, stmt); err != nil {
+				return err
+			}
+		}
+	}
+	for _, stmt := range []string{
+		`CREATE INDEX IF NOT EXISTS ageui_inbox_owner ON ageui_inbox(cluster_id,owner,id DESC)`,
+		`CREATE INDEX IF NOT EXISTS ageui_inbox_unread ON ageui_inbox(cluster_id,owner,id DESC) WHERE NOT is_read`,
+	} {
+		if _, err = tx.ExecContext(ctx, stmt); err != nil {
+			return err
+		}
+	}
 	if err = tx.Commit(); err != nil {
 		return err
 	}
@@ -89,7 +116,11 @@ func (s *jobShareStore) addInbox(ctx context.Context, owner string, item inboxIt
 	if err := s.ensureInbox(ctx); err != nil {
 		return err
 	}
-	return s.insertInbox(ctx, s.db, owner, item, time.Now().Unix())
+	err := s.insertInbox(ctx, s.db, owner, item, time.Now().Unix())
+	if m := s.notificationMetrics(); m != nil && err == nil {
+		m.created.Inc()
+	}
+	return err
 }
 
 func (s *jobShareStore) insertInbox(ctx context.Context, db interface {
@@ -114,6 +145,7 @@ func (a *application) notifyInbox(parent context.Context, owner string, item inb
 		}
 	}
 	if err := a.shares.addInbox(ctx, owner, item); err != nil {
+		a.shares.notificationMetrics().fail("write")
 		slog.Warn("inbox_write_failed", "kind", item.Kind)
 	}
 }
@@ -181,6 +213,7 @@ func (a *application) serveInbox(w http.ResponseWriter, r *http.Request, owner s
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
 	if err := s.ensureInbox(ctx); err != nil {
+		s.notificationMetrics().fail("api")
 		haUnavailable(w)
 		return
 	}
@@ -200,10 +233,16 @@ func (a *application) serveInbox(w http.ResponseWriter, r *http.Request, owner s
 			invalid()
 			return
 		}
-		_, err = s.db.ExecContext(ctx, "UPDATE ageui_inbox SET is_read=TRUE WHERE cluster_id=$1 AND owner=$2 AND NOT is_read AND id"+op+"$3", s.cluster, owner, id)
+		result, err := s.db.ExecContext(ctx, "UPDATE ageui_inbox SET is_read=TRUE WHERE cluster_id=$1 AND owner=$2 AND NOT is_read AND id"+op+"$3", s.cluster, owner, id)
 		if err != nil {
+			s.notificationMetrics().fail("api")
 			haUnavailable(w)
 			return
+		}
+		if m := s.notificationMetrics(); m != nil {
+			if n, err := result.RowsAffected(); err == nil {
+				m.read.Add(float64(n))
+			}
 		}
 		w.WriteHeader(204)
 		return
@@ -220,6 +259,7 @@ func (a *application) serveInbox(w http.ResponseWriter, r *http.Request, owner s
 	}
 	p, err := s.inbox(ctx, owner, category, severity, state, before, q.Get("count") == "1")
 	if err != nil {
+		s.notificationMetrics().fail("api")
 		haUnavailable(w)
 		return
 	}

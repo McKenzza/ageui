@@ -269,3 +269,58 @@ tests:
       - eval_time: 18m
         alertname: AgeUIEmailQueueStalled
         exp_alerts: []
+  - name: Inbox health on active and standby instances
+    interval: 1m
+    input_series:
+      - series: 'ageui_notifications_worker_active{cluster="c",instance="a"}'
+        values: '1x10'
+      - series: 'ageui_notifications_sample_success{cluster="c",instance="a"}'
+        values: '0x10'
+      - series: 'ageui_notifications_last_poll_timestamp_seconds{cluster="c",instance="a"}'
+        values: '1x10'
+      - series: 'ageui_notifications_last_cleanup_timestamp_seconds{cluster="c",instance="a"}'
+        values: '1x10'
+      - series: 'ageui_notifications_cleanup_interval_seconds{cluster="c",instance="a"}'
+        values: '60x10'
+      - series: 'ageui_notifications_worker_active{cluster="c",instance="b"}'
+        values: '0x10'
+      - series: 'ageui_notifications_sample_success{cluster="c",instance="b"}'
+        values: '0x10'
+      - series: 'ageui_notifications_last_poll_timestamp_seconds{cluster="c",instance="b"}'
+        values: '1x10'
+      - series: 'ageui_notifications_last_cleanup_timestamp_seconds{cluster="c",instance="b"}'
+        values: '1x10'
+      - series: 'ageui_notifications_cleanup_interval_seconds{cluster="c",instance="b"}'
+        values: '60x10'
+      - series: 'ageui_notifications_errors_total{cluster="c",instance="a",operation="cleanup"}'
+        values: '0+1x10'
+      - series: 'ageui_notifications_delay_seconds_count{cluster="c",instance="a"}'
+        values: '0+1x10'
+      - series: 'ageui_notifications_delay_seconds_bucket{cluster="c",instance="a",le="120"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: AgeUINotificationsWorkerStalled
+        exp_alerts:
+          - exp_labels: {cluster: c, instance: a, severity: critical}
+            exp_annotations: {summary: 'Inbox worker stalled for c on a'}
+      - eval_time: 9m
+        alertname: AgeUINotificationsSampleFailed
+        exp_alerts:
+          - exp_labels: {cluster: c, instance: a, severity: warning}
+            exp_annotations: {summary: 'Inbox state unavailable for c on a'}
+      - eval_time: 9m
+        alertname: AgeUINotificationsCleanupOverdue
+        exp_alerts:
+          - exp_labels: {cluster: c, instance: a, severity: warning}
+            exp_annotations: {summary: 'Inbox cleanup overdue for c on a'}
+      - eval_time: 9m
+        alertname: AgeUINotificationsErrors
+        exp_alerts:
+          - exp_labels: {cluster: c, instance: a, severity: warning}
+            exp_annotations: {summary: 'Inbox operation failed for c on a'}
+      - eval_time: 9m
+        alertname: AgeUINotificationsDelayed
+        exp_alerts:
+          - exp_labels: {cluster: c, instance: a, severity: warning}
+            exp_annotations: {summary: 'Inbox job completion delay exceeded 120 seconds for c on a'}

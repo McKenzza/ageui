@@ -37,7 +37,7 @@ func (s *jobShareStore) readGroup(ctx context.Context, tx *sql.Tx, owner string,
 	return group, nil
 }
 
-func (s *jobShareStore) writeGroup(ctx context.Context, tx *sql.Tx, owner string, id int64, g inboxGroup, alert bool) (int64, error) {
+func (s *jobShareStore) writeGroup(ctx context.Context, tx *sql.Tx, owner string, id int64, g inboxGroup, alert bool, updated int64) (int64, error) {
 	head := g.Members[0]
 	if len(g.Members) > 1 {
 		// Keep the most severe open incident visible until all members recover.
@@ -58,11 +58,11 @@ func (s *jobShareStore) writeGroup(ctx context.Context, tx *sql.Tx, owner string
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, s.cluster, owner, head.Category, head.Severity, head.Kind, head.Job, head.Submitted, head.Created, string(head.Details)).Scan(&id)
 		return id, err
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE ageui_inbox SET kind=$1,severity=$2,details=$3,is_read=CASE WHEN $4 THEN FALSE ELSE is_read END WHERE cluster_id=$5 AND owner=$6 AND id=$7`, head.Kind, head.Severity, string(head.Details), alert, s.cluster, owner, id)
+	_, err := tx.ExecContext(ctx, `UPDATE ageui_inbox SET updated=$8,kind=$1,severity=$2,details=$3,is_read=CASE WHEN $4 THEN FALSE ELSE is_read END WHERE cluster_id=$5 AND owner=$6 AND id=$7`, head.Kind, head.Severity, string(head.Details), alert, s.cluster, owner, id, updated)
 	return id, err
 }
 
-func (s *jobShareStore) appendGroup(ctx context.Context, tx *sql.Tx, owner, key string, items []inboxItem, linked bool) (int64, error) {
+func (s *jobShareStore) appendGroup(ctx context.Context, tx *sql.Tx, owner, key string, items []inboxItem, linked bool, stats *noticeStats) (int64, error) {
 	now := items[0].Created
 	var id int64
 	var g inboxGroup
@@ -76,9 +76,14 @@ func (s *jobShareStore) appendGroup(ctx context.Context, tx *sql.Tx, owner, key 
 	} else if err != nil {
 		return 0, err
 	}
+	stats.aggregated += len(items)
+	if id == 0 {
+		stats.created++
+		stats.aggregated--
+	}
 	g.Count += len(items)
 	g.Members = append(g.Members, items[:min(maxNotices-len(g.Members), len(items))]...)
-	newID, err := s.writeGroup(ctx, tx, owner, id, g, true)
+	newID, err := s.writeGroup(ctx, tx, owner, id, g, true, now)
 	if err != nil || id != 0 {
 		return newID, err
 	}
@@ -87,7 +92,7 @@ func (s *jobShareStore) appendGroup(ctx context.Context, tx *sql.Tx, owner, key 
 	return newID, err
 }
 
-func (s *jobShareStore) groupJobs(ctx context.Context, tx *sql.Tx, owner string, items []inboxItem, now int64) error {
+func (s *jobShareStore) groupJobs(ctx context.Context, tx *sql.Tx, owner string, items []inboxItem, now int64, stats *noticeStats) error {
 	groups := map[string][]inboxItem{}
 	var keys []string
 	for _, item := range items {
@@ -99,6 +104,7 @@ func (s *jobShareStore) groupJobs(ctx context.Context, tx *sql.Tx, owner string,
 		if detail.Tasks != "" {
 			key += fmt.Sprintf("/%d/%d", item.Job, item.Submitted)
 		} else if item.Severity == "error" {
+			stats.created++
 			if err := s.insertInbox(ctx, tx, owner, item, now); err != nil {
 				return err
 			}
@@ -111,7 +117,7 @@ func (s *jobShareStore) groupJobs(ctx context.Context, tx *sql.Tx, owner string,
 		groups[key] = append(groups[key], item)
 	}
 	for _, key := range keys {
-		if _, err := s.appendGroup(ctx, tx, owner, key, groups[key], false); err != nil {
+		if _, err := s.appendGroup(ctx, tx, owner, key, groups[key], false, stats); err != nil {
 			return err
 		}
 	}

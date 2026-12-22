@@ -43,6 +43,7 @@ func registerLimits(flags *flag.FlagSet, options ...positiveOption) func(map[str
 }
 
 type backendConfig struct {
+	retention                       notificationRetention
 	jobsVisibility                  string
 	email                           emailConfig
 	oidc                            oidcConfig
@@ -83,6 +84,7 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	var cfg backendConfig
 	cfg.oidc.register(flags)
 	cfg.email.register(flags)
+	resolveRetention := cfg.retention.register(flags)
 	flags.StringVar(&cfg.jobsVisibility, "jobs-visibility", cmp.Or(os.Getenv("AGEUI_JOBS_VISIBILITY"), "own"), "Visible active and completed jobs: own or all")
 	cfg.prometheus.Register(flags, "127.0.0.1:9091")
 	flags.StringVar(&cfg.ldapURI, "ldap-uri", os.Getenv("AGEUI_LDAP_URI"), "LDAP server URL")
@@ -122,6 +124,9 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	}
 	explicit := map[string]bool{}
 	flags.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	if err := resolveRetention(explicit); err != nil {
+		return cfg, err
+	}
 	if err := cfg.email.resolve(explicit); err != nil {
 		return cfg, err
 	}

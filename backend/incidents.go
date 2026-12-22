@@ -192,6 +192,7 @@ func (s *jobShareStore) publishSnapshot(ctx context.Context, x incidentSnapshot,
 		}
 	}
 	mail := jobMail{}
+	var stats noticeStats
 	now := x.at.Unix()
 	type batchKey struct{ owner, kind string }
 	capacity := map[batchKey][]inboxItem{}
@@ -221,13 +222,13 @@ func (s *jobShareStore) publishSnapshot(ctx context.Context, x incidentSnapshot,
 				}
 				if prior.Name == n.Name && prior.Related == n.Related && prior.Started == n.Started {
 					g.Members[j] = item
-					_, err = s.writeGroup(ctx, tx, owner, link.Item, g, alert)
+					_, err = s.writeGroup(ctx, tx, owner, link.Item, g, alert, now)
 					return err
 				}
 			}
 			return errors.New("incident member missing")
 		}
-		id, err := s.appendGroup(ctx, tx, owner, "favorite/"+n.Kind, []inboxItem{item}, true)
+		id, err := s.appendGroup(ctx, tx, owner, "favorite/"+n.Kind, []inboxItem{item}, true, &stats)
 		link.Item = id
 		return err
 	}
@@ -245,7 +246,14 @@ func (s *jobShareStore) publishSnapshot(ctx context.Context, x incidentSnapshot,
 			return nil
 		}
 		n := favoriteNotice{Category: k.Category, Name: k.Name, Related: k.Host, At: x.at, Kind: kind}
+		pending := current.Started != 0 && current.Last == 0
 		update, alert := current.observe(&n, state, now)
+		if pending && current.Started == 0 {
+			stats.suppressed++
+		}
+		if update && !alert {
+			stats.aggregated++
+		}
 		if update {
 			if err := emit(k.Owner, n, &current, alert); err != nil {
 				return err
@@ -306,7 +314,7 @@ func (s *jobShareStore) publishSnapshot(ctx context.Context, x incidentSnapshot,
 		}
 	}
 	for key, items := range capacity {
-		if _, err = s.appendGroup(ctx, tx, key.owner, "favorite/"+key.kind, items, false); err != nil {
+		if _, err = s.appendGroup(ctx, tx, key.owner, "favorite/"+key.kind, items, false, &stats); err != nil {
 			return err
 		}
 	}
@@ -324,5 +332,11 @@ func (s *jobShareStore) publishSnapshot(ctx context.Context, x incidentSnapshot,
 	if err = s.queueBatches(ctx, tx, subs, mail, zones, x.at, origin); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	if channel == "inbox" {
+		s.notificationMetrics().record(stats)
+	}
+	return nil
 }

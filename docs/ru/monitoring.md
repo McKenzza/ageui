@@ -76,3 +76,14 @@ scrape_configs:
 Возможные причины — `dns_error`, `connection_refused`, `timeout`, `connection_error`, `tls_error`, `auth_failed`, `recipient_rejected`, `temporary_failure`, `permanent_failure`, `database_error`. Адреса и ответы сервера в метки не попадают.
 
 [Правила](../../monitoring/ageui.rules.yml) включают `AgeUISMTPDown` (5 минут), `AgeUIEmailQueueBacklog` (более 100 писем), `AgeUIEmailDeliveryDelayed` (более 15 минут), `AgeUIEmailDeliveryFailed` (окончательная ошибка за 10 минут), `AgeUISMTPCertificateExpiring` (менее 14 дней) и `AgeUIEmailQueueStalled` (рост очереди без успешных отправок за 10 минут, возраст старейшего письма от 10 минут). Тестовые письма не влияют на определение остановки очереди.
+
+## Центр уведомлений
+
+При подключённом хранилище бэкенд публикует метрики с префиксом `ageui_notifications_`. Шесть панелей Inbox в Grafana показывают состояние обработки без имён пользователей и объектов.
+
+- `created_total`, `read_total`, `aggregated_total`, `suppressed_total` и `cleanup_total` считают новые записи, прочтения, объединённые события, кратковременные проблемы до подтверждения и удалённые записи. Счётчики локальны для экземпляра.
+- `worker_active` отмечает активный обработчик. Для `unread` и `incidents_active` используйте только активный экземпляр с `sample_success=1`. Инциденты считаются по подпискам.
+- `delay_seconds` измеряет возраст самого давнего подходящего завершения задачи в каждой обработанной партии. `cleanup_duration_seconds` измеряет длительность очистки.
+- `errors_total{operation}` разделяет ошибки по операциям. `last_poll_timestamp_seconds`, `last_cleanup_timestamp_seconds` и `cleanup_interval_seconds` позволяют проверить регулярность работы.
+
+Правила `AgeUINotificationsWorkerStalled`, `AgeUINotificationsSampleFailed` и `AgeUINotificationsCleanupOverdue` проверяют активный экземпляр. Проверьте подключение к БД и логи обработчика, если нет успешного опроса, выборки или очистки. `AgeUINotificationsErrors` сообщает об ошибках за 10 минут, `AgeUINotificationsDelayed` — о задержке более 120 секунд за тот же период. При задержках проверьте доступность и свежесть accounting.

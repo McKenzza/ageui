@@ -112,7 +112,7 @@ func (b inboxBatch) add(owner string, n jobNotice) {
 		Failed  int64  `json:"failed,omitempty"`
 		Minutes int    `json:"minutes,omitempty"`
 	}{mailLabel(n.name), mailLabel(n.tasks), n.exit, n.failed, n.minutes})
-	b[owner] = append(b[owner], inboxItem{Category: "jobs", Kind: kind, Job: int(n.id), Submitted: n.submitted, Severity: severity, Details: details})
+	b[owner] = append(b[owner], inboxItem{Category: "jobs", Kind: kind, Job: int(n.id), Submitted: n.submitted, Severity: severity, Details: details, Created: n.ended})
 }
 
 // The in-app channel owns its checkpoint so turning SMTP on or off cannot
@@ -144,6 +144,7 @@ func (a *application) pollInbox(ctx context.Context, w *notificationWatcher, now
 	previous := next
 	if err = next.completions(ctx, a.accountingFile, subs, completed); err != nil {
 		if !os.IsNotExist(err) && ctx.Err() == nil {
+			s.notificationMetrics().fail("accounting")
 			slog.Warn("inbox_accounting_read_failed")
 		}
 		next = previous
@@ -159,8 +160,15 @@ func (a *application) pollInbox(ctx context.Context, w *notificationWatcher, now
 			return err
 		}
 		defer tx.Rollback()
+		var stats noticeStats
 		for owner, items := range batch {
-			if err = s.groupJobs(ctx, tx, owner, items, now.Unix()); err != nil {
+			for _, item := range items {
+				if item.Created > 0 {
+					stats.completions = true
+					stats.oldest = max(stats.oldest, now.Unix()-item.Created)
+				}
+			}
+			if err = s.groupJobs(ctx, tx, owner, items, now.Unix(), &stats); err != nil {
 				return err
 			}
 		}
@@ -174,6 +182,7 @@ func (a *application) pollInbox(ctx context.Context, w *notificationWatcher, now
 		if err = tx.Commit(); err != nil {
 			return err
 		}
+		s.notificationMetrics().record(stats)
 	}
 	*w = next
 	return nil
@@ -184,8 +193,13 @@ func (a *application) watchInbox(ctx context.Context) {
 	defer ticker.Stop()
 	var w notificationWatcher
 	for {
-		if err := a.pollInbox(ctx, &w, time.Now()); err != nil && ctx.Err() == nil {
-			slog.Warn("inbox_poll_failed")
+		if err := a.pollInbox(ctx, &w, time.Now()); err != nil {
+			if ctx.Err() == nil {
+				a.shares.notificationMetrics().fail("poll")
+				slog.Warn("inbox_poll_failed")
+			}
+		} else if m := a.shares.notificationMetrics(); m != nil {
+			m.lastPoll.SetToCurrentTime()
 		}
 		select {
 		case <-ctx.Done():
