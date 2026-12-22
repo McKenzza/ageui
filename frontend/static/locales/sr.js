@@ -677,6 +677,7 @@ export default {
   "catalogUnavailable": "Učitavanje liste nije uspelo.",
   "historyInvalidPage": "Ta stranica nije dostupna.",
   "historyCurrentPage": "Stranica {number}",
+  "historyCharts": "Grafikoni završenih poslova",
   "historySuccessfulCount": "Успешно · {count}",
   "historyErrorCount": "Са грешком · {count}",
   "historyPageNumber": "Stranica {number}/{total}",

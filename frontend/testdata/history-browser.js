@@ -494,6 +494,12 @@ window.fetch = async (input, options) => {
         });
       }
       historyRequests.push(searchParams);
+      if (searchParams.get("pagination") === "timeline") {
+        return Response.json({ timeline: {
+          "2026-12-13": { successful: searchParams.has("node_is") ? 1 : 19, failed: 0 },
+          "2026-12-14": { successful: 0, failed: 3 },
+        } });
+      }
       if (searchParams.get("scope") === "all") {
         const owner = searchParams.get("owner_is") || "";
         const jobs = ["alice", "bob"].filter(name => name.includes(owner))
@@ -782,6 +788,9 @@ window.addEventListener("load", async () => {
       assert(!historyOwner.hidden && get("#history-report").hidden &&
         get("#history-rows tr:first-child .job-details-trigger") &&
         !get("#history-rows tr:last-child button"), "history permissions");
+      get("#history-charts summary").click();
+      const lastSeries = () => historyRequests.filter(params => params.get("pagination") === "timeline").at(-1);
+      await waitFor(() => lastSeries()?.get("scope") === "all", "missing cluster chart");
       historyOwner.querySelector("summary").click();
       await waitFor(() => historyOwner.querySelector('input[type="search"]'), "history owner search");
       const ownerSearch = historyOwner.querySelector('input[type="search"]');
@@ -791,8 +800,11 @@ window.addEventListener("load", async () => {
       historyOwner.querySelector('input[value="bob"]').click();
       await waitFor(() => get("#history-rows").rows.length === 1 &&
         get("#history-rows").textContent.includes("bob task"), "history owner filter");
+      await waitFor(() => lastSeries()?.get("owner_is") === "bob", "chart lost owner filter");
       get('[data-history-scope="own"]').click();
       await waitFor(() => get("#history-rows .job-details-trigger"), "return to personal history");
+      await waitFor(() => lastSeries() && !lastSeries().has("scope") && !lastSeries().has("owner_is"),
+        "personal chart kept cluster filters");
       assert(historyOwner.hidden && !get("#history-report").hidden &&
         !historyRequests.at(-1).has("owner_is") && !historyRequests.at(-1).has("scope"), "personal history request");
       document.body.dataset.browserResult = "passed";
@@ -2339,6 +2351,14 @@ window.addEventListener("load", async () => {
         "archive page total did not replace the spinner");
       assert(get("#history-outcomes").checkVisibility() && get("#history-outcomes .history-code-success").textContent.includes("19") &&
         get("#history-outcomes .history-code-error").textContent.includes("3"), "missing snapshot outcomes");
+      const seriesRequests = () => historyRequests.filter(params => params.get("pagination") === "timeline");
+      const bars = () => window.Chart.getChart(get(".history-bars"));
+      assert(!seriesRequests().length, "closed charts requested data");
+      get("#history-charts summary").click();
+      await waitFor(() => bars()?.data.datasets[0].data.join() === "19,0", "archive chart missing");
+      assert(window.Chart.getChart(get(".history-ring")).data.datasets[0].data.join() === "19,3" &&
+        seriesRequests()[0].get("cursor") === "archive-snapshot" && seriesRequests()[0].has("timezone"),
+        "chart did not use filtered snapshot");
       get("#history-last").click();
       await waitFor(() => page() === "Page 2/2" && get("#history-last").disabled, "last page jump did not navigate");
       assert(historyRequests.at(-1)?.get("cursor") === "last-page" && !historyRequests.at(-1)?.has("page"),
@@ -2350,6 +2370,7 @@ window.addEventListener("load", async () => {
       archivePageInput.dispatchEvent(new Event("change"));
       await waitFor(() => page() === "Page 2/2" && get("#history-next").disabled, "direct archive page navigation failed");
       assert(historyRequests.at(-1)?.get("page") === "2", "direct archive page navigation lost the page number");
+      assert(seriesRequests().length === 1, "paging refetched charts");
       get("#history-queue-filter summary").click();
       await waitFor(() => get('#history-queue-filter input[value="compute.q"]'), "archive queue options");
       get('#history-queue-filter input[value="compute.q"]').click();
@@ -2360,6 +2381,10 @@ window.addEventListener("load", async () => {
       short.click();
       await waitFor(() => historyRequests.at(-1)?.getAll("queue_is").join() === "compute.q,batch.q" &&
         historyRequests.at(-1).get("node_is") === short.value, "combined selection");
+      await waitFor(() => bars()?.data.datasets[0].data[0] === 1, "charts not refreshed after filtering");
+      assert(seriesRequests().at(-1).getAll("queue_is").join() === "compute.q,batch.q", "chart lost queues");
+      get("#history-charts summary").click();
+      await waitFor(() => !bars(), "closed chart not released");
       report.click();
       const form = get("#report-form");
       assert(!get("#reports-view").hidden && new FormData(form).getAll("queue_is").join() === "compute.q,batch.q" &&

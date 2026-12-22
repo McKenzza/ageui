@@ -677,6 +677,7 @@ export default {
   "catalogUnavailable": "Не удалось загрузить список.",
   "historyInvalidPage": "Эта страница недоступна.",
   "historyCurrentPage": "Страница {number}",
+  "historyCharts": "Графики завершения задач",
   "historySuccessfulCount": "Успешных · {count}",
   "historyErrorCount": "С ошибкой · {count}",
   "historyPageNumber": "Страница {number}/{total}",

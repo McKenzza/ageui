@@ -382,6 +382,15 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	if err != nil || counted.TotalPages != 3 || counted.LastCursor == "" || counted.Outcomes == nil || *counted.Outcomes != (historyOutcomes{Successful: 53}) || initial.Outcomes != nil {
 		t.Fatalf("archive count did not provide a last page cursor: %+v, %v", counted, err)
 	}
+	series, err := a.page(ctx, "alice", initial.SnapshotCursor, 20, historyFilters{query: "page", timelineZone: time.UTC}, 0, false)
+	var total historyOutcomes
+	for _, point := range series.Timeline {
+		total.Successful += point.Successful
+		total.Failed += point.Failed
+	}
+	if err != nil || len(series.Jobs) != 0 || total != *counted.Outcomes {
+		t.Fatalf("invalid timeline: %+v, %v", series, err)
+	}
 	lastJump := fetchPage(counted.LastCursor, 0, 1012, 13)
 	if lastJump.NextCursor != "" || lastJump.PreviousCursor == "" {
 		t.Fatalf("last page cursor returned the wrong navigation: %+v", lastJump)

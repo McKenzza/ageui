@@ -677,6 +677,7 @@ export default {
   "catalogUnavailable": "Could not load this list.",
   "historyInvalidPage": "That page is unavailable.",
   "historyCurrentPage": "Page {number}",
+  "historyCharts": "Job completion charts",
   "historySuccessfulCount": "Successful · {count}",
   "historyErrorCount": "Failed · {count}",
   "historyPageNumber": "Page {number}/{total}",

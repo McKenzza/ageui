@@ -342,6 +342,14 @@
             </div>
             <button type="button" id="history-report" data-i18n="reportCreate">Generate report</button>
           </div>
+          <details id="history-charts" hidden>
+            <summary data-i18n="historyCharts">Job completion charts</summary>
+            <p class="history-note" role="status" hidden></p>
+            <div class="history-plots" hidden>
+              <div><canvas class="history-bars" role="img" aria-label="Job completions" data-i18n-aria="historyCharts"></canvas></div>
+              <div><canvas class="history-ring" role="img" aria-label="Outcome" data-i18n-aria="historyResult"></canvas></div>
+            </div>
+          </details>
           <p class="history-note" id="history-status" role="status"></p>
           <div class="table-wrap" tabindex="0" role="region" aria-label="Job history" data-i18n-aria="historyTitle">
             <table class="jobs-table history-table" role="table">

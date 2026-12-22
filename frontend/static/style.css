@@ -1945,6 +1945,19 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   gap: .6rem;
   padding: .5rem .65rem;
 }
+#history-charts { margin: .25rem .65rem .6rem; }
+#history-charts summary { cursor: pointer; font-weight: 600; color: var(--utilization-history-line); }
+.history-plots:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(14rem, 27%);
+  gap: 1rem;
+  margin-block-start: .8rem;
+}
+.history-plots > div { position: relative; min-width: 0; height: 13rem; }
+@media (max-width: 800px) {
+  .history-plots:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+  .history-plots > div { height: 11rem; }
+}
 #history-outcomes:not([hidden]) { display: flex; flex-wrap: wrap; gap: .45rem; }
 #history-outcomes span { padding: .25rem .6rem; border-radius: .4rem; font-size: .875rem; font-weight: 600; }
 .history-period #history-calendar-status, .report-heading h2 { margin: 0; }

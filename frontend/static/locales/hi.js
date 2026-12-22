@@ -677,6 +677,7 @@ export default {
   "catalogUnavailable": "सूची लोड नहीं हो सकी।",
   "historyInvalidPage": "यह पेज उपलब्ध नहीं है।",
   "historyCurrentPage": "पेज {number}",
+  "historyCharts": "पूर्ण कार्यों के चार्ट",
   "historySuccessfulCount": "सफल · {count}",
   "historyErrorCount": "विफल · {count}",
   "historyPageNumber": "पेज {number}/{total}",

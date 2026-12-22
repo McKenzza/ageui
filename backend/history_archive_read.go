@@ -197,6 +197,10 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 	where, args = applyHistoryFilters(where, args, filters)
 	result := historyPage{Jobs: []historyJob{}, BlockBytes: defaultHistoryBytes,
 		SnapshotCursor: archiveCursor(end, 0), PageCursor: archiveCursor(end, offset), CursorPagination: cursorPagination}
+	if filters.timelineZone != nil {
+		result.Timeline, err = a.timeline(ctx, filters, where, args)
+		return result, err
+	}
 	if !cursorPagination {
 		var count, failed int64
 		if filters.countOnly {

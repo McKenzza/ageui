@@ -53,6 +53,7 @@ type historyOutcomes struct {
 }
 
 type historyPage struct {
+	Timeline         historyTimeline  `json:"timeline,omitempty"`
 	Outcomes         *historyOutcomes `json:"outcomes,omitempty"`
 	DetailsCursor    string           `json:"details_cursor,omitempty"`
 	Jobs             []historyJob     `json:"jobs"`
@@ -155,6 +156,7 @@ func (idx *accountingIndex) historySnapshot(cursor string, records []accountingR
 }
 
 type historyFilters struct {
+	timelineZone               *time.Location
 	sortBy                     string
 	ascending                  bool
 	queues, nodes, owners      []string
@@ -325,7 +327,8 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 		start, startOlder := snapshot.before, snapshot.beforeOlder
 		page.Truncated = snapshot.window > 0
 		page.SnapshotCursor = snapshot.cursor(snapshot.end, false)
-		if filters.cluster && !filters.countOnly {
+		summaryOnly := filters.countOnly || filters.timelineZone != nil
+		if filters.cluster && !summaryOnly {
 			// A personal detail request validates the first offset against the caller's records.
 			personal := snapshot
 			personal.first = firstHistoryOffset(idx.recordsForOwner(owner), snapshot.window, snapshot.end)
@@ -338,9 +341,12 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 		}
 		seen := make(map[ownedKey]struct{})
 		hasTextOrResultFilter := len(filters.queues) > 0 || len(filters.nodes) > 0 || filters.search != "" || filters.query != "" || filters.queue != "" || filters.node != "" || filters.result != ""
+		if filters.timelineZone != nil {
+			page.Timeline = filters.newTimeline()
+		}
 		var matching, failed int
 		var sorted tailSort
-		sorting := filters.sortBy != "" && !filters.countOnly
+		sorting := filters.sortBy != "" && !summaryOnly
 		needsSortData := sorting && filters.sortBy != "id" && filters.sortBy != "ended" && filters.sortBy != "owner"
 		last, lastOlder := snapshot.before, snapshot.beforeOlder
 		// Keep older entries after the initial month, even when accounting
@@ -382,7 +388,7 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 				before := skipForPage || snapshot.alreadyShown(record.offset, isOlder)
 				var line string
 				var job historyJob
-				needsRow := !filters.countOnly && !before && len(page.Jobs) < limit
+				needsRow := !summaryOnly && !before && len(page.Jobs) < limit
 				if (needsRow && !sorting) || needsSortData || hasTextOrResultFilter {
 					line, job, err = readIndexedJob(file, record, rowOwner)
 					if err != nil {
@@ -393,6 +399,14 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 					}
 				}
 				matching++
+				if page.Timeline != nil {
+					var failures int64
+					if record.failed {
+						failures = 1
+					}
+					page.Timeline.add(filters, record.ended, 1, failures)
+					continue
+				}
 				if record.failed {
 					failed++
 				}
@@ -430,6 +444,9 @@ func (idx *accountingIndex) page(ctx context.Context, path, owner, cursor string
 			if snapshot.cutoff == 0 {
 				break
 			}
+		}
+		if page.Timeline != nil {
+			return nil
 		}
 		if filters.countOnly {
 			count := int64(matching)
@@ -528,6 +545,13 @@ func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, to
 		pageNumber, err = strconv.Atoi(query.Get("page"))
 		if err != nil || pageNumber < 1 || older {
 			writeError(w, http.StatusBadRequest, "invalid_history_page", "Укажите допустимый номер страницы истории.")
+			return
+		}
+	}
+	if query.Get("pagination") == "timeline" {
+		filters.timelineZone, err = profileLocation(query.Get("timezone"))
+		if err != nil || older || pageNumber > 0 {
+			writeError(w, 400, "invalid_history_filters", "Проверьте параметры графика.")
 			return
 		}
 	}

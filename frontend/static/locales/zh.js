@@ -677,6 +677,7 @@ export default {
   "catalogUnavailable": "无法加载列表。",
   "historyInvalidPage": "该页不可用。",
   "historyCurrentPage": "第 {number} 页",
+  "historyCharts": "作业完成图表",
   "historySuccessfulCount": "成功 · {count}",
   "historyErrorCount": "失败 · {count}",
   "historyPageNumber": "第 {number}/{total} 页",

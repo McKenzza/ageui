@@ -100,6 +100,11 @@ func TestHistoryReadsBoundedWindowAndPagesByOwner(t *testing.T) {
 		t.Fatalf("unexpected daily count: %+v", stats)
 	}
 	first := request("limit=10&owner=bob", true, http.StatusOK)
+	request("pagination=timeline&timezone=bad", true, http.StatusBadRequest)
+	series := request("pagination=timeline&timezone=UTC&cursor="+url.QueryEscape(first.SnapshotCursor), true, http.StatusOK)
+	if len(series.Jobs) != 0 || series.Timeline[time.Unix(now, 0).UTC().Format("2006-01")].Successful != 23 {
+		t.Fatalf("timeline did not include all pages: %+v", series)
+	}
 	if first.Outcomes == nil || *first.Outcomes != (historyOutcomes{Successful: 23}) {
 		t.Fatalf("unfiltered outcomes: %+v", first.Outcomes)
 	}
@@ -270,6 +275,12 @@ func TestHistoryFiltersBeforePaginationAndAfterDeduplication(t *testing.T) {
 		return page
 	}
 	first := read("", filters)
+	chartFilters := filters
+	chartFilters.timelineZone = time.UTC
+	series := read(first.SnapshotCursor, chartFilters)
+	if len(series.Jobs) != 0 || len(series.Timeline) != 1 || series.Timeline["1970-01-01 00:00 +0000"] != (historyOutcomes{Failed: 2}) {
+		t.Fatalf("filtered history timeline: %+v", series)
+	}
 	if first.Outcomes == nil || *first.Outcomes != (historyOutcomes{Failed: 2}) {
 		t.Fatalf("filtered outcomes: %+v", first.Outcomes)
 	}
@@ -383,4 +394,17 @@ func TestHistoryMonthAddsOlderRecordsAfterRecentPages(t *testing.T) {
 	check(direct, 3, 2)
 	check(read(direct.PageCursor, 1, historyFilters{until: 100}, false), 3, 2)
 	check(read(direct.NextCursor, 1, historyFilters{until: 100}, false), 3, 1)
+}
+
+func TestHistoryTimelineLocalDays(t *testing.T) {
+	zone := time.FixedZone("UTC+05:45", 5*3600+45*60)
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, zone)
+	f := historyFilters{timelineZone: zone, from: start.Unix(), until: start.AddDate(0, 0, 3).Unix()}
+	points := f.newTimeline()
+	midnight := start.AddDate(0, 0, 1).Unix()
+	points.add(f, midnight-1, 2, 1)
+	points.add(f, midnight, 1, 0)
+	if len(points) != 3 || points["2026-12-01"] != (historyOutcomes{Successful: 1, Failed: 1}) || points["2026-12-02"].Successful != 1 || points["2026-12-03"] != (historyOutcomes{}) {
+		t.Fatalf("unexpected daily buckets: %+v", points)
+	}
 }

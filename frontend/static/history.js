@@ -1,3 +1,4 @@
+import { syncHistoryCharts } from "./history-charts.js";
 import { jobSort } from "./job-sort.js";
 import { historyPickers } from "./history-pickers.js";
 import { mountFilterSets, formFields, field } from "./filter-sets.js";
@@ -127,6 +128,7 @@ function render() {
   }));
   status.textContent = statusKey ? t(statusKey) : "";
   status.toggleAttribute("data-loading", statusKey === "historyLoading");
+  syncHistoryCharts(page, page && historyRequestParams());
   renderPagination();
   updateFooter();
 }
