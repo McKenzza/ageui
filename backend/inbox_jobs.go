@@ -90,6 +90,10 @@ func (s *jobShareStore) inboxSubscriptions(ctx context.Context) (map[string]subs
 type inboxBatch map[string][]inboxItem
 
 func (b inboxBatch) add(owner string, n jobNotice) {
+	b[owner] = append(b[owner], jobInboxItem(n))
+}
+
+func jobInboxItem(n jobNotice) inboxItem {
 	kind := n.event
 	switch kind {
 	case "completed successfully":
@@ -106,13 +110,15 @@ func (b inboxBatch) add(owner string, n jobNotice) {
 		severity = "error"
 	}
 	details, _ := json.Marshal(struct {
-		Name    string `json:"name"`
-		Tasks   string `json:"tasks,omitempty"`
-		Exit    int64  `json:"exit,omitempty"`
-		Failed  int64  `json:"failed,omitempty"`
-		Minutes int    `json:"minutes,omitempty"`
-	}{mailLabel(n.name), mailLabel(n.tasks), n.exit, n.failed, n.minutes})
-	b[owner] = append(b[owner], inboxItem{Category: "jobs", Kind: kind, Job: int(n.id), Submitted: n.submitted, Severity: severity, Details: details, Created: n.ended})
+		Name    string   `json:"name"`
+		Tasks   string   `json:"tasks,omitempty"`
+		Exit    int64    `json:"exit,omitempty"`
+		Failed  int64    `json:"failed,omitempty"`
+		Minutes int      `json:"minutes,omitempty"`
+		Node    string   `json:"node,omitempty"`
+		Runtime *float64 `json:"runtime,omitempty"`
+	}{mailLabel(n.name), mailLabel(n.tasks), n.exit, n.failed, n.minutes, mailLabel(n.node), n.runtime})
+	return inboxItem{Category: "jobs", Kind: kind, Job: int(n.id), Submitted: n.submitted, Severity: severity, Details: details, Created: n.ended}
 }
 
 // The in-app channel owns its checkpoint so turning SMTP on or off cannot
@@ -128,6 +134,7 @@ func (a *application) pollInbox(ctx context.Context, w *notificationWatcher, now
 	}
 	next := *w
 	next.inApp = true
+	next.store = s
 	if !next.initialized {
 		err = s.db.QueryRowContext(ctx, "SELECT position,boundary FROM ageui_inbox_checkpoint WHERE cluster_id=$1 AND source=$2", s.cluster, a.accountingFile).Scan(&next.offset, &next.boundary)
 		if err == nil {
@@ -161,6 +168,11 @@ func (a *application) pollInbox(ctx context.Context, w *notificationWatcher, now
 		}
 		defer tx.Rollback()
 		var stats noticeStats
+		if checkpoint {
+			if err = s.consumeWatches(ctx, tx, &next, now, "", nil, &stats); err != nil {
+				return err
+			}
+		}
 		for owner, items := range batch {
 			for _, item := range items {
 				if item.Created > 0 {
@@ -184,6 +196,7 @@ func (a *application) pollInbox(ctx context.Context, w *notificationWatcher, now
 		}
 		s.notificationMetrics().record(stats)
 	}
+	next.matches = nil
 	*w = next
 	return nil
 }

@@ -52,7 +52,7 @@ func TestEmailConfig(t *testing.T) {
 }
 
 func TestSMTP(t *testing.T) {
-	for _, mode := range []string{"tls", "starttls", "none", "downgrade", "untrusted", "notification", "probe"} {
+	for _, mode := range []string{"tls", "starttls", "none", "downgrade", "untrusted", "notification", "watch", "probe"} {
 		t.Run(mode, func(t *testing.T) {
 			ln, err := net.Listen("tcp", "127.0.0.1:0")
 			if errors.Is(err, os.ErrPermission) {
@@ -66,7 +66,8 @@ func TestSMTP(t *testing.T) {
 			cert := srv.TLS.Certificates[0]
 			srv.Close()
 			cfg := emailConfig{enabled: true, source: "auto", security: mode, host: "127.0.0.1", port: ln.Addr().(*net.TCPAddr).Port, from: "ageui@example.org", timeout: 4 * time.Second}
-			if mode == "probe" || mode == "notification" || mode == "downgrade" || mode == "untrusted" {
+			queued := mode == "notification" || mode == "watch"
+			if mode == "probe" || queued || mode == "downgrade" || mode == "untrusted" {
 				cfg.security = "starttls"
 			}
 			if mode != "none" {
@@ -89,7 +90,7 @@ func TestSMTP(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				if mode == "notification" {
+				if queued {
 					first, err := ln.Accept()
 					if err != nil {
 						return
@@ -159,6 +160,9 @@ func TestSMTP(t *testing.T) {
 				if err != nil || !strings.Contains(string(body), "To: alice@example.org\n") || !strings.Contains(string(body), "multipart/alternative") || !strings.Contains(string(body), "text/html") {
 					t.Error("message", err)
 				}
+				if mode == "watch" && !strings.Contains(string(body), "Job #7: completed successfully") {
+					t.Error("wrong watch content")
+				}
 				if mode == "notification" && (!strings.Contains(string(body), "Job #7: started") || strings.Contains(string(body), "Job #9")) {
 					t.Error("wrong notification content")
 				}
@@ -177,7 +181,7 @@ func TestSMTP(t *testing.T) {
 				requireMetrics(t, metrics, `ageui_smtp_up{cluster="test"} 1`, `ageui_email_sent_total{cluster="test"} 0`)
 				return
 			}
-			if mode == "notification" {
+			if queued {
 				s, err := openJobShares(metricsConfig{driver: "sqlite", sqlitePath: t.TempDir() + "/test.db", clusterID: "test"})
 				if err != nil {
 					t.Fatal(err)
@@ -186,15 +190,27 @@ func TestSMTP(t *testing.T) {
 				if err = s.initNotifications(t.Context()); err != nil {
 					t.Fatal(err)
 				}
-				if _, err = s.db.Exec(`INSERT INTO ageui_notification_preferences VALUES ('test','alice','alice@example.org','ldap','{"started":true}',1)`); err != nil {
-					t.Fatal(err)
-				}
 				a.shares = s
 				a.jobs = &jobCache{updatedAt: time.Now()}
-				var watcher notificationWatcher
-				a.pollNotifications(t.Context(), &watcher)
-				a.jobs.byOwner = map[string][]job{"alice": {{ID: 7, Status: "running"}}, "bob": {{ID: 9, Status: "running"}}}
-				a.pollNotifications(t.Context(), &watcher)
+				if mode == "watch" {
+					a.accountingFile = t.TempDir() + "/accounting"
+					if err = s.saveJobWatch(t.Context(), jobShareKey{"alice", 7, 100}, watchChannels{Email: true}, "alice@example.org", "en", 0); err != nil {
+						t.Fatal(err)
+					}
+					if err = os.WriteFile(a.accountingFile, []byte("q:n:g:alice:task:7:a:0:100:101:120:0:0:19\n"), 0600); err != nil {
+						t.Fatal(err)
+					}
+					a.pollNotifications(t.Context(), &notificationWatcher{})
+				} else {
+					if _, err = s.db.Exec(`INSERT INTO ageui_notification_preferences VALUES ('test','alice','alice@example.org','ldap','{"started":true}',1)`); err != nil {
+						t.Fatal(err)
+					}
+
+					var watcher notificationWatcher
+					a.pollNotifications(t.Context(), &watcher)
+					a.jobs.byOwner = map[string][]job{"alice": {{ID: 7, Status: "running"}}, "bob": {{ID: 9, Status: "running"}}}
+					a.pollNotifications(t.Context(), &watcher)
+				}
 				now := time.Now().Add(time.Minute)
 				if sent, err := a.deliverNotification(t.Context(), now); err != nil || !sent {
 					t.Fatal("attempt", sent, err)

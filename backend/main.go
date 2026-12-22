@@ -166,6 +166,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	nodeList := r.Method == http.MethodGet && r.URL.Path == "/api/nodes"
 	smtpStatus := r.Method == http.MethodGet && r.URL.Path == "/api/profile/email/status"
 	testEmail := r.Method == http.MethodPost && r.URL.Path == "/api/profile/email/test"
+	watch := (r.Method == http.MethodGet || r.Method == http.MethodPost) && r.URL.Path == "/api/job-watches"
 	inbox := (r.Method == http.MethodGet || r.Method == http.MethodPost) && r.URL.Path == "/api/notifications"
 	sessions := (r.Method == http.MethodGet || r.Method == http.MethodPost) && r.URL.Path == "/api/profile/sessions"
 	profile := (r.Method == http.MethodGet || r.Method == http.MethodPost) && r.URL.Path == "/api/profile"
@@ -174,7 +175,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		(r.Method == http.MethodGet || r.Method == http.MethodPost || r.Method == http.MethodDelete)
 	shareResolve := r.URL.Path == "/api/job-shares/resolve" && r.Method == http.MethodPost
 	switch {
-	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || search || jobHistory || historyImport || historyReport || jobHistoryDetails || jobDetailsRoute || jobActionRoute || smtpStatus || testEmail || inbox || sessions || profile || metricsHistory || shareManagement || shareResolve || events:
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || search || jobHistory || historyImport || historyReport || jobHistoryDetails || jobDetailsRoute || jobActionRoute || smtpStatus || testEmail || inbox || watch || sessions || profile || metricsHistory || shareManagement || shareResolve || events:
 		if r.Method != http.MethodGet && !a.validOrigin(r) {
 			a.rejectOrigin(w, r)
 			return
@@ -207,6 +208,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if testEmail {
 			a.testEmail(w, r, owner, token)
+			return
+		}
+		if watch {
+			a.serveJobWatch(w, r, owner, token)
 			return
 		}
 		if inbox {

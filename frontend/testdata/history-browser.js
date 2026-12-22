@@ -47,6 +47,7 @@ const inboxItems = [
   { id: 2, category: "jobs", severity: "error", job: 42, submitted: 1700000000, kind: "hold", created: 1700100000 },
   { id: 1, category: "sessions", severity: "info", kind: "revoked", created: 1700000000 },
 ];
+let jobWatch = { inbox: false, email: false };
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, options) => {
   if (String(input).startsWith("/vendor/pdfkit/") || input === "/ageui-mark.svg") return realFetch(input, options);
@@ -54,6 +55,11 @@ window.fetch = async (input, options) => {
   switch (pathname) {
     case "/api/auth/status":
       return Response.json({ ldap: { status: "available", checked_at: "2026-03-01T10:00:00Z", latency_ms: 21 }, oidc: { status: "slow" } });
+    case "/api/job-watches": {
+      if (searchParams.get("id") !== "36" || searchParams.get("submitted") !== "1700000000") return new Response(null, {status:404});
+      if (options?.method === "POST") jobWatch = { inbox: options.body.get("inbox") === "1", email: options.body.get("email") === "1" };
+      return Response.json(jobWatch);
+    }
     case "/api/notifications": {
       if (options?.method === "POST") {
         for (const item of inboxItems) {
@@ -124,7 +130,7 @@ window.fetch = async (input, options) => {
         }
         sessionStorage.setItem("profile-fixture", options.body.get("timezone"));
       }
-      return Response.json({ user: "alice", role: location.search.endsWith("inbox") ? "manager" : "user", allowClusterJobs: location.search.endsWith("job-scope"), inboxNotifications: JSON.parse(sessionStorage.getItem("fixture-inbox")) || {failed:true}, notifications: JSON.parse(sessionStorage.getItem("fixture-notifications")) || {}, profileEmail: "alice@example.org", email: fixtureZone ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
+      return Response.json({ user: "alice", role: location.search.endsWith("inbox") ? "manager" : "user", allowClusterJobs: location.search.endsWith("job-scope"), inboxNotifications: JSON.parse(sessionStorage.getItem("fixture-inbox")) || {failed:true}, notifications: JSON.parse(sessionStorage.getItem("fixture-notifications")) || {}, profileEmail: "alice@example.org", email: fixtureZone || location.search.endsWith("watch") ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
     case "/api/events":
       if (location.search.endsWith("overview") && !searchParams.has("view")) {
         feedRequests++;
@@ -273,7 +279,7 @@ window.fetch = async (input, options) => {
         { name: "project", value: "simulation" }, { name: "department", value: "eda" }, { name: "account", value: "cost-12" },
         { name: "parallel environment", value: "threads range: 2-4" }, { name: "granted_pe", value: "threads" },
         { name: "job class", value: "eda.large" }, { name: "ar_id", value: "19" }, { name: "checkpoint_name", value: "ckpt" },
-        { name: "submission_time", value: "12/09/2026 09:35:47.038" },
+        { name: "submission_time", value: "12/09/2026 09:35:47.038", timestamp: location.search.endsWith("watch") ? 1700000000 : undefined },
         { name: "start_time", value: "2026-12-09T09:35:47.271" },
         { name: "start_time 2", value: "Wed Dec  9 10:15:32 2026" },
         { name: "binding", value: "set linear:2" },
@@ -655,6 +661,31 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#open-settings").hidden, "jobs did not finish loading");
+    if (location.search.endsWith("watch")) {
+      const bell = get("#job-watch-trigger");
+      const form = get("#job-watch");
+      const open = async () => {
+        const row = [...get("#jobs").rows].find(row => row.textContent.includes("running in compute"));
+        row.querySelector(".job-details-trigger").click();
+        await waitFor(() => !bell.hidden, "watch missing");
+        bell.click();
+        assert(!form.hidden && form.scrollWidth <= form.clientWidth, "watch panel overflow");
+      };
+      await open();
+      assert(form.elements.inbox.checked && !form.elements.email.checked, "default channel");
+      form.elements.email.click();
+      form.querySelector('[type="submit"]').click();
+      await waitFor(() => form.hidden && bell.dataset.active === "true", "subscribe");
+      get("#job-details").close();
+      assert(!get("#job-details").open, "watch dialog close");
+      await open();
+      assert(form.elements.inbox.checked && form.elements.email.checked, "watch not restored");
+      form.querySelector('[type="button"]').click();
+      await waitFor(() => form.hidden && bell.dataset.active === "false", "cancel");
+      assert(!jobWatch.inbox && !jobWatch.email, "channels not cleared");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (location.search.endsWith("job-scope")) {
       const own = get('[data-job-scope="own"]');
       const all = get('[data-job-scope="all"]');

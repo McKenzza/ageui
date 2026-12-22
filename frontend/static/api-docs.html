@@ -221,6 +221,14 @@
           <div class="operation-body"><p>With SMTP enabled, GET /api/profile includes email.address and email.source when available. Send only the signed-in account name in the form field <code>user</code>. One attempt per minute. Returns <code>204</code> when the SMTP server accepts the message.</p></div>
         </details>
         <details class="operation" data-method="GET">
+          <summary><span class="verb">GET</span> <code>/api/job-watches</code> <span class="description">Read a one-time job completion subscription</span></summary>
+          <div class="operation-body"><p>Pass <code>id</code> and <code>submitted</code> (Unix seconds) as query parameters. Returns the signed-in user's active channels, e.g. <code>{"inbox":true,"email":false}</code>. Requires persistent storage.</p></div>
+        </details>
+        <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/api/job-watches</code> <span class="description">Set or cancel a one-time completion subscription</span></summary>
+          <div class="operation-body"><p>Use the same query parameters as GET. Send form fields <code>inbox=1&amp;email=0&amp;language=en</code>. Set both flags to 0 to cancel. Enabling a channel requires an active non-array job owned by the session user. Email requires SMTP and a valid session address. Both success and failure trigger delivery. Returns the selected channels. Profile preferences are unchanged.</p></div>
+        </details>
+        <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/notifications</code> <span class="description">List your notifications</span></summary>
           <div class="operation-body"><p>Requires persistent storage. Returns up to 25 items newest first, global unread count (unread), latest unread ID (latest) and optional next cursor. Pass next as before. Optional filters: category (jobs, sessions, node, queue, data, admin, manager), severity (info, error, warning, recovery), state (read, unread). Use count=1 to omit the list. The server limits data and admin items to Grid Engine operators and managers and manager items to managers, including counts and read operations. System notices may include details.since and details.expiry in Unix seconds. Groups have details.count and up to 50 details.members. Incident records retain their ID on recovery and include details.started, details.ended (Unix seconds), details.change and details.transitions.</p></div>
         </details>

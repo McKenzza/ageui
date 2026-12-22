@@ -395,6 +395,14 @@ Messages include available job, queue, node and slot details. Completed jobs inc
 - Without a recognized range, the summary covers only the current accounting read. Disappearance from the active snapshot does not confirm array completion.
 - Summaries include success and failure counts, up to 30 failed task IDs, the span from earliest start to latest end, summed CPU when every task has a value and maximum `maxvmem`. Either completion subscription enables both counters. Only matching events trigger delivery.
 
+### One-time job completion subscriptions
+
+Open one of your active jobs and select the bell next to the sharing button. Select In app, Email or both and choose Save. A filled bell indicates an active subscription. Select it again to edit the channels or unsubscribe.
+
+A subscription requires a non-array job with a known submission time, SQLite or PostgreSQL, and a readable `accounting` file. Email also requires SMTP and a valid session address. Subscriptions survive logout and backend restarts.
+
+AgeUI matches the cluster, owner, job ID and submission time. Each selected channel fires once on completion, including failure. The inbox channel closes when the entry is saved and the email channel closes when mail is queued. Normal SMTP retry rules apply. Matching profile preferences do not generate duplicates. Cancelling a one-time subscription leaves profile preferences unchanged. No alert is generated without a completion record in `accounting`.
+
 ### System notifications
 
 The inbox requires SQLite or PostgreSQL. Loading the profile registers a recipient. System notifications reach registered operators and managers in the app, even when offline. These notices do not trigger email.

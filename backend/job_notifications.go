@@ -17,6 +17,8 @@ type observedJob struct {
 	submitted       int64
 }
 type notificationWatcher struct {
+	store       *jobShareStore
+	matches     map[jobShareKey]watchedJob
 	inApp       bool
 	arrays      map[arrayKey]*arrayUpdate
 	since       int64
@@ -37,7 +39,29 @@ func (w *notificationWatcher) completions(ctx context.Context, path string, subs
 	if err != nil {
 		return err
 	}
-	if !w.initialized || len(subs) == 0 || info.Size() < w.offset {
+	w.matches = nil
+	// Freeze the read boundary before fetching subscriptions. A new watch
+	// committed after this query will be visible before the next range.
+	var watches map[jobShareKey]watchedJob
+	if w.store != nil && (!w.initialized || info.Size() != w.offset) {
+		watches, err = w.store.jobWatches(ctx, w.inApp)
+		if err != nil {
+			return err
+		}
+	}
+	if !w.initialized && len(watches) > 0 {
+		w.offset = info.Size()
+		for _, watch := range watches {
+			w.offset = min(w.offset, watch.position)
+		}
+		w.boundary, err = archiveBoundary(f, w.offset)
+		if err != nil {
+			return err
+		}
+		w.initialized = true
+	}
+	skipRange := info.Size() > w.offset && len(subs) == 0 && len(watches) == 0
+	if !w.initialized || skipRange || info.Size() < w.offset {
 		w.offset = info.Size()
 		w.initialized = true
 		w.boundary, err = archiveBoundary(f, w.offset)
@@ -64,9 +88,25 @@ func (w *notificationWatcher) completions(ctx context.Context, path string, subs
 		limit = maxAccountingRecord + 1
 	}
 	end := min(info.Size(), start+limit)
-	w.offset, err = readAccountingRecords(ctx, f, w.offset, end, func(line []byte, _ int64) {
+	w.offset, err = readAccountingRecords(ctx, f, w.offset, end, func(line []byte, position int64) {
 		lineText := string(line)
 		j, user, ok := parseAccountingRecord(lineText)
+		if ok && len(watches) > 0 {
+			key := jobShareKey{user, j.ID, j.Submitted}
+			if watch, exists := watches[key]; exists && position >= watch.position {
+				cols := extendedAccountingFields(lineText)
+				if task := accountingTask(cols); task == nil || *task == 0 {
+					if w.matches == nil {
+						w.matches = map[jobShareKey]watchedJob{}
+					}
+					if _, seen := w.matches[key]; !seen {
+						watch.notice = completedNotice(j, cols)
+						w.matches[key] = watch
+					}
+					return
+				}
+			}
+		}
 		sub, found := subs[user]
 		if !ok || !found || (!sub.Succeeded && !sub.Failed) || j.Ended < max(w.since, sub.updated) {
 			return
@@ -214,6 +254,7 @@ func (a *application) pollNotifications(ctx context.Context, w *notificationWatc
 	}
 	// activeJobs builds a fresh map. Publish the new state only after commit.
 	next := *w
+	next.store = s
 	mail := make(jobMail)
 	next.activeJobs(a.jobs, subs, now.Unix(), mail)
 	var checkpoint *notificationWatcher
@@ -241,6 +282,7 @@ func (a *application) pollNotifications(ctx context.Context, w *notificationWatc
 		return
 	}
 	next.arrays = nil
+	next.matches = nil
 	*w = next
 }
 

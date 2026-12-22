@@ -25,7 +25,7 @@ var retryDelays = [...]time.Duration{time.Minute, 5 * time.Minute, 15 * time.Min
 
 func (s *jobShareStore) initNotifications(ctx context.Context) error {
 	for _, stmt := range []string{
-		notificationSchema, notificationArraySchema,
+		jobWatchSchema, notificationSchema, notificationArraySchema,
 		`CREATE TABLE IF NOT EXISTS ageui_mail_budget(cluster_id TEXT NOT NULL, owner TEXT NOT NULL, stamps TEXT NOT NULL, PRIMARY KEY(cluster_id,owner))`,
 		`CREATE INDEX IF NOT EXISTS ageui_notification_arrays_updated ON ageui_notification_arrays(cluster_id,updated)`,
 		`CREATE TABLE IF NOT EXISTS ageui_notification_queue (
@@ -62,6 +62,9 @@ func (s *jobShareStore) initNotifications(ctx context.Context) error {
 // Do not copy addresses to queue rows. A change of address or preferences
 // invalidates pending deliveries, including those from previous sessions.
 func (sub subscription) fingerprint() string {
+	if sub.watchTicket != "" {
+		return sub.watchTicket
+	}
 	// Keep the pre-localization representation for already queued messages.
 	value := fmt.Sprintf("%d:%s:%s:{%t %t %t %t %d %d}", sub.updated, sub.Source, sub.Address, sub.Started, sub.Succeeded, sub.Failed, sub.ErrorState, sub.WaitMinutes, sub.RunMinutes)
 	// Do not invalidate queued deliveries for existing subscriptions.
@@ -86,6 +89,9 @@ func (s *jobShareStore) enqueue(ctx context.Context, subs map[string]subscriptio
 		zones[owner] = time.UTC
 	}
 	if checkpoint != nil {
+		for key := range checkpoint.matches {
+			zones[key.owner] = time.UTC
+		}
 		for key := range checkpoint.arrays {
 			zones[key.owner] = time.UTC
 		}
@@ -103,6 +109,11 @@ func (s *jobShareStore) enqueue(ctx context.Context, subs map[string]subscriptio
 		return err
 	}
 	defer tx.Rollback()
+	if checkpoint != nil {
+		if err = s.consumeWatches(ctx, tx, checkpoint, now, origin, zones, nil); err != nil {
+			return err
+		}
+	}
 	if checkpoint != nil && len(checkpoint.arrays) > 0 {
 		if err = s.mergeArrays(ctx, tx, checkpoint.arrays, subs, mail, now); err != nil {
 			return err
@@ -287,7 +298,15 @@ func (s *jobShareStore) finishDelivery(ctx context.Context, d delivery, next tim
 	defer tx.Rollback()
 	// A late response cannot overwrite a subsequent attempt.
 	if next.IsZero() {
-		_, err = tx.ExecContext(ctx, "DELETE FROM ageui_notification_queue WHERE cluster_id=$1 AND id=$2 AND attempts=$3", s.cluster, d.id, d.attempts)
+		var result sql.Result
+		result, err = tx.ExecContext(ctx, "DELETE FROM ageui_notification_queue WHERE cluster_id=$1 AND id=$2 AND attempts=$3", s.cluster, d.id, d.attempts)
+		if err == nil && strings.HasPrefix(d.fingerprint, "watch:") {
+			if n, e := result.RowsAffected(); e != nil {
+				return e
+			} else if n == 1 {
+				_, err = tx.ExecContext(ctx, "DELETE FROM ageui_job_watches WHERE cluster_id=$1 AND ticket=$2 AND channel='queued'", s.cluster, d.fingerprint)
+			}
+		}
 	} else {
 		_, err = tx.ExecContext(ctx, "UPDATE ageui_notification_queue SET due=$1,processing=0 WHERE cluster_id=$2 AND id=$3 AND attempts=$4", next.Unix(), s.cluster, d.id, d.attempts)
 	}
@@ -315,7 +334,7 @@ func (a *application) deliverNotification(ctx context.Context, now time.Time) (b
 		return false, err
 	}
 	// SMTP must never hold a transaction or block collection of new events.
-	current, err := s.subscriptions(ctx, d.owner)
+	sub, err := s.deliverySubscription(ctx, d)
 	if err != nil {
 		return false, err
 	}
@@ -323,7 +342,7 @@ func (a *application) deliverNotification(ctx context.Context, now time.Time) (b
 	if a.monitor != nil {
 		metrics = a.monitor.email
 	}
-	sub, ok := current[d.owner]
+	ok := mailbox(sub.Address)
 	if !ok || sub.fingerprint() != d.fingerprint || now.Unix()-d.created >= 86400 || d.attempts > len(retryDelays)+1 {
 		err = s.finishDelivery(ctx, d, time.Time{})
 		if err == nil && metrics != nil && ok && sub.fingerprint() == d.fingerprint {

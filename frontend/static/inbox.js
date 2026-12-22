@@ -153,6 +153,12 @@ function notificationBody(item, stamp, parent = item) {
     body.append(element("div", [event, related, details.change].filter(Boolean).join(" · ")));
   } else if (details) {
     const info = [details.name];
+    if (details.node) info.push(shortNode(details.node));
+    if (Number.isFinite(details.runtime)) {
+      const seconds = Math.round(details.runtime);
+      info.push([Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+        .map(value => String(value).padStart(2, "0")).join(":"));
+    }
     if (details.exit) info.push(t("historyExit") + " " + details.exit);
     if (details.failed) info.push(t("historyFailedCode") + " " + details.failed);
     body.append(element("div", info.filter(Boolean).join(" · ")));

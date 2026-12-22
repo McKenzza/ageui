@@ -1,3 +1,4 @@
+import { loadJobWatch, resetJobWatch } from "./job-watch.js";
 import { jobSort, sortActiveJobs } from "./job-sort.js";
 import { watchAuthStatus } from "./auth-status.js";
 import { localDestination, loginPath } from "./job-share-link.js";
@@ -198,6 +199,7 @@ function renderWaiting(job, fields) {
 export async function showJobDetails(job, trigger, endpoint) {
   jobDetailsRequest?.abort();
   setShareTarget();
+  resetJobWatch();
   resetJobBinding();
   const request = new AbortController();
   jobDetailsRequest = request;
@@ -231,6 +233,7 @@ export async function showJobDetails(job, trigger, endpoint) {
         ...job, accounting: details, cpu_seconds: cpu ? Number(cpu) : null,
       }, request.signal));
     } else {
+      void loadJobWatch(job, details, request.signal);
       renderWaiting(job, details);
       if (job.status === "running" || job.status === "suspended") renderJobBinding(details, job.node);
     }
@@ -251,6 +254,7 @@ jobDetails.addEventListener("close", () => {
   if (jobDetails.open) return;
   jobDetailsRequest?.abort();
   setShareTarget();
+  resetJobWatch();
   resetJobBinding();
   const target = jobDetailsTrigger?.isConnected ? jobDetailsTrigger : jobDetailsRegion;
   jobDetailsRequest = undefined;

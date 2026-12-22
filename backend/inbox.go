@@ -54,7 +54,7 @@ func (s *jobShareStore) ensureInbox(ctx context.Context) error {
  severity TEXT NOT NULL, kind TEXT NOT NULL, job_id BIGINT NOT NULL, submitted BIGINT NOT NULL,
  updated BIGINT, details TEXT, created BIGINT NOT NULL, is_read BOOLEAN NOT NULL DEFAULT FALSE)`
 	for _, stmt := range []string{
-		inboxGroupsSchema, incidentSchema, systemNoticeSchema,
+		jobWatchSchema, inboxGroupsSchema, incidentSchema, systemNoticeSchema,
 		`CREATE TABLE IF NOT EXISTS ageui_inbox_preferences(cluster_id TEXT NOT NULL, owner TEXT NOT NULL, preferences TEXT NOT NULL, updated BIGINT NOT NULL, PRIMARY KEY(cluster_id,owner))`,
 		`CREATE TABLE IF NOT EXISTS ageui_inbox_checkpoint(cluster_id TEXT PRIMARY KEY, source TEXT NOT NULL, position BIGINT NOT NULL, boundary TEXT NOT NULL)`,
 		schema,

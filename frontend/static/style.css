@@ -1792,7 +1792,18 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 
 #job-share { --details-width: 38rem; }
 .job-details-header-actions { display: flex; align-items: center; gap: .5rem; }
-#job-share-trigger { inline-size: 2.75rem; }
+#job-share-trigger, #job-watch-trigger { inline-size: 2.75rem; }
+#job-watch-trigger[data-active="false"] span, #job-watch-trigger[data-active="true"] svg { display: none; }
+#job-watch-trigger[data-active="true"] { background: var(--selected); color: var(--utilization-history-line); }
+#job-watch fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; min-width: 0; margin: 0 0 .75rem; border: 1px solid var(--border); border-radius: .5rem; }
+#job-watch legend { font-weight: 600; }
+#job-watch label { display: inline-flex; gap: .35rem; align-items: center; }
+#job-watch label:has(:disabled) { color: var(--muted); }
+#job-watch [role=status] { color: var(--error-text); }
+@media (width <= 40rem) {
+  #job-details .job-details-header { flex-wrap: wrap; gap: .35rem; }
+  #job-details .job-details-header-actions { margin-inline-start: auto; }
+}
 #job-share p { margin-block: .5rem; color: var(--muted); }
 #job-share-message:empty { margin: 0; }
 .job-share-actions { display: flex; flex-wrap: wrap; gap: .5rem; }

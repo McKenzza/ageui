@@ -37,6 +37,7 @@ func (n jobNotifications) valid() bool {
 }
 
 type subscription struct {
+	watchTicket string
 	jobNotifications
 	emailAddress
 	updated int64
@@ -116,6 +117,9 @@ func (a *application) checkNotificationAddress(ctx context.Context, owner string
 	defer cancel()
 	s := a.shares
 	_, err := s.db.ExecContext(ctx, `DELETE FROM ageui_notification_preferences WHERE cluster_id=$1 AND owner=$2 AND address<>$3`, s.cluster, owner, email.Address)
+	if err == nil {
+		_, err = s.db.ExecContext(ctx, "DELETE FROM ageui_job_watches WHERE cluster_id=$1 AND owner=$2 AND channel IN ('email','queued') AND address<>$3", s.cluster, owner, email.Address)
+	}
 	if err != nil {
 		a.emailDBError("notification_address_check_failed")
 	}
