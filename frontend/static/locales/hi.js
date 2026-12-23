@@ -50,6 +50,7 @@ export default {
   "notifySaved": "सहेजा गया",
   "notifyError": "सूचनाओं की सेटिंग नहीं सहेजी जा सकी।",
   "notifyDB": "सूचनाओं के लिए प्रोफ़ाइल डेटाबेस आवश्यक है।",
+  "profileAdministrator": "प्रशासक",
   "profileRole_manager": "प्रबंधक",
   "profileRole_operator": "ऑपरेटर",
   "profileRole_unknown": "भूमिका अज्ञात",

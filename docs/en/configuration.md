@@ -388,9 +388,13 @@ The backend refreshes one shared `qstat -g c` snapshot per minute. Queue utiliza
 
 ## Profile role
 
+Set `AGEUI_ADMIN_USERS=ivanov,petrov` or `--admin-users=ivanov,petrov` on the backend to assign the AgeUI Administrator role independently. The default list is empty. The flag takes precedence, including `--admin-users=` to clear the list. Separate case-sensitive logins with commas. Surrounding whitespace is ignored. Use 1–255 ASCII letters, digits, underscores, hyphens or dots. The first character cannot be a hyphen or dot. Invalid lists prevent startup.
+
+Both LDAP and OIDC use the session login. Email is ignored. This setting works with any storage mode. In HA, configure the same list on all API instances and restart them after changes. Administrators see an additional “AgeUI · Administrator” badge and the Administration placeholder. Grid Engine roles appear separately. Managers and operators retain access to the placeholder. The AgeUI role does not change Grid Engine privileges, job visibility or access to system notifications.
+
 Each API instance reads the Grid Engine lists using `qconf -sm` and `qconf -so` at startup and every five minutes. Session usernames are matched exactly, including case. Manager takes precedence over operator. Accounts absent from both lists display User. Failed checks retry after one minute. Unconfirmed roles display Role unknown. Reload the page to fetch the latest profile.
 
-Explicit role membership controls access to infrastructure notifications. Root privileges on administration hosts are excluded. Job control permissions remain unchanged.
+Explicit Grid Engine role membership controls access to infrastructure notifications. Root privileges on administration hosts are excluded. Job control permissions remain unchanged.
 
 ## Prometheus
 

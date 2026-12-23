@@ -50,6 +50,7 @@ export default {
   "notifySaved": "Guardado",
   "notifyError": "No se pudieron guardar los avisos.",
   "notifyDB": "Los avisos requieren una base de datos de perfiles.",
+  "profileAdministrator": "Administrador",
   "profileRole_manager": "Gestor",
   "profileRole_operator": "Operador",
   "profileRole_unknown": "Rol desconocido",

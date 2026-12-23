@@ -130,7 +130,7 @@ window.fetch = async (input, options) => {
         }
         sessionStorage.setItem("profile-fixture", options.body.get("timezone"));
       }
-      return Response.json({ user: "alice", role: location.search.endsWith("inbox") ? "manager" : location.search.endsWith("layout") ? "operator" : "user", allowClusterJobs: location.search.endsWith("job-scope"), inboxNotifications: JSON.parse(sessionStorage.getItem("fixture-inbox")) || {failed:true}, notifications: JSON.parse(sessionStorage.getItem("fixture-notifications")) || {}, profileEmail: "alice@example.org", email: fixtureZone || location.search.endsWith("watch") ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
+      return Response.json({ user: "alice", ageuiAdmin: /test=(zone|inbox)$/.test(location.search), role: location.search.endsWith("inbox") ? "manager" : location.search.endsWith("layout") ? "operator" : "user", allowClusterJobs: location.search.endsWith("job-scope"), inboxNotifications: JSON.parse(sessionStorage.getItem("fixture-inbox")) || {failed:true}, notifications: JSON.parse(sessionStorage.getItem("fixture-notifications")) || {}, profileEmail: "alice@example.org", email: fixtureZone || location.search.endsWith("watch") ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
     case "/api/events":
       if (location.search.endsWith("overview") && !searchParams.has("view")) {
         feedRequests++;
@@ -846,9 +846,11 @@ window.addEventListener("load", async () => {
     }
     assert(get("#history-scope").hidden && get("#history-owner-filter").hidden, "history scope without permission");
     assert(get("#job-scope").hidden, "scope switch shown without permission");
-    if (/test=(inbox|layout|local-layout|overview)$/.test(location.search)) {
+    if (/test=(inbox|layout|local-layout|overview|zone)$/.test(location.search)) {
       get("#open-settings").click();
       const admin = get('[data-open-panel="administration"]');
+      assert(get("#profile-admin-role").hidden === !/test=(zone|inbox)$/.test(location.search), "AgeUI administrator badge");
+      assert(!get("#profile-grid-role").hidden && get("#profile-role").textContent, "Grid Engine role badge");
       assert(admin.hidden === location.search.endsWith("overview"), "administration role visibility");
       if (!admin.hidden) {
         admin.click();

@@ -50,6 +50,7 @@ export default {
   "notifySaved": "Сохранено",
   "notifyError": "Не удалось сохранить настройки уведомлений.",
   "notifyDB": "Для уведомлений нужна база данных профилей.",
+  "profileAdministrator": "Администратор",
   "profileRole_manager": "Менеджер",
   "profileRole_operator": "Оператор",
   "profileRole_unknown": "Роль неизвестна",

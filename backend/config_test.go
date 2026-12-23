@@ -170,3 +170,21 @@ func TestJobsVisibility(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminUsers(t *testing.T) {
+	parse := func(args ...string) (backendConfig, error) {
+		return parseBackendConfig(flag.NewFlagSet("backend", flag.ContinueOnError), args)
+	}
+	t.Setenv("AGEUI_ADMIN_USERS", "alice, Bob,alice")
+	if cfg, err := parse(); err != nil || len(cfg.adminUsers) != 2 || !cfg.adminUsers["alice"] || !cfg.adminUsers["Bob"] || cfg.adminUsers["bob"] {
+		t.Fatal(cfg.adminUsers, err)
+	}
+	if cfg, err := parse("--admin-users="); err != nil || len(cfg.adminUsers) != 0 {
+		t.Fatal("explicit empty list must disable admin users", err)
+	}
+	for _, value := range []string{"*", "alice,,bob", "alice@example.org", "alice bob"} {
+		if _, err := parse("--admin-users=" + value); err == nil {
+			t.Errorf("accepted %q", value)
+		}
+	}
+}

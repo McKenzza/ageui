@@ -379,10 +379,11 @@ if (profile?.role) {
   const key = ["manager", "operator", "user"].includes(profile.role) ? profile.role : "unknown";
   badge.dataset.i18n = "profileRole_" + key;
   badge.textContent = t(badge.dataset.i18n);
-  badge.hidden = false;
-  if (key === "manager" || key === "operator") {
-    settings.querySelector('[data-open-panel="administration"]').hidden = false;
-  }
+  settings.querySelector("#profile-grid-role").hidden = false;
+}
+if (profile?.ageuiAdmin) settings.querySelector("#profile-admin-role").hidden = false;
+if (profile?.ageuiAdmin || ["manager", "operator"].includes(profile?.role)) {
+  settings.querySelector('[data-open-panel="administration"]').hidden = false;
 }
 
 if (profile?.profileEmail) {

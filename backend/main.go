@@ -37,6 +37,7 @@ type application struct {
 	roles            atomic.Pointer[gridRoles]
 	tlsExpiry        time.Time
 	inboxOutage      atomic.Int64
+	adminUsers       map[string]bool
 	allowClusterJobs bool
 	mailer           *mailer
 	providers        providerHealth
@@ -557,7 +558,7 @@ func main() {
 		cache.lastRefresh = time.Time{}
 		cache.stale = true
 	}
-	app := &application{allowClusterJobs: cfg.jobsVisibility == "all", mailer: mailer, clusterID: cfg.metrics.clusterID, limits: newAPILimits(cfg.api, cfg.login.proxies),
+	app := &application{adminUsers: cfg.adminUsers, allowClusterJobs: cfg.jobsVisibility == "all", mailer: mailer, clusterID: cfg.metrics.clusterID, limits: newAPILimits(cfg.api, cfg.login.proxies),
 		logins: loginLimiter{config: cfg.login}, authenticate: authenticate, sso: sso, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails,
 		liveJobs: engine.jobsFor, changeJob: engine.changeJob, queues: queues, queueCatalogOK: queueCatalogOK, nodes: nodes,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL, nodeExtraComplexes: cfg.nodeExtraComplexes}

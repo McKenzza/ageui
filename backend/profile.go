@@ -22,6 +22,7 @@ func profileLocation(name string) (*time.Location, error) {
 
 func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner, token string) {
 	profile := struct {
+		AgeUIAdmin         bool                         `json:"ageuiAdmin"`
 		Role               string                       `json:"role"`
 		AllowClusterJobs   bool                         `json:"allowClusterJobs,omitempty"`
 		ProfileEmail       string                       `json:"profileEmail,omitempty"`
@@ -40,7 +41,10 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 		StartTab           string                       `json:"startTab"`
 		Compact            bool                         `json:"compact"`
 		Persistent         bool                         `json:"persistent"`
-	}{Role: a.roles.Load().role(owner), AllowClusterJobs: a.allowClusterJobs, StartTab: "last", Cluster: a.clusterID, User: owner, Persistent: a.shares != nil}
+	}{
+		Role: a.roles.Load().role(owner), AgeUIAdmin: a.adminUsers[owner],
+		AllowClusterJobs: a.allowClusterJobs, StartTab: "last", Cluster: a.clusterID, User: owner, Persistent: a.shares != nil,
+	}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 104<<10)
 		if r.ParseForm() != nil || r.PostForm.Get("user") != owner {

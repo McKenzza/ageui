@@ -516,7 +516,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 }
 .settings-menu .settings-panel-header > div { min-width: 0; }
 .profile-identity { display: flex; flex-wrap: wrap; align-items: center; column-gap: .5rem; }
-#profile-role { margin-top: .2rem; padding: .12rem .45rem; border-radius: .35rem; background: var(--page); border: 1px solid var(--border); color: var(--table-label); font-size: .75rem; font-weight: 600; }
+.profile-role { margin-top: .2rem; padding: .12rem .45rem; border-radius: .35rem; background: var(--page); border: 1px solid var(--border); color: var(--table-label); font-size: .75rem; font-weight: 600; }
 :is(#profile-auth, #profile-email):not([hidden]) { display: block; margin-top: .2rem; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
 #forget-option:not([hidden]) { display: flex; align-items: center; gap: .55rem; cursor: pointer; }
 #forget-me { margin: 0; width: 1rem; height: 1rem; accent-color: #335cc1; }

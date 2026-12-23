@@ -50,6 +50,7 @@ export default {
   "notifySaved": "已保存",
   "notifyError": "无法保存通知设置。",
   "notifyDB": "通知需要配置个人资料数据库。",
+  "profileAdministrator": "管理员",
   "profileRole_manager": "管理员",
   "profileRole_operator": "操作员",
   "profileRole_unknown": "角色未知",

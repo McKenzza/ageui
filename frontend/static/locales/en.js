@@ -50,6 +50,7 @@ export default {
   "notifySaved": "Saved",
   "notifyError": "Could not save notification settings.",
   "notifyDB": "Notifications require a profile database.",
+  "profileAdministrator": "Administrator",
   "profileRole_manager": "Manager",
   "profileRole_operator": "Operator",
   "profileRole_unknown": "Role unknown",

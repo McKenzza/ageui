@@ -44,6 +44,7 @@ func registerLimits(flags *flag.FlagSet, options ...positiveOption) func(map[str
 
 type backendConfig struct {
 	retention                       notificationRetention
+	adminUsers                      map[string]bool
 	jobsVisibility                  string
 	email                           emailConfig
 	oidc                            oidcConfig
@@ -85,6 +86,7 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	cfg.oidc.register(flags)
 	cfg.email.register(flags)
 	resolveRetention := cfg.retention.register(flags)
+	adminUsers := flags.String("admin-users", os.Getenv("AGEUI_ADMIN_USERS"), "Comma-separated AgeUI administrator logins (case-sensitive)")
 	flags.StringVar(&cfg.jobsVisibility, "jobs-visibility", cmp.Or(os.Getenv("AGEUI_JOBS_VISIBILITY"), "own"), "Visible active and completed jobs: own or all")
 	cfg.prometheus.Register(flags, "127.0.0.1:9091")
 	flags.StringVar(&cfg.ldapURI, "ldap-uri", os.Getenv("AGEUI_LDAP_URI"), "LDAP server URL")
@@ -112,6 +114,16 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	}
 	if err := cfg.prometheus.Resolve(flags); err != nil {
 		return cfg, err
+	}
+	if strings.TrimSpace(*adminUsers) != "" {
+		cfg.adminUsers = make(map[string]bool)
+		for _, raw := range strings.Split(*adminUsers, ",") {
+			name := strings.TrimSpace(raw)
+			if !oidcUsername.MatchString(name) {
+				return cfg, fmt.Errorf("--admin-users requires comma-separated login names")
+			}
+			cfg.adminUsers[name] = true
+		}
 	}
 	if cfg.jobsVisibility != "own" && cfg.jobsVisibility != "all" {
 		return cfg, fmt.Errorf("--jobs-visibility must be own or all")

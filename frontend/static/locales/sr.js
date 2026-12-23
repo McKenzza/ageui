@@ -50,6 +50,7 @@ export default {
   "notifySaved": "Сачувано",
   "notifyError": "Чување подешавања обавештења није успело.",
   "notifyDB": "За обавештења је потребна база профила.",
+  "profileAdministrator": "Администратор",
   "profileRole_manager": "Менаџер",
   "profileRole_operator": "Оператер",
   "profileRole_unknown": "Непозната улога",

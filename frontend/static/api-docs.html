@@ -252,7 +252,7 @@
           <div class="operation-body">
             <p>With profile storage, <code>inboxNotifications</code> contains in-app job preferences. Only failed completions are enabled by default.</p>
             <p>With SMTP and profile storage, <code>notifications</code> contains the user's job email preferences.</p>
-            <p>Returns the session user, a read-only <code>role</code> (<code>manager</code>, <code>operator</code>, <code>user</code> or <code>unknown</code>, used for notification access), <code>authMethod</code> for new sessions, <code>authProvider</code> and <code>logoutMode</code> when applicable, IANA time zone, <code>startTab</code>, <code>compact</code> display preference, <code>persistent</code> flag and, when available, <code>layout</code>, <code>favorites</code> with node and queue lists. Also includes <code>cluster</code> and, when available, <code>filterSets</code> by scope with revision and items.</p>
+            <p>Returns the session user, a read-only <code>role</code> (<code>manager</code>, <code>operator</code>, <code>user</code> or <code>unknown</code>, used for notification access), an independent read-only <code>ageuiAdmin</code> boolean for the AgeUI administrator role, <code>authMethod</code> for new sessions, <code>authProvider</code> and <code>logoutMode</code> when applicable, IANA time zone, <code>startTab</code>, <code>compact</code> display preference, <code>persistent</code> flag and, when available, <code>layout</code>, <code>favorites</code> with node and queue lists. Also includes <code>cluster</code> and, when available, <code>filterSets</code> by scope with revision and items.</p>
           </div>
         </details>
         <details class="operation" data-method="POST">
