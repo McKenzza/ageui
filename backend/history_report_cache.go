@@ -21,7 +21,7 @@ func (a *historyArchive) reportVersion(ctx context.Context, f historyFilters, cl
 	firstMonth := time.Date(start.Year(), start.Month(), 1, 0, 0, 0, 0, time.UTC)
 	var version int64
 	var published bool
-	err := a.db.QueryRowContext(ctx, `WITH state AS (
+	err := a.reportDB().QueryRowContext(ctx, `WITH state AS (
  SELECT c.committed,COALESCE(s.seeded AND s.tracked=c.committed,false)
  AND NOT EXISTS (SELECT 1 FROM ageui_history_pending p WHERE p.cluster=$1
  AND p.hour_start+3600>$2 AND p.hour_start<$3) AS published
@@ -53,7 +53,7 @@ func (a *historyArchive) cachedReport(ctx context.Context, owner, group string, 
 		}
 		var analysis *reportAnalysis
 		if analytics {
-			analysis = &reportAnalysis{first: make(map[attemptKey]firstAttempt)}
+			analysis = &reportAnalysis{}
 		}
 		rows, err := a.periodReport(work, owner, f, group, analysis, loc)
 		if analysis != nil && err == nil {

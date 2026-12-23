@@ -90,6 +90,10 @@ func (a *application) openStores(ctx context.Context, cfg backendConfig) error {
 	}
 	if a.historyArchive != nil {
 		a.historyArchive.needsClusterIndex = a.allowClusterJobs
+		if err = a.historyArchive.openPools(cfg.metrics, cfg.api); err != nil {
+			a.historyArchive.db.Close()
+			return err
+		}
 	}
 	a.metricsEnabled = cfg.metrics.driver != "none"
 	a.metrics, err = openMetrics(cfg.metrics)

@@ -11,6 +11,7 @@ import (
 )
 
 type metricsConfig struct {
+	reportDSN, reportDSNFile                                    string
 	driver, sqlitePath, postgresDSN, postgresDSNFile, clusterID string
 	write                                                       bool
 	retention                                                   time.Duration
@@ -21,6 +22,8 @@ func (cfg *metricsConfig) registerFlags(flags *flag.FlagSet) {
 	flags.StringVar(&cfg.sqlitePath, "db-sqlite-path", os.Getenv("AGEUI_DB_SQLITE_PATH"), "Path to the SQLite metrics database")
 	flags.StringVar(&cfg.postgresDSN, "db-postgres-dsn", "", "PostgreSQL connection string for AgeUI")
 	flags.StringVar(&cfg.postgresDSNFile, "db-postgres-dsn-file", "", "File containing the PostgreSQL connection string")
+	flags.StringVar(&cfg.reportDSN, "db-report-dsn", "", "Optional PostgreSQL physical standby DSN for history reports")
+	flags.StringVar(&cfg.reportDSNFile, "db-report-dsn-file", "", "File containing the optional PostgreSQL report standby DSN")
 	flags.StringVar(&cfg.clusterID, "metrics-cluster-id", os.Getenv("AGEUI_METRICS_CLUSTER_ID"), "Stable cluster identifier for metrics (defaults to the Grid Engine cell)")
 	flags.BoolVar(&cfg.write, "metrics-write", false, "Store and expire metrics on this backend")
 	flags.DurationVar(&cfg.retention, "metrics-retention", 30*24*time.Hour, "How long to keep metrics (e.g. 720h)")
@@ -45,6 +48,29 @@ func (cfg *metricsConfig) resolve(flags *flag.FlagSet, cell string) error {
 	}
 	if cfg.retention < time.Minute {
 		return fmt.Errorf("metrics retention must be at least one minute")
+	}
+	if !explicit["db-report-dsn"] && !explicit["db-report-dsn-file"] {
+		cfg.reportDSN = os.Getenv("AGEUI_DB_REPORT_DSN")
+		cfg.reportDSNFile = os.Getenv("AGEUI_DB_REPORT_DSN_FILE")
+	}
+	cfg.reportDSN = strings.TrimSpace(cfg.reportDSN)
+	if cfg.reportDSN != "" || cfg.reportDSNFile != "" {
+		if cfg.driver != "postgres" {
+			return fmt.Errorf("report standby requires --db-driver=postgres")
+		}
+		if cfg.reportDSNFile != "" {
+			if cfg.reportDSN != "" {
+				return fmt.Errorf("choose either --db-report-dsn or --db-report-dsn-file")
+			}
+			data, err := os.ReadFile(cfg.reportDSNFile)
+			if err != nil {
+				return fmt.Errorf("cannot read report standby DSN file: %w", err)
+			}
+			cfg.reportDSN = strings.TrimSpace(string(data))
+			if cfg.reportDSN == "" {
+				return fmt.Errorf("report standby DSN file is empty")
+			}
+		}
 	}
 	cfg.clusterID = cmp.Or(strings.TrimSpace(cfg.clusterID), cell)
 	switch cfg.driver {

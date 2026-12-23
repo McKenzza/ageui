@@ -16,13 +16,13 @@ import (
 )
 
 type apiConfig struct {
-	perIP, perUser, history, reports int
-	historyMax, gridMax              int
-	historyTimeout, reportTimeout    time.Duration
+	perIP, perUser, history, reports            int
+	historyMax, statsMax, reportMax, gridMax    int
+	historyTimeout, statsTimeout, reportTimeout time.Duration
 }
 
 func defaultAPIConfig() apiConfig {
-	return apiConfig{perIP: 600, perUser: 300, history: 60, reports: 10, historyMax: 4, gridMax: 10, historyTimeout: 15 * time.Second, reportTimeout: 15 * time.Second}
+	return apiConfig{perIP: 600, perUser: 300, history: 60, reports: 10, historyMax: 4, statsMax: 3, reportMax: 2, statsTimeout: 15 * time.Second, gridMax: 10, historyTimeout: 15 * time.Second, reportTimeout: 15 * time.Second}
 }
 
 func (c *apiConfig) register(flags *flag.FlagSet) func(map[string]bool) error {
@@ -32,7 +32,9 @@ func (c *apiConfig) register(flags *flag.FlagSet) func(map[string]bool) error {
 		{"api-per-user", "AGEUI_API_PER_USER", "API requests per user per minute", &c.perUser},
 		{"history-per-user", "AGEUI_HISTORY_PER_USER", "History requests per user per minute", &c.history},
 		{"reports-per-user", "AGEUI_REPORTS_PER_USER", "Report requests per user per minute", &c.reports},
-		{"history-max-concurrent", "AGEUI_HISTORY_MAX_CONCURRENT", "Concurrent history reads and reports", &c.historyMax},
+		{"history-max-concurrent", "AGEUI_HISTORY_MAX_CONCURRENT", "Concurrent interactive history reads (all history requests on SQLite)", &c.historyMax},
+		{"history-stats-max-concurrent", "AGEUI_HISTORY_STATS_MAX_CONCURRENT", "Concurrent PostgreSQL history statistics requests", &c.statsMax},
+		{"report-max-concurrent", "AGEUI_REPORT_MAX_CONCURRENT", "Concurrent PostgreSQL reports", &c.reportMax},
 		{"grid-max-concurrent", "AGEUI_GRID_MAX_CONCURRENT", "Concurrent Grid Engine commands", &c.gridMax},
 	}
 	durations := []struct {
@@ -40,6 +42,7 @@ func (c *apiConfig) register(flags *flag.FlagSet) func(map[string]bool) error {
 		value     *time.Duration
 	}{
 		{"history-timeout", "AGEUI_HISTORY_TIMEOUT", &c.historyTimeout},
+		{"history-stats-timeout", "AGEUI_HISTORY_STATS_TIMEOUT", &c.statsTimeout},
 		{"report-timeout", "AGEUI_REPORT_TIMEOUT", &c.reportTimeout},
 	}
 	resolve := registerLimits(flags, opts...)
@@ -104,16 +107,16 @@ func (c *requestCounter[K]) take(key K, limit int, now time.Time) time.Duration 
 }
 
 type apiLimits struct {
-	ha                      *haCluster
-	cfg                     apiConfig
-	proxies                 []netip.Addr
-	ips                     requestCounter[netip.Addr]
-	users, history, reports requestCounter[string]
-	readers                 chan struct{}
+	ha                                  *haCluster
+	cfg                                 apiConfig
+	proxies                             []netip.Addr
+	ips                                 requestCounter[netip.Addr]
+	users, history, reports             requestCounter[string]
+	readers, statReaders, reportReaders chan struct{}
 }
 
 func newAPILimits(cfg apiConfig, proxies []netip.Addr) *apiLimits {
-	return &apiLimits{cfg: cfg, proxies: proxies, readers: make(chan struct{}, cfg.historyMax)}
+	return &apiLimits{cfg: cfg, proxies: proxies, readers: make(chan struct{}, cfg.historyMax), statReaders: make(chan struct{}, cfg.statsMax), reportReaders: make(chan struct{}, cfg.reportMax)}
 }
 
 func (l *apiLimits) rateLimited(w http.ResponseWriter, r *http.Request, scope string, wait time.Duration) bool {
@@ -127,23 +130,32 @@ func (l *apiLimits) rateLimited(w http.ResponseWriter, r *http.Request, scope st
 	return true
 }
 
-func (l *apiLimits) historyRequest(w http.ResponseWriter, r *http.Request, owner string, report bool) (*http.Request, func()) {
+func (l *apiLimits) historyRequest(w http.ResponseWriter, r *http.Request, owner string, report, postgres bool) (*http.Request, func()) {
 	now := time.Now()
 	scope := "history"
+	readers, busy := l.readers, "history_concurrency"
 	counter, limit, timeout := &l.history, l.cfg.history, l.cfg.historyTimeout
 	if report {
 		scope = "reports"
 		counter, limit, timeout = &l.reports, l.cfg.reports, l.cfg.reportTimeout
+		if postgres {
+			readers, busy = l.reportReaders, "report_concurrency"
+		}
+	} else if postgres && r.URL.Path == "/api/jobs/history" {
+		q := r.URL.Query()
+		if q.Get("options") == "1" || q.Get("pagination") != "cursor" {
+			readers, busy, timeout = l.statReaders, "history_stats_concurrency", l.cfg.statsTimeout
+		}
 	}
 	if l.rateLimited(w, r, scope, counter.take(owner, limit, now)) || l.sharedLimited(w, r, scope, owner, limit) {
 		return nil, nil
 	}
 	select {
-	case l.readers <- struct{}{}:
+	case readers <- struct{}{}:
 		ctx, cancel := context.WithTimeout(r.Context(), timeout)
-		return r.WithContext(ctx), func() { cancel(); <-l.readers }
+		return r.WithContext(ctx), func() { cancel(); <-readers }
 	default:
-		l.rateLimited(w, r, "history_concurrency", time.Second)
+		l.rateLimited(w, r, busy, time.Second)
 		return nil, nil
 	}
 }

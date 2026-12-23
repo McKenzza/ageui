@@ -51,7 +51,7 @@ func (a *historyArchive) maintainRollups(ctx context.Context) {
 					suffix += "_partitioned"
 				}
 				for _, table := range []string{"ageui_history_execution", "ageui_history_job"} {
-					_, err = a.db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS "+table+suffix+" ON "+table+" USING brin(ended)")
+					_, err = a.workerDB().ExecContext(ctx, "CREATE INDEX IF NOT EXISTS "+table+suffix+" ON "+table+" USING brin(ended)")
 					if err != nil {
 						break
 					}
@@ -81,7 +81,7 @@ func (a *historyArchive) maintainRollups(ctx context.Context) {
 // within it. Only acknowledge revisions seen before the read, so an import
 // can keep writing without waiting for the worker or losing invalidations.
 func (a *historyArchive) refreshRollups(ctx context.Context) (bool, error) {
-	tx, err := workerTx(ctx, a.db)
+	tx, err := workerTx(ctx, a.workerDB())
 	if err != nil {
 		return false, err
 	}

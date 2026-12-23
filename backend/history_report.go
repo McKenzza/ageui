@@ -72,35 +72,35 @@ func (a *historyArchive) periodReport(ctx context.Context, owner string, f histo
 	if a.monitor != nil {
 		defer a.monitor.observeDB("history_report", time.Now(), &err)
 	}
-	tx, err := a.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
-	buckets := usageBuckets{make(map[usageKey]*monthlyUsage), group, analysis, loc}
-	used, err := a.rollupReport(ctx, tx, buckets, owner, f)
-	if err != nil {
-		return nil, err
-	}
-	if !used {
-		if err = a.readReport(ctx, tx, buckets, owner, f); err != nil {
+	return runHistoryReport(ctx, a, func(tx *sql.Tx) ([]monthlyUsage, error) {
+		if analysis != nil {
+			*analysis = reportAnalysis{first: make(map[attemptKey]firstAttempt)}
+		}
+		buckets := usageBuckets{make(map[usageKey]*monthlyUsage), group, analysis, loc}
+		used, err := a.rollupReport(ctx, tx, buckets, owner, f)
+		if err != nil {
 			return nil, err
 		}
-	}
-	result = make([]monthlyUsage, 0, len(buckets.rows))
-	for _, r := range buckets.rows {
-		if r.Stats != nil {
-			r.Stats.finish()
+		if !used {
+			if err = a.readReport(ctx, tx, buckets, owner, f); err != nil {
+				return nil, err
+			}
 		}
-		result = append(result, *r)
-	}
-	sort.Slice(result, func(i, j int) bool {
-		if result[i].Period == result[j].Period {
-			return result[i].Queue < result[j].Queue
+		result := make([]monthlyUsage, 0, len(buckets.rows))
+		for _, r := range buckets.rows {
+			if r.Stats != nil {
+				r.Stats.finish()
+			}
+			result = append(result, *r)
 		}
-		return result[i].Period > result[j].Period
+		sort.Slice(result, func(i, j int) bool {
+			if result[i].Period == result[j].Period {
+				return result[i].Queue < result[j].Queue
+			}
+			return result[i].Period > result[j].Period
+		})
+		return result, nil
 	})
-	return result, nil
 }
 
 func (b usageBuckets) daily(ctx context.Context, tx *sql.Tx, cluster, owner string, f historyFilters) error {

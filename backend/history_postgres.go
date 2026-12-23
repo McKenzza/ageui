@@ -15,7 +15,7 @@ import (
 func (a *historyArchive) backfillPostgres(ctx context.Context, file *os.File, cp archiveCheckpoint) error {
 	var after int64 = -1
 	for {
-		rows, err := a.db.QueryContext(ctx, `SELECT position,record_length,owner_name,job_id,submitted,ended
+		rows, err := a.workerDB().QueryContext(ctx, `SELECT position,record_length,owner_name,job_id,submitted,ended
     FROM ageui_history_execution WHERE cluster=$1 AND position>$2 AND raw_record IS NULL
     ORDER BY position LIMIT 4096`, a.cluster, after)
 		if err != nil {
@@ -78,7 +78,7 @@ func (a *historyArchive) backfillPostgres(ctx context.Context, file *os.File, cp
 	if err != nil || !os.SameFile(original, current) || current.Size() < cp.offset || boundary != cp.boundary {
 		return errors.New("accounting changed during PostgreSQL migration")
 	}
-	result, err := workerExec(ctx, a.db, `UPDATE ageui_history_checkpoint SET archive_id=$1
+	result, err := workerExec(ctx, a.workerDB(), `UPDATE ageui_history_checkpoint SET archive_id=$1
    WHERE cluster=$2 AND archive_id=$3 AND committed=$4`, postgresArchiveID, a.cluster, cp.legacyID, cp.offset)
 	if err != nil {
 		return err
@@ -90,7 +90,7 @@ func (a *historyArchive) backfillPostgres(ctx context.Context, file *os.File, cp
 }
 
 func (a *historyArchive) storeBackfill(ctx context.Context, batch []archivedExecution) error {
-	tx, err := workerTx(ctx, a.db)
+	tx, err := workerTx(ctx, a.workerDB())
 	if err != nil {
 		return err
 	}

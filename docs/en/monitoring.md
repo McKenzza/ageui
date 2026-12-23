@@ -24,6 +24,10 @@ scrape_configs:
       - targets: ["web-1:9092", "web-2:9092"]
 ```
 
+### PostgreSQL history pools
+
+Compare `ageui_db_connections_in_use`, `ageui_db_connections_max` and `ageui_db_connection_wait_seconds_total` by `pool` for `history`, `history_stats`, `history_reports`, `history_workers` and optionally `history_replica`. When a standby is configured, `ageui_history_report_fallbacks_total` counts reports redirected to the primary.
+
 ### History cache
 
 `ageui_history_cache_requests_total` labels lookups by data type (`kind`) and outcome (`result`). Outcomes are `hit` for a ready response, `miss` for a new calculation, `shared` for joining a running calculation and `bypass` when all slots are in flight. Per backend, `ageui_history_cache_bytes` measures retained response buffers and `ageui_history_cache_entries` counts retained results. `ageui_history_cache_evictions_total` counts evictions and expired entries removed.

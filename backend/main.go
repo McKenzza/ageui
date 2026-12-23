@@ -191,7 +191,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			if !historyImport && (search || jobHistory || jobHistoryDetails || historyReport) {
 				var release func()
-				r, release = l.historyRequest(w, r, owner, historyReport)
+				r, release = l.historyRequest(w, r, owner, historyReport, a.historyArchive != nil && a.historyArchive.postgres)
 				if release == nil {
 					return
 				}

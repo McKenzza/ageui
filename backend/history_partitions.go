@@ -66,7 +66,7 @@ func (a *historyArchive) ensureMonths(ctx context.Context, records []archivedExe
 }
 
 func (a *historyArchive) createMonth(ctx context.Context, start time.Time) error {
-	tx, err := workerTx(ctx, a.db)
+	tx, err := workerTx(ctx, a.workerDB())
 	if err != nil {
 		return err
 	}

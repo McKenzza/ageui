@@ -22,7 +22,7 @@ func (a *historyArchive) summary(ctx context.Context, where string, args []any, 
 		if !f.countOnly {
 			dest = append(dest, &s.Failed)
 		}
-		err := a.db.QueryRowContext(work, query, args...).Scan(dest...)
+		err := a.statsDB().QueryRowContext(work, query, args...).Scan(dest...)
 		return s, err
 	})
 }

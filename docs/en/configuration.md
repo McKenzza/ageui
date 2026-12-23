@@ -19,7 +19,12 @@ LDAP is the default. Choose `AGEUI_AUTH_MODE=oidc` or `both` for SSO. [Keycloak 
 | `AGEUI_API_PER_USER` | `--api-per-user` | No | `300` | API requests per user per minute. |
 | `AGEUI_HISTORY_PER_USER` | `--history-per-user` | No | `60` | History requests per user per minute including counts and details. |
 | `AGEUI_REPORTS_PER_USER` | `--reports-per-user` | No | `10` | Reports per user per minute. |
-| `AGEUI_HISTORY_MAX_CONCURRENT` | `--history-max-concurrent` | No | `4` | Concurrent history reads including reports. |
+| `AGEUI_HISTORY_MAX_CONCURRENT` | `--history-max-concurrent` | No | `4` | Interactive PostgreSQL history requests. Shared history and report limit on SQLite. |
+| `AGEUI_HISTORY_STATS_MAX_CONCURRENT` | `--history-stats-max-concurrent` | No | `3` | Concurrent PostgreSQL history statistics requests. |
+| `AGEUI_HISTORY_STATS_TIMEOUT` | `--history-stats-timeout` | No | `15s` | PostgreSQL history statistics timeout. |
+| `AGEUI_REPORT_MAX_CONCURRENT` | `--report-max-concurrent` | No | `2` | Concurrent PostgreSQL reports. |
+| `AGEUI_DB_REPORT_DSN` | `--db-report-dsn` | No | — | Physical PostgreSQL standby DSN for reports. |
+| `AGEUI_DB_REPORT_DSN_FILE` | `--db-report-dsn-file` | No | — | File containing the standby DSN. |
 | `AGEUI_GRID_MAX_CONCURRENT` | `--grid-max-concurrent` | No | `10` | Concurrent Grid Engine commands. |
 | `AGEUI_HISTORY_TIMEOUT` | `--history-timeout` | No | `15s` | History read timeout. |
 | `AGEUI_REPORT_TIMEOUT` | `--report-timeout` | No | `15s` | Report timeout. |
@@ -87,6 +92,28 @@ WHERE isleaf ORDER BY 1;
 ```
 
 4. Start the updated backends and verify history, job details and reports. The legacy tables no longer receive writes. If upgrading a GZIP index, keep the original `accounting` file available for the raw record backfill.
+
+#### PostgreSQL history connection pools
+
+Each backend can open up to 11 primary connections for history by default. Budget separately for other AgeUI subsystems and backend instances.
+
+| Pool | Limit | Purpose |
+| --- | ---: | --- |
+| `history` | 4 | Cursor pages, search and job cards |
+| `history_stats` | 3 | Counts, charts, filter options and pages with totals |
+| `history_reports` | 2 | Data version checks and primary reports |
+| `history_workers` | 2 | Imports, rollups and active job snapshots |
+| `history_replica` | 2 | Optional standby only, sized by `--report-max-concurrent` |
+
+Each of the three API request classes has a separate concurrency limit. Excess requests return HTTP 429 with `Retry-After`. Per-user minute quotas still apply.
+
+Optionally configure one standby DSN pointing to a physical replica of the same database with the same schema and read access to history tables. A command-line option overrides both environment variables. To use a DSN file, set the following variable.
+
+```sh
+export AGEUI_DB_REPORT_DSN_FILE=/run/secrets/ageui-report-dsn
+```
+
+On a cache miss the backend checks recovery status, WAL replay position and the import checkpoint. The probe uses up to one second of the report timeout. On lag, unavailability or a standby read error, the backend retries on the primary within the remaining time. Imports and cache version checks always use the primary.
 
 #### History cache
 
@@ -232,7 +259,7 @@ The backend writes security events to its JSON log. Use `AGEUI_LOG_LEVEL=INFO` o
 | `ldap_login` | Sign-in result. For `rate_limited`, `scope` identifies `ip`, `account`, `account_pending`, `ldap_concurrency` or `capacity`. |
 | `session_logout` | Sign-out. The `active` flag indicates whether the session was valid. |
 | `csrf_rejected` | Missing or mismatched Origin header. |
-| `api_rate_limited` | Limit scope of `ip`, `user`, `history`, `reports` or `history_concurrency`. The `retry_after` field is in seconds. |
+| `api_rate_limited` | Limit scope of `ip`, `user`, `history`, `reports`, `history_concurrency`, `history_stats_concurrency` or `report_concurrency`. The `retry_after` field is in seconds. |
 | `history_timeout` | History or report deadline exceeded. |
 | `job_access` | Details, history or link creation unavailable for the requested `job_id`. A `not_visible` result alone does not establish that another user owns the job. |
 | `grid_engine_job_action` | Job action and result. |

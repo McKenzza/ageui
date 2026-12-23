@@ -38,7 +38,7 @@ func (a *historyArchive) rollupJobs(ctx context.Context, owner string, end int64
 	if !a.postgres || !f.canRollup() {
 		return s, nil, false, nil
 	}
-	tx, err := a.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
+	tx, err := a.statsDB().BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
 	if err != nil {
 		return s, nil, false, err
 	}

@@ -21,7 +21,7 @@ func (a *application) serveHistoryOptions(w http.ResponseWriter, r *http.Request
 			err = errHistoryCursor
 		} else {
 			var snapshot archiveSnapshot
-			snapshot, err = ar.snapshot(ctx, cursor)
+			snapshot, err = ar.snapshotOn(ctx, ar.statsDB(), cursor)
 			if err == nil {
 				scope := owner
 				if f.cluster {
@@ -89,7 +89,7 @@ func (a *historyArchive) filterOptions(ctx context.Context, owner string, f hist
 		where, args = historyCondition(where, args, " AND owner_name=%s", owner)
 	}
 	where, args = applyHistoryFilters(where, args, historyFilters{from: f.from, until: f.until})
-	rows, err := a.db.QueryContext(ctx, "SELECT DISTINCT owner_name,queue_search,node_search"+where, args...)
+	rows, err := a.statsDB().QueryContext(ctx, "SELECT DISTINCT owner_name,queue_search,node_search"+where, args...)
 	if err != nil {
 		return err
 	}

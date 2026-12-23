@@ -17,8 +17,9 @@ import (
 )
 
 type backendMetrics struct {
-	email   *emailMetrics
-	notices *noticeMetrics
+	reportFallback prometheus.Counter
+	email          *emailMetrics
+	notices        *noticeMetrics
 	clusterMetrics
 	*monitoring.Metrics
 	dbReady                                        atomic.Bool
@@ -145,6 +146,15 @@ func (a *application) initMonitoring(cfg backendConfig) *backendMetrics {
 	}
 	if ar := a.historyArchive; ar != nil {
 		m.pools["history"] = ar.db
+		for name, db := range map[string]*sql.DB{"history_workers": ar.pools.workers, "history_stats": ar.pools.stats, "history_reports": ar.pools.reports, "history_replica": ar.pools.replica} {
+			if db != nil {
+				m.pools[name] = db
+			}
+		}
+		if ar.pools.replica != nil {
+			m.reportFallback = counter("history_report_fallbacks_total", "Report reads redirected from the standby to the primary.")
+		}
+
 		ar.monitor = m
 		ar.cache.requests = f.NewCounterVec(prometheus.CounterOpts{Name: "ageui_history_cache_requests_total", Help: "History cache lookups by data type and outcome."}, []string{"kind", "result"})
 		ar.cache.evictions = counter("history_cache_evictions_total", "Expired or evicted history cache entries.")
@@ -170,6 +180,7 @@ func (a *application) initMonitoring(cfg backendConfig) *backendMetrics {
 	m.timeouts = f.NewCounterVec(prometheus.CounterOpts{Name: "ageui_db_timeouts_total", Help: "Storage operations that timed out."}, []string{"operation"})
 	for pool, db := range m.pools {
 		labels := prometheus.Labels{"pool": pool}
+		f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_db_connections_max", Help: "Configured connection limit per pool (zero is unlimited).", ConstLabels: labels}, func() float64 { return float64(db.Stats().MaxOpenConnections) })
 		f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_db_connections_open", Help: "Open database connections.", ConstLabels: labels}, func() float64 { return float64(db.Stats().OpenConnections) })
 		f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_db_connections_in_use", Help: "Busy database connections.", ConstLabels: labels}, func() float64 { return float64(db.Stats().InUse) })
 		f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_db_connections_idle", Help: "Idle database connections.", ConstLabels: labels}, func() float64 { return float64(db.Stats().Idle) })

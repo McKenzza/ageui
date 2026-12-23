@@ -60,7 +60,7 @@ func (points historyTimeline) add(f historyFilters, ended, count, failed int64) 
 func (a *historyArchive) timeline(ctx context.Context, f historyFilters, where string, args []any) (historyTimeline, error) {
 	// Both databases support integer division. Quarter-hour buckets preserve
 	// modern timezone offsets without relying on the database server's zone.
-	rows, err := a.db.QueryContext(ctx, "SELECT ended/900, COUNT(*), COUNT(*) FILTER (WHERE failed)"+where+" GROUP BY 1", args...)
+	rows, err := a.statsDB().QueryContext(ctx, "SELECT ended/900, COUNT(*), COUNT(*) FILTER (WHERE failed)"+where+" GROUP BY 1", args...)
 	if err != nil {
 		return nil, err
 	}

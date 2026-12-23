@@ -26,6 +26,7 @@ const postgresArchiveID = "postgres-v1"
 const archiveBatchBytes = 4 << 20
 
 type historyArchive struct {
+	pools             historyPools
 	cache             historyCache
 	needsClusterIndex bool // Only the archive worker builds the optional index.
 	monitor           *backendMetrics
@@ -232,7 +233,7 @@ func (a *historyArchive) archiveID() (string, error) {
 func (a *historyArchive) loadCheckpoint(ctx context.Context, source, id string) (archiveCheckpoint, error) {
 	var cp archiveCheckpoint
 	var recordedPath, recordedID string
-	err := a.db.QueryRowContext(ctx, `SELECT source_path,archive_id,committed,target,boundary,ready,updated
+	err := a.workerDB().QueryRowContext(ctx, `SELECT source_path,archive_id,committed,target,boundary,ready,updated
 	  FROM ageui_history_checkpoint WHERE cluster=$1`, a.cluster).
 		Scan(&recordedPath, &recordedID, &cp.offset, &cp.target, &cp.boundary, &cp.ready, &cp.updated)
 	if err == nil && a.postgres && recordedPath == source && id == postgresArchiveID {
@@ -248,7 +249,7 @@ func (a *historyArchive) loadCheckpoint(ctx context.Context, source, id string) 
 }
 
 func (a *historyArchive) initCheckpoint(ctx context.Context, source, id string, size int64) (archiveCheckpoint, error) {
-	_, err := workerExec(ctx, a.db, `INSERT INTO ageui_history_checkpoint
+	_, err := workerExec(ctx, a.workerDB(), `INSERT INTO ageui_history_checkpoint
 	  (cluster,source_path,archive_id,committed,target,boundary,ready,updated)
 	  VALUES ($1,$2,$3,0,$4,'',FALSE,0) ON CONFLICT(cluster) DO NOTHING`, a.cluster, source, id, size)
 	if err != nil {
@@ -462,7 +463,7 @@ func (a *historyArchive) saveBatch(ctx context.Context, cp archiveCheckpoint, ne
 			return err
 		}
 	}
-	tx, err := workerTx(ctx, a.db)
+	tx, err := workerTx(ctx, a.workerDB())
 	if err != nil {
 		return err
 	}
@@ -592,16 +593,16 @@ func (a *historyArchive) importAccounting(ctx context.Context, source string) (r
 	}
 	// Existing archives can be large. Keep index creation off the startup path.
 	if a.needsClusterIndex {
-		if _, err := a.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS ageui_history_cluster_ended
+		if _, err := a.workerDB().ExecContext(ctx, `CREATE INDEX IF NOT EXISTS ageui_history_cluster_ended
           ON ageui_history_job(cluster,ended DESC,job_id DESC,submitted DESC,owner_name DESC)`); err != nil {
 			return err
 		}
-		if _, err := a.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS ageui_history_cluster_id
+		if _, err := a.workerDB().ExecContext(ctx, `CREATE INDEX IF NOT EXISTS ageui_history_cluster_id
           ON ageui_history_job(cluster,job_id DESC,submitted DESC,owner_name DESC)`); err != nil {
 			return err
 		}
 		if a.postgres {
-			if _, err := a.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS ageui_history_cluster_failed_id
+			if _, err := a.workerDB().ExecContext(ctx, `CREATE INDEX IF NOT EXISTS ageui_history_cluster_failed_id
           ON ageui_history_job(cluster,job_id DESC,submitted DESC,owner_name DESC) WHERE failed`); err != nil {
 				return err
 			}

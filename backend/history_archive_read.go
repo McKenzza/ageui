@@ -40,9 +40,13 @@ type archiveSnapshot struct {
 }
 
 func (a *historyArchive) snapshot(ctx context.Context, cursor string) (archiveSnapshot, error) {
+	return a.snapshotOn(ctx, a.db, cursor)
+}
+
+func (a *historyArchive) snapshotOn(ctx context.Context, db *sql.DB, cursor string) (archiveSnapshot, error) {
 	var current int64
 	var ready bool
-	err := a.db.QueryRowContext(ctx, `SELECT committed,ready FROM ageui_history_checkpoint WHERE cluster=$1`,
+	err := db.QueryRowContext(ctx, `SELECT committed,ready FROM ageui_history_checkpoint WHERE cluster=$1`,
 		a.cluster).Scan(&current, &ready)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && !ready) {
 		return archiveSnapshot{}, errHistoryCursor
@@ -181,7 +185,11 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 	if a.monitor != nil {
 		defer a.monitor.observeDB("history_page", time.Now(), &opErr)
 	}
-	snapshot, err := a.snapshot(ctx, cursor)
+	db := a.db
+	if filters.timelineZone != nil || !cursorPagination {
+		db = a.statsDB()
+	}
+	snapshot, err := a.snapshotOn(ctx, db, cursor)
 	if err != nil {
 		return historyPage{}, err
 	}
@@ -273,7 +281,7 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 		query += fmt.Sprintf(" OFFSET $%d", len(args)+1)
 		args = append(args, offset)
 	}
-	rows, err := a.db.QueryContext(ctx, query, args...)
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return historyPage{}, err
 	}
@@ -513,29 +521,31 @@ func (a *historyArchive) report(ctx context.Context, owner string, from, until i
 	if a.monitor != nil {
 		defer a.monitor.observeDB("history_report", time.Now(), &opErr)
 	}
-	rows, err := a.db.QueryContext(ctx, `SELECT queue_name,SUM(executions),SUM(runtime_seconds),SUM(cpu_seconds)
+	return runHistoryReport(ctx, a, func(tx *sql.Tx) ([]historyReportRow, error) {
+		rows, err := tx.QueryContext(ctx, `SELECT queue_name,SUM(executions),SUM(runtime_seconds),SUM(cpu_seconds)
 	  FROM ageui_history_daily WHERE cluster=$1 AND owner_name=$2 AND day_start>=$3 AND day_start<$4
 	  GROUP BY queue_name ORDER BY queue_name`, a.cluster, owner, from, until)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	result := []historyReportRow{}
-	for rows.Next() {
-		var row historyReportRow
-		if err := rows.Scan(&row.Queue, &row.Executions, &row.RuntimeSeconds, &row.CPUSeconds); err != nil {
+		if err != nil {
 			return nil, err
 		}
-		result = append(result, row)
-	}
-	return result, rows.Err()
+		defer rows.Close()
+		result := []historyReportRow{}
+		for rows.Next() {
+			var row historyReportRow
+			if err := rows.Scan(&row.Queue, &row.Executions, &row.RuntimeSeconds, &row.CPUSeconds); err != nil {
+				return nil, err
+			}
+			result = append(result, row)
+		}
+		return result, rows.Err()
+	})
 }
 
 func (a *historyArchive) saveActive(ctx context.Context, jobs map[string][]job, observed time.Time) (opErr error) {
 	if a.monitor != nil {
 		defer a.monitor.observeDB("history_active", time.Now(), &opErr)
 	}
-	tx, err := workerTx(ctx, a.db)
+	tx, err := workerTx(ctx, a.workerDB())
 	if err != nil {
 		return err
 	}
