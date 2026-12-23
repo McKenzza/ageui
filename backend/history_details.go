@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"math"
@@ -188,12 +189,13 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 	}
 	includeRecords := r.URL.Query().Get("records") == "1"
 	var details historyDetails
+	var encoded json.RawMessage
 	var err error
 	if a.historyArchive.useIndex(cursor) {
 		if a.historyArchive == nil {
 			err = errHistoryCursor
 		} else {
-			details, err = a.historyArchive.details(r.Context(), owner, historyJobKey{id, submitted}, cursor, includeRecords)
+			encoded, err = a.historyArchive.cachedDetails(r.Context(), owner, historyJobKey{id, submitted}, cursor, includeRecords)
 		}
 	} else {
 		err = a.accounting.readSnapshot(r.Context(), a.accountingFile, a.accountingBytes, cursor, func(file io.ReaderAt) error {
@@ -252,10 +254,10 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 	switch {
 	case errors.Is(err, errHistoryCursor):
 		writeError(w, http.StatusConflict, "history_changed", "История изменилась. Откройте первую страницу.")
-	case err != nil:
+	case err != nil && !errors.Is(err, errMissingHistoryJob):
 		logHistoryFailure(r.Context(), "details", err)
 		writeError(w, http.StatusServiceUnavailable, "history_unavailable", "История заданий временно недоступна.")
-	case details.Fields == nil:
+	case encoded == nil && details.Fields == nil:
 		a.jobNotVisible(r, id, "history")
 		writeError(w, http.StatusNotFound, "job_not_found", "Задание не найдено.")
 	default:
@@ -265,7 +267,10 @@ func (a *application) serveJobHistoryDetails(w http.ResponseWriter, r *http.Requ
 		if a.shares != nil {
 			w.Header().Set("X-AgeUI-Job-Sharing", "true")
 		}
-		if includeRecords {
+		if encoded != nil {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			_, _ = w.Write(encoded)
+		} else if includeRecords {
 			writeJSON(w, http.StatusOK, details)
 		} else {
 			writeJSON(w, http.StatusOK, details.Fields)
@@ -290,10 +295,32 @@ func (details *historyDetails) appendExecution(line string, job historyJob) {
 	})
 }
 
-func (a *historyArchive) details(ctx context.Context, owner string, key historyJobKey, cursor string, includeRecords bool) (historyDetails, error) {
+var errMissingHistoryJob = errors.New("missing history job")
+
+func (a *historyArchive) cachedDetails(ctx context.Context, owner string, key historyJobKey, cursor string, includeRecords bool) (json.RawMessage, error) {
+	snapshot, err := a.snapshot(ctx, cursor)
+	if err != nil {
+		return nil, err
+	}
+	return a.cache.get(ctx, cacheKey("details", owner, key, snapshot.end, includeRecords), 15*time.Minute, func(work context.Context) (any, error) {
+		d, err := a.snapshotDetails(work, owner, key, snapshot, includeRecords)
+		if err != nil {
+			return nil, err
+		}
+		if d.Fields == nil {
+			return nil, errMissingHistoryJob
+		}
+		if !includeRecords {
+			return d.Fields, nil
+		}
+		return d, nil
+	})
+}
+
+func (a *historyArchive) snapshotDetails(ctx context.Context, owner string, key historyJobKey, snapshot archiveSnapshot, includeRecords bool) (historyDetails, error) {
 	var details historyDetails
 	numbers := make(map[int64]int)
-	err := a.visitRecords(ctx, owner, key, cursor, includeRecords, func(line string, job historyJob) {
+	err := a.visitSnapshot(ctx, owner, key, snapshot, includeRecords, func(line string, job historyJob) {
 		if details.Fields == nil {
 			details.Fields = historyDetailFields(line, owner, job)
 		}

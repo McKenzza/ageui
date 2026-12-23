@@ -156,6 +156,10 @@ func (a *historyArchive) refreshRollups(ctx context.Context) (bool, error) {
 			return false, err
 		}
 	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO ageui_history_month_revision AS m(cluster,month_start,revision)
+ VALUES($1,$2,1) ON CONFLICT(cluster,month_start) DO UPDATE SET revision=m.revision+1`, a.cluster, month.Unix()); err != nil {
+		return false, err
+	}
 	return true, a.publishRollups(ctx, tx, from, until, committed)
 }
 

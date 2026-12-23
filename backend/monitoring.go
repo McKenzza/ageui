@@ -146,6 +146,18 @@ func (a *application) initMonitoring(cfg backendConfig) *backendMetrics {
 	if ar := a.historyArchive; ar != nil {
 		m.pools["history"] = ar.db
 		ar.monitor = m
+		ar.cache.requests = f.NewCounterVec(prometheus.CounterOpts{Name: "ageui_history_cache_requests_total", Help: "History cache lookups by data type and outcome."}, []string{"kind", "result"})
+		ar.cache.evictions = counter("history_cache_evictions_total", "Expired or evicted history cache entries.")
+		f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_history_cache_bytes", Help: "Retained history response buffer bytes."}, func() float64 {
+			ar.cache.mu.Lock()
+			defer ar.cache.mu.Unlock()
+			return float64(ar.cache.bytes)
+		})
+		f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_history_cache_entries", Help: "Retained history responses excluding in-flight queries."}, func() float64 {
+			ar.cache.mu.Lock()
+			defer ar.cache.mu.Unlock()
+			return float64(ar.cache.lru.Len())
+		})
 		if cfg.metrics.driver != "postgres" {
 			m.files["history"] = filepath.Join(ar.dir, "history.sqlite")
 		}

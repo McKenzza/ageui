@@ -88,6 +88,22 @@ WHERE isleaf ORDER BY 1;
 
 4. Start the updated backends and verify history, job details and reports. The legacy tables no longer receive writes. If upgrading a GZIP index, keep the original `accounting` file available for the raw record backfill.
 
+#### History cache
+
+Each backend retains up to 512 results in memory, with a combined response buffer limit of 32 MiB per process. Errors and responses larger than 2 MiB are not stored. The least recently used results are evicted first. The limit excludes memory used by active requests. No Redis installation is required.
+
+| Data | Lifetime |
+| --- | --- |
+| History counts | 1 minute |
+| History charts and filter options | 5 minutes |
+| Completed job cards | 15 minutes |
+| Report results | 10 minutes |
+| Basic monthly PostgreSQL reports covering complete past months with published rollups | 24 hours |
+
+The cache covers indexed history. Each backend checks the database snapshot before reuse. Personal cache keys include the owner. Concurrent requests for identical data on the same backend share one calculation. Cancelling the last waiter stops that calculation.
+
+Closed months use the report time zone and the revisions of all overlapping UTC months. A new execution or retry marks affected hours for recalculation. While they are pending the backend bypasses long-lived entries for the affected range. Detailed analytics and job, node or outcome filters use the ordinary report lifetime. Restarting clears the local cache.
+
 #### PostgreSQL history rollups
 
 After initial import the active backend builds rollups by owner, queue and node. For existing databases it reads the stored executions from PostgreSQL once. No new import of `accounting` is required. The initial build increases disk and network load on large installations. The worker creates BRIN indexes on completion time to find changed intervals. Index creation can delay history writes.

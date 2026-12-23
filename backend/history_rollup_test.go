@@ -96,7 +96,7 @@ func TestHistoryRollups(t *testing.T) {
 			{historyFilters{result: "error"}, 0, 0}, {historyFilters{result: "success", queues: []string{"q"}, nodes: []string{"n1"}}, 1, 0},
 		} {
 			s, _, ok, err := a.rollupJobs(ctx, "alice", end, tc.filter)
-			if !ok || err != nil || s.total != tc.total || s.failed != tc.failed {
+			if !ok || err != nil || s.Total != tc.total || s.Failed != tc.failed {
 				t.Fatalf("summary %+v: %+v %v %v", tc, s, ok, err)
 			}
 		}
@@ -181,7 +181,8 @@ func BenchmarkHistoryPostgresRollups(b *testing.B) {
 		b.Fatal(err)
 	}
 	f := historyFilters{from: start, until: start + 31*86400}
-	for _, mode := range []string{"direct", "rollup"} {
+	for _, mode := range []string{"direct", "rollup", "cached"} {
+		a.cache.clearForBenchmark()
 		if mode == "rollup" {
 			more, err := a.refreshRollups(ctx)
 			if !more || err != nil {
@@ -190,6 +191,12 @@ func BenchmarkHistoryPostgresRollups(b *testing.B) {
 		}
 		b.Run(mode+"/report", func(b *testing.B) {
 			for b.Loop() {
+				if mode == "cached" {
+					if _, err := a.cachedReport(ctx, "alice", "month", f, false, time.UTC); err != nil {
+						b.Fatal(err)
+					}
+					continue
+				}
 				rows, err := a.periodReport(ctx, "alice", f, "month", nil, time.UTC)
 				if err != nil || len(rows) != 1 || rows[0].Jobs != count || rows[0].Executions != count || (rows[0].Usage != nil) != (mode == "rollup") {
 					b.Fatalf("report: %+v %v", rows, err)
@@ -200,6 +207,9 @@ func BenchmarkHistoryPostgresRollups(b *testing.B) {
 			tf := f
 			tf.timelineZone = time.UTC
 			for b.Loop() {
+				if mode != "cached" {
+					a.cache.clearForBenchmark()
+				}
 				page, err := a.page(ctx, "alice", "", 20, tf, 0, false)
 				if err != nil || page.Timeline["2024-01-01"].Successful != 2223 {
 					b.Fatalf("timeline: %+v %v", page.Timeline, err)

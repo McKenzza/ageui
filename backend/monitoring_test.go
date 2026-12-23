@@ -91,6 +91,12 @@ func TestClusterMonitoring(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	for range 2 {
+		if _, err := ar.page(ctx, "private-user", "", 20, historyFilters{summaryOnly: true}, 0, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	requireMetrics(t, m, `ageui_history_cache_requests_total{cluster="test",kind="summary",result="hit"} 1`, `ageui_history_cache_requests_total{cluster="test",kind="summary",result="miss"} 1`, `ageui_history_cache_entries{cluster="test"} 1`)
 	app.sampleCluster(ctx)
 	requireMetrics(t, m, `ageui_grid_engine_jobs{cluster="test",state="running"} 1`, `ageui_grid_engine_slots_used{cluster="test"} 7`, `ageui_grid_engine_snapshot_stale{cluster="test",source="nodes"} 1`, `ageui_grid_engine_command_timeouts_total{cluster="test",command="qstat"} 1`, `ageui_history_import_records_total{cluster="test"} 1`, `ageui_history_import_skipped_total{cluster="test"} 1`, `ageui_history_import_errors_total{cluster="test"} 1`, `ageui_accounting_lag_bytes{cluster="test"} 4`)
 }

@@ -17,3 +17,9 @@ CREATE TABLE IF NOT EXISTS ageui_history_rollup (
 );
 CREATE INDEX IF NOT EXISTS ageui_history_rollup_owner
     ON ageui_history_rollup(cluster,owner_name,grain,started);
+
+-- Published together with rollups. A retry can invalidate several months.
+CREATE TABLE IF NOT EXISTS ageui_history_month_revision (
+    cluster text NOT NULL, month_start bigint NOT NULL, revision bigint NOT NULL,
+    PRIMARY KEY (cluster,month_start)
+);

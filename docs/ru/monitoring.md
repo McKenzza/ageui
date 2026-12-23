@@ -24,6 +24,18 @@ scrape_configs:
       - targets: ["web-1:9092", "web-2:9092"]
 ```
 
+### Кэш истории
+
+Метрика `ageui_history_cache_requests_total` содержит тип данных `kind` и исход запроса `result`. Значение `hit` означает готовый ответ, `miss` — новый расчёт, `shared` — ожидание общего расчёта, `bypass` — обход при заполнении всех мест активными запросами. Метрики `ageui_history_cache_bytes` и `ageui_history_cache_entries` показывают объём буферов и число сохранённых результатов на бэкенде. Счётчик `ageui_history_cache_evictions_total` учитывает вытеснения и удалённые просроченные записи.
+
+Доля попаданий по типу данных за пять минут
+
+```promql
+sum by (cluster, kind) (rate(ageui_history_cache_requests_total{result="hit"}[5m]))
+/
+sum by (cluster, kind) (rate(ageui_history_cache_requests_total[5m]))
+```
+
 ## Grafana
 
 Добавьте источник данных Prometheus, доступный серверу Grafana. Для локального запуска на одной машине подойдёт `http://127.0.0.1:9090`. Укажите интервал сбора 15 секунд или фактический интервал Prometheus.

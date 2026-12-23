@@ -26,7 +26,7 @@ const postgresArchiveID = "postgres-v1"
 const archiveBatchBytes = 4 << 20
 
 type historyArchive struct {
-	summaries         historySummaries
+	cache             historyCache
 	needsClusterIndex bool // Only the archive worker builds the optional index.
 	monitor           *backendMetrics
 	db                *sql.DB

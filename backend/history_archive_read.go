@@ -211,15 +211,14 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 	result := historyPage{Jobs: []historyJob{}, BlockBytes: defaultHistoryBytes,
 		SnapshotCursor: archiveCursor(end, 0), PageCursor: archiveCursor(end, offset), CursorPagination: cursorPagination}
 	if filters.timelineZone != nil {
-		_, points, ok, err := a.rollupJobs(ctx, owner, end, filters)
-		if err != nil {
-			return historyPage{}, err
-		}
-		if ok {
-			result.Timeline = points
-			return result, nil
-		}
-		result.Timeline, err = a.timeline(ctx, filters, where, args)
+		key := cacheKey("timeline", where, args, filters.timelineZone.String())
+		result.Timeline, err = cachedHistory(ctx, &a.cache, key, 5*time.Minute, func(work context.Context) (historyTimeline, error) {
+			_, points, ok, err := a.rollupJobs(work, owner, end, filters)
+			if ok || err != nil {
+				return points, err
+			}
+			return a.timeline(work, filters, where, args)
+		})
 		return result, err
 	}
 	if !cursorPagination {
@@ -227,7 +226,7 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 		if err != nil {
 			return historyPage{}, err
 		}
-		count, failed := summary.total, summary.failed
+		count, failed := summary.Total, summary.Failed
 		if filters.countOnly || filters.summaryOnly {
 			result.TotalJobs = &count
 			if filters.countOnly {
@@ -392,6 +391,10 @@ func (a *historyArchive) visitRecords(ctx context.Context, owner string, key his
 	if err != nil {
 		return err
 	}
+	return a.visitSnapshot(ctx, owner, key, snapshot, all, visit)
+}
+
+func (a *historyArchive) visitSnapshot(ctx context.Context, owner string, key historyJobKey, snapshot archiveSnapshot, all bool, visit func(string, historyJob)) error {
 	limit := 1
 	if all {
 		limit = archiveRecordBatchSize
@@ -617,35 +620,26 @@ func (a *application) serveHistoryReport(w http.ResponseWriter, r *http.Request,
 		writeError(w, http.StatusServiceUnavailable, "history_archive_importing", "Первичный импорт истории ещё не завершён.")
 		return
 	}
-	var rows any
-	var err error
+	var filters historyFilters
+	var parseErr error
 	if query.Has("analytics") && (query.Get("analytics") != "1" || query.Get("group") == "") {
 		writeError(w, http.StatusBadRequest, "invalid_history_filters", "Некорректные фильтры отчёта.")
 		return
 	}
 	switch query.Get("group") {
 	case "":
-		rows, err = a.historyArchive.report(r.Context(), owner, from.Unix(), until.Unix())
 	case "month", "week", "day":
-		filters, parseErr := parseHistoryFilters(query)
+		filters, parseErr = parseHistoryFilters(query)
 		if parseErr != nil || query.Has("ended_from") || query.Has("ended_before") {
 			writeError(w, http.StatusBadRequest, "invalid_history_filters", "Некорректные фильтры отчёта.")
 			return
-		}
-		filters.from, filters.until = from.Unix(), until.Unix()
-		var analysis *reportAnalysis
-		if query.Has("analytics") {
-			analysis = &reportAnalysis{first: make(map[attemptKey]firstAttempt)}
-		}
-		rows, err = a.historyArchive.periodReport(r.Context(), owner, filters, query.Get("group"), analysis, loc)
-		if analysis != nil && err == nil {
-			analysis.Totals.finish()
-			rows = map[string]any{"rows": rows, "totals": analysis.Totals}
 		}
 	default:
 		writeError(w, http.StatusBadRequest, "invalid_history_group", "Некорректная группировка отчёта.")
 		return
 	}
+	filters.from, filters.until = from.Unix(), until.Unix()
+	rows, err := a.historyArchive.cachedReport(r.Context(), owner, query.Get("group"), filters, query.Has("analytics"), loc)
 	if historyTimedOut(w, r) {
 		return
 	}
@@ -658,5 +652,6 @@ func (a *application) serveHistoryReport(w http.ResponseWriter, r *http.Request,
 		writeError(w, http.StatusServiceUnavailable, "history_unavailable", "Отчёт по заданиям временно недоступен.")
 		return
 	}
-	writeJSON(w, http.StatusOK, rows)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_, _ = w.Write(rows)
 }

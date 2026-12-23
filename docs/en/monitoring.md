@@ -24,6 +24,18 @@ scrape_configs:
       - targets: ["web-1:9092", "web-2:9092"]
 ```
 
+### History cache
+
+`ageui_history_cache_requests_total` labels lookups by data type (`kind`) and outcome (`result`). Outcomes are `hit` for a ready response, `miss` for a new calculation, `shared` for joining a running calculation and `bypass` when all slots are in flight. Per backend, `ageui_history_cache_bytes` measures retained response buffers and `ageui_history_cache_entries` counts retained results. `ageui_history_cache_evictions_total` counts evictions and expired entries removed.
+
+Five-minute hit ratio by data type
+
+```promql
+sum by (cluster, kind) (rate(ageui_history_cache_requests_total{result="hit"}[5m]))
+/
+sum by (cluster, kind) (rate(ageui_history_cache_requests_total[5m]))
+```
+
 ## Grafana
 
 Add a Prometheus data source reachable from the Grafana server. For both processes on the same host use `http://127.0.0.1:9090`. Set the scrape interval to 15 seconds or match your Prometheus configuration.

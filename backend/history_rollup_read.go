@@ -79,8 +79,8 @@ func (a *historyArchive) rollupJobs(ctx context.Context, owner string, end int64
 		if err := rows.Scan(&at, &count, &failed); err != nil {
 			return s, nil, false, err
 		}
-		s.total += count
-		s.failed += failed
+		s.Total += count
+		s.Failed += failed
 		if points != nil && count != 0 {
 			points.add(f, at, count, failed)
 		}

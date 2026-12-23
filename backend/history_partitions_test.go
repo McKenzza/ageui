@@ -172,7 +172,7 @@ func BenchmarkHistoryPostgresSummary(b *testing.B) {
 			f := historyFilters{cluster: true, sortBy: "id", summaryOnly: mode != "totals_with_rows"}
 			for b.Loop() {
 				if mode != "cached_summary" {
-					a.summaries.entries = nil
+					a.cache.clearForBenchmark()
 				}
 				page, err := a.page(ctx, "", "", 20, f, 0, false)
 				if err != nil || page.TotalPages != count/20 || (f.summaryOnly && len(page.Jobs) != 0) {
