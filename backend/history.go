@@ -491,8 +491,7 @@ func (a *application) clusterJobScope(w http.ResponseWriter, r *http.Request, ow
 		writeError(w, 400, "invalid_scope", "Неизвестная область просмотра задач.")
 		return false, false
 	}
-	if scope == "all" && !a.sessionAccess(owner).can(listAll) {
-		writeError(w, 403, "forbidden", "Общий список задач недоступен.")
+	if scope == "all" && !a.requirePermission(w, r, owner, listAll) {
 		return false, false
 	}
 	return scope == "all", true

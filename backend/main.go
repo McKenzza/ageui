@@ -35,6 +35,7 @@ const (
 
 type application struct {
 	roles            atomic.Pointer[gridRoles]
+	permissions      *permissionCache
 	tlsExpiry        time.Time
 	inboxOutage      atomic.Int64
 	adminUsers       map[string]bool
@@ -640,6 +641,9 @@ func main() {
 	}
 	if app.historyArchive != nil {
 		app.historyArchive.startStandbyRecovery(ctx, cfg.api.replicaRetry)
+	}
+	if app.permissions != nil {
+		go app.permissions.watch(ctx, permissionInterval)
 	}
 	go engine.watchRoles(ctx, &app.roles)
 	if app.shares != nil {

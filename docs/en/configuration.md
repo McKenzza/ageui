@@ -432,6 +432,46 @@ WHERE cluster_id = 'production-ge' AND username = 'ivanov' AND role = 'administr
 
 Reload the page to verify the change. The backend reads assignments from the primary on each profile request without a restart. Expired rows remain stored and are ignored. AgeUI does not copy `AGEUI_ADMIN_USERS` into the database. If both sources grant access, also remove the login from every backend configuration and restart those instances for a full revocation.
 
+### PostgreSQL permission overrides
+
+The built-in matrix above applies by default. On startup the backend creates `ageui_role_permissions` to store overrides per `AGEUI_METRICS_CLUSTER_ID`. SQLite and deployments without a database keep the built-in policy. Upgrade every API instance before changing the policy. Older versions ignore these restrictions.
+
+- `user` sets the baseline for all signed-in users, including administrators. Set it to `false` to remove the baseline grant.
+- For `operator`, `manager` and `administrator`, `true` grants an exception and `false` overrides any other applicable grant. Grid Engine supplies one role, with manager taking precedence. If the Grid Engine role is unknown, an explicit operator or manager denial blocks the operation until membership is known.
+- Deleting a row removes its override. Role assignments remain independent of permission changes. The matrix cannot change job ownership or Grid Engine privileges.
+
+| API operations | Configurable permissions |
+| --- | --- |
+| Active jobs and actions on own jobs | `jobs.read.own`, `jobs.read.all`, `jobs.manage.own`, `jobs.watch.own` |
+| Manage own links and resolve a shared token | `jobs.share.own`, `jobs.share.resolve` |
+| History, reports and server-side search | `history.read.own`, `history.read.all`, `reports.read.own`, `search.read` |
+| Resources, events, metrics and notification center | `nodes.read`, `queues.read`, `events.read`, `metrics.read`, `notifications.own` |
+
+Permissions apply to the corresponding API operations. Built-in rules control profile access, personal sessions, the administration placeholder and system notification categories. The table cannot enable reserved actions. Cluster lists require `AGEUI_JOBS_VISIBILITY=all` and both read permissions for that list. Server-side search also requires `history.read.own`. The UI loads active jobs at startup and shares data across views. Denying reads can disrupt those views. Restricting one route does not redact fields returned by other permitted routes.
+
+For example, to allow only managers and AgeUI administrators to request personal reports in cluster `production-ge`, run the following statement.
+
+```sql
+INSERT INTO ageui_role_permissions (cluster_id, role, permission, allowed)
+VALUES ('production-ge', 'user', 'reports.read.own', false),
+       ('production-ge', 'manager', 'reports.read.own', true),
+       ('production-ge', 'administrator', 'reports.read.own', true)
+ON CONFLICT (cluster_id, role, permission)
+DO UPDATE SET allowed = excluded.allowed;
+```
+
+Delete these overrides to restore the defaults for the three roles.
+
+```sql
+DELETE FROM ageui_role_permissions
+WHERE cluster_id = 'production-ge' AND permission = 'reports.read.own'
+  AND role IN ('user', 'manager', 'administrator');
+```
+
+Each API process reads up to 60 rows from the primary in one query every 2 seconds and atomically replaces its in-memory snapshot. This requires no extra persistent connection. Changes apply after the next synchronization, including in existing sessions. Reload the page to update list selectors. The backend queries individual administrator assignments on the primary when they affect a decision. It rechecks rules on the primary immediately before a job command or share creation.
+
+If a refresh fails or the snapshot is over 6 seconds old, affected requests return `503 permissions_unavailable` until a successful refresh. Denied requests return `403 forbidden`. Look for `permissions_refresh_failed` and `permissions_refresh_restored` in the logs.
+
 ## Prometheus
 
 [Grafana dashboard and alerts](monitoring.md)

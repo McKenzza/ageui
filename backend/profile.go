@@ -22,26 +22,27 @@ func profileLocation(name string) (*time.Location, error) {
 
 func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner, token string) {
 	profile := struct {
-		AgeUIRoles         []string                     `json:"ageuiRoles"`
-		AgeUIAdmin         bool                         `json:"ageuiAdmin"`
-		Role               string                       `json:"role"`
-		AllowClusterJobs   bool                         `json:"allowClusterJobs,omitempty"`
-		ProfileEmail       string                       `json:"profileEmail,omitempty"`
-		InboxNotifications *jobNotifications            `json:"inboxNotifications,omitempty"`
-		Notifications      *jobNotifications            `json:"notifications,omitempty"`
-		Email              *emailAddress                `json:"email,omitempty"`
-		Method             string                       `json:"authMethod,omitempty"`
-		Provider           string                       `json:"authProvider,omitempty"`
-		LogoutMode         string                       `json:"logoutMode,omitempty"`
-		FilterSets         *map[string]filterCollection `json:"filterSets,omitempty"`
-		Cluster            string                       `json:"cluster"`
-		Favorites          *favorites                   `json:"favorites,omitempty"`
-		User               string                       `json:"user"`
-		Zone               string                       `json:"timezone"`
-		Layout             *profileLayout               `json:"layout,omitempty"`
-		StartTab           string                       `json:"startTab"`
-		Compact            bool                         `json:"compact"`
-		Persistent         bool                         `json:"persistent"`
+		AgeUIRoles          []string                     `json:"ageuiRoles"`
+		AgeUIAdmin          bool                         `json:"ageuiAdmin"`
+		Role                string                       `json:"role"`
+		AllowClusterHistory bool                         `json:"allowClusterHistory"`
+		AllowClusterJobs    bool                         `json:"allowClusterJobs,omitempty"`
+		ProfileEmail        string                       `json:"profileEmail,omitempty"`
+		InboxNotifications  *jobNotifications            `json:"inboxNotifications,omitempty"`
+		Notifications       *jobNotifications            `json:"notifications,omitempty"`
+		Email               *emailAddress                `json:"email,omitempty"`
+		Method              string                       `json:"authMethod,omitempty"`
+		Provider            string                       `json:"authProvider,omitempty"`
+		LogoutMode          string                       `json:"logoutMode,omitempty"`
+		FilterSets          *map[string]filterCollection `json:"filterSets,omitempty"`
+		Cluster             string                       `json:"cluster"`
+		Favorites           *favorites                   `json:"favorites,omitempty"`
+		User                string                       `json:"user"`
+		Zone                string                       `json:"timezone"`
+		Layout              *profileLayout               `json:"layout,omitempty"`
+		StartTab            string                       `json:"startTab"`
+		Compact             bool                         `json:"compact"`
+		Persistent          bool                         `json:"persistent"`
 	}{
 		Role:     a.roles.Load().role(owner),
 		StartTab: "last", Cluster: a.clusterID, User: owner, Persistent: a.shares != nil,
@@ -127,7 +128,15 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 	profile.AgeUIRoles = roles
 	ac := a.gridAccess(owner, profile.Role).withAppRoles(roles)
 	profile.AgeUIAdmin = ac.roles&administratorMask != 0
-	profile.AllowClusterJobs = ac.can(jobsReadAll) && ac.can(historyReadAll)
+	if a.permissions != nil {
+		ac.rules, err = a.permissions.snapshot()
+		if err != nil {
+			writeError(w, 503, "permissions_unavailable", "Не удалось проверить права доступа.")
+			return
+		}
+	}
+	profile.AllowClusterJobs = ac.can(jobsReadAll)
+	profile.AllowClusterHistory = ac.can(historyReadAll)
 	if s := a.shares; s != nil {
 		zone, err := s.profileZone(ctx, owner, profile.Zone, r.Method == http.MethodPost)
 		profile.Zone = zone

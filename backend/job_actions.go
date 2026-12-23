@@ -138,7 +138,7 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 		writeError(w, http.StatusConflict, "job_action_conflict", "Состояние задачи изменилось. Обновите список.")
 		return
 	}
-	if !a.sessionValid(w, r, token) {
+	if !a.sessionValid(w, r, token) || !a.confirmPermission(w, r, owner, jobsManageOwn) {
 		return
 	}
 	notice := inboxItem{Category: "jobs", Severity: "info", Kind: request.Action, Job: id}

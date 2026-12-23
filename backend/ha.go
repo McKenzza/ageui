@@ -115,6 +115,10 @@ func (a *application) openStores(ctx context.Context, cfg backendConfig) error {
 			slog.Error("app_roles_init_failed", "error", err)
 			return err
 		}
+		a.permissions = &permissionCache{store: a.shares}
+		if err := a.permissions.refresh(ctx); err != nil {
+			return err
+		}
 	}
 	if a.mailer != nil && a.shares != nil {
 		if err = a.shares.initNotifications(ctx); err != nil {

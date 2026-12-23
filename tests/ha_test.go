@@ -232,6 +232,37 @@ exec "$0.orig" "$@"
 		return db.QueryRow("SELECT epoch FROM "+schema+".ageui_ha_cluster").Scan(&epoch) == nil && epoch >= 3 && leader(b) != leader(c)
 	})
 	call(b, "GET", "/api/jobs", 200)
+	// The leader and follower must both refresh permissions for an existing
+	// session, including after a leadership change.
+	waitPermission := func(want int) {
+		t.Helper()
+		wait(fmt.Sprintf("queue access HTTP %d on both replicas", want), func() bool {
+			for _, base := range []string{b, c} {
+				req, err := http.NewRequest("GET", base+"/api/queues/usage", nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				req.AddCookie(cookie)
+				resp, err := client.Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				resp.Body.Close()
+				if resp.StatusCode != want {
+					return false
+				}
+			}
+			return true
+		})
+	}
+	if _, err := db.Exec("INSERT INTO "+schema+".ageui_role_permissions(cluster_id, role, permission, allowed) VALUES ($1,'user','queues.read',false)", schema); err != nil {
+		t.Fatal(err)
+	}
+	waitPermission(http.StatusForbidden)
+	if _, err := db.Exec("DELETE FROM "+schema+".ageui_role_permissions WHERE cluster_id=$1", schema); err != nil {
+		t.Fatal(err)
+	}
+	waitPermission(http.StatusOK)
 	call(c, "POST", "/api/logout", 204)
 	call(b, "GET", "/api/jobs", 401)
 }

@@ -237,7 +237,7 @@ func (a *application) serveJobShare(w http.ResponseWriter, r *http.Request, sess
 			writeError(w, http.StatusNotFound, "job_not_found", "Задача не найдена.")
 			return
 		}
-		if !a.sessionValid(w, r, session) {
+		if !a.sessionValid(w, r, session) || !a.confirmPermission(w, r, owner, jobsShareOwn) {
 			return
 		}
 		job.Owner = owner

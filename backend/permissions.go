@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/http"
+	"time"
 )
 
 // Permission names describe operations, not roles. A list grant never
@@ -89,6 +90,8 @@ var builtinPermissions = map[permission]roleMask{
 type access struct {
 	roles        roleMask
 	clusterLists bool
+	gridUnknown  bool
+	rules        permissionMatrix
 }
 
 func gridMask(role string) roleMask {
@@ -111,26 +114,69 @@ func (a *application) gridAccess(owner, role string) access {
 	if owner == "" {
 		return access{}
 	}
-	return access{roles: userMask | gridMask(role), clusterLists: a.allowClusterJobs}
+	return access{roles: userMask | gridMask(role), clusterLists: a.allowClusterJobs, gridUnknown: role == "unknown"}
 }
 
 func (ac access) can(p permission) bool {
-	if (p == jobsReadAll || p == historyReadAll) && !ac.clusterLists {
+	switch p {
+	case jobsReadAll:
+		if !ac.clusterLists || !ac.can(jobsReadOwn) {
+			return false
+		}
+	case historyReadAll:
+		if !ac.clusterLists || !ac.can(historyReadOwn) {
+			return false
+		}
+	case searchRead:
+		// The server-side search endpoint returns completed jobs.
+		if !ac.can(historyReadOwn) {
+			return false
+		}
+	}
+	rule := ac.rules[p]
+	// User is the baseline. Specific roles can override it, but a denial
+	// by any matching specific role wins. Missing qconf data must not
+	// silently lift restrictions on a manager or operator.
+	if ac.gridUnknown && rule.deny&(managerMask|operatorMask) != 0 {
 		return false
 	}
-	return ac.roles&builtinPermissions[p] != 0
+	specific := ac.roles &^ userMask
+	if specific&rule.deny != 0 {
+		return false
+	}
+	return ac.roles&((builtinPermissions[p]&^rule.deny)|rule.allow) != 0
 }
 
-// Only permissions assigned to AgeUI administrators need a database lookup.
-// Resource ownership and live Grid Engine checks remain in the handlers.
 func (a *application) permitted(ctx context.Context, owner string, p permission) (bool, error) {
+	return a.checkPermission(ctx, owner, p, false)
+}
+
+// Avoid querying individual assignments unless the administrator role
+// changes the outcome. Never cache user grants or their expiry times.
+func (a *application) checkPermission(ctx context.Context, owner string, p permission, fresh bool) (bool, error) {
 	ac := a.sessionAccess(owner)
-	if ac.can(p) {
-		return true, nil
-	}
-	if ac.roles == 0 || builtinPermissions[p]&administratorMask == 0 {
+	if ac.roles == 0 || builtinPermissions[p] == 0 {
 		return false, nil
 	}
+	if a.permissions != nil && configurable(p) {
+		var err error
+		if fresh {
+			ac.rules, err = a.permissions.store.readPermissions(ctx)
+		} else {
+			ac.rules, err = a.permissions.snapshot()
+		}
+		if err != nil {
+			return false, err
+		}
+	}
+	ok := ac.can(p)
+	admin := ac
+	admin.roles |= administratorMask
+	if ok == admin.can(p) {
+		return ok, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
 	roles, err := a.appRoles(ctx, owner)
 	if err != nil {
 		return false, err
@@ -149,6 +195,17 @@ func (ac access) withAppRoles(roles []string) access {
 
 func (a *application) requirePermission(w http.ResponseWriter, r *http.Request, owner string, p permission) bool {
 	ok, err := a.permitted(r.Context(), owner, p)
+	return permissionResult(w, ok, err)
+}
+
+// Repeat the check against the primary after potentially slow Grid Engine
+// lookups, immediately before executing a job action or creating a link.
+func (a *application) confirmPermission(w http.ResponseWriter, r *http.Request, owner string, p permission) bool {
+	ok, err := a.checkPermission(r.Context(), owner, p, true)
+	return permissionResult(w, ok, err)
+}
+
+func permissionResult(w http.ResponseWriter, ok bool, err error) bool {
 	if err != nil {
 		writeError(w, 503, "permissions_unavailable", "Не удалось проверить права доступа.")
 		return false

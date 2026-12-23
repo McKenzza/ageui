@@ -24,6 +24,7 @@ func (s *jobShareStore) initAppRoles(parent context.Context) error {
 		return err
 	}
 	for _, stmt := range []string{
+		permissionSchema,
 		`CREATE TABLE IF NOT EXISTS ageui_roles (
 			name TEXT PRIMARY KEY CHECK (name IN ('user','administrator'))
 		)`,

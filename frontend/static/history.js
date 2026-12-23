@@ -25,7 +25,7 @@ const calendar = document.querySelector("#history-calendar");
 const filtersForm = document.querySelector("#history-filters");
 const historyScope = document.querySelector("#history-scope");
 const ownerFilter = document.querySelector("#history-owner-filter");
-historyScope.hidden = !profile?.allowClusterJobs;
+historyScope.hidden = !(profile?.allowClusterHistory ?? profile?.allowClusterJobs);
 let clusterHistory = !historyScope.hidden && readFilter("history-scope") === "all";
 
 function syncScope() {
