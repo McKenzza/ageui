@@ -1992,6 +1992,8 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 #report-form .history-filter-actions { grid-column: 1 / -1; }
 #report-results { margin-top: 1rem; }
 .report-heading h2 { font-size: 1.15rem; }
+.metric-fraction { font-size: .75em; }
+
 #report-totals {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));

@@ -1,3 +1,4 @@
+import { metricValue } from "./metric-value.js";
 import { t } from "./i18n.js";
 import { formatMemory } from "./memory-size.js";
 import { appendTrend, nodeAvailability } from "./node-cards.js";
@@ -70,12 +71,12 @@ export function renderOverview(nodeSnapshot, queueSummary, nodeStatus, queueStat
     const snapshot = slots ? queueSummary?.slot_snapshot : nodeSnapshot;
     const items = slots ? queues : nodes;
     const ratio = total > 0 ? used / total : undefined;
-    card.querySelector("strong").textContent = ratio == null ? "—" : percent.format(ratio);
+    card.querySelector("strong").replaceChildren(metricValue(ratio == null ? "—" : percent.format(ratio)));
     trend(key, snapshot, ratio, percent);
     const value = n => key === "ram" ? formatMemory(n, number) : number.format(n);
     const label = key === "ram" ? "nodeMemoryUsage" : slots ? "queueOverviewSlotCount" : "nodeOverviewCPUCount";
     const count = reported ? t(label, { used: value(used), total: value(total) }) : "—";
-    card.querySelector(".overview-count").textContent = count;
+    card.querySelector(".overview-count").replaceChildren(metricValue(count));
     const meter = usageMeter(used, total, count);
     card.querySelector(".overview-bar").replaceChildren(...(meter ? [meter] : []));
     const coverage = card.querySelector("small");

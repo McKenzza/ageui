@@ -1,3 +1,4 @@
+import { metricValue } from "./metric-value.js";
 import { observeNodeCards } from "./node-sparklines.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { rememberView } from "./recent-views.js";
@@ -188,7 +189,9 @@ function nodeMetricList(rows) {
     const definition = document.createElement("dd");
     const text = label ? t(label) : undefined;
     term.append(source ? tooltipLabel(resource, resource, source) : resource ? complexLabel(resource, text) : text);
-    definition.textContent = value;
+    if (label === "nodeRAM") definition.append(metricValue(value, "en"));
+    else if (label === "nodeCPU" || label === "nodeLoad") definition.append(metricValue(value));
+    else definition.textContent = value;
     metrics.append(term, definition);
   }
   return metrics;
@@ -591,16 +594,18 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
         const ratio = utilization(node, field);
         return ratio == null ? "—" : percent.format(ratio);
       };
-      const withUsage = (text, field) => text === "—" ? text : text + " · " + usage(field);
       function metricCell(text, field) {
         const cell = card.insertCell();
-        cell.textContent = text;
+        cell.append(metricValue(text, field === "ram_utilization" ? "en" : language));
+        if (text !== "—" && (field === "ram_utilization" || field === "slot_utilization")) {
+          cell.append(" · ", metricValue(usage(field)));
+        }
         trend(cell, field);
       }
       card.insertCell().textContent = t(availability === "limited" ? "nodeAvailabilityLimited" : availabilityLabels[availability]);
       metricCell(usage("cpu_percent"), "cpu_percent");
-      metricCell(withUsage(nodeMemoryText(node), "ram_utilization"), "ram_utilization");
-      metricCell(withUsage(slotText, "slot_utilization"), "slot_utilization");
+      metricCell(nodeMemoryText(node), "ram_utilization");
+      metricCell(slotText, "slot_utilization");
       metricCell(value, "load_average");
       metricCell(usage("swap_utilization"), "swap_utilization");
       card.insertCell().textContent = node.queues.map(queueName).join(", ") || "—";
@@ -612,8 +617,8 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
       card.dataset.heat = availability === "down" ? "down" :
         stale || ratio == null || ratio < 0 ? "missing" : usageLevel(ratio);
       const reading = document.createElement("strong");
-      reading.textContent = card.dataset.heat === "down" ? "×" :
-        card.dataset.heat === "missing" ? "—" : percent.format(ratio);
+      reading.replaceChildren(metricValue(card.dataset.heat === "down" ? "×" :
+        card.dataset.heat === "missing" ? "—" : percent.format(ratio)));
       if (card.dataset.heat !== "down" && card.dataset.heat !== "missing") trend(reading, metric);
       button.append(reading);
       const label = button.getAttribute("aria-label");
@@ -630,7 +635,7 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
     const load = document.createElement("span");
     load.className = "node-card-load";
     const high = average !== undefined && node.processors > 0 && average >= node.processors;
-    load.textContent = `LA ${value}`;
+    load.replaceChildren(metricValue(`LA ${value}`));
     trend(load, "load_average");
     attachTooltip(load, { label: `${t("nodeLoad")} · ${value}` });
     if (high) {
@@ -670,7 +675,7 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
       if (slots) row.classList.add("node-card-slots");
       const text = document.createElement("span");
       text.className = "node-reading";
-      text.textContent = value;
+      text.append(metricValue(value, label === "nodeCPU" ? language : "en"));
       row.append(caption, text);
       const meter = usageMeter(used, total, `${caption.textContent}: ${value}`, { showZeroCapacity: slots || label === "swap" });
       if (meter) {
@@ -678,8 +683,8 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
         if (label === "nodeRAM") {
           const amount = document.createElement("span");
           amount.className = "node-ram-amount";
-          amount.textContent = value;
-          text.textContent = percent.format(used / total);
+          amount.replaceChildren(metricValue(value, "en"));
+          text.replaceChildren(metricValue(percent.format(used / total)));
           row.append(amount);
         }
         if (!slots) trend(text, label === "nodeCPU" ? "cpu_percent" : label === "nodeRAM" ? "ram_utilization" : "swap_utilization");
@@ -687,7 +692,7 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
         if (slots && total > 0) {
           const ratio = document.createElement("span");
           ratio.className = "node-slot-percent";
-          ratio.textContent = percent.format(used / total);
+          ratio.replaceChildren(metricValue(percent.format(used / total)));
           trend(ratio, "slot_utilization");
           row.append(ratio);
         }

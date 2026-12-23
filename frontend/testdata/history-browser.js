@@ -472,7 +472,7 @@ window.fetch = async (input, options) => {
     case "/api/jobs/history/report":
       if (searchParams.get("timezone") !== document.querySelector("#report-zone").textContent) return new Response(null, {status:400});
       if (archiveFixture && searchParams.get("from") === "2026-01-01" && searchParams.get("group") === "week" && searchParams.get("analytics") === "1") {
-        const totals = { slot_hours: 4, cpu_efficiency_pct: 50, wait_p95_seconds: 91 };
+        const totals = { slot_hours: 4.125, cpu_efficiency_pct: 50, wait_p95_seconds: 91 };
         return Response.json({ totals, rows: [{ period: "2025-12-29", jobs: 1, queue: "compute.q", executions: 2, runtime_seconds: 3600, cpu_seconds: 7200, stats: totals }] });
       }
       if (archiveFixture && searchParams.get("from") === "2026-01-02") return new Response(null, { status: 429 });
@@ -2460,6 +2460,15 @@ window.addEventListener("load", async () => {
       form.elements.analytics.checked = true;
       form.requestSubmit();
       await waitFor(() => get("#report-results tbody").textContent.includes("2025-12-29"), "weekly report missing");
+      const { metricValue } = await import("/metric-value.js");
+      for (const [locale, text] of [["en", "1,234.567"], ["ru", "1 234,567"], ["es", "1.234,567"]]) {
+        const metric = metricValue(text, locale);
+        assert(metric.textContent === text && metric.querySelector(".metric-fraction").textContent === "567",
+          "incorrect decimal separator for " + locale);
+      }
+      const fraction = get("#report-totals .metric-fraction");
+      assert(fraction.textContent === "125" && parseFloat(getComputedStyle(fraction).fontSize) <
+        parseFloat(getComputedStyle(fraction.parentElement).fontSize), "report fractional digits");
       assert(get("#report-totals").textContent.includes("91") && document.querySelectorAll("#report-charts canvas").length === 3,
         "detailed statistics or charts missing");
       const { reportCSV, usageSeries } = await import("/report-series.js");

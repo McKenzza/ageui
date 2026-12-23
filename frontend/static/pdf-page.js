@@ -1,3 +1,4 @@
+import { metricParts } from "./metric-value.js";
 import { wallTime, timeZone } from "./time-zone.js";
 import { t } from "./i18n.js";
 
@@ -58,11 +59,13 @@ export async function pdfPage(title, subtitle, privateMode, jobName = "") {
     return parts.map(part => {
       const font = /^[\u0900-\u097f\u200c\u200d]/u.test(part) ? "hi"
         : /^[\u3000-\u9fff\uff00-\uffef]/u.test(part) ? "zh" : bold ? "bold" : "regular";
-      return { part, font, width: doc.font(font).fontSize(size).widthOfString(part) };
+      return { part, font, size, width: doc.font(font).fontSize(size).widthOfString(part) };
     });
   }
-  function text(value, x, baseline, width, size = 10, color = ink, bold = false, align = "left") {
-    const parts = runs(value, size, bold);
+  function text(value, x, baseline, width, size = 10, color = ink, bold = false, align = "left", metric = false) {
+    const parts = metric
+      ? metricParts(value).flatMap((part, i) => runs(part, i % 2 ? size * .75 : size, bold))
+      : runs(value, size, bold);
     const length = parts.reduce((sum, p) => sum + p.width, 0);
     if (!length) return;
     const scale = Math.min(1, width / length);
@@ -70,7 +73,7 @@ export async function pdfPage(title, subtitle, privateMode, jobName = "") {
     doc.save().translate(x, baseline).scale(scale, 1).fillColor(color);
     let at = -offset;
     for (const run of parts) {
-      doc.font(run.font).fontSize(size).text(run.part, at, 0, { lineBreak: false, baseline: "alphabetic" });
+      doc.font(run.font).fontSize(run.size).text(run.part, at, 0, { lineBreak: false, baseline: "alphabetic" });
       at += run.width;
     }
     doc.restore();

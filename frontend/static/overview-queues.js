@@ -1,3 +1,4 @@
+import { metricValue } from "./metric-value.js";
 import { t } from "./i18n.js";
 import { isFavorite } from "./favorites.js";
 import { appendTrend, queueName, queueStatus } from "./node-cards.js";
@@ -53,7 +54,8 @@ function statusIcon(counts) {
 function loadButton(queue, ratio, percent) {
   const button = element("button", "load-history");
   const track = element("span", "usage-meter");
-  const value = element("strong", "", ratio == null ? "—" : percent.format(ratio));
+  const value = element("strong", "");
+  value.append(metricValue(ratio == null ? "—" : percent.format(ratio)));
   const reserved = queue.slots?.reserved_slots;
   if (ratio != null) {
     track.dataset.usage = usageLevel(ratio);

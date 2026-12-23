@@ -11,8 +11,8 @@ export function cards(page, items) {
       const x = 30 + j * 135;
       page.rect(x, y - 9, 130, height, "#eef3ff");
       page.text(label, x + 7, y + 6, 116, 9);
-      page.text(value, x + 7, y + 28, 116, 13, color, true);
-      if (secondary) page.text(secondary, x + 7, y + 44, 116, 9, "#475569");
+      page.text(value, x + 7, y + 28, 116, 13, color, true, "left", true);
+      if (secondary) page.text(secondary, x + 7, y + 44, 116, 9, "#475569", false, "left", true);
     });
   }
 }
@@ -54,7 +54,7 @@ function table(page, data) {
     values.forEach((value, i) => {
       const width = widths[i];
       page.text(value, i < 2 ? x + 5 : x + width - 5, y + 5, width - 10, header ? 9 : 10,
-        header ? "#fff" : "#14233d", header, i < 2 ? "left" : "right");
+        header ? "#fff" : "#14233d", header, i < 2 ? "left" : "right", !header && i >= 2);
       x += width;
     });
   }

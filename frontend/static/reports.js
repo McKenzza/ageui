@@ -1,3 +1,4 @@
+import { metricValue } from "./metric-value.js";
 import { historyPickers } from "./history-pickers.js";
 import { mountFilterSets, formFields } from "./filter-sets.js";
 import { calendarDate, timeZone } from "./time-zone.js";
@@ -102,7 +103,7 @@ function render() {
     const label = document.createElement("dt");
     label.textContent = name;
     const count = document.createElement("dd");
-    count.textContent = value;
+    count.append(metricValue(value));
     item.append(label, count);
     return item;
   }));
@@ -116,7 +117,7 @@ function render() {
   for (const values of data.rows) {
     const tr = document.createElement("tr");
     tr.setAttribute("role", "row");
-    values.forEach((value, i) => jobCell(tr, data.fields[i], value));
+    values.forEach((value, i) => jobCell(tr, data.fields[i], i >= 2 ? metricValue(value) : value));
     body.append(tr);
   }
   results.querySelector("tbody").replaceChildren(body);
