@@ -21,10 +21,9 @@ type historyReadMetrics struct {
 }
 
 type backendMetrics struct {
-	historyPG      *historyPGMetrics
-	reportFallback prometheus.Counter
-	email          *emailMetrics
-	notices        *noticeMetrics
+	historyPG *historyPGMetrics
+	email     *emailMetrics
+	notices   *noticeMetrics
 	clusterMetrics
 	*monitoring.Metrics
 	dbReady                                        atomic.Bool
@@ -153,7 +152,7 @@ func (a *application) initMonitoring(cfg backendConfig) *backendMetrics {
 		m.pools["history"] = ar.db
 		for name, db := range map[string]*sql.DB{
 			"history_workers": ar.pools.workers, "history_stats": ar.pools.stats,
-			"history_reports": ar.pools.reports, "history_replica": ar.pools.replica,
+			"history_reports": ar.pools.reports,
 		} {
 			if db != nil {
 				m.pools[name] = db
@@ -164,6 +163,7 @@ func (a *application) initMonitoring(cfg backendConfig) *backendMetrics {
 				return
 			}
 			m.pools[name] = pool.db
+			f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_history_replica_paused", Help: "Whether reads bypass this standby pool while waiting for recovery.", ConstLabels: prometheus.Labels{"pool": name}}, func() float64 { return number(pool.recovery.paused()) })
 			pool.metrics = make(map[string]historyReadMetrics, len(kinds))
 			for _, kind := range kinds {
 				pool.metrics[kind] = historyReadMetrics{
@@ -174,9 +174,7 @@ func (a *application) initMonitoring(cfg backendConfig) *backendMetrics {
 		}
 		registerReads(&ar.pools.statsReplica, "history_replica_stats", "stats")
 		registerReads(&ar.pools.pageReplica, "history_replica_pages", "pages", "search", "details")
-		if ar.pools.replica != nil {
-			m.reportFallback = counter("history_report_fallbacks_total", "Report reads redirected from the standby to the primary.")
-		}
+		registerReads(&ar.pools.reportReplica, "history_replica", "report")
 
 		ar.monitor = m
 		if ar.postgres {

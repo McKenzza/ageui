@@ -22,6 +22,7 @@ LDAP is the default. Choose `AGEUI_AUTH_MODE=oidc` or `both` for SSO. [Keycloak 
 | `AGEUI_HISTORY_MAX_CONCURRENT` | `--history-max-concurrent` | No | `4` | Interactive PostgreSQL history requests. Shared history and report limit on SQLite. |
 | `AGEUI_HISTORY_STATS_MAX_CONCURRENT` | `--history-stats-max-concurrent` | No | `3` | Concurrent PostgreSQL history statistics requests. |
 | `AGEUI_HISTORY_STATS_TIMEOUT` | `--history-stats-timeout` | No | `15s` | PostgreSQL history statistics timeout. |
+| `AGEUI_HISTORY_REPLICA_RETRY_INTERVAL` | `--history-replica-retry-interval` | No | `30s` | Interval between background checks of a paused standby pool. Must be positive. |
 | `AGEUI_REPORT_MAX_CONCURRENT` | `--report-max-concurrent` | No | `2` | Concurrent PostgreSQL reports. |
 | `AGEUI_DB_REPORT_DSN` | `--db-report-dsn` | No | — | Physical PostgreSQL standby DSN for reports. |
 | `AGEUI_DB_REPORT_DSN_FILE` | `--db-report-dsn-file` | No | — | File containing the standby DSN. |
@@ -136,7 +137,11 @@ History pages, global search for completed jobs and job details share the `histo
 
 Before loading a page, searching history or reading uncached details or statistics, the backend checks recovery status, WAL replay, archive ID and import checkpoint on the same connection used for the standby read. The check takes up to one second. The whole standby attempt including the check gets up to two thirds of the remaining budget, bounded by `--history-timeout` for interactive reads or `--history-stats-timeout` for statistics.
 
-On lag or error the backend discards partial results and retries once on the primary within the remaining time. Cursor navigation, jumps by page number and last-page requests retain the original snapshot, sorting and filters. Refresh the list to include new jobs. The next read checks the standby again.
+On lag or error the backend discards partial results and retries once on the primary within the remaining time. Cursor navigation, jumps by page number and last-page requests retain the original snapshot, sorting and filters. Refresh the list to include new jobs.
+
+Reports also use up to two thirds of the remaining request time within `--report-timeout` for the standby attempt. Cancellation and analysis size limits do not trigger retries.
+
+If the pool is busy or replay lags, the next request checks the standby again. After connection loss, reads for the affected pool go straight to the primary. A background probe runs every 30 seconds by default until WAL replay and the import checkpoint are current. Standby reads then resume automatically. Each API instance manages its page, statistics and report pools independently. The primary must remain available.
 
 #### PostgreSQL history maintenance
 

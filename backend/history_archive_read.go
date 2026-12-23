@@ -531,7 +531,7 @@ func (a *historyArchive) report(ctx context.Context, owner string, from, until i
 	if a.monitor != nil {
 		defer a.monitor.observeDB("history_report", time.Now(), &opErr)
 	}
-	return runHistoryReport(ctx, a, func(tx *sql.Tx) ([]historyReportRow, error) {
+	return runHistoryReport(ctx, a, func(ctx context.Context, tx *sql.Tx) ([]historyReportRow, error) {
 		rows, err := tx.QueryContext(ctx, `SELECT queue_name,SUM(executions),SUM(runtime_seconds),SUM(cpu_seconds)
 	  FROM ageui_history_daily WHERE cluster=$1 AND owner_name=$2 AND day_start>=$3 AND day_start<$4
 	  GROUP BY queue_name ORDER BY queue_name`, a.cluster, owner, from, until)

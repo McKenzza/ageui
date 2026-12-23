@@ -16,13 +16,14 @@ import (
 )
 
 type apiConfig struct {
+	replicaRetry                                time.Duration
 	perIP, perUser, history, reports            int
 	historyMax, statsMax, reportMax, gridMax    int
 	historyTimeout, statsTimeout, reportTimeout time.Duration
 }
 
 func defaultAPIConfig() apiConfig {
-	return apiConfig{perIP: 600, perUser: 300, history: 60, reports: 10, historyMax: 4, statsMax: 3, reportMax: 2, statsTimeout: 15 * time.Second, gridMax: 10, historyTimeout: 15 * time.Second, reportTimeout: 15 * time.Second}
+	return apiConfig{replicaRetry: 30 * time.Second, perIP: 600, perUser: 300, history: 60, reports: 10, historyMax: 4, statsMax: 3, reportMax: 2, statsTimeout: 15 * time.Second, gridMax: 10, historyTimeout: 15 * time.Second, reportTimeout: 15 * time.Second}
 }
 
 func (c *apiConfig) register(flags *flag.FlagSet) func(map[string]bool) error {
@@ -43,11 +44,16 @@ func (c *apiConfig) register(flags *flag.FlagSet) func(map[string]bool) error {
 	}{
 		{"history-timeout", "AGEUI_HISTORY_TIMEOUT", &c.historyTimeout},
 		{"history-stats-timeout", "AGEUI_HISTORY_STATS_TIMEOUT", &c.statsTimeout},
+		{"history-replica-retry-interval", "AGEUI_HISTORY_REPLICA_RETRY_INTERVAL", &c.replicaRetry},
 		{"report-timeout", "AGEUI_REPORT_TIMEOUT", &c.reportTimeout},
 	}
 	resolve := registerLimits(flags, opts...)
 	for _, o := range durations {
-		flags.DurationVar(o.value, o.name, *o.value, "Query timeout (e.g. 15s)")
+		help := "Query timeout (e.g. 15s)"
+		if o.value == &c.replicaRetry {
+			help = "Time between PostgreSQL standby recovery probes (e.g. 30s)"
+		}
+		flags.DurationVar(o.value, o.name, *o.value, help)
 	}
 	return func(explicit map[string]bool) error {
 		if err := resolve(explicit); err != nil {

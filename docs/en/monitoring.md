@@ -39,6 +39,8 @@ The `AgeUIHistoryRollupsStalled` and `AgeUIHistoryPostgresSampleFailed` rules fl
 
 Compare `ageui_db_connections_in_use`, `ageui_db_connections_max` and `ageui_db_connection_wait_seconds_total` by `pool` for `history`, `history_stats`, `history_reports`, `history_workers` and optionally `history_replica`. When a standby is configured, `ageui_history_report_fallbacks_total` counts reports redirected to the primary.
 
+`ageui_history_replica_paused` tracks each standby pool. A value of `1` routes reads directly to the primary until a background probe succeeds. A value of `0` permits standby reads subject to a freshness check on each request. The `ageui_history_*_fallbacks_total` counters include requests during a pause. `ageui_history_report_replica_reads_total` counts successful report reads from the standby.
+
 The `history_replica_stats` pool serves history statistics. `ageui_history_stats_replica_reads_total` counts successful standby calculations and `ageui_history_stats_fallbacks_total` counts redirects to the primary. Cache hits do not increment either counter.
 
 The `history_replica_pages` pool serves history pages, job cards and search. `ageui_history_pages_replica_reads_total` counts successful standby reads and `ageui_history_pages_fallbacks_total` counts retries on the primary. Neither counter includes global search or job details.

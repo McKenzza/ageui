@@ -39,6 +39,8 @@ scrape_configs:
 
 Для сравнения нагрузки используйте метку `pool` у `ageui_db_connections_in_use`, `ageui_db_connections_max` и `ageui_db_connection_wait_seconds_total`. Отдельно видны `history`, `history_stats`, `history_reports`, `history_workers` и опциональный `history_replica`. При подключенной реплике счетчик `ageui_history_report_fallbacks_total` показывает переключения отчетов на основной сервер.
 
+Метрика `ageui_history_replica_paused` показывает состояние каждого пула реплики. Значение `1` означает, что запросы идут сразу на основной сервер до успешной фоновой проверки. При `0` чтение с реплики разрешено, но ее актуальность проверяется при запросе. Счетчики `ageui_history_*_fallbacks_total` учитывают и запросы во время паузы. Успешные чтения отчетов с реплики учитывает `ageui_history_report_replica_reads_total`.
+
 Пул `history_replica_stats` обслуживает статистику истории. Счётчик `ageui_history_stats_replica_reads_total` показывает число успешных расчётов на реплике, `ageui_history_stats_fallbacks_total` — число переходов на основной сервер. Попадания в кэш не увеличивают эти счётчики.
 
 Пул `history_replica_pages` обслуживает страницы истории, карточки и поиск. `ageui_history_pages_replica_reads_total` считает успешные чтения с реплики, а `ageui_history_pages_fallbacks_total` — повторные попытки на основном сервере. Глобальный поиск и карточки задач в эти счётчики не входят.

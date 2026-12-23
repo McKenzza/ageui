@@ -72,7 +72,7 @@ func (a *historyArchive) periodReport(ctx context.Context, owner string, f histo
 	if a.monitor != nil {
 		defer a.monitor.observeDB("history_report", time.Now(), &err)
 	}
-	return runHistoryReport(ctx, a, func(tx *sql.Tx) ([]monthlyUsage, error) {
+	return runHistoryReport(ctx, a, func(ctx context.Context, tx *sql.Tx) ([]monthlyUsage, error) {
 		if analysis != nil {
 			*analysis = reportAnalysis{first: make(map[attemptKey]firstAttempt)}
 		}

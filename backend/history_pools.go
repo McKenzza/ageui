@@ -11,14 +11,15 @@ import (
 // db remains the interactive pool. SQLite keeps a single handle and its
 // original connection limits for all operations.
 type historyPools struct {
-	workers, stats, reports, replica *sql.DB
-	statsReplica, pageReplica        historyReadPool
+	workers, stats, reports                  *sql.DB
+	statsReplica, pageReplica, reportReplica historyReadPool
 }
 
 type historyReadPool struct {
-	db      *sql.DB
-	timeout time.Duration
-	metrics map[string]historyReadMetrics
+	recovery *standbyRecovery
+	db       *sql.DB
+	timeout  time.Duration
+	metrics  map[string]historyReadMetrics
 }
 
 func (a *historyArchive) workerDB() *sql.DB { return cmp.Or(a.pools.workers, a.db) }
@@ -30,6 +31,7 @@ func (a *historyArchive) openPools(cfg metricsConfig, limits apiConfig) error {
 		return nil
 	}
 	a.db.SetMaxOpenConns(limits.historyMax)
+	a.pools.reportReplica.timeout = limits.reportTimeout
 	a.pools.statsReplica.timeout = limits.statsTimeout
 	a.pools.pageReplica.timeout = limits.historyTimeout
 	for _, p := range []struct {
@@ -40,7 +42,7 @@ func (a *historyArchive) openPools(cfg metricsConfig, limits apiConfig) error {
 		{&a.pools.workers, 2, cfg.postgresDSN},
 		{&a.pools.stats, limits.statsMax, cfg.postgresDSN},
 		{&a.pools.reports, limits.reportMax, cfg.postgresDSN},
-		{&a.pools.replica, limits.reportMax, cfg.reportDSN},
+		{&a.pools.reportReplica.db, limits.reportMax, cfg.reportDSN},
 		{&a.pools.statsReplica.db, limits.statsMax, cfg.historyReadDSN},
 		{&a.pools.pageReplica.db, limits.historyMax, cfg.historyReadDSN},
 	} {
@@ -56,11 +58,16 @@ func (a *historyArchive) openPools(cfg metricsConfig, limits apiConfig) error {
 		db.SetConnMaxIdleTime(5 * time.Minute)
 		*p.db = db
 	}
+	for _, pool := range []*historyReadPool{&a.pools.pageReplica, &a.pools.statsReplica, &a.pools.reportReplica} {
+		if pool.db != nil {
+			pool.recovery = &standbyRecovery{wake: make(chan struct{}, 1)}
+		}
+	}
 	return nil
 }
 
 func (a *historyArchive) closePools() {
-	for _, db := range []*sql.DB{a.pools.workers, a.pools.stats, a.pools.reports, a.pools.replica, a.pools.statsReplica.db, a.pools.pageReplica.db} {
+	for _, db := range []*sql.DB{a.pools.workers, a.pools.stats, a.pools.reports, a.pools.reportReplica.db, a.pools.statsReplica.db, a.pools.pageReplica.db} {
 		if db != nil {
 			db.Close()
 		}
@@ -69,11 +76,10 @@ func (a *historyArchive) closePools() {
 
 // Probe before opening the repeatable-read snapshot. Keep the connection
 // pinned so the probe and query cannot land on different standby servers.
-func (a *historyArchive) standbyConn(ctx context.Context) (*sql.Conn, error) {
-	return a.checkedStandby(ctx, a.reportDB(), a.pools.replica)
-}
-
 func (a *historyArchive) checkedStandby(ctx context.Context, primary, standby *sql.DB) (*sql.Conn, error) {
+	if standbyBusy(standby) {
+		return nil, errStandbyBusy
+	}
 	probe, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	var lsn, boundary, archiveID string
@@ -82,9 +88,18 @@ func (a *historyArchive) checkedStandby(ctx context.Context, primary, standby *s
  FROM ageui_history_checkpoint WHERE cluster=$1 AND ready`, a.cluster).Scan(&lsn, &committed, &boundary, &archiveID); err != nil {
 		return nil, err
 	}
+	if probe.Err() != nil {
+		return nil, probe.Err()
+	}
 	conn, err := standby.Conn(probe)
 	if err != nil {
-		return nil, err
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if errors.Is(err, context.DeadlineExceeded) && standbyBusy(standby) {
+			return nil, errStandbyBusy
+		}
+		return nil, errors.Join(errStandbyUnavailable, err)
 	}
 	var ready bool
 	err = conn.QueryRowContext(probe, `SELECT pg_is_in_recovery() AND COALESCE(pg_last_wal_replay_lsn()>=$1::pg_lsn,false)
@@ -92,48 +107,31 @@ func (a *historyArchive) checkedStandby(ctx context.Context, primary, standby *s
 	if err != nil || !ready {
 		conn.Close()
 		if err == nil {
-			err = errors.New("history standby not caught up")
+			err = errStandbyLag
+		} else if ctx.Err() == nil && (standbyDisconnected(err) || errors.Is(probe.Err(), context.DeadlineExceeded)) {
+			err = errors.Join(errStandbyUnavailable, err)
 		}
 		return nil, err
 	}
 	return conn, nil
 }
 
-type historyTxSource interface {
-	BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
-}
-
-// A standby may cancel a long read to apply WAL. Retry once on the primary
-// using the remaining request budget; never retry a logical report limit.
-func runHistoryReport[T any](ctx context.Context, a *historyArchive, read func(*sql.Tx) (T, error)) (T, error) {
-	run := func(db historyTxSource) (T, error) {
-		tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
+func runHistoryReport[T any](ctx context.Context, a *historyArchive, read func(context.Context, *sql.Tx) (T, error)) (T, error) {
+	return runHistoryRead(ctx, a, a.reportDB(), a.pools.reportReplica, "report", func(work context.Context, db historyReader) (T, error) {
+		tx, err := db.BeginTx(work, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
 		if err != nil {
 			var zero T
 			return zero, err
 		}
 		defer tx.Rollback()
-		return read(tx)
-	}
-	if a.pools.replica != nil {
-		if conn, err := a.standbyConn(ctx); err == nil {
-			result, err := run(conn)
-			conn.Close()
-			if err == nil || ctx.Err() != nil || errors.Is(err, errAnalysisTooLarge) {
-				return result, err
-			}
-		}
-		if a.monitor != nil && a.monitor.reportFallback != nil {
-			a.monitor.reportFallback.Inc()
-		}
-	}
-	return run(a.reportDB())
+		return read(work, tx)
+	})
 }
 
 // Both a primary pool and a pinned standby connection can serve history reads.
 // Rollup readiness and the aggregate itself share a repeatable-read transaction.
 type historyReader interface {
-	historyTxSource
+	BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
@@ -160,24 +158,21 @@ func runHistoryRead[T any](ctx context.Context, a *historyArchive, primary *sql.
 		return read(ctx, primary)
 	}
 	metrics := standby.metrics[kind]
-	budget := standby.timeout
-	if deadline, ok := ctx.Deadline(); ok {
-		budget = min(budget, time.Until(deadline))
-	}
-	attempt, cancel := context.WithTimeout(ctx, budget-budget/3)
-	conn, err := a.checkedStandby(attempt, primary, standby.db)
-	if err == nil {
-		result, readErr := read(attempt, conn)
-		conn.Close()
-		if readErr == nil {
-			cancel()
+	if !standby.recovery.paused() {
+		result, err := tryHistoryStandby(ctx, a, primary, standby, read)
+		if err == nil {
 			if metrics.reads != nil {
 				metrics.reads.Inc()
 			}
 			return result, nil
 		}
+		if errors.Is(err, errAnalysisTooLarge) {
+			return result, err
+		}
+		if ctx.Err() == nil && errors.Is(err, errStandbyUnavailable) {
+			standby.recovery.pause()
+		}
 	}
-	cancel()
 	if err := ctx.Err(); err != nil {
 		var zero T
 		return zero, err
@@ -186,4 +181,24 @@ func runHistoryRead[T any](ctx context.Context, a *historyArchive, primary *sql.
 		metrics.fallbacks.Inc()
 	}
 	return read(ctx, primary)
+}
+
+func tryHistoryStandby[T any](ctx context.Context, a *historyArchive, primary *sql.DB, standby historyReadPool, read func(context.Context, historyReader) (T, error)) (T, error) {
+	budget := standby.timeout
+	if deadline, ok := ctx.Deadline(); ok {
+		budget = min(budget, time.Until(deadline))
+	}
+	attempt, cancel := context.WithTimeout(ctx, budget-budget/3)
+	defer cancel()
+	conn, err := a.checkedStandby(attempt, primary, standby.db)
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	defer conn.Close()
+	result, err := read(attempt, conn)
+	if err != nil && attempt.Err() == nil && standbyDisconnected(err) {
+		err = errors.Join(errStandbyUnavailable, err)
+	}
+	return result, err
 }

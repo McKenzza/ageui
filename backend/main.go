@@ -600,6 +600,9 @@ func main() {
 		observer = m.Metrics
 		go app.sampleMonitoring(ctx)
 	}
+	if app.historyArchive != nil {
+		app.historyArchive.startStandbyRecovery(ctx, cfg.api.replicaRetry)
+	}
 	go engine.watchRoles(ctx, &app.roles)
 	if app.shares != nil {
 		go app.watchInboxDatabase(ctx)

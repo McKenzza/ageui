@@ -28,11 +28,12 @@ func TestHistoryPoolConfig(t *testing.T) {
 	t.Setenv("AGEUI_HISTORY_STATS_MAX_CONCURRENT", "5")
 	t.Setenv("AGEUI_REPORT_MAX_CONCURRENT", "3")
 	t.Setenv("AGEUI_HISTORY_STATS_TIMEOUT", "8s")
+	t.Setenv("AGEUI_HISTORY_REPLICA_RETRY_INTERVAL", "12s")
 	parse := func(extra ...string) (backendConfig, error) {
 		return parseBackendConfig(flag.NewFlagSet("backend", flag.ContinueOnError), append([]string{"-db-driver=postgres", "-db-postgres-dsn=host=primary"}, extra...))
 	}
 	cfg, err := parse()
-	if err != nil || cfg.metrics.reportDSN != "host=standby" || cfg.metrics.historyReadDSN != "" || cfg.api.reportMax != 3 || cfg.api.statsMax != 5 || cfg.api.statsTimeout != 8*time.Second {
+	if err != nil || cfg.metrics.reportDSN != "host=standby" || cfg.metrics.historyReadDSN != "" || cfg.api.reportMax != 3 || cfg.api.statsMax != 5 || cfg.api.statsTimeout != 8*time.Second || cfg.api.replicaRetry != 12*time.Second {
 		t.Fatalf("bad standby config %v", err)
 	}
 	cfg, err = parse("-db-report-dsn=host=other", "-report-max-concurrent=1")
@@ -52,12 +53,12 @@ func TestHistoryPoolConfig(t *testing.T) {
 	if err != nil || cfg.metrics.historyReadDSN != "host=stats" {
 		t.Fatalf("override: %v", err)
 	}
-	cfg, err = parse("-history-read-mode=primary")
-	if err != nil || cfg.metrics.historyReadDSN != "" {
+	cfg, err = parse("-history-read-mode=primary", "-history-replica-retry-interval=2s")
+	if err != nil || cfg.metrics.historyReadDSN != "" || cfg.api.replicaRetry != 2*time.Second {
 		t.Fatalf("primary mode: %v", err)
 	}
 	t.Setenv("AGEUI_DB_HISTORY_READ_DSN_FILE", "")
-	for _, args := range [][]string{{"-history-read-mode=invalid"}, {"-db-report-dsn=", "-history-read-mode=prefer-replica"}, {"-db-history-read-dsn=x", "-db-history-read-dsn-file=" + path}, {"-db-driver=none"}, {"-db-report-dsn=x", "-db-report-dsn-file=" + path}, {"-report-max-concurrent=0"}, {"-history-stats-max-concurrent=0"}, {"-history-stats-timeout=0s"}} {
+	for _, args := range [][]string{{"-history-replica-retry-interval=0s"}, {"-history-read-mode=invalid"}, {"-db-report-dsn=", "-history-read-mode=prefer-replica"}, {"-db-history-read-dsn=x", "-db-history-read-dsn-file=" + path}, {"-db-driver=none"}, {"-db-report-dsn=x", "-db-report-dsn-file=" + path}, {"-report-max-concurrent=0"}, {"-history-stats-max-concurrent=0"}, {"-history-stats-timeout=0s"}} {
 		if _, err := parse(args...); err == nil {
 			t.Fatalf("accepted %v", args)
 		}
@@ -157,18 +158,18 @@ func TestHistoryPoolIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.reportDSN != "" {
-		if a.pools.statsReplica.db == a.pools.replica || a.pools.statsReplica.db.Stats().MaxOpenConnections != limits.statsMax {
+		if a.pools.statsReplica.db == a.pools.reportReplica.db || a.pools.statsReplica.db.Stats().MaxOpenConnections != limits.statsMax {
 			t.Fatal("missing dedicated statistics pool")
 		}
-		if a.pools.pageReplica.db == a.pools.statsReplica.db || a.pools.pageReplica.db == a.pools.replica || a.pools.pageReplica.db.Stats().MaxOpenConnections != limits.historyMax {
+		if a.pools.pageReplica.db == a.pools.statsReplica.db || a.pools.pageReplica.db == a.pools.reportReplica.db || a.pools.pageReplica.db.Stats().MaxOpenConnections != limits.historyMax {
 			t.Fatal("missing dedicated page pool")
 		}
 		// Reports must not be a dependency of the statistics pool.
-		held := hold(a.pools.replica)
-		defer held.Close()
 		waitForStatsReplica(t, ctx, a)
 		app := &application{historyArchive: a, jobs: &jobCache{}}
 		m := app.initMonitoring(backendConfig{metrics: cfg})
+		held := hold(a.pools.reportReplica.db)
+		defer held.Close()
 		app.sessions.start("token", "alice", time.Now().Add(defaultSessionTTL))
 		for _, query := range []string{
 			"options=years", "options=1", "pagination=timeline",
@@ -196,16 +197,10 @@ func TestHistoryPoolIsolation(t *testing.T) {
 		if err != nil || attempts != 2 || result != 42 {
 			t.Fatalf("standby retry: %d %d %v", result, attempts, err)
 		}
-		a.pools.statsReplica.db.Close()
-		count, err := a.page(ctx, "alice", "", 20, historyFilters{countOnly: true}, 0, false)
-		if err != nil || count.TotalJobs == nil || *count.TotalJobs != 1 {
-			t.Fatalf("unavailable statistics standby: %+v %v", count, err)
-		}
-		requireMetrics(t, m, fmt.Sprintf("ageui_history_stats_fallbacks_total{cluster=%q} 2", cfg.clusterID))
 		held.Close()
 
 		for {
-			standby, err := runHistoryReport(ctx, a, func(tx *sql.Tx) (bool, error) {
+			standby, err := runHistoryReport(ctx, a, func(ctx context.Context, tx *sql.Tx) (bool, error) {
 				var onStandby bool
 				err := tx.QueryRowContext(ctx, "SELECT pg_is_in_recovery() AND current_setting('transaction_read_only')='on'").Scan(&onStandby)
 				return onStandby, err
@@ -221,7 +216,14 @@ func TestHistoryPoolIsolation(t *testing.T) {
 			}
 			time.Sleep(50 * time.Millisecond)
 		}
-		a.pools.replica.Close()
+		checkStandbyRecovery(t, ctx, a, m)
+		a.pools.statsReplica.db.Close()
+		count, err := a.page(ctx, "alice", "", 20, historyFilters{countOnly: true}, 0, false)
+		if err != nil || count.TotalJobs == nil || *count.TotalJobs != 1 {
+			t.Fatalf("unavailable statistics standby: %+v %v", count, err)
+		}
+		requireMetrics(t, m, fmt.Sprintf("ageui_history_stats_fallbacks_total{cluster=%q} 5", cfg.clusterID))
+		a.pools.reportReplica.db.Close()
 		rows, err := a.report(ctx, "alice", 0, 86400)
 		if err != nil || len(rows) != 1 || rows[0].Executions != 1 {
 			t.Fatalf("primary fallback: %v %v", rows, err)
@@ -276,7 +278,7 @@ func TestHistoryPoolReplicaLag(t *testing.T) {
 		return page
 	}
 	for {
-		c, e := a.standbyConn(ctx)
+		c, e := a.checkedStandby(ctx, a.reportDB(), a.pools.reportReplica.db)
 		if e == nil {
 			c.Close()
 			break
@@ -291,18 +293,18 @@ func TestHistoryPoolReplicaLag(t *testing.T) {
 		t.Fatalf("first: %+v", first)
 	}
 	requireMetrics(t, metrics, fmt.Sprintf("ageui_history_pages_replica_reads_total{cluster=%q} 1", cfg.clusterID))
-	if _, err = a.pools.replica.ExecContext(ctx, "SELECT pg_wal_replay_pause()"); err != nil {
+	if _, err = a.pools.reportReplica.db.ExecContext(ctx, "SELECT pg_wal_replay_pause()"); err != nil {
 		t.Fatal(err)
 	}
 	defer func() {
 		resume, stop := context.WithTimeout(context.Background(), 3*time.Second)
 		defer stop()
-		if _, err := a.pools.replica.ExecContext(resume, "SELECT pg_wal_replay_resume()"); err != nil {
+		if _, err := a.pools.reportReplica.db.ExecContext(resume, "SELECT pg_wal_replay_resume()"); err != nil {
 			t.Error(err)
 		}
 	}()
 	add(3)
-	if conn, err := a.standbyConn(ctx); err == nil {
+	if conn, err := a.checkedStandby(ctx, a.reportDB(), a.pools.reportReplica.db); err == nil {
 		conn.Close()
 		t.Fatal("stale standby accepted")
 	}
@@ -334,7 +336,10 @@ func TestHistoryPoolReplicaLag(t *testing.T) {
 		t.Fatalf("outdated results: %+v %v", rows, err)
 	}
 
-	if _, err = a.pools.replica.ExecContext(ctx, "SELECT pg_wal_replay_resume()"); err != nil {
+	if a.pools.reportReplica.recovery.paused() || a.pools.pageReplica.recovery.paused() || a.pools.statsReplica.recovery.paused() {
+		t.Fatal("lag should bypass the standby only for the current request")
+	}
+	if _, err = a.pools.reportReplica.db.ExecContext(ctx, "SELECT pg_wal_replay_resume()"); err != nil {
 		t.Fatal(err)
 	}
 	waitForStatsReplica(t, ctx, a)
