@@ -1,4 +1,3 @@
-import { metricValue } from "./metric-value.js";
 import { t } from "./i18n.js";
 import { dateFormat } from "./time-zone.js";
 import { usageLevel } from "./usage-meter.js";
@@ -73,15 +72,15 @@ export function renderComparison(container, { names, labels, snapshot, series, m
     const points = series.find(item => item.name === name)?.points ?? [];
     for (const ratio of summarize(points, bounds?.min ?? -Infinity, bounds?.max ?? Infinity)) {
       const cell = row.insertCell();
-      cell.append(metricValue(ratio == null ? "—" : percent.format(ratio)));
+      cell.textContent = ratio == null ? "—" : percent.format(ratio);
       if (ratio != null) cell.dataset.usage = usageLevel(ratio);
     }
     row.insertCell().textContent = node.processors == null ? "—" : number.format(node.processors);
-    row.insertCell().append(metricValue(node.cpu_percent == null ? "—" : percent.format(node.cpu_percent / 100)));
-    row.insertCell().append(metricValue(node.memory_used == null && node.memory_total == null ? "—" :
-      t("nodeMemoryUsage", { used: node.memory_used ?? "—", total: node.memory_total ?? "—" }), "en"));
+    row.insertCell().textContent = node.cpu_percent == null ? "—" : percent.format(node.cpu_percent / 100);
+    row.insertCell().textContent = node.memory_used == null && node.memory_total == null ? "—" :
+      t("nodeMemoryUsage", { used: node.memory_used ?? "—", total: node.memory_total ?? "—" });
     row.insertCell().textContent = slots(node.queues, number);
-    row.insertCell().append(metricValue(node.load != null && node.load !== "" && Number.isFinite(Number(node.load)) ? number.format(node.load) : "—"));
+    row.insertCell().textContent = node.load != null && node.load !== "" && Number.isFinite(Number(node.load)) ? number.format(node.load) : "—";
   }
   container.replaceChildren(table);
   container.hidden = false;

@@ -1,4 +1,3 @@
-import { metricValue } from "./metric-value.js";
 import "./vendor/chart.js/chart.umd.min.js";
 import { usageLevel } from "./usage-meter.js";
 
@@ -19,7 +18,7 @@ document.addEventListener("themechange", () => {
 export function renderUtilizationRing(ring, used, total) {
   const ratio = used / (total || 1);
   const percent = new Intl.NumberFormat(document.documentElement.lang, { style: "percent", maximumFractionDigits: 1 });
-  ring.querySelector(".utilization-percent").replaceChildren(metricValue(total > 0 ? percent.format(ratio) : "—"));
+  ring.querySelector(".utilization-percent").textContent = total > 0 ? percent.format(ratio) : "—";
   ring.dataset.usage = usageLevel(ratio);
 
   const dataset = {

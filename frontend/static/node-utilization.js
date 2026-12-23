@@ -1,4 +1,3 @@
-import { metricValue } from "./metric-value.js";
 import { t } from "./i18n.js";
 import { formatMemory, memoryBytes } from "./memory-size.js";
 import { renderUtilizationRing } from "./utilization-chart.js";
@@ -37,7 +36,7 @@ export function renderNodeUtilization(overview, nodes, snapshot) {
     const labels = metric === "cpu"
       ? t("nodeOverviewCPUCount", { used: number.format(used), total: number.format(total) })
       : t("nodeMemoryUsage", { used: formatMemory(used, number), total: formatMemory(total, number) });
-    section.querySelector(".utilization-count").replaceChildren(metricValue(reported ? labels : "—"));
+    section.querySelector(".utilization-count").textContent = reported ? labels : "—";
     const coverage = section.querySelector(".utilization-coverage");
     coverage.hidden = reported === nodes.length;
     coverage.textContent = t("queueResourceCoverage", {
