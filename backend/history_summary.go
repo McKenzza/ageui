@@ -27,16 +27,19 @@ type historySummaryCall struct {
 	err     error
 }
 
-func (a *historyArchive) summary(ctx context.Context, where string, args []any, countOnly bool) (historySummary, error) {
+func (a *historyArchive) summary(ctx context.Context, where string, args []any, owner string, end int64, f historyFilters) (historySummary, error) {
 	query := "SELECT COUNT(*)"
-	if !countOnly {
+	if !f.countOnly {
 		query += ", COUNT(*) FILTER (WHERE failed)"
 	}
 	query += where
 	return a.summaries.get(ctx, fmt.Sprintf("%s:%#v", query, args), func(work context.Context) (historySummary, error) {
+		if totals, _, ok, err := a.rollupJobs(work, owner, end, f); ok || err != nil {
+			return totals, err
+		}
 		var s historySummary
 		dest := []any{&s.total}
-		if !countOnly {
+		if !f.countOnly {
 			dest = append(dest, &s.failed)
 		}
 		err := a.db.QueryRowContext(work, query, args...).Scan(dest...)

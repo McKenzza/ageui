@@ -88,6 +88,19 @@ WHERE isleaf ORDER BY 1;
 
 4. Start the updated backends and verify history, job details and reports. The legacy tables no longer receive writes. If upgrading a GZIP index, keep the original `accounting` file available for the raw record backfill.
 
+#### PostgreSQL history rollups
+
+After initial import the active backend builds rollups by owner, queue and node. For existing databases it reads the stored executions from PostgreSQL once. No new import of `accounting` is required. The initial build increases disk and network load on large installations. The worker creates BRIN indexes on completion time to find changed intervals. Index creation can delay history writes.
+
+The `ageui_history_rollup` table contains 15-minute, daily and monthly UTC buckets. Quarter hours support local date boundaries. Each transaction processes changes within one UTC day. Retries invalidate both the previous and the new completion hours. The query below shows pending hours. During initial queue population `seeded` is false.
+
+```sql
+SELECT s.cluster, s.seeded, s.tracked, count(p.hour_start) AS pending_hours
+FROM ageui_history_rollup_state s
+LEFT JOIN ageui_history_pending p USING (cluster)
+GROUP BY s.cluster, s.seeded, s.tracked;
+```
+
 #### PostgreSQL history indexes
 
 With `-jobs-visibility all`, the background importer creates the partial index `ageui_history_cluster_failed_id` for failed jobs ordered by ID. The first run after upgrading scans existing rows and can delay import. There is no need to reimport accounting.

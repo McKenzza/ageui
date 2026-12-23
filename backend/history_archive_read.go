@@ -211,11 +211,19 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 	result := historyPage{Jobs: []historyJob{}, BlockBytes: defaultHistoryBytes,
 		SnapshotCursor: archiveCursor(end, 0), PageCursor: archiveCursor(end, offset), CursorPagination: cursorPagination}
 	if filters.timelineZone != nil {
+		_, points, ok, err := a.rollupJobs(ctx, owner, end, filters)
+		if err != nil {
+			return historyPage{}, err
+		}
+		if ok {
+			result.Timeline = points
+			return result, nil
+		}
 		result.Timeline, err = a.timeline(ctx, filters, where, args)
 		return result, err
 	}
 	if !cursorPagination {
-		summary, err := a.summary(ctx, where, args, filters.countOnly)
+		summary, err := a.summary(ctx, where, args, owner, end, filters)
 		if err != nil {
 			return historyPage{}, err
 		}

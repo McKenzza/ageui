@@ -10,6 +10,7 @@ import (
 )
 
 type monthlyUsage struct {
+	Usage  *rollupUsage `json:"usage,omitempty"`
 	Month  string       `json:"month,omitempty"`
 	Period string       `json:"period"`
 	Stats  *reportStats `json:"stats,omitempty"`
@@ -77,39 +78,14 @@ func (a *historyArchive) periodReport(ctx context.Context, owner string, f histo
 	}
 	defer tx.Rollback()
 	buckets := usageBuckets{make(map[usageKey]*monthlyUsage), group, analysis, loc}
-	queueExpr := "json_extract(payload,'$.queue')"
-	if a.postgres {
-		queueExpr = "payload::json->>'queue'"
-	}
-	where, args := applyHistoryFilters(" FROM ageui_history_job WHERE cluster=$1 AND owner_name=$2 AND valid_until IS NULL", []any{a.cluster, owner}, f)
-	// UTC rollups cannot distinguish the two local dates on either side of midnight.
-	statement := "SELECT ended-ended%86400," + queueExpr + ",COUNT(*)" + where + " GROUP BY 1,2"
-	if loc != time.UTC {
-		statement = "SELECT ended," + queueExpr + ",1" + where
-	}
-	rows, err := tx.QueryContext(ctx, statement, args...)
+	used, err := a.rollupReport(ctx, tx, buckets, owner, f)
 	if err != nil {
 		return nil, err
 	}
-	for rows.Next() {
-		var day, count int64
-		var queue string
-		if err := rows.Scan(&day, &queue, &count); err != nil {
-			rows.Close()
+	if !used {
+		if err = a.readReport(ctx, tx, buckets, owner, f); err != nil {
 			return nil, err
 		}
-		buckets.bucket(day, queue).Jobs += count
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if loc == time.UTC && analysis == nil && f.query == "" && f.node == "" && len(f.nodes) == 0 && f.result == "" {
-		err = buckets.daily(ctx, tx, a.cluster, owner, f)
-	} else {
-		err = a.filteredUsage(ctx, tx, buckets, owner, f)
-	}
-	if err != nil {
-		return nil, err
 	}
 	result = make([]monthlyUsage, 0, len(buckets.rows))
 	for _, r := range buckets.rows {
@@ -209,4 +185,42 @@ func (a *historyArchive) filteredUsage(ctx context.Context, tx *sql.Tx, b usageB
 		}
 	}
 	return rows.Err()
+}
+
+func (a *historyArchive) readReport(ctx context.Context, tx *sql.Tx, buckets usageBuckets, owner string, f historyFilters) error {
+	queueExpr := "json_extract(payload,'$.queue')"
+	if a.postgres {
+		queueExpr = "payload::json->>'queue'"
+	}
+	where, args := applyHistoryFilters(" FROM ageui_history_job WHERE cluster=$1 AND owner_name=$2 AND valid_until IS NULL", []any{a.cluster, owner}, f)
+	// UTC rollups cannot distinguish the two local dates on either side of midnight.
+	statement := "SELECT ended-ended%86400," + queueExpr + ",COUNT(*)" + where + " GROUP BY 1,2"
+	if buckets.location != time.UTC {
+		statement = "SELECT ended," + queueExpr + ",1" + where
+	}
+	rows, err := tx.QueryContext(ctx, statement, args...)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var day, count int64
+		var queue string
+		if err := rows.Scan(&day, &queue, &count); err != nil {
+			rows.Close()
+			return err
+		}
+		buckets.bucket(day, queue).Jobs += count
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if buckets.location == time.UTC && buckets.analysis == nil && f.query == "" && f.node == "" && len(f.nodes) == 0 && f.result == "" {
+		err = buckets.daily(ctx, tx, a.cluster, owner, f)
+	} else {
+		err = a.filteredUsage(ctx, tx, buckets, owner, f)
+	}
+	if err != nil {
+		return err
+	}
+	return nil
 }

@@ -208,6 +208,9 @@ func (a *application) runWorkers(ctx context.Context, cfg backendConfig, engine 
 	if a.historyArchive != nil {
 		run(func() { a.historyArchive.maintain(ctx, a.accountingFile, &a.accounting, &a.events) })
 		run(func() { a.historyArchive.maintainActive(ctx, a.jobs) })
+		if a.historyArchive.postgres {
+			run(func() { a.historyArchive.maintainRollups(ctx) })
+		}
 	}
 	run(func() { a.queueUsage.refresh(ctx, engine, queues, &a.events) })
 	run(func() { a.queueHosts.refresh(ctx, cfg.sgeRoot, cfg.sgeCell) })

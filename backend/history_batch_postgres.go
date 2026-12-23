@@ -88,6 +88,11 @@ func (a *historyArchive) writePostgresSummaries(ctx context.Context, tx *sql.Tx,
 		args = append(args, first)
 	}
 	// Expire before inserting to release the partial unique index entries.
+	// A retry can move the latest job to a different hour or month.
+	expire = "WITH expired AS (" + expire + ` RETURNING j.ended)
+ INSERT INTO ageui_history_pending(cluster,hour_start,revision)
+ SELECT DISTINCT $1,ended-ended%3600,$2 FROM expired
+ ON CONFLICT(cluster,hour_start) DO UPDATE SET revision=excluded.revision`
 	if _, err := tx.ExecContext(ctx, expire, args[:6]...); err != nil {
 		return err
 	}

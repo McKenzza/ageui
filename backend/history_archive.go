@@ -110,6 +110,9 @@ func (a *historyArchive) init(ctx context.Context) error {
 	}
 	defer tx.Rollback()
 	if a.postgres {
+		if _, err := tx.ExecContext(ctx, historyRollupSQL); err != nil {
+			return err
+		}
 		if err := a.initPartitions(ctx, tx); err != nil {
 			return err
 		}
@@ -523,6 +526,9 @@ func (a *historyArchive) saveBatch(ctx context.Context, cp archiveCheckpoint, ne
 	}
 	if a.postgres {
 		if err := a.writePostgresSummaries(ctx, tx, next, jobs, days); err != nil {
+			return err
+		}
+		if err := a.trackRollups(ctx, tx, cp.offset, next, records); err != nil {
 			return err
 		}
 		return tx.Commit()
