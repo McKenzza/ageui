@@ -39,6 +39,8 @@ scrape_configs:
 
 Для сравнения нагрузки используйте метку `pool` у `ageui_db_connections_in_use`, `ageui_db_connections_max` и `ageui_db_connection_wait_seconds_total`. Отдельно видны `history`, `history_stats`, `history_reports`, `history_workers` и опциональный `history_replica`. При подключенной реплике счетчик `ageui_history_report_fallbacks_total` показывает переключения отчетов на основной сервер.
 
+Пул `history_replica_stats` обслуживает статистику истории. Счётчик `ageui_history_stats_replica_reads_total` показывает число успешных расчётов на реплике, `ageui_history_stats_fallbacks_total` — число переходов на основной сервер. Попадания в кэш не увеличивают эти счётчики.
+
 ### Кэш истории
 
 Метрика `ageui_history_cache_requests_total` содержит тип данных `kind` и исход запроса `result`. Значение `hit` означает готовый ответ, `miss` — новый расчёт, `shared` — ожидание общего расчёта, `bypass` — обход при заполнении всех мест активными запросами. Метрики `ageui_history_cache_bytes` и `ageui_history_cache_entries` показывают объём буферов и число сохранённых результатов на бэкенде. Счётчик `ageui_history_cache_evictions_total` учитывает вытеснения и удалённые просроченные записи.

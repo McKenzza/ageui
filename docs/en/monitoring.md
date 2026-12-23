@@ -39,6 +39,8 @@ The `AgeUIHistoryRollupsStalled` and `AgeUIHistoryPostgresSampleFailed` rules fl
 
 Compare `ageui_db_connections_in_use`, `ageui_db_connections_max` and `ageui_db_connection_wait_seconds_total` by `pool` for `history`, `history_stats`, `history_reports`, `history_workers` and optionally `history_replica`. When a standby is configured, `ageui_history_report_fallbacks_total` counts reports redirected to the primary.
 
+The `history_replica_stats` pool serves history statistics. `ageui_history_stats_replica_reads_total` counts successful standby calculations and `ageui_history_stats_fallbacks_total` counts redirects to the primary. Cache hits do not increment either counter.
+
 ### History cache
 
 `ageui_history_cache_requests_total` labels lookups by data type (`kind`) and outcome (`result`). Outcomes are `hit` for a ready response, `miss` for a new calculation, `shared` for joining a running calculation and `bypass` when all slots are in flight. Per backend, `ageui_history_cache_bytes` measures retained response buffers and `ageui_history_cache_entries` counts retained results. `ageui_history_cache_evictions_total` counts evictions and expired entries removed.

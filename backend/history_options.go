@@ -29,9 +29,9 @@ func (a *application) serveHistoryOptions(w http.ResponseWriter, r *http.Request
 					scope = ""
 				}
 				key := cacheKey("options", snapshot.end, f.cluster, scope, f.from, f.until)
-				options, err = cachedHistory(ctx, &ar.cache, key, 5*time.Minute, func(work context.Context) (map[string][]string, error) {
+				options, err = cachedStats(ctx, ar, key, 5*time.Minute, func(work context.Context, db historyStatsReader) (map[string][]string, error) {
 					return historyOptions(f.cluster, func(add func(string, string, string)) error {
-						return ar.filterOptions(work, owner, f, snapshot.end, add)
+						return ar.filterOptions(work, db, owner, f, snapshot.end, add)
 					})
 				})
 			}
@@ -80,12 +80,9 @@ func historyOptions(cluster bool, read func(func(string, string, string)) error)
 	return map[string][]string{"queue": slices.Sorted(maps.Keys(queues)), "node": slices.Sorted(maps.Keys(nodes)), "owner": slices.Sorted(maps.Keys(owners))}, nil
 }
 
-func (a *historyArchive) filterOptions(ctx context.Context, owner string, f historyFilters, end int64, add func(string, string, string)) (opErr error) {
+func (a *historyArchive) filterOptions(ctx context.Context, db historyStatsReader, owner string, f historyFilters, end int64, add func(string, string, string)) error {
 	if a == nil {
 		return errHistoryCursor
-	}
-	if a.monitor != nil {
-		defer a.monitor.observeDB("history_options", time.Now(), &opErr)
 	}
 	where := " FROM ageui_history_job WHERE cluster=$1 AND version_at<=$2 AND (valid_until IS NULL OR valid_until>$2)"
 	args := []any{a.cluster, end}
@@ -93,7 +90,7 @@ func (a *historyArchive) filterOptions(ctx context.Context, owner string, f hist
 		where, args = historyCondition(where, args, " AND owner_name=%s", owner)
 	}
 	where, args = applyHistoryFilters(where, args, historyFilters{from: f.from, until: f.until})
-	rows, err := a.statsDB().QueryContext(ctx, "SELECT DISTINCT owner_name,queue_search,node_search"+where, args...)
+	rows, err := db.QueryContext(ctx, "SELECT DISTINCT owner_name,queue_search,node_search"+where, args...)
 	if err != nil {
 		return err
 	}
@@ -121,8 +118,8 @@ func (a *application) serveHistoryYears(w http.ResponseWriter, r *http.Request, 
 				owner = ""
 			}
 			key := cacheKey("years", snapshot.end, all, owner, zone.String())
-			years, err = cachedHistory(ctx, &ar.cache, key, time.Minute, func(work context.Context) ([]int, error) {
-				return ar.calendarYears(work, owner, all, snapshot.end, zone)
+			years, err = cachedStats(ctx, ar, key, time.Minute, func(work context.Context, db historyStatsReader) ([]int, error) {
+				return ar.calendarYears(work, db, owner, all, snapshot.end, zone)
 			})
 		}
 	} else {
@@ -163,10 +160,7 @@ func (a *application) serveHistoryYears(w http.ResponseWriter, r *http.Request, 
 
 // Seek to the last job before each local New Year using the history page
 // index. Empty years are skipped without scanning or grouping all jobs.
-func (a *historyArchive) calendarYears(ctx context.Context, owner string, all bool, end int64, zone *time.Location) (years []int, err error) {
-	if a.monitor != nil {
-		defer a.monitor.observeDB("history_years", time.Now(), &err)
-	}
+func (a *historyArchive) calendarYears(ctx context.Context, db historyStatsReader, owner string, all bool, end int64, zone *time.Location) (years []int, err error) {
 	query := "SELECT ended FROM ageui_history_job WHERE cluster=$1 AND version_at<=$2 AND (valid_until IS NULL OR valid_until>$2)"
 	args := []any{a.cluster, end}
 	if !all {
@@ -179,7 +173,7 @@ func (a *historyArchive) calendarYears(ctx context.Context, owner string, all bo
 			stmt, params = historyCondition(query, args, " AND ended<%s", before)
 		}
 		var ended int64
-		err = a.statsDB().QueryRowContext(ctx, stmt+" ORDER BY ended DESC LIMIT 1", params...).Scan(&ended)
+		err = db.QueryRowContext(ctx, stmt+" ORDER BY ended DESC LIMIT 1", params...).Scan(&ended)
 		if err == sql.ErrNoRows {
 			break
 		}

@@ -33,12 +33,12 @@ func rollupGrain(f historyFilters, month, hour bool, loc *time.Location) string 
 }
 
 // Count jobs by their latest completion, independently of execution metrics.
-func (a *historyArchive) rollupJobs(ctx context.Context, owner string, end int64, f historyFilters) (historySummary, historyTimeline, bool, error) {
+func (a *historyArchive) rollupJobs(ctx context.Context, db historyStatsReader, owner string, end int64, f historyFilters) (historySummary, historyTimeline, bool, error) {
 	var s historySummary
 	if !a.postgres || !f.canRollup() {
 		return s, nil, false, nil
 	}
-	tx, err := a.statsDB().BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
 	if err != nil {
 		return s, nil, false, err
 	}

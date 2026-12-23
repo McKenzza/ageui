@@ -11,7 +11,8 @@ import (
 // db remains the interactive pool. SQLite keeps a single handle and its
 // original connection limits for all operations.
 type historyPools struct {
-	workers, stats, reports, replica *sql.DB
+	workers, stats, reports, replica, statsReplica *sql.DB
+	statsTimeout                                   time.Duration
 }
 
 func (a *historyArchive) workerDB() *sql.DB { return cmp.Or(a.pools.workers, a.db) }
@@ -23,6 +24,7 @@ func (a *historyArchive) openPools(cfg metricsConfig, limits apiConfig) error {
 		return nil
 	}
 	a.db.SetMaxOpenConns(limits.historyMax)
+	a.pools.statsTimeout = limits.statsTimeout
 	for _, p := range []struct {
 		db  **sql.DB
 		max int
@@ -32,6 +34,7 @@ func (a *historyArchive) openPools(cfg metricsConfig, limits apiConfig) error {
 		{&a.pools.stats, limits.statsMax, cfg.postgresDSN},
 		{&a.pools.reports, limits.reportMax, cfg.postgresDSN},
 		{&a.pools.replica, limits.reportMax, cfg.reportDSN},
+		{&a.pools.statsReplica, limits.statsMax, cfg.historyReadDSN},
 	} {
 		if p.dsn == "" {
 			continue
@@ -49,7 +52,7 @@ func (a *historyArchive) openPools(cfg metricsConfig, limits apiConfig) error {
 }
 
 func (a *historyArchive) closePools() {
-	for _, db := range []*sql.DB{a.pools.workers, a.pools.stats, a.pools.reports, a.pools.replica} {
+	for _, db := range []*sql.DB{a.pools.workers, a.pools.stats, a.pools.reports, a.pools.replica, a.pools.statsReplica} {
 		if db != nil {
 			db.Close()
 		}
@@ -59,25 +62,29 @@ func (a *historyArchive) closePools() {
 // Probe before opening the repeatable-read snapshot. Keep the connection
 // pinned so the probe and query cannot land on different standby servers.
 func (a *historyArchive) standbyConn(ctx context.Context) (*sql.Conn, error) {
+	return a.checkedStandby(ctx, a.reportDB(), a.pools.replica)
+}
+
+func (a *historyArchive) checkedStandby(ctx context.Context, primary, standby *sql.DB) (*sql.Conn, error) {
 	probe, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	var lsn, boundary string
+	var lsn, boundary, archiveID string
 	var committed int64
-	if err := a.pools.reports.QueryRowContext(probe, `SELECT pg_current_wal_insert_lsn()::text,committed,boundary
- FROM ageui_history_checkpoint WHERE cluster=$1 AND ready`, a.cluster).Scan(&lsn, &committed, &boundary); err != nil {
+	if err := primary.QueryRowContext(probe, `SELECT pg_current_wal_insert_lsn()::text,committed,boundary,archive_id
+ FROM ageui_history_checkpoint WHERE cluster=$1 AND ready`, a.cluster).Scan(&lsn, &committed, &boundary, &archiveID); err != nil {
 		return nil, err
 	}
-	conn, err := a.pools.replica.Conn(probe)
+	conn, err := standby.Conn(probe)
 	if err != nil {
 		return nil, err
 	}
 	var ready bool
 	err = conn.QueryRowContext(probe, `SELECT pg_is_in_recovery() AND COALESCE(pg_last_wal_replay_lsn()>=$1::pg_lsn,false)
- AND EXISTS (SELECT 1 FROM ageui_history_checkpoint WHERE cluster=$2 AND ready AND committed=$3 AND boundary=$4)`, lsn, a.cluster, committed, boundary).Scan(&ready)
+ AND EXISTS (SELECT 1 FROM ageui_history_checkpoint WHERE cluster=$2 AND ready AND committed=$3 AND boundary=$4 AND archive_id=$5)`, lsn, a.cluster, committed, boundary, archiveID).Scan(&ready)
 	if err != nil || !ready {
 		conn.Close()
 		if err == nil {
-			err = errors.New("report standby not caught up")
+			err = errors.New("history standby not caught up")
 		}
 		return nil, err
 	}
@@ -113,4 +120,53 @@ func runHistoryReport[T any](ctx context.Context, a *historyArchive, read func(*
 		}
 	}
 	return run(a.reportDB())
+}
+
+// Both a primary pool and a pinned standby connection can serve statistics.
+// Rollup readiness and the aggregate itself share a repeatable-read transaction.
+type historyStatsReader interface {
+	historyTxSource
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+// Route only cache misses. The caller has already fixed the snapshot on the
+// primary. A failed attempt must discard all partial results before retrying.
+func cachedStats[T any](ctx context.Context, a *historyArchive, key historyCacheKey, ttl time.Duration, read func(context.Context, historyStatsReader) (T, error)) (T, error) {
+	return cachedHistory(ctx, &a.cache, key, ttl, func(work context.Context) (result T, err error) {
+		if a.monitor != nil {
+			defer a.monitor.observeDB("history_"+key.kind, time.Now(), &err)
+		}
+		return runHistoryStats(work, a, read)
+	})
+}
+
+func runHistoryStats[T any](ctx context.Context, a *historyArchive, read func(context.Context, historyStatsReader) (T, error)) (T, error) {
+	if a.pools.statsReplica != nil {
+		// Shared cache loaders are cancelled when their last waiter leaves.
+		// Reserve part of the statistics budget for one primary attempt.
+		attempt, cancel := context.WithTimeout(ctx, a.pools.statsTimeout-a.pools.statsTimeout/3)
+		conn, err := a.checkedStandby(attempt, a.statsDB(), a.pools.statsReplica)
+		if err == nil {
+			result, readErr := read(attempt, conn)
+			conn.Close()
+			cancel()
+			if readErr == nil {
+				if a.monitor != nil && a.monitor.statsReplicaReads != nil {
+					a.monitor.statsReplicaReads.Inc()
+				}
+				return result, nil
+			}
+		} else {
+			cancel()
+		}
+		if ctx.Err() != nil {
+			var zero T
+			return zero, ctx.Err()
+		}
+		if a.monitor != nil && a.monitor.statsFallback != nil {
+			a.monitor.statsFallback.Inc()
+		}
+	}
+	return read(ctx, a.statsDB())
 }

@@ -25,6 +25,9 @@ LDAP is the default. Choose `AGEUI_AUTH_MODE=oidc` or `both` for SSO. [Keycloak 
 | `AGEUI_REPORT_MAX_CONCURRENT` | `--report-max-concurrent` | No | `2` | Concurrent PostgreSQL reports. |
 | `AGEUI_DB_REPORT_DSN` | `--db-report-dsn` | No | — | Physical PostgreSQL standby DSN for reports. |
 | `AGEUI_DB_REPORT_DSN_FILE` | `--db-report-dsn-file` | No | — | File containing the standby DSN. |
+| `AGEUI_DB_HISTORY_READ_DSN` | `--db-history-read-dsn` | No | — | Physical PostgreSQL standby DSN for history statistics. |
+| `AGEUI_DB_HISTORY_READ_DSN_FILE` | `--db-history-read-dsn-file` | No | — | File containing the statistics standby DSN. |
+| `AGEUI_HISTORY_READ_MODE` | `--history-read-mode` | No | See below | `primary` or `prefer-replica` for history statistics. |
 | `AGEUI_GRID_MAX_CONCURRENT` | `--grid-max-concurrent` | No | `10` | Concurrent Grid Engine commands. |
 | `AGEUI_HISTORY_TIMEOUT` | `--history-timeout` | No | `15s` | History read timeout. |
 | `AGEUI_REPORT_TIMEOUT` | `--report-timeout` | No | `15s` | Report timeout. |
@@ -104,16 +107,31 @@ Each backend can open up to 11 primary connections for history by default. Budge
 | `history_reports` | 2 | Data version checks and primary reports |
 | `history_workers` | 2 | Imports, rollups and active job snapshots |
 | `history_replica` | 2 | Optional standby only, sized by `--report-max-concurrent` |
+| `history_replica_stats` | 3 | Optional statistics standby, sized by `--history-stats-max-concurrent` |
 
 Each of the three API request classes has a separate concurrency limit. Excess requests return HTTP 429 with `Retry-After`. Per-user minute quotas still apply.
 
-Optionally configure one standby DSN pointing to a physical replica of the same database with the same schema and read access to history tables. A command-line option overrides both environment variables. To use a DSN file, set the following variable.
+For reports, optionally configure a standby DSN pointing to a physical replica of the same database with the same schema and read access to history tables. A command-line option overrides both environment variables. To use a DSN file, set the following variable.
 
 ```sh
 export AGEUI_DB_REPORT_DSN_FILE=/run/secrets/ageui-report-dsn
 ```
 
 On a cache miss the backend checks recovery status, WAL replay position and the import checkpoint. The probe uses up to one second of the report timeout. On lag, unavailability or a standby read error, the backend retries on the primary within the remaining time. Imports and cache version checks always use the primary.
+
+#### Reading history statistics from a standby
+
+Statistics use the primary by default. Existing report standby settings continue to affect reports only. To reuse that standby for statistics, add the following on each backend:
+
+```sh
+export AGEUI_HISTORY_READ_MODE=prefer-replica
+```
+
+For a dedicated physical standby of the same database, set either `AGEUI_DB_HISTORY_READ_DSN_FILE=/run/secrets/ageui-history-read-dsn` or `AGEUI_DB_HISTORY_READ_DSN`. This DSN takes precedence over the report DSN and enables standby statistics reads on its own. Set `primary` to disable statistics routing while keeping report settings. Explicit `prefer-replica` requires at least one of the two DSNs. Restart the backend after changes.
+
+The standby handles job and page counts, outcomes, history charts, filter options and calendar years. Snapshot selection, job lists, details and search stay on the primary. Separate pools for reports and statistics allow up to five standby connections per backend by default even when sharing one server.
+
+On cache misses the backend checks recovery status, WAL replay, archive ID and import checkpoint on the same connection used for the standby read. The check takes up to one second. The whole standby attempt including the check gets up to two thirds of `--history-stats-timeout`. On lag or error the backend retries the entire calculation once on the primary within the remaining time. The next cache miss checks the standby again.
 
 #### PostgreSQL history maintenance
 

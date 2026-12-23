@@ -11,6 +11,7 @@ import (
 )
 
 type metricsConfig struct {
+	historyReadDSN, historyReadDSNFile, historyReadMode         string
 	reportDSN, reportDSNFile                                    string
 	driver, sqlitePath, postgresDSN, postgresDSNFile, clusterID string
 	write                                                       bool
@@ -24,6 +25,9 @@ func (cfg *metricsConfig) registerFlags(flags *flag.FlagSet) {
 	flags.StringVar(&cfg.postgresDSNFile, "db-postgres-dsn-file", "", "File containing the PostgreSQL connection string")
 	flags.StringVar(&cfg.reportDSN, "db-report-dsn", "", "Optional PostgreSQL physical standby DSN for history reports")
 	flags.StringVar(&cfg.reportDSNFile, "db-report-dsn-file", "", "File containing the optional PostgreSQL report standby DSN")
+	flags.StringVar(&cfg.historyReadDSN, "db-history-read-dsn", "", "Physical PostgreSQL standby DSN for history statistics")
+	flags.StringVar(&cfg.historyReadDSNFile, "db-history-read-dsn-file", "", "File containing the PostgreSQL history statistics standby DSN")
+	flags.StringVar(&cfg.historyReadMode, "history-read-mode", os.Getenv("AGEUI_HISTORY_READ_MODE"), "History statistics routing: primary or prefer-replica (defaults to primary unless a history read DSN is set)")
 	flags.StringVar(&cfg.clusterID, "metrics-cluster-id", os.Getenv("AGEUI_METRICS_CLUSTER_ID"), "Stable cluster identifier for metrics (defaults to the Grid Engine cell)")
 	flags.BoolVar(&cfg.write, "metrics-write", false, "Store and expire metrics on this backend")
 	flags.DurationVar(&cfg.retention, "metrics-retention", 30*24*time.Hour, "How long to keep metrics (e.g. 720h)")
@@ -49,28 +53,50 @@ func (cfg *metricsConfig) resolve(flags *flag.FlagSet, cell string) error {
 	if cfg.retention < time.Minute {
 		return fmt.Errorf("metrics retention must be at least one minute")
 	}
-	if !explicit["db-report-dsn"] && !explicit["db-report-dsn-file"] {
-		cfg.reportDSN = os.Getenv("AGEUI_DB_REPORT_DSN")
-		cfg.reportDSNFile = os.Getenv("AGEUI_DB_REPORT_DSN_FILE")
-	}
-	cfg.reportDSN = strings.TrimSpace(cfg.reportDSN)
-	if cfg.reportDSN != "" || cfg.reportDSNFile != "" {
+	for _, standby := range []struct {
+		flag, env string
+		dsn, file *string
+	}{
+		{"db-report-dsn", "AGEUI_DB_REPORT_DSN", &cfg.reportDSN, &cfg.reportDSNFile},
+		{"db-history-read-dsn", "AGEUI_DB_HISTORY_READ_DSN", &cfg.historyReadDSN, &cfg.historyReadDSNFile},
+	} {
+		if !explicit[standby.flag] && !explicit[standby.flag+"-file"] {
+			*standby.dsn = os.Getenv(standby.env)
+			*standby.file = os.Getenv(standby.env + "_FILE")
+		}
+		*standby.dsn = strings.TrimSpace(*standby.dsn)
+		if *standby.dsn == "" && *standby.file == "" {
+			continue
+		}
 		if cfg.driver != "postgres" {
-			return fmt.Errorf("report standby requires --db-driver=postgres")
+			return fmt.Errorf("--%s requires --db-driver=postgres", standby.flag)
 		}
-		if cfg.reportDSNFile != "" {
-			if cfg.reportDSN != "" {
-				return fmt.Errorf("choose either --db-report-dsn or --db-report-dsn-file")
+		if *standby.file != "" {
+			if *standby.dsn != "" {
+				return fmt.Errorf("choose either --%s or --%s-file", standby.flag, standby.flag)
 			}
-			data, err := os.ReadFile(cfg.reportDSNFile)
+			data, err := os.ReadFile(*standby.file)
 			if err != nil {
-				return fmt.Errorf("cannot read report standby DSN file: %w", err)
+				return fmt.Errorf("cannot read --%s-file: %w", standby.flag, err)
 			}
-			cfg.reportDSN = strings.TrimSpace(string(data))
-			if cfg.reportDSN == "" {
-				return fmt.Errorf("report standby DSN file is empty")
+			*standby.dsn = strings.TrimSpace(string(data))
+			if *standby.dsn == "" {
+				return fmt.Errorf("--%s-file is empty", standby.flag)
 			}
 		}
+	}
+	switch cfg.historyReadMode {
+	case "primary":
+		cfg.historyReadDSN = ""
+	case "prefer-replica":
+		cfg.historyReadDSN = cmp.Or(cfg.historyReadDSN, cfg.reportDSN)
+		if cfg.historyReadDSN == "" {
+			return fmt.Errorf("prefer-replica requires a history or report standby DSN")
+		}
+	case "":
+		// A dedicated read DSN opts in. Existing report-only setups stay unchanged.
+	default:
+		return fmt.Errorf("--history-read-mode must be primary or prefer-replica")
 	}
 	cfg.clusterID = cmp.Or(strings.TrimSpace(cfg.clusterID), cell)
 	switch cfg.driver {

@@ -95,7 +95,7 @@ func TestHistoryRollups(t *testing.T) {
 			{f, 2, 0}, {historyFilters{cluster: true}, 3, 0}, {historyFilters{cluster: true, owners: []string{"bob"}}, 1, 0},
 			{historyFilters{result: "error"}, 0, 0}, {historyFilters{result: "success", queues: []string{"q"}, nodes: []string{"n1"}}, 1, 0},
 		} {
-			s, _, ok, err := a.rollupJobs(ctx, "alice", end, tc.filter)
+			s, _, ok, err := a.rollupJobs(ctx, a.statsDB(), "alice", end, tc.filter)
 			if !ok || err != nil || s.Total != tc.total || s.Failed != tc.failed {
 				t.Fatalf("summary %+v: %+v %v %v", tc, s, ok, err)
 			}
@@ -106,11 +106,11 @@ func TestHistoryRollups(t *testing.T) {
 			t.Fatalf("zone: %+v", local)
 		}
 		tf := historyFilters{from: feb - 86400, until: feb + 86400, timelineZone: zone}
-		_, points, ok, err := a.rollupJobs(ctx, "alice", end, tf)
+		_, points, ok, err := a.rollupJobs(ctx, a.statsDB(), "alice", end, tf)
 		if !ok || err != nil || points["2026-02-01"].Successful != 2 {
 			t.Fatalf("timeline: %+v %v", points, err)
 		}
-		if _, _, ok, err := a.rollupJobs(ctx, "alice", old, f); ok || err != nil {
+		if _, _, ok, err := a.rollupJobs(ctx, a.statsDB(), "alice", old, f); ok || err != nil {
 			t.Fatalf("old snapshot: %v %v", ok, err)
 		}
 	}
@@ -151,7 +151,7 @@ func TestHistoryRollups(t *testing.T) {
 		t.Fatalf("snapshot fallback: %+v %v", oldPage, err)
 	}
 	for _, filter := range []historyFilters{{query: "job"}, {from: jan + 1}, {exactID: 1}} {
-		if _, _, ok, err := a.rollupJobs(ctx, "alice", int64(len(contents)), filter); err != nil || ok {
+		if _, _, ok, err := a.rollupJobs(ctx, a.statsDB(), "alice", int64(len(contents)), filter); err != nil || ok {
 			t.Fatalf("unsupported filter: %+v %v", filter, err)
 		}
 	}
