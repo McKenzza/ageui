@@ -1,6 +1,6 @@
 # AgeUI architecture
 
-[Configuration](configuration.md) · [На русском](../ru/architecture.md)
+[Configuration](configuration.md) · [На русском](../ru/architecture.md) · [Infrastructure requirements](infrastructure.md)
 
 Arrows point from the caller to the service or storage it accesses. Responses travel back over the same connections. Blue marks the web request path, green the AgeUI API, orange storage and purple external systems. LB stands for load balancer.
 

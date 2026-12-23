@@ -111,6 +111,8 @@ In **Profile → Overview and menu**, select one or more overview blocks and up 
 
 [Architecture and deployment options](docs/en/architecture.md) · [Single server](docs/architecture/01-single.svg) · [Local history](docs/architecture/02-local-history.svg) · [Two replicas](docs/architecture/03-ha-pairs.svg) · [Independent scaling](docs/architecture/04-scale.svg)
 
+[Infrastructure requirements for high workloads](docs/en/infrastructure.md)
+
 [Prometheus monitoring](docs/en/monitoring.md) · [Мониторинг Prometheus](docs/ru/monitoring.md)
 
 ## Screenshots
