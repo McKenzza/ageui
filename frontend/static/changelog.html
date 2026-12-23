@@ -15,6 +15,18 @@
   <main class="api-docs" aria-labelledby="changelog-heading">
     <a href="/">Back to AgeUI</a>
     <h1 id="changelog-heading">Changelog</h1>
+    <section class="panel api-docs-section" aria-labelledby="release-v1.14.0">
+      <h2 id="release-v1.14.0">AgeUI v1.14.0</h2>
+      <p><time datetime="2026-12-23">December 23, 2026</time></p>
+      <ul>
+        <li>PostgreSQL now stores full accounting records. Job details and reports no longer need a shared gzip archive. New PostgreSQL databases use monthly partitions. Existing tables can be partitioned separately.</li>
+        <li>History imports records in batches, reuses page cursors and caches totals and reports. Optional pg_trgm indexes speed up substring searches by job name or ID.</li>
+        <li>Background workers prepare summaries for charts and reports. Separate connection pools isolate interactive requests from background work. Reports can use a standby server with fallback to the primary.</li>
+        <li>AgeUI prepares upcoming partitions and refreshes PostgreSQL planner statistics. Prometheus alerts and Grafana panels track storage, rollup delays and database operations.</li>
+        <li>The compact desktop footer stays visible while you scroll. It shows API traffic, latency and authentication status on the left and update times in the center. Settings labels now fit better in Firefox.</li>
+        <li>Upgrade: with --db-driver=postgres, history import starts automatically and --history-archive-dir is ignored. Stop all old replicas, back up the database and archives, and keep the full accounting file readable at the same path with the same cluster ID. Allow space for records, indexes and WAL. SQLite and local archive deployments without PostgreSQL retain their existing storage mode.</li>
+      </ul>
+    </section>
     <section class="panel api-docs-section" aria-labelledby="release-v1.13.0">
       <h2 id="release-v1.13.0">AgeUI v1.13.0</h2>
       <p><time datetime="2026-12-22">December 22, 2026</time></p>
