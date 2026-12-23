@@ -76,7 +76,7 @@ export function renderOverview(nodeSnapshot, queueSummary, nodeStatus, queueStat
     const value = n => key === "ram" ? formatMemory(n, number) : number.format(n);
     const label = key === "ram" ? "nodeMemoryUsage" : slots ? "queueOverviewSlotCount" : "nodeOverviewCPUCount";
     const count = reported ? t(label, { used: value(used), total: value(total) }) : "—";
-    card.querySelector(".overview-count").replaceChildren(metricValue(count));
+    card.querySelector(".overview-count").textContent = count;
     const meter = usageMeter(used, total, count);
     card.querySelector(".overview-bar").replaceChildren(...(meter ? [meter] : []));
     const coverage = card.querySelector("small");

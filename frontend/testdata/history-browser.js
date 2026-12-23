@@ -1643,6 +1643,10 @@ window.addEventListener("load", async () => {
       assert(card("cpu").querySelector("strong").textContent === "20.8%" &&
         card("ram").querySelector("strong").textContent === "51.4%" &&
         card("slots").querySelector("strong").textContent === "25%", "incorrect cluster totals");
+      for (const key of ["cpu", "ram"]) {
+        assert(card(key).querySelector("strong .metric-fraction") &&
+          !card(key).querySelector(".overview-count .metric-fraction"), "only percentages should shrink decimals: " + key);
+      }
       assert(!card("cpu").querySelector("small").hidden && !card("slots").querySelector("small").hidden &&
         get("#overview-queues-status").classList.contains("overview-stale"), "missing coverage or stale status");
       assert(get("#overview-view").scrollWidth <= innerWidth && card("cpu").offsetTop === card("nodes").offsetTop &&
