@@ -551,8 +551,7 @@ document.addEventListener("languagechange", () => {
 
 const refreshButton = document.querySelector("#refresh-jobs");
 const lastRefresh = document.querySelector("#last-refresh");
-const lastRefreshTime = document.querySelector("#last-refresh-time");
-const countdown = document.querySelector("#refresh-countdown");
+let snapshotError = "";
 const currentUser = document.querySelector("#current-user");
 const buildLabel = document.querySelector("#build-id");
 let nextRefresh = 0;
@@ -572,7 +571,11 @@ const updateRefreshTooltip = attachTooltip(refreshButton, {
 });
 const updateLastRefreshTooltip = attachTooltip(lastRefresh, {
   label: () => t(historyRefresh ? "historyTitle" : "activeJobs"),
-  content: () => lastRefresh.getAttribute("aria-label"),
+  content: () => {
+    const at = historyRefresh ? historyRefresh.updatedAt : snapshotUpdatedAt;
+    const label = lastRefresh.getAttribute("aria-label");
+    return at === undefined ? label : label + " · " + formatRefreshAge(at, document.documentElement.lang);
+  },
 });
 
 export function formatRefreshAge(updatedAt, language) {
@@ -593,32 +596,22 @@ function renderRefreshStatus() {
   const lastUpdateLabel = historyRefresh ? "lastHistoryUpdate" : "lastJobsUpdate";
   const refreshLabel = historyRefresh ? "refreshHistory" : "refreshNow";
   refreshButton.setAttribute("aria-label", t(refreshLabel));
-  if (updatedAt !== undefined) {
-    lastRefreshTime.textContent = formatRefreshAge(updatedAt, language);
-    lastRefreshTime.dateTime = new Date(updatedAt).toISOString();
-    lastRefresh.setAttribute("aria-label", t(lastUpdateLabel, {
-      time: dateFormat(language, { dateStyle: "medium", timeStyle: "medium" }).format(updatedAt),
-    }));
-  } else {
-    lastRefreshTime.textContent = "—";
-    lastRefreshTime.removeAttribute("datetime");
-    lastRefresh.setAttribute("aria-label", t(lastUpdateLabel, { time: "—" }));
-  }
-  countdown.hidden = Boolean(historyRefresh) && !historyRefresh.loading;
+  const loading = historyRefresh ? historyRefresh.loading : refreshing;
+  const error = historyRefresh ? historyRefresh.error : snapshotError;
+  lastRefresh.dataset.state = loading ? "loading" : error === "jobsStale" ? "stale" :
+    error ? "error" : updatedAt === undefined ? "unknown" : "ready";
+  const time = updatedAt === undefined ? "—" :
+    dateFormat(language, { dateStyle: "medium", timeStyle: "medium" }).format(updatedAt);
+  const label = t(lastUpdateLabel, { time });
+  const detail = loading ? t(historyRefresh ? "historyLoading" : "jobsRefreshing") : error ? t(error) : "";
+  lastRefresh.setAttribute("aria-label", [detail, label].filter(Boolean).join(" "));
   let refreshDescription = "";
-  if (historyRefresh) {
-    countdown.textContent = historyRefresh.loading ? "…" : "";
-    if (historyRefresh.loading) refreshDescription = t("historyLoading");
-  } else if (refreshing) {
-    countdown.textContent = "…";
-    refreshDescription = t("jobsRefreshing");
-  } else if (scheduledRefresh !== undefined) {
+  if (loading) {
+    refreshDescription = detail;
+  } else if (!historyRefresh && scheduledRefresh !== undefined) {
     const seconds = Math.max(0, Math.ceil((scheduledRefresh - performance.now()) / 1000));
     const remaining = new Intl.NumberFormat(language, { style: "unit", unit: "second", unitDisplay: "narrow" }).format(seconds);
-    countdown.textContent = remaining;
     refreshDescription = t("nextJobsUpdate", { time: remaining });
-  } else {
-    countdown.textContent = "—";
   }
   if (refreshDescription) refreshButton.setAttribute("aria-description", refreshDescription);
   else refreshButton.removeAttribute("aria-description");
@@ -765,14 +758,16 @@ async function loadJobs(manual) {
     const stale = response.headers.get("X-AgeUI-Jobs-Stale") === "true";
     const updatedAt = Date.parse(response.headers.get("X-AgeUI-Jobs-Updated-At"));
     if (Number.isFinite(updatedAt)) snapshotUpdatedAt = updatedAt;
-    showError(stale ? "jobsStale" : "");
+    snapshotError = stale ? "jobsStale" : "";
+    showError(snapshotError);
     document.querySelector("#jobs-screen").hidden = false;
     document.dispatchEvent(new Event("jobsupdated"));
     if (initialLoad) void openNotificationJob();
     if (!queueCatalogLoaded) void loadQueueCatalog();
   } catch {
     if (!clusterRows) requestCluster = false;
-    showError("loadFailed");
+    snapshotError = "loadFailed";
+    showError(snapshotError);
     document.dispatchEvent(new Event("jobsupdated"));
   } finally {
     refreshing = false;

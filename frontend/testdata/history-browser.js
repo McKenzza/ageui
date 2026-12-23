@@ -2281,30 +2281,27 @@ window.addEventListener("load", async () => {
     }
     if (archiveFixture) {
       const footer = get("#history-archive-footer");
-      const archive = get("#history-archive-status");
-      await waitFor(() => !footer.hidden && archive.textContent.includes("62%"), "archive progress did not render");
-      const separator = archive.previousElementSibling;
+      await waitFor(() => footer.dataset.state === "loading" && footer.getAttribute("aria-label").includes("62%"),
+        "archive progress did not render");
       const lastRefresh = get("#last-refresh");
-      assert(separator.textContent === "|" && separator.checkVisibility() &&
-        lastRefresh.parentElement.nextElementSibling === footer,
-        "archive separator did not follow the last jobs refresh");
+      const refresh = get("#refresh-jobs");
+      assert(footer.checkVisibility() && footer.querySelector(".icon-archive") &&
+        !footer.textContent.trim() && !lastRefresh.textContent.trim() && !refresh.textContent.trim() &&
+        footer.nextElementSibling === lastRefresh.parentElement && lastRefresh.nextElementSibling === refresh,
+        "footer should show archive and time icons before the refresh button");
       get('[aria-controls="queues-view"]').click();
-      assert(!separator.checkVisibility() && archive.checkVisibility(),
-        "archive separator was visible without the jobs refresh time");
+      assert(!lastRefresh.checkVisibility() && !refresh.checkVisibility() && footer.checkVisibility(),
+        "only archive should remain outside the jobs tab");
       get('[aria-controls="my-jobs-view"]').click();
       get("#show-job-history").click();
       const report = get("#history-report");
-      const updated = get("#history-archive-updated");
-      await waitFor(() => !report.hidden && !updated.hidden, "archive report did not become available");
-      const time = updated.querySelector("time");
-      assert(archive.hidden && updated.querySelector(".icon-archive") && time.textContent &&
-        time.dateTime === "2026-12-14T10:00:00.000Z" && !time.textContent.includes("History archive updated"),
-        "ready archive status did not show a compact update time");
-      updated.focus({ preventScroll: true });
+      await waitFor(() => !report.hidden && footer.dataset.state === "ready" &&
+        lastRefresh.dataset.state === "ready", "archive report did not become available");
+      footer.focus({ preventScroll: true });
       const tooltip = get(".table-tooltip:not([hidden])");
       assert(tooltip?.textContent.includes("History archive updated") && tooltip.textContent.includes("2026"),
         "archive update tooltip did not show the full date");
-      updated.blur();
+      footer.blur();
       assert(page() === "Page 1" && !get("#history-next").disabled && get("#history-previous").disabled,
         "archive navigation should work without an exact page count");
       get("#history-next").click();

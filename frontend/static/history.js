@@ -70,17 +70,19 @@ const pageCountSpinner = document.createElement("span");
 pageCountSpinner.className = "history-page-spinner";
 const next = document.querySelector("#history-next");
 const archiveFooter = document.querySelector("#history-archive-footer");
-const archiveStatusText = document.querySelector("#history-archive-status");
-const archiveUpdated = document.querySelector("#history-archive-updated");
-const archiveUpdatedTime = document.querySelector("#history-archive-updated-time");
-const updateArchiveTooltip = attachTooltip(archiveUpdated, {
+const updateArchiveTooltip = attachTooltip(archiveFooter, {
   label: () => t("historyTitle"),
-  content: () => archiveUpdated.getAttribute("aria-label"),
+  content: () => {
+    const label = archiveFooter.getAttribute("aria-label");
+    if (archiveFooter.dataset.state !== "ready") return label;
+    return label + " · " + formatRefreshAge(Date.parse(archiveStatus.updated_at), document.documentElement.lang);
+  },
 });
 
 let archiveStatus;
 let archiveDisabled = false;
 let archiveStatusPending = false;
+let archiveStatusStale = false;
 
 let historyFilterTimer;
 let appliedFilters = new URLSearchParams();
@@ -100,6 +102,7 @@ let updatedAt;
 function updateFooter() {
   setHistoryRefreshState(history.hidden ? undefined : {
     reload: reloadHistory, updatedAt, loading: Boolean(request),
+    error: statusKey === "historyEmpty" ? "" : statusKey,
   });
 }
 
@@ -254,6 +257,7 @@ async function load(targetPage, cursor, { older = false, seek = false } = {}) {
       if (request !== controller) return;
       page = result;
       if (result.archive_import) {
+        archiveStatusStale = false;
         archiveStatus = result.archive_import;
         renderArchiveStatus();
       }
@@ -447,20 +451,24 @@ function renderArchiveStatus() {
   if (!archiveStatus) return;
   const locale = document.documentElement.lang;
   const updatedAt = Date.parse(archiveStatus.updated_at);
-  const ready = archiveStatus.state === "ready" && Number.isFinite(updatedAt);
-  archiveUpdated.hidden = !ready;
-  archiveStatusText.hidden = ready;
-  if (ready) {
-    const time = dateFormat(locale, { dateStyle: "medium", timeStyle: "medium" }).format(updatedAt);
-    archiveUpdatedTime.textContent = formatRefreshAge(updatedAt, locale);
-    archiveUpdatedTime.dateTime = new Date(updatedAt).toISOString();
-    archiveUpdated.setAttribute("aria-label", t("historyArchiveReady", { time }));
-    updateArchiveTooltip();
+  let label;
+  if (archiveStatus.state === "ready") {
+    archiveFooter.dataset.state = Number.isFinite(updatedAt) ? "ready" : "unknown";
+    const time = Number.isFinite(updatedAt)
+      ? dateFormat(locale, { dateStyle: "medium", timeStyle: "medium" }).format(updatedAt) : "—";
+    label = t("historyArchiveReady", { time });
   } else {
-    dismissTooltipWithin(archiveUpdated);
+    const failed = archiveStatus.state === "error";
+    archiveFooter.dataset.state = failed ? "error" : "loading";
     const percent = new Intl.NumberFormat(locale, { style: "percent" }).format(archiveStatus.percent / 100);
-    archiveStatusText.textContent = t(archiveStatus.state === "error" ? "historyArchiveError" : "historyArchiveImporting", { percent });
+    label = t(failed ? "historyArchiveError" : "historyArchiveImporting", { percent });
   }
+  if (archiveStatusStale) {
+    archiveFooter.dataset.state = "stale";
+    label = t("queueResourceStale") + " · " + label;
+  }
+  archiveFooter.setAttribute("aria-label", label);
+  updateArchiveTooltip();
 }
 
 async function refreshArchiveStatus() {
@@ -470,12 +478,18 @@ async function refreshArchiveStatus() {
     const response = await fetch("/api/jobs/history/import", { signal: AbortSignal.timeout(10000) });
     if (response.ok) {
       archiveStatus = await response.json();
+      archiveStatusStale = false;
       renderArchiveStatus();
     } else if (response.status === 404) {
       archiveDisabled = true;
+      archiveStatus = undefined;
+      renderArchiveStatus();
+    } else {
+      throw new Error("Cannot load archive status");
     }
   } catch {
-    // Keep the last known progress until the next successful poll.
+    archiveStatusStale = true;
+    renderArchiveStatus();
   } finally {
     archiveStatusPending = false;
   }
