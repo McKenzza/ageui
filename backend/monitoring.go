@@ -16,12 +16,15 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
+type historyReadMetrics struct {
+	reads, fallbacks prometheus.Counter
+}
+
 type backendMetrics struct {
-	historyPG                        *historyPGMetrics
-	reportFallback                   prometheus.Counter
-	statsFallback, statsReplicaReads prometheus.Counter
-	email                            *emailMetrics
-	notices                          *noticeMetrics
+	historyPG      *historyPGMetrics
+	reportFallback prometheus.Counter
+	email          *emailMetrics
+	notices        *noticeMetrics
 	clusterMetrics
 	*monitoring.Metrics
 	dbReady                                        atomic.Bool
@@ -148,14 +151,21 @@ func (a *application) initMonitoring(cfg backendConfig) *backendMetrics {
 	}
 	if ar := a.historyArchive; ar != nil {
 		m.pools["history"] = ar.db
-		for name, db := range map[string]*sql.DB{"history_workers": ar.pools.workers, "history_stats": ar.pools.stats, "history_reports": ar.pools.reports, "history_replica": ar.pools.replica, "history_replica_stats": ar.pools.statsReplica} {
+		for name, db := range map[string]*sql.DB{
+			"history_workers": ar.pools.workers, "history_stats": ar.pools.stats,
+			"history_reports": ar.pools.reports, "history_replica": ar.pools.replica,
+		} {
 			if db != nil {
 				m.pools[name] = db
 			}
 		}
-		if ar.pools.statsReplica != nil {
-			m.statsFallback = counter("history_stats_fallbacks_total", "History statistics reads retried on the primary after a standby failure or lag.")
-			m.statsReplicaReads = counter("history_stats_replica_reads_total", "Successful history statistics reads on the standby.")
+		for kind, pool := range map[string]*historyReadPool{"stats": &ar.pools.statsReplica, "pages": &ar.pools.pageReplica} {
+			if pool.db == nil {
+				continue
+			}
+			m.pools["history_replica_"+kind] = pool.db
+			pool.metrics.fallbacks = counter("history_"+kind+"_fallbacks_total", "History "+kind+" reads redirected to the primary after a standby failure or lag.")
+			pool.metrics.reads = counter("history_"+kind+"_replica_reads_total", "Successful history "+kind+" reads on the standby.")
 		}
 		if ar.pools.replica != nil {
 			m.reportFallback = counter("history_report_fallbacks_total", "Report reads redirected from the standby to the primary.")

@@ -156,8 +156,11 @@ func TestHistoryPoolIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.reportDSN != "" {
-		if a.pools.statsReplica == a.pools.replica || a.pools.statsReplica.Stats().MaxOpenConnections != limits.statsMax {
+		if a.pools.statsReplica.db == a.pools.replica || a.pools.statsReplica.db.Stats().MaxOpenConnections != limits.statsMax {
 			t.Fatal("missing dedicated statistics pool")
+		}
+		if a.pools.pageReplica.db == a.pools.statsReplica.db || a.pools.pageReplica.db == a.pools.replica || a.pools.pageReplica.db.Stats().MaxOpenConnections != limits.historyMax {
+			t.Fatal("missing dedicated page pool")
 		}
 		// Reports must not be a dependency of the statistics pool.
 		held := hold(a.pools.replica)
@@ -182,7 +185,7 @@ func TestHistoryPoolIsolation(t *testing.T) {
 		requireMetrics(t, m, fmt.Sprintf("ageui_history_stats_replica_reads_total{cluster=%q} 4", cfg.clusterID))
 		// Simulate cancellation of a standby query after it produced partial data.
 		attempts := 0
-		result, err := runHistoryStats(ctx, a, func(work context.Context, db historyStatsReader) (int, error) {
+		result, err := runHistoryStats(ctx, a, func(work context.Context, db historyReader) (int, error) {
 			attempts++
 			if db != a.statsDB() {
 				return -1, errors.New("standby query cancelled")
@@ -192,7 +195,7 @@ func TestHistoryPoolIsolation(t *testing.T) {
 		if err != nil || attempts != 2 || result != 42 {
 			t.Fatalf("standby retry: %d %d %v", result, attempts, err)
 		}
-		a.pools.statsReplica.Close()
+		a.pools.statsReplica.db.Close()
 		count, err := a.page(ctx, "alice", "", 20, historyFilters{countOnly: true}, 0, false)
 		if err != nil || count.TotalJobs == nil || *count.TotalJobs != 1 {
 			t.Fatalf("unavailable statistics standby: %+v %v", count, err)
@@ -260,6 +263,17 @@ func TestHistoryPoolReplicaLag(t *testing.T) {
 		}
 	}
 	add(1)
+	add(2)
+	app := &application{historyArchive: a, jobs: &jobCache{}}
+	metrics := app.initMonitoring(backendConfig{metrics: cfg})
+	checkPage := func(cursor string, number int, want int64) historyPage {
+		t.Helper()
+		page, err := a.page(ctx, "alice", cursor, 1, historyFilters{sortBy: "name"}, number, true)
+		if err != nil || len(page.Jobs) != 1 || page.Jobs[0].ID != want || page.Jobs[0].Owner != "" {
+			t.Fatalf("cursor=%s page=%d want=%d got=%+v err=%v", cursor, number, want, page, err)
+		}
+		return page
+	}
 	for {
 		c, e := a.standbyConn(ctx)
 		if e == nil {
@@ -271,6 +285,11 @@ func TestHistoryPoolReplicaLag(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+	first := checkPage("", 0, 2)
+	if first.NextCursor == "" || first.PreviousCursor != "" {
+		t.Fatalf("first: %+v", first)
+	}
+	requireMetrics(t, metrics, fmt.Sprintf("ageui_history_pages_replica_reads_total{cluster=%q} 1", cfg.clusterID))
 	if _, err = a.pools.replica.ExecContext(ctx, "SELECT pg_wal_replay_pause()"); err != nil {
 		t.Fatal(err)
 	}
@@ -281,17 +300,26 @@ func TestHistoryPoolReplicaLag(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	add(2)
+	add(3)
 	if conn, err := a.standbyConn(ctx); err == nil {
 		conn.Close()
 		t.Fatal("stale standby accepted")
 	}
+	second := checkPage(first.NextCursor, 0, 1)
+	if second.SnapshotCursor != first.SnapshotCursor || second.PreviousCursor == "" || second.NextCursor != "" {
+		t.Fatalf("fallback: %+v", second)
+	}
+	latest := checkPage("", 0, 3)
+	if latest.SnapshotCursor == first.SnapshotCursor {
+		t.Fatal("new snapshot missed")
+	}
+	requireMetrics(t, metrics, fmt.Sprintf("ageui_history_pages_fallbacks_total{cluster=%q} 2", cfg.clusterID))
 	page, err := a.page(ctx, "alice", "", 20, historyFilters{summaryOnly: true}, 0, false)
-	if err != nil || page.TotalJobs == nil || *page.TotalJobs != 2 {
+	if err != nil || page.TotalJobs == nil || *page.TotalJobs != 3 {
 		t.Fatalf("stale summary: %+v %v", page, err)
 	}
 	rows, err := a.periodReport(ctx, "alice", historyFilters{until: 86400}, "month", nil, time.UTC)
-	if err != nil || len(rows) != 1 || rows[0].Executions != 2 || rows[0].Jobs != 2 {
+	if err != nil || len(rows) != 1 || rows[0].Executions != 3 || rows[0].Jobs != 3 {
 		t.Fatalf("outdated results: %+v %v", rows, err)
 	}
 
@@ -299,12 +327,33 @@ func TestHistoryPoolReplicaLag(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForStatsReplica(t, ctx, a)
+	previous := checkPage(second.PreviousCursor, 0, 2)
+	if previous.SnapshotCursor != first.SnapshotCursor || previous.NextCursor != first.NextCursor {
+		t.Fatalf("previous: %+v", previous)
+	}
+	checkPage(first.SnapshotCursor, 2, 1)
+	summary, err := a.page(ctx, "alice", first.SnapshotCursor, 1, historyFilters{summaryOnly: true}, 0, false)
+	if err != nil || summary.TotalPages != 2 || summary.LastCursor == "" {
+		t.Fatalf("old summary: %+v %v", summary, err)
+	}
+	checkPage(summary.LastCursor, 0, 1)
+	cluster, err := a.page(ctx, "alice", "", 2, historyFilters{cluster: true, sortBy: "id", ascending: true}, 0, false)
+	if err != nil || len(cluster.Jobs) != 2 || cluster.Jobs[0].Owner != "alice" || cluster.Jobs[0].ID != 1 || cluster.Jobs[1].ID != 2 || cluster.TotalPages != 2 {
+		t.Fatalf("cluster: %+v %v", cluster, err)
+	}
+	if _, err := a.page(ctx, "alice", "", 2, historyFilters{global: true}, 0, true); err != nil {
+		t.Fatal(err)
+	}
+	requireMetrics(t, metrics, fmt.Sprintf("ageui_history_pages_replica_reads_total{cluster=%q} 5", cfg.clusterID))
+	a.pools.pageReplica.db.Close()
+	checkPage(first.NextCursor, 0, 1)
+	requireMetrics(t, metrics, fmt.Sprintf("ageui_history_pages_fallbacks_total{cluster=%q} 3", cfg.clusterID))
 }
 
 func waitForStatsReplica(t *testing.T, ctx context.Context, a *historyArchive) {
 	t.Helper()
 	for {
-		ready, err := runHistoryStats(ctx, a, func(work context.Context, db historyStatsReader) (bool, error) {
+		ready, err := runHistoryStats(ctx, a, func(work context.Context, db historyReader) (bool, error) {
 			var standby bool
 			err := db.QueryRowContext(work, "SELECT pg_is_in_recovery()").Scan(&standby)
 			return standby, err

@@ -220,7 +220,7 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 		SnapshotCursor: archiveCursor(end, 0), PageCursor: archiveCursor(end, offset), CursorPagination: cursorPagination}
 	if filters.timelineZone != nil {
 		key := cacheKey("timeline", where, args, filters.timelineZone.String())
-		result.Timeline, err = cachedStats(ctx, a, key, 5*time.Minute, func(work context.Context, db historyStatsReader) (historyTimeline, error) {
+		result.Timeline, err = cachedStats(ctx, a, key, 5*time.Minute, func(work context.Context, db historyReader) (historyTimeline, error) {
 			_, points, ok, err := a.rollupJobs(work, db, owner, end, filters)
 			if ok || err != nil {
 				return points, err
@@ -281,27 +281,16 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 		query += fmt.Sprintf(" OFFSET $%d", len(args)+1)
 		args = append(args, offset)
 	}
-	rows, err := db.QueryContext(ctx, query, args...)
+	// The snapshot predicate, sort and cursor must stay identical on retry.
+	read := func(work context.Context, source historyReader) ([]historyJob, error) {
+		return readHistoryPage(work, source, query, args, filters.cluster)
+	}
+	if filters.global {
+		result.Jobs, err = read(ctx, db)
+	} else {
+		result.Jobs, err = runHistoryRead(ctx, a, db, a.pools.pageReplica, read)
+	}
 	if err != nil {
-		return historyPage{}, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var payload string
-		var job historyJob
-		var rowOwner string
-		if err := rows.Scan(&payload, &rowOwner); err != nil {
-			return historyPage{}, err
-		}
-		if err := json.Unmarshal([]byte(payload), &job); err != nil {
-			return historyPage{}, err
-		}
-		if filters.cluster {
-			job.Owner = rowOwner
-		}
-		result.Jobs = append(result.Jobs, job)
-	}
-	if err := rows.Err(); err != nil {
 		return historyPage{}, err
 	}
 	if len(result.Jobs) == 0 {
@@ -333,6 +322,36 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 		result.NextCursor = archiveSeekCursor(end, "next", result.Jobs[len(result.Jobs)-1])
 	}
 	return result, nil
+}
+
+// Accumulate each attempt separately so a mid-stream failure cannot leak
+// rows into the next attempt or change the page boundaries.
+func readHistoryPage(ctx context.Context, db historyReader, query string, args []any, cluster bool) ([]historyJob, error) {
+	jobs := []historyJob{}
+	rows, err := db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var payload string
+		var job historyJob
+		var rowOwner string
+		if err := rows.Scan(&payload, &rowOwner); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(payload), &job); err != nil {
+			return nil, err
+		}
+		if cluster {
+			job.Owner = rowOwner
+		}
+		jobs = append(jobs, job)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return jobs, nil
 }
 
 const archiveRecordBatchSize = 128
