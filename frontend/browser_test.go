@@ -69,6 +69,7 @@ func TestHistoryInBrowser(t *testing.T) {
 		{"node selection", "/?test=selection", 1366}, {"mobile node views", "/?test=mobile-views", 390},
 		{"profile layout", "/?test=layout", 1366}, {"mobile layout", "/?test=local-layout", 390},
 		{"start tab", "/?test=start-tab", 1366}, {"mobile start tab", "/?test=local-start-tab", 390},
+		{"permissions", "/?test=permissions", 1366}, {"mobile permissions", "/?test=permissions", 390},
 		{"profile zone", "/?test=zone", 500}, {"archive report", "/?test=archive", 500}, {"queue link", "/?queue=compute.q&source=events", 1366}, {"node link", "/?node=node1.example.org&source=events", 500},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

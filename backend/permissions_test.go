@@ -1,9 +1,12 @@
 package main
 
 import (
+	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestBuiltinPermissions(t *testing.T) {
@@ -66,5 +69,60 @@ func TestPermissionBoundaries(t *testing.T) {
 	a.roles.Store(nil)
 	if ok, err := a.permitted(t.Context(), "alice", notificationsCertificates); ok || err != nil {
 		t.Fatal(ok, err)
+	}
+}
+
+func TestProfilePermissionsRevision(t *testing.T) {
+	a := application{jobs: &jobCache{}, allowClusterJobs: true, adminUsers: map[string]bool{"alice": true}}
+	a.roles.Store(&gridRoles{managers: map[string]bool{}, operators: map[string]bool{"alice": true}})
+	a.sessions.start("token", "alice", time.Now().Add(time.Hour))
+	get := func(path string) *httptest.ResponseRecorder {
+		t.Helper()
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", path, nil)
+		r.AddCookie(&http.Cookie{Name: cookieName, Value: "token"})
+		a.ServeHTTP(w, r)
+		if w.Code != 200 {
+			t.Fatalf("%s: %v", path, w.Body.String())
+		}
+		return w
+	}
+	read := func() permissionSummary {
+		t.Helper()
+		var result permissionSummary
+		if err := json.Unmarshal(get("/api/profile").Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		if len(result.Permissions) != len(builtinPermissions) || result.PermissionsRevision == "" {
+			t.Fatal(result)
+		}
+		for p := range builtinPermissions {
+			granted, present := result.Permissions[p]
+			want, err := a.permitted(t.Context(), "alice", p)
+			if err != nil || !present || granted != want {
+				t.Fatalf("permission %s: got %v, want %v, err %v", p, granted, want, err)
+			}
+		}
+		if got := get("/api/jobs").Header().Get("X-AgeUI-Permissions-Revision"); got != result.PermissionsRevision {
+			t.Fatalf("revision differs: %q, %q", got, result.PermissionsRevision)
+		}
+		return result
+	}
+	first := read()
+	if !first.AgeUIAdmin || first.Role != "operator" || !first.Permissions[notificationsSystem] || first.Permissions[notificationsCertificates] {
+		t.Fatal(first)
+	}
+	if read().PermissionsRevision != first.PermissionsRevision {
+		t.Fatal("unstable revision")
+	}
+	a.permissions = &permissionCache{}
+	a.permissions.current.Store(&permissionSnapshot{checked: time.Now(), rules: permissionMatrix{historyReadOwn: {deny: userMask}}})
+	next := read()
+	if next.PermissionsRevision == first.PermissionsRevision || next.Permissions[searchRead] || next.Permissions[historyReadAll] {
+		t.Fatal("history restrictions missing")
+	}
+	delete(a.adminUsers, "alice")
+	if read().PermissionsRevision == next.PermissionsRevision {
+		t.Fatal("role revocation missed")
 	}
 }

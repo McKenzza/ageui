@@ -1,3 +1,4 @@
+import { can, refreshPermissions } from "./permissions.js";
 import { prepareSessions, clearSessions } from "./active-sessions.js";
 import { prepareLayout, setupLayout, tabKey } from "./profile-layout.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
@@ -65,6 +66,10 @@ function openPanel(button) {
   settings.setAttribute("aria-labelledby", activePanel.getAttribute("aria-labelledby"));
   button.setAttribute("aria-expanded", "true");
   if (activeButton.dataset.openPanel === "thresholds") fillThresholds(warningPercent, criticalPercent);
+  if (activeButton.dataset.openPanel === "permissions") {
+    document.querySelector("#permissions-list").scrollTop = 0;
+    void refreshPermissions();
+  }
   if (activeButton.dataset.openPanel === "sessions") prepareSessions();
   if (activeButton.dataset.openPanel === "email") startSMTPStatus();
   if (activeButton.dataset.openPanel === "layout") prepareLayout();
@@ -374,17 +379,22 @@ function startSMTPStatus() {
   void poll();
 }
 
-if (profile?.role) {
-  const badge = settings.querySelector("#profile-role");
-  const key = ["manager", "operator", "user"].includes(profile.role) ? profile.role : "unknown";
-  badge.dataset.i18n = "profileRole_" + key;
-  badge.textContent = t(badge.dataset.i18n);
-  settings.querySelector("#profile-grid-role").hidden = false;
+function showRoles() {
+  if (profile?.role) {
+    const badge = settings.querySelector("#profile-role");
+    const key = ["manager", "operator", "user"].includes(profile.role) ? profile.role : "unknown";
+    badge.dataset.i18n = "profileRole_" + key;
+    badge.textContent = t(badge.dataset.i18n);
+    settings.querySelector("#profile-grid-role").hidden = false;
+  }
+  settings.querySelector("#profile-admin-role").hidden = !profile?.ageuiAdmin;
+  const admin = settings.querySelector('[data-open-panel="administration"]');
+  admin.hidden = profile?.permissions ? !can("admin.open") :
+    !profile?.ageuiAdmin && !["manager", "operator"].includes(profile?.role);
+  if (admin.hidden && activeButton === admin) closePanel(false);
 }
-if (profile?.ageuiAdmin) settings.querySelector("#profile-admin-role").hidden = false;
-if (profile?.ageuiAdmin || ["manager", "operator"].includes(profile?.role)) {
-  settings.querySelector('[data-open-panel="administration"]').hidden = false;
-}
+showRoles();
+document.addEventListener("permissionschange", showRoles);
 
 if (profile?.profileEmail) {
   const email = settings.querySelector("#profile-email");

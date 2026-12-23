@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"time"
 )
@@ -214,4 +217,42 @@ func permissionResult(w http.ResponseWriter, ok bool, err error) bool {
 		writeError(w, http.StatusForbidden, "forbidden", "Недостаточно прав.")
 	}
 	return ok
+}
+
+// Both profile and jobs use the same permission decisions. The revision is
+// an opaque change hint, never a credential or a substitute for authorization.
+type permissionSummary struct {
+	Role                string              `json:"role"`
+	AgeUIRoles          []string            `json:"ageuiRoles"`
+	AgeUIAdmin          bool                `json:"ageuiAdmin"`
+	Permissions         map[permission]bool `json:"permissions"`
+	PermissionsRevision string              `json:"permissionsRevision,omitempty"`
+}
+
+func (a *application) permissionSummary(ctx context.Context, owner string) (permissionSummary, error) {
+	roles, err := a.appRoles(ctx, owner)
+	if err != nil {
+		return permissionSummary{}, err
+	}
+	grid := a.roles.Load().role(owner)
+	ac := a.gridAccess(owner, grid).withAppRoles(roles)
+	if a.permissions != nil {
+		ac.rules, err = a.permissions.snapshot()
+		if err != nil {
+			return permissionSummary{}, err
+		}
+	}
+	summary := permissionSummary{Role: grid, AgeUIRoles: roles, AgeUIAdmin: ac.roles&administratorMask != 0,
+		Permissions: make(map[permission]bool, len(builtinPermissions))}
+	for p := range builtinPermissions {
+		summary.Permissions[p] = ac.can(p)
+	}
+	// encoding/json sorts map keys, so identical grants on HA peers match.
+	data, err := json.Marshal(summary)
+	if err != nil {
+		return permissionSummary{}, err
+	}
+	sum := sha256.Sum256(data)
+	summary.PermissionsRevision = hex.EncodeToString(sum[:12])
+	return summary, nil
 }

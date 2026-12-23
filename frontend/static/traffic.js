@@ -59,6 +59,9 @@ if (globalThis.PerformanceObserver?.supportedEntryTypes?.includes("resource")) {
     for (const entry of list.getEntries()) {
       if (!entry.name.startsWith(location.origin + "/api/")) continue;
       const url = new URL(entry.name);
+      if (entry.responseStatus === 403 && url.pathname !== "/api/profile") {
+        document.dispatchEvent(new Event("permissiondenied"));
+      }
       // The serialized path and query are ASCII, including percent escapes.
       const upload = Number(entry.serverTiming?.find(metric => metric.name === "ageui-body")?.description);
       sent += url.pathname.length + url.search.length;

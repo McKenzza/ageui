@@ -434,6 +434,12 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 #settings { width: min(36rem, 100vw - 1rem); }
 .settings-panel { padding: .8rem 1rem; }
 .settings-panel-header { padding: 0 .5rem .5rem; border-bottom: 1px solid var(--divider); }
+#permissions-list { max-height: 65dvh; overflow-y: auto; overscroll-behavior: contain; }
+#permissions-list h3 { margin: .5rem 0 0; padding: .5rem; border-radius: .4rem; background: var(--selected); font-size: .9rem; }
+#permissions-list [data-permission] { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .48rem .6rem; font-size: .875rem; }
+#permissions-list [data-permission] + [data-permission] { border-top: 1px solid var(--divider); }
+#permissions-list .semantic-icon { flex: none; color: var(--muted); }
+#permissions-list .icon-check-circle { color: #16a34a; }
 #session-list { margin: 0; padding: 0; list-style: none; }
 #reload-sessions { margin-inline-start: auto; }
 .settings-menu .settings-option[hidden] { display: none; }

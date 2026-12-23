@@ -1,3 +1,4 @@
+import { checkPermissions } from "./permissions.js";
 import { loadJobWatch, resetJobWatch } from "./job-watch.js";
 import { jobSort, sortActiveJobs } from "./job-sort.js";
 import { watchAuthStatus } from "./auth-status.js";
@@ -715,6 +716,7 @@ async function loadJobs(manual) {
       method: manual ? "POST" : "GET",
       signal: AbortSignal.timeout(manual ? 18000 : 15000),
     });
+    checkPermissions(response);
     if (clusterRequest && response.status === 403) {
       useOwnJobs();
       scopeControl.hidden = true;

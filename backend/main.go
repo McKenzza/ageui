@@ -369,6 +369,12 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		jobs, stale, updatedAt, activeCount := a.jobs.list(owner, all)
+		// Best effort only: a slow profile lookup must not fail the job list.
+		probe, cancel := context.WithTimeout(r.Context(), 250*time.Millisecond)
+		if summary, err := a.permissionSummary(probe, owner); err == nil {
+			w.Header().Set("X-AgeUI-Permissions-Revision", summary.PermissionsRevision)
+		}
+		cancel()
 		w.Header().Set("X-AgeUI-Username", url.PathEscape(owner))
 		w.Header().Set("X-AgeUI-Build", buildID)
 		w.Header().Set("X-AgeUI-Cluster", url.PathEscape(a.clusterID))

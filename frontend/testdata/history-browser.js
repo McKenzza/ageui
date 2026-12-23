@@ -48,6 +48,8 @@ const inboxItems = [
   { id: 1, category: "sessions", severity: "info", kind: "revoked", created: 1700000000 },
 ];
 let jobWatch = { inbox: false, email: false };
+let permissionRevision = "first";
+let permissionLoads = 0;
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, options) => {
   if (String(input).startsWith("/vendor/pdfkit/") || input === "/ageui-mark.svg") return realFetch(input, options);
@@ -129,6 +131,12 @@ window.fetch = async (input, options) => {
           return new Response(null, {status:204});
         }
         sessionStorage.setItem("profile-fixture", options.body.get("timezone"));
+      }
+      if (location.search.endsWith("permissions")) {
+        permissionLoads++;
+        const admin = permissionRevision === "first";
+        return Response.json({user: "alice", role: "user", ageuiAdmin: admin, permissionsRevision: permissionRevision,
+          permissions: { "admin.open": admin, "jobs.read.own": true, "unknown": true, "nodes.read": "true" }});
       }
       return Response.json({ user: "alice", ageuiAdmin: /test=(zone|inbox)$/.test(location.search), role: location.search.endsWith("inbox") ? "manager" : location.search.endsWith("layout") ? "operator" : "user", allowClusterJobs: location.search.endsWith("job-scope"), inboxNotifications: JSON.parse(sessionStorage.getItem("fixture-inbox")) || {failed:true}, notifications: JSON.parse(sessionStorage.getItem("fixture-notifications")) || {}, profileEmail: "alice@example.org", email: fixtureZone || location.search.endsWith("watch") ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
     case "/api/events":
@@ -670,6 +678,34 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#open-settings").hidden, "jobs did not finish loading");
+    if (location.search.endsWith("permissions")) {
+      const { can, checkPermissions } = await import("/permissions.js");
+      const button = get('[data-open-panel="permissions"]');
+      const admin = get('[data-open-panel="administration"]');
+      get("#open-settings").click();
+      button.click();
+      await waitFor(() => permissionLoads >= 2 && !get("#permissions-list").hidden, "permissions missing");
+      const panel = get("#permissions-panel");
+      assert(!panel.hidden && panel.scrollWidth <= panel.clientWidth + 1, "permission panel overflow");
+      assert(panel.querySelectorAll("[data-permission]").length === 30 && panel.querySelectorAll(".icon-clock").length === 10,
+        "incomplete permission groups");
+      assert(!panel.textContent.includes("permission.") && can("jobs.read.own") && can("admin.open") &&
+        !can("unknown") && !can("nodes.read") && !can("toString"), "incorrect granted permissions");
+      const checkRevision = () => checkPermissions(new Response(null, {headers: {"X-AgeUI-Permissions-Revision":permissionRevision}}));
+      checkRevision();
+      assert(permissionLoads === 2, "unchanged revision triggered reload");
+      permissionRevision = "second";
+      checkRevision();
+      await waitFor(() => !can("admin.open") && admin.hidden, "admin not revoked");
+      assert(panel.querySelector('[data-permission="admin.open"] .icon-times-circle'), "revoked access still shown");
+      permissionRevision = "first";
+      checkPermissions(new Response(null, {status:403}));
+      await waitFor(() => can("admin.open") && !admin.hidden, "permissions not refreshed after denial");
+      get("#permissions-panel [data-back-settings]").click();
+      assert(panel.hidden && document.activeElement === button, "permissions back");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (location.search.endsWith("traffic")) {
       const counter = get("#api-traffic");
       const path = "/api/traffic-test?q=1";

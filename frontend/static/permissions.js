@@ -1,0 +1,96 @@
+import { t } from "./i18n.js";
+import { profile } from "./time-zone.js";
+
+const groups = [
+  ["jobsTab", ["jobs.read.own", "jobs.read.all", "jobs.manage.own", "jobs.share.own", "jobs.share.resolve", "jobs.watch.own"]],
+  ["permissionHistory", ["history.read.own", "history.read.all", "reports.read.own", "search.read"]],
+  ["permissionCluster", ["nodes.read", "queues.read", "events.read", "metrics.read"]],
+  ["permissionAccount", ["profile.own", "sessions.own", "notifications.own", "notifications.system", "notifications.certificates", "admin.open"]],
+  ["permissionPlanned", ["jobs.manage.all", "reports.read.all", "nodes.manage", "queues.manage", "queues.configure",
+    "admin.system.read", "admin.users.manage", "admin.roles.manage", "admin.sessions.manage", "admin.audit.read"]],
+];
+const known = new Set(groups.flatMap(([, keys]) => keys));
+const panel = document.querySelector("#permissions-panel");
+const status = document.querySelector("#permissions-status");
+const list = document.querySelector("#permissions-list");
+let pending;
+let failed = false;
+let hiddenAt;
+let lastDenied = -Infinity;
+
+export function can(key) {
+  return known.has(key) && profile?.permissions?.[key] === true;
+}
+
+function render() {
+  if (panel.hidden) return;
+  const available = !pending && !!profile?.permissions;
+  status.hidden = !failed && available;
+  status.textContent = t(pending ? "permissionsLoading" : "permissionsUnavailable");
+  list.hidden = !available || failed;
+  if (list.hidden) return;
+  list.replaceChildren(...groups.map(([title, keys]) => {
+    const section = document.createElement("section");
+    const heading = document.createElement("h3");
+    heading.textContent = t(title);
+    section.append(heading);
+    for (const key of keys) {
+      const row = document.createElement("div");
+      row.dataset.permission = key;
+      const label = document.createElement("span");
+      label.textContent = t("permission." + key);
+      const granted = can(key);
+      const icon = document.createElement("span");
+      icon.className = "semantic-icon " + (granted ? "icon-check-circle" : title === "permissionPlanned" ? "icon-clock" : "icon-times-circle");
+      icon.setAttribute("role", "img");
+      icon.setAttribute("aria-label", t(granted ? "permissionAllowed" : title === "permissionPlanned" ? "permissionPlanned" : "permissionDenied"));
+      row.append(label, icon);
+      section.append(row);
+    }
+    return section;
+  }));
+}
+
+export function refreshPermissions() {
+  if (pending) return pending;
+  pending = (async () => {
+    try {
+      const response = await fetch("/api/profile", { signal: AbortSignal.timeout(4500) });
+      if (!response.ok) throw new Error();
+      const next = await response.json();
+      if (!profile || next.user !== profile.user || next.cluster !== profile.cluster || !next.permissions) throw new Error();
+      // Leave unsaved preferences and the current page's time zone alone.
+      for (const key of ["permissions", "permissionsRevision", "ageuiAdmin", "ageuiRoles", "role", "allowClusterJobs", "allowClusterHistory"]) {
+        profile[key] = next[key];
+      }
+      failed = false;
+      document.dispatchEvent(new Event("permissionschange"));
+    } catch {
+      failed = true;
+    } finally {
+      pending = undefined;
+      render();
+    }
+  })();
+  render();
+  return pending;
+}
+
+export function checkPermissions(response) {
+  const revision = response.headers.get("X-AgeUI-Permissions-Revision");
+  if (revision && revision !== profile?.permissionsRevision) void refreshPermissions();
+  if (response.status === 403) onDenied();
+}
+
+function onDenied() {
+  if (performance.now() - lastDenied < 5000) return;
+  lastDenied = performance.now();
+  void refreshPermissions();
+}
+
+document.addEventListener("permissiondenied", onDenied);
+document.addEventListener("languagechange", render);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (Date.now() - hiddenAt >= 60000) void refreshPermissions();
+});

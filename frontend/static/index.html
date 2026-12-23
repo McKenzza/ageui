@@ -898,6 +898,13 @@
         </span>
         <span class="semantic-icon icon-angle-right" aria-hidden="true"></span>
       </button>
+      <button class="settings-option" type="button" data-open-panel="permissions" aria-controls="permissions-panel" aria-expanded="false">
+        <span class="settings-option-label">
+          <span class="semantic-icon icon-list" aria-hidden="true"></span>
+          <span data-i18n="permissionsTitle">Permissions</span>
+        </span>
+        <span class="semantic-icon icon-angle-right" aria-hidden="true"></span>
+      </button>
       <button class="settings-option" type="button" data-open-panel="sessions" aria-controls="sessions-panel" aria-expanded="false">
         <span class="settings-option-label">
           <span class="semantic-icon icon-lock" aria-hidden="true"></span>
@@ -955,6 +962,14 @@
       <button class="settings-action" type="button" id="test-email" data-i18n="sendTestEmail" disabled>Send test email</button>
       <div id="email-status" role="status"></div>
       <p id="email-db-required" data-i18n="notifyDB" hidden></p>
+    </section>
+    <section id="permissions-panel" class="settings-panel settings-submenu" aria-labelledby="permissions-heading" hidden>
+      <div class="settings-panel-header">
+        <h2 id="permissions-heading" data-i18n="permissionsTitle">Permissions</h2>
+        <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
+      </div>
+      <p id="permissions-status" role="status" hidden></p>
+      <div id="permissions-list"></div>
     </section>
     <section id="administration-panel" class="settings-panel settings-submenu" aria-labelledby="administration-heading" hidden>
       <div class="settings-panel-header">
