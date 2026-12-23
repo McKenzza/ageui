@@ -17,6 +17,7 @@ import (
 )
 
 type backendMetrics struct {
+	historyPG      *historyPGMetrics
 	reportFallback prometheus.Counter
 	email          *emailMetrics
 	notices        *noticeMetrics
@@ -156,6 +157,9 @@ func (a *application) initMonitoring(cfg backendConfig) *backendMetrics {
 		}
 
 		ar.monitor = m
+		if ar.postgres {
+			m.historyPG = newHistoryPGMetrics(f)
+		}
 		ar.cache.requests = f.NewCounterVec(prometheus.CounterOpts{Name: "ageui_history_cache_requests_total", Help: "History cache lookups by data type and outcome."}, []string{"kind", "result"})
 		ar.cache.evictions = counter("history_cache_evictions_total", "Expired or evicted history cache entries.")
 		f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_history_cache_bytes", Help: "Retained history response buffer bytes."}, func() float64 {
@@ -175,7 +179,7 @@ func (a *application) initMonitoring(cfg backendConfig) *backendMetrics {
 	m.up = f.NewGaugeVec(prometheus.GaugeOpts{Name: "ageui_db_up", Help: "Last background database connection check."}, []string{"pool"})
 	m.sqliteSize = f.NewGaugeVec(prometheus.GaugeOpts{Name: "ageui_db_sqlite_size_bytes", Help: "SQLite database file size."}, []string{"database"})
 	m.walSize = f.NewGaugeVec(prometheus.GaugeOpts{Name: "ageui_db_sqlite_wal_bytes", Help: "SQLite WAL file size."}, []string{"database"})
-	m.queries = f.NewHistogramVec(prometheus.HistogramOpts{Name: "ageui_db_query_duration_seconds", Help: "Elapsed time of instrumented storage operations, including pool wait and decoding.", Buckets: []float64{.0001, .001, .005, .01, .05, .1, .25, .5, 1, 2, 5, 10, 15, 30}}, []string{"operation"})
+	m.queries = f.NewHistogramVec(prometheus.HistogramOpts{Name: "ageui_db_query_duration_seconds", Help: "Elapsed time of instrumented storage operations, including pool wait and decoding.", Buckets: []float64{.0001, .001, .005, .01, .05, .1, .25, .5, 1, 2, 5, 10, 15, 30, 60, 120}}, []string{"operation"})
 	m.failures = f.NewCounterVec(prometheus.CounterOpts{Name: "ageui_db_errors_total", Help: "Failed storage operations."}, []string{"operation"})
 	m.timeouts = f.NewCounterVec(prometheus.CounterOpts{Name: "ageui_db_timeouts_total", Help: "Storage operations that timed out."}, []string{"operation"})
 	for pool, db := range m.pools {
@@ -213,6 +217,9 @@ func (m *backendMetrics) observeDB(op string, start time.Time, err *error) {
 
 // Scrapes read cached measurements. Never run cluster commands or scan accounting.
 func (a *application) sampleMonitoring(ctx context.Context) {
+	if ar := a.historyArchive; ar != nil && ar.postgres {
+		go ar.watchPostgres(ctx)
+	}
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
 	for {

@@ -79,9 +79,12 @@ func historyOptions(cluster bool, read func(func(string, string, string)) error)
 	return map[string][]string{"queue": slices.Sorted(maps.Keys(queues)), "node": slices.Sorted(maps.Keys(nodes)), "owner": slices.Sorted(maps.Keys(owners))}, nil
 }
 
-func (a *historyArchive) filterOptions(ctx context.Context, owner string, f historyFilters, end int64, add func(string, string, string)) error {
+func (a *historyArchive) filterOptions(ctx context.Context, owner string, f historyFilters, end int64, add func(string, string, string)) (opErr error) {
 	if a == nil {
 		return errHistoryCursor
+	}
+	if a.monitor != nil {
+		defer a.monitor.observeDB("history_options", time.Now(), &opErr)
 	}
 	where := " FROM ageui_history_job WHERE cluster=$1 AND version_at<=$2 AND (valid_until IS NULL OR valid_until>$2)"
 	args := []any{a.cluster, end}

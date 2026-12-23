@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS ageui_history_rollup_state (
 );
 CREATE TABLE IF NOT EXISTS ageui_history_pending (
     cluster text NOT NULL, hour_start bigint NOT NULL, revision bigint NOT NULL,
-    PRIMARY KEY (cluster,hour_start)
+    queued_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (cluster,hour_start)
 );
 -- Quarter hours preserve local date boundaries, even in zones like Kathmandu.
 CREATE TABLE IF NOT EXISTS ageui_history_rollup (
@@ -22,4 +22,18 @@ CREATE INDEX IF NOT EXISTS ageui_history_rollup_owner
 CREATE TABLE IF NOT EXISTS ageui_history_month_revision (
     cluster text NOT NULL, month_start bigint NOT NULL, revision bigint NOT NULL,
     PRIMARY KEY (cluster,month_start)
+);
+
+-- Keep the original enqueue time when a retry invalidates an already dirty hour.
+DO $upgrade$
+BEGIN
+    IF NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid='ageui_history_pending'::regclass
+                   AND attname='queued_at' AND NOT attisdropped) THEN
+        ALTER TABLE ageui_history_pending ADD COLUMN queued_at timestamptz NOT NULL DEFAULT now();
+    END IF;
+END
+$upgrade$;
+CREATE TABLE IF NOT EXISTS ageui_history_maintenance (
+    cluster text NOT NULL, kind text NOT NULL, committed bigint NOT NULL,
+    analyzed_at timestamptz NOT NULL, PRIMARY KEY (cluster,kind)
 );

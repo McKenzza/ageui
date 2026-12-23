@@ -13,7 +13,10 @@ func (a *historyArchive) summary(ctx context.Context, where string, args []any, 
 		query += ", COUNT(*) FILTER (WHERE failed)"
 	}
 	query += where
-	return cachedHistory(ctx, &a.cache, cacheKey("summary", query, args), time.Minute, func(work context.Context) (historySummary, error) {
+	return cachedHistory(ctx, &a.cache, cacheKey("summary", query, args), time.Minute, func(work context.Context) (result historySummary, opErr error) {
+		if a.monitor != nil {
+			defer a.monitor.observeDB("history_summary", time.Now(), &opErr)
+		}
 		if totals, _, ok, err := a.rollupJobs(work, owner, end, f); ok || err != nil {
 			return totals, err
 		}

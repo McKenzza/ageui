@@ -115,6 +115,14 @@ export AGEUI_DB_REPORT_DSN_FILE=/run/secrets/ageui-report-dsn
 
 On a cache miss the backend checks recovery status, WAL replay position and the import checkpoint. The probe uses up to one second of the report timeout. On lag, unavailability or a standby read error, the backend retries on the primary within the remaining time. Imports and cache version checks always use the primary.
 
+#### PostgreSQL history maintenance
+
+AgeUI upgrades the schema at startup without reimporting history. The connection role needs permission to alter the schema, create partitions and run `ANALYZE` on history tables.
+
+The background worker (only the leader in HA) checks partitions for the current UTC month and the next two months at startup and daily thereafter. The importer still creates missing partitions on demand.
+
+AgeUI runs `ANALYZE` after the first nonempty import and separately updates rollup statistics once recalculation finishes. It repeats after 24 hours with at least 1 GiB of new accounting data or after seven days with any growth. Failed analyses retry after one hour. AgeUI retains old partitions. Keep autovacuum enabled.
+
 #### History cache
 
 Each backend retains up to 512 results in memory, with a combined response buffer limit of 32 MiB per process. Errors and responses larger than 2 MiB are not stored. The least recently used results are evicted first. The limit excludes memory used by active requests. No Redis installation is required.

@@ -220,7 +220,10 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 		SnapshotCursor: archiveCursor(end, 0), PageCursor: archiveCursor(end, offset), CursorPagination: cursorPagination}
 	if filters.timelineZone != nil {
 		key := cacheKey("timeline", where, args, filters.timelineZone.String())
-		result.Timeline, err = cachedHistory(ctx, &a.cache, key, 5*time.Minute, func(work context.Context) (historyTimeline, error) {
+		result.Timeline, err = cachedHistory(ctx, &a.cache, key, 5*time.Minute, func(work context.Context) (points historyTimeline, opErr error) {
+			if a.monitor != nil {
+				defer a.monitor.observeDB("history_timeline", time.Now(), &opErr)
+			}
 			_, points, ok, err := a.rollupJobs(work, owner, end, filters)
 			if ok || err != nil {
 				return points, err

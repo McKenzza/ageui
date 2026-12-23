@@ -324,3 +324,32 @@ tests:
         exp_alerts:
           - exp_labels: {cluster: c, instance: a, severity: warning}
             exp_annotations: {summary: 'Inbox job completion delay exceeded 120 seconds for c on a'}
+
+  - name: History rollup backlog, recovery and failed samples
+    interval: 1m
+    input_series:
+      - series: 'ageui_history_rollup_lag_seconds{cluster="c",instance="a"}'
+        values: '1100+60x19 0x9'
+      - series: 'ageui_history_rollup_pending_hours{cluster="c",instance="a"}'
+        values: '10 9 8 7x16 0x9'
+      - series: 'ageui_history_import_ready{cluster="c",instance="a"}'
+        values: '1x29'
+      - series: 'ageui_history_postgres_sample_success{cluster="c",instance="a"}'
+        values: '1x21 0x7'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: AgeUIHistoryRollupsStalled
+        exp_alerts: []
+      - eval_time: 19m
+        alertname: AgeUIHistoryRollupsStalled
+        exp_alerts:
+          - exp_labels: {cluster: c, instance: a, severity: warning}
+            exp_annotations: {summary: 'History rollups stalled for c on a'}
+      - eval_time: 21m
+        alertname: AgeUIHistoryRollupsStalled
+        exp_alerts: []
+      - eval_time: 29m
+        alertname: AgeUIHistoryPostgresSampleFailed
+        exp_alerts:
+          - exp_labels: {cluster: c, instance: a, severity: warning}
+            exp_annotations: {summary: 'PostgreSQL history metrics unavailable for c on a'}

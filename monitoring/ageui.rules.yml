@@ -207,3 +207,22 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: 'Inbox job completion delay exceeded 120 seconds for {{ $labels.cluster }} on {{ $labels.instance }}'
+
+      - alert: AgeUIHistoryRollupsStalled
+        expr: |
+          (ageui_history_rollup_lag_seconds > 900)
+          and (ageui_history_rollup_pending_hours > 0)
+          and (changes(ageui_history_rollup_pending_hours[10m]) == 0)
+          and (ageui_history_postgres_sample_success == 1)
+          and (ageui_history_import_ready == 1)
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: 'History rollups stalled for {{ $labels.cluster }} on {{ $labels.instance }}'
+
+      - alert: AgeUIHistoryPostgresSampleFailed
+        expr: ageui_history_postgres_sample_success == 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: 'PostgreSQL history metrics unavailable for {{ $labels.cluster }} on {{ $labels.instance }}'

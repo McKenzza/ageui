@@ -24,6 +24,17 @@ scrape_configs:
       - targets: ["web-1:9092", "web-2:9092"]
 ```
 
+### PostgreSQL history maintenance
+
+With monitoring enabled each backend samples PostgreSQL every minute in the background. Scrapes read cached values. Check `ageui_history_postgres_sample_success` for the latest attempt and `ageui_history_postgres_sample_timestamp_seconds` for the last successful sample.
+
+- `ageui_history_table_bytes`, `ageui_history_index_bytes` and `ageui_history_partitions` report data size, index size and partition count per table across all months and clusters. Avoid summing instances sharing a database.
+- `ageui_history_last_analyze_timestamp_seconds` tracks the last successful AgeUI ANALYZE separately for history and rollups.
+- `ageui_history_rollup_ready` tracks rollup readiness. `ageui_history_rollup_pending_hours` counts hourly intervals awaiting recalculation. `ageui_history_rollup_lag_seconds` measures time since the oldest pending item was first queued. For pre-existing items the clock starts at schema upgrade.
+- `ageui_db_query_duration_seconds` includes pool wait and decoding. Maintenance operations include `history_prepare_partitions`, `history_analyze_history` and `history_analyze_rollup`.
+
+The `AgeUIHistoryRollupsStalled` and `AgeUIHistoryPostgresSampleFailed` rules flag prolonged waits with unchanged queue depth and persistent sampling failures respectively.
+
 ### PostgreSQL history pools
 
 Compare `ageui_db_connections_in_use`, `ageui_db_connections_max` and `ageui_db_connection_wait_seconds_total` by `pool` for `history`, `history_stats`, `history_reports`, `history_workers` and optionally `history_replica`. When a standby is configured, `ageui_history_report_fallbacks_total` counts reports redirected to the primary.

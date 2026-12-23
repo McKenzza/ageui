@@ -214,6 +214,7 @@ func (a *application) runWorkers(ctx context.Context, cfg backendConfig, engine 
 		run(func() { a.historyArchive.maintainActive(ctx, a.jobs) })
 		if a.historyArchive.postgres {
 			run(func() { a.historyArchive.maintainRollups(ctx) })
+			run(func() { a.historyArchive.maintainPostgres(ctx) })
 		}
 	}
 	run(func() { a.queueUsage.refresh(ctx, engine, queues, &a.events) })

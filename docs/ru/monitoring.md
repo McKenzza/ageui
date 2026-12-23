@@ -24,6 +24,17 @@ scrape_configs:
       - targets: ["web-1:9092", "web-2:9092"]
 ```
 
+### Обслуживание истории PostgreSQL
+
+При включенном мониторинге каждый backend раз в минуту обновляет показатели в фоне. Запрос к `/metrics` читает готовые значения. Проверяйте успешность последнего опроса по `ageui_history_postgres_sample_success` и время последнего успешного опроса по `ageui_history_postgres_sample_timestamp_seconds`.
+
+- `ageui_history_table_bytes`, `ageui_history_index_bytes` и `ageui_history_partitions` показывают размер данных, размер индексов и число партиций по таблицам за все месяцы и кластеры. Не суммируйте показания экземпляров с общей БД.
+- `ageui_history_last_analyze_timestamp_seconds` показывает время последнего успешного ANALYZE от AgeUI отдельно для истории и сводок.
+- `ageui_history_rollup_ready` показывает готовность сводок, `ageui_history_rollup_pending_hours` — сколько часовых интервалов ожидают пересчета. `ageui_history_rollup_lag_seconds` отсчитывает время с постановки самого старого элемента в очередь. Для ранее накопленной очереди отсчет начинается при обновлении схемы.
+- `ageui_db_query_duration_seconds` включает ожидание соединения и обработку результата. Для обслуживания используйте операции `history_prepare_partitions`, `history_analyze_history` и `history_analyze_rollup`.
+
+Правила `AgeUIHistoryRollupsStalled` и `AgeUIHistoryPostgresSampleFailed` сигнализируют о длительном ожидании при неизменном размере очереди и о повторяющихся сбоях опроса соответственно.
+
 ### Пулы истории PostgreSQL
 
 Для сравнения нагрузки используйте метку `pool` у `ageui_db_connections_in_use`, `ageui_db_connections_max` и `ageui_db_connection_wait_seconds_total`. Отдельно видны `history`, `history_stats`, `history_reports`, `history_workers` и опциональный `history_replica`. При подключенной реплике счетчик `ageui_history_report_fallbacks_total` показывает переключения отчетов на основной сервер.

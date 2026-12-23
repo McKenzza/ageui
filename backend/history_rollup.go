@@ -30,7 +30,7 @@ func (a *historyArchive) trackRollups(ctx context.Context, tx *sql.Tx, prev, nex
 		}
 	}
 	_, err := tx.ExecContext(ctx, `WITH pending AS (
- INSERT INTO ageui_history_pending SELECT $1,unnest($4::bigint[]),$3::bigint
+ INSERT INTO ageui_history_pending(cluster,hour_start,revision) SELECT $1,unnest($4::bigint[]),$3::bigint
  ON CONFLICT(cluster,hour_start) DO UPDATE SET revision=excluded.revision)
  INSERT INTO ageui_history_rollup_state AS s SELECT $1,$3,$2::bigint=0
  ON CONFLICT(cluster) DO UPDATE SET tracked=$3,seeded=s.seeded AND s.tracked=$2`, a.cluster, prev, next, hours)
@@ -80,7 +80,15 @@ func (a *historyArchive) maintainRollups(ctx context.Context) {
 // Process one UTC day per transaction. Rebuild only the affected hour range
 // within it. Only acknowledge revisions seen before the read, so an import
 // can keep writing without waiting for the worker or losing invalidations.
-func (a *historyArchive) refreshRollups(ctx context.Context) (bool, error) {
+func (a *historyArchive) refreshRollups(ctx context.Context) (more bool, opErr error) {
+	start := time.Now()
+	if a.monitor != nil {
+		defer func() {
+			if more || opErr != nil {
+				a.monitor.observeDB("history_rollup", start, &opErr)
+			}
+		}()
+	}
 	tx, err := workerTx(ctx, a.workerDB())
 	if err != nil {
 		return false, err
@@ -112,7 +120,7 @@ func (a *historyArchive) refreshRollups(ctx context.Context) (bool, error) {
 		if _, err = tx.ExecContext(ctx, `DELETE FROM ageui_history_rollup WHERE cluster=$1`, a.cluster); err != nil {
 			return false, err
 		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO ageui_history_pending
+		if _, err = tx.ExecContext(ctx, `INSERT INTO ageui_history_pending(cluster,hour_start,revision)
     SELECT DISTINCT cluster,ended-ended%3600,0 FROM ageui_history_execution WHERE cluster=$1 ON CONFLICT DO NOTHING`, a.cluster); err != nil {
 			return false, err
 		}

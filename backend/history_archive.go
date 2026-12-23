@@ -111,10 +111,10 @@ func (a *historyArchive) init(ctx context.Context) error {
 	}
 	defer tx.Rollback()
 	if a.postgres {
-		if _, err := tx.ExecContext(ctx, historyRollupSQL); err != nil {
+		if err := a.initPartitions(ctx, tx); err != nil {
 			return err
 		}
-		if err := a.initPartitions(ctx, tx); err != nil {
+		if _, err := tx.ExecContext(ctx, historyRollupSQL); err != nil {
 			return err
 		}
 	}
