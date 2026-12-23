@@ -387,6 +387,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .icon-clock::before { content: "\f017"; }
 .icon-sync::before { content: "\f2f1"; }
 .icon-share::before { content: "\f1e0"; }
+.icon-shield::before { content: "\f3ed"; }
 .icon-lock::before { content: "\f023"; }
 .icon-envelope::before { content: "\f0e0"; }
 .icon-user::before { content: "\f007"; }

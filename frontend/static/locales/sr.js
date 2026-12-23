@@ -62,6 +62,8 @@ export default {
   "emailAccepted": "SMTP сервер је прихватио поруку.",
   "emailLimited": "Покушајте поново за минут.",
   "emailFailed": "Слање није потврђено. Покушајте касније.",
+  "administration": "Администрација",
+  "administrationPending": "Овај одељак је у развоју.",
   "activeSessions": "Активне сесије",
   "currentSession": "Тренутна сесија",
   "unknownDevice": "Непознат уређај",

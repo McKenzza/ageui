@@ -62,6 +62,8 @@ export default {
   "emailAccepted": "SMTP सर्वर ने संदेश स्वीकार कर लिया।",
   "emailLimited": "एक मिनट बाद पुनः प्रयास करें।",
   "emailFailed": "भेजने की पुष्टि नहीं हुई। बाद में प्रयास करें।",
+  "administration": "प्रशासन",
+  "administrationPending": "यह अनुभाग अभी विकसित किया जा रहा है।",
   "activeSessions": "सक्रिय सत्र",
   "currentSession": "वर्तमान सत्र",
   "unknownDevice": "अज्ञात डिवाइस",

@@ -62,6 +62,8 @@ export default {
   "emailAccepted": "SMTP 服务器已接受邮件。",
   "emailLimited": "请稍等一分钟后重试。",
   "emailFailed": "无法确认发送结果，请稍后重试。",
+  "administration": "管理",
+  "administrationPending": "此功能正在开发中。",
   "activeSessions": "活跃会话",
   "currentSession": "当前会话",
   "unknownDevice": "未知设备",

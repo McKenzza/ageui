@@ -380,6 +380,9 @@ if (profile?.role) {
   badge.dataset.i18n = "profileRole_" + key;
   badge.textContent = t(badge.dataset.i18n);
   badge.hidden = false;
+  if (key === "manager" || key === "operator") {
+    settings.querySelector('[data-open-panel="administration"]').hidden = false;
+  }
 }
 
 if (profile?.profileEmail) {

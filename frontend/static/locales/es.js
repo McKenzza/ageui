@@ -62,6 +62,8 @@ export default {
   "emailAccepted": "El servidor SMTP aceptó el mensaje.",
   "emailLimited": "Espere un minuto antes de volver a intentarlo.",
   "emailFailed": "No se pudo confirmar el envío. Inténtelo más tarde.",
+  "administration": "Administración",
+  "administrationPending": "Esta sección está en desarrollo.",
   "activeSessions": "Sesiones activas",
   "currentSession": "Sesión actual",
   "unknownDevice": "Dispositivo desconocido",

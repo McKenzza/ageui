@@ -62,6 +62,8 @@ export default {
   "emailAccepted": "SMTP-сервер принял письмо.",
   "emailLimited": "Повторите попытку через минуту.",
   "emailFailed": "Не удалось подтвердить отправку. Попробуйте позже.",
+  "administration": "Администрирование",
+  "administrationPending": "Раздел в разработке.",
   "activeSessions": "Активные сессии",
   "currentSession": "Текущая сессия",
   "unknownDevice": "Неизвестное устройство",

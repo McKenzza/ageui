@@ -904,6 +904,13 @@
         </span>
         <span class="semantic-icon icon-angle-right" aria-hidden="true"></span>
       </button>
+      <button class="settings-option" type="button" data-open-panel="administration" aria-controls="administration-panel" aria-expanded="false" hidden>
+        <span class="settings-option-label">
+          <span class="semantic-icon icon-shield" aria-hidden="true"></span>
+          <span data-i18n="administration">Administration</span>
+        </span>
+        <span class="semantic-icon icon-angle-right" aria-hidden="true"></span>
+      </button>
       <a class="settings-option settings-link" href="/docs/api">
         <span class="settings-option-label">
           <span class="semantic-icon icon-code" aria-hidden="true"></span>
@@ -947,6 +954,13 @@
       <button class="settings-action" type="button" id="test-email" data-i18n="sendTestEmail" disabled>Send test email</button>
       <div id="email-status" role="status"></div>
       <p id="email-db-required" data-i18n="notifyDB" hidden></p>
+    </section>
+    <section id="administration-panel" class="settings-panel settings-submenu" aria-labelledby="administration-heading" hidden>
+      <div class="settings-panel-header">
+        <h2 id="administration-heading" data-i18n="administration">Administration</h2>
+        <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
+      </div>
+      <p data-i18n="administrationPending">This section is under development.</p>
     </section>
     <section id="sessions-panel" class="settings-panel settings-submenu" aria-labelledby="sessions-heading" hidden>
       <div class="settings-panel-header">
