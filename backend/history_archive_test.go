@@ -28,6 +28,54 @@ func TestHistoryArchive(t *testing.T) {
 	}
 }
 
+func TestHistoryCalendarYears(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "accounting")
+	var data strings.Builder
+	for i, user := range []string{"alice", "bob", "alice"} {
+		ended := time.Date(2022+i, 12, 31, 23, 30, 0, 0, time.UTC).Unix()
+		fmt.Fprintf(&data, "compute.q:node:group:%s:job:%d:acct:0:%d:%d:%d:0:0:12\n", user, i+1, ended-100, ended-50, ended)
+	}
+	if err := os.WriteFile(path, []byte(data.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := metricsConfig{driver: "none", clusterID: "years"}
+	ar, err := openHistoryArchive(ctx, cfg, filepath.Join(dir, "archive"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ar.db.Close()
+	ar.needsClusterIndex = true
+	app := &application{historyArchive: ar, accountingFile: path, accountingBytes: defaultHistoryBytes, allowClusterJobs: true}
+	for _, user := range []string{"alice", "bob", "empty"} {
+		app.sessions.start(user, user, time.Now().Add(defaultSessionTTL))
+	}
+	for _, indexed := range []bool{false, true} {
+		if indexed {
+			if err := ar.importAccounting(ctx, path); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, tc := range []struct{ user, query, want string }{
+			{"alice", "", "[2022 2024]"},
+			{"alice", "&timezone=Europe/Moscow", "[2023 2025]"},
+			{"bob", "", "[2023]"},
+			{"empty", "", "[]"},
+			{"alice", "&scope=all", "[2022 2023 2024]"},
+		} {
+			req := httptest.NewRequest("GET", "/api/jobs/history?options=years"+tc.query, nil)
+			req.AddCookie(&http.Cookie{Name: cookieName, Value: tc.user})
+			w := httptest.NewRecorder()
+			app.ServeHTTP(w, req)
+			var out struct{ Years []int }
+			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil || out.Years == nil || fmt.Sprint(out.Years) != tc.want {
+				t.Fatalf("indexed=%v user=%s query=%s: %d %s", indexed, tc.user, tc.query, w.Code, w.Body.String())
+			}
+		}
+	}
+}
+
 func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -83,6 +131,8 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	}
 	request("/api/jobs/history?scope=all", 403, nil)
 	request("/api/jobs/history?scope=all&options=1", 403, nil)
+	request("/api/jobs/history?scope=all&options=years", 403, nil)
+	request("/api/jobs/history?options=years&timezone=Invalid/City", 400, nil)
 	request("/api/jobs/history?queue_is=%00", 400, nil)
 	request("/api/jobs/history?scope=invalid", 400, nil)
 	app.allowClusterJobs = true
@@ -96,6 +146,11 @@ func testHistoryArchive(t *testing.T, cfg metricsConfig) {
 	for _, indexed := range []bool{false, true} {
 		if indexed {
 			ingest()
+		}
+		var result struct{ Years []int }
+		request("/api/jobs/history?options=years", 200, &result)
+		if fmt.Sprint(result.Years) != "[2026]" {
+			t.Fatalf("years: %v", result.Years)
 		}
 		var options map[string][]string
 		request("/api/jobs/history?options=1", 200, &options)

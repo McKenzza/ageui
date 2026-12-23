@@ -2,7 +2,7 @@ import { syncHistoryCharts } from "./history-charts.js";
 import { jobSort } from "./job-sort.js";
 import { historyPickers } from "./history-pickers.js";
 import { mountFilterSets, formFields, field } from "./filter-sets.js";
-import { dateFormat, dayStart, profile } from "./time-zone.js";
+import { dateFormat, dayStart, profile, timeZone } from "./time-zone.js";
 import { openReport } from "./reports.js";
 import { shortNode } from "./host-name.js";
 import { dateKey, savedCalendarDate, calendarField, mountDateRangeCalendar } from "./date-range-calendar.js";
@@ -40,7 +40,13 @@ function syncScope() {
 }
 
 function setScope(all) {
+  const changed = clusterHistory !== all;
   clusterHistory = all;
+  if (changed) {
+    loadedSnapshot = "";
+    dateRange.setYears([]);
+    void loadYears();
+  }
   saveFilter("history-scope", all ? "all" : "");
   syncScope();
   storeHistoryFilters();
@@ -52,7 +58,7 @@ historyScope.addEventListener("click", event => {
   const all = button.dataset.historyScope === "all";
   if (all === clusterHistory) return;
   setScope(all);
-  void reloadHistory();
+  void resetHistory("");
 });
 
 const rows = document.querySelector("#history-rows");
@@ -305,7 +311,34 @@ function resetHistory(cursor) {
   return load(0, cursor);
 }
 
+let yearRequest;
+let yearsExpire = 0;
+async function loadYears() {
+  yearRequest?.abort();
+  const controller = new AbortController();
+  yearRequest = controller;
+  const params = new URLSearchParams({ options: "years", timezone: timeZone });
+  if (clusterHistory) params.set("scope", "all");
+  try {
+    const response = await fetch("/api/jobs/history?" + params, {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
+    });
+    if (!response.ok) throw new Error();
+    const { years } = await response.json();
+    if (yearRequest !== controller) return;
+    if (!Array.isArray(years)) throw new Error();
+    dateRange.setYears(years);
+    yearsExpire = Date.now() + 60000;
+  } catch {
+    // A failed lookup must not prevent manual date selection.
+    if (yearRequest === controller) dateRange.setYears();
+  } finally {
+    if (yearRequest === controller) yearRequest = undefined;
+  }
+}
+
 function reloadHistory() {
+  void loadYears();
   loadedSnapshot = "";
   return resetHistory("");
 }
@@ -317,7 +350,10 @@ function showHistory(show) {
   activeButton.setAttribute("aria-pressed", String(!show));
   historyButton.setAttribute("aria-pressed", String(show));
   if (show && !page && !request) void reloadHistory();
-  else updateFooter();
+  else {
+    if (show && !yearRequest && Date.now() >= yearsExpire) void loadYears();
+    updateFooter();
+  }
 }
 
 function historyRequestParams() {
@@ -477,7 +513,12 @@ async function refreshArchiveStatus() {
   try {
     const response = await fetch("/api/jobs/history/import", { signal: AbortSignal.timeout(10000) });
     if (response.ok) {
+      const previous = archiveStatus;
       archiveStatus = await response.json();
+      if (previous?.state === "importing" && archiveStatus.state === "ready") {
+        yearsExpire = 0;
+        if (!history.hidden) void loadYears();
+      }
       archiveStatusStale = false;
       renderArchiveStatus();
     } else if (response.status === 404) {

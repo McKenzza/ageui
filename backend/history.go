@@ -538,6 +538,15 @@ func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, to
 		writeError(w, http.StatusBadRequest, "invalid_history_filters", "Проверьте значения фильтров истории.")
 		return
 	}
+	if query.Get("options") == "years" {
+		zone, err := profileLocation(query.Get("timezone"))
+		if err != nil {
+			writeError(w, 400, "invalid_timezone", "Проверьте часовой пояс.")
+			return
+		}
+		a.serveHistoryYears(w, r, token, owner, all, zone)
+		return
+	}
 	if query.Get("options") == "1" {
 		a.serveHistoryOptions(w, r, token, owner, cursor, filters)
 		return

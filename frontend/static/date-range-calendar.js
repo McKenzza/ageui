@@ -33,6 +33,7 @@ export function mountDateRangeCalendar(container, calendarStatus, headingKey, on
   const calendarGrid = container.querySelector("[data-calendar-grid]");
   const resetDate = container.querySelector("[data-calendar-reset]");
   const today = currentDay();
+  let availableYears;
   let selectedPreset = initial.preset ?? "";
   let [rangeStart, rangeEnd] = selectedPreset ? presetRange(selectedPreset, today) : [initial.from, initial.to];
   let month = (rangeEnd ?? rangeStart ?? today).getMonth();
@@ -49,6 +50,7 @@ export function mountDateRangeCalendar(container, calendarStatus, headingKey, on
     for (const element of container.querySelectorAll("[data-i18n-aria]")) {
       element.setAttribute("aria-label", t(element.dataset.i18nAria));
     }
+    if (availableYears?.length && !availableYears.includes(year)) year = availableYears.at(-1);
     const language = document.documentElement.lang;
     const monthFormat = new Intl.DateTimeFormat(language, { month: "long" });
     monthSelect.replaceChildren(...Array.from({ length: 12 }, (_, index) =>
@@ -105,7 +107,8 @@ export function mountDateRangeCalendar(container, calendarStatus, headingKey, on
       grid.append(button);
     }
 
-    calendarGrid.replaceChildren(grid);
+    if (yearSelect.disabled) calendarGrid.replaceChildren();
+    else calendarGrid.replaceChildren(grid);
     for (const button of presets) {
       button.setAttribute("aria-pressed", String(selectedPreset === button.dataset.calendarPreset));
     }
@@ -118,8 +121,15 @@ export function mountDateRangeCalendar(container, calendarStatus, headingKey, on
     focusButton?.focus();
   }
 
-  for (let optionYear = 1970; optionYear <= today.getFullYear() + 1; optionYear++) {
-    yearSelect.add(new Option(optionYear, optionYear));
+  function setYears(years) {
+    availableYears = years;
+    const choices = years ?? [];
+    if (!years) {
+      for (let y = 1970; y <= today.getFullYear() + 1; y++) choices.push(y);
+    }
+    yearSelect.replaceChildren(...choices.map(value => new Option(value, value)));
+    yearSelect.disabled = monthSelect.disabled = choices.length === 0;
+    renderCalendar();
   }
   monthSelect.addEventListener("change", () => {
     month = Number(monthSelect.value);
@@ -150,8 +160,9 @@ export function mountDateRangeCalendar(container, calendarStatus, headingKey, on
     notifyChange();
   });
   document.addEventListener("languagechange", renderCalendar);
-  renderCalendar();
+  setYears();
   return {
+    setYears,
     get from() { return rangeStart; },
     get to() { return rangeEnd ?? rangeStart; },
     get preset() { return selectedPreset; },

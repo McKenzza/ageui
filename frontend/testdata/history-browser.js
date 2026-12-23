@@ -487,6 +487,9 @@ window.fetch = async (input, options) => {
       return Response.json({ jobs: searchParams.get("q") === "42" ? [job] : [], snapshot_cursor: "archive:234:0" });
     }
     case "/api/jobs/history": {
+      if (searchParams.get("options") === "years") {
+        return Response.json({ years: searchParams.get("scope") === "all" ? [2022, 2023, 2024, 2026] : [2022, 2024, 2026] });
+      }
       if (searchParams.has("options")) {
         return Response.json({
           queue: ["compute.q", "batch.q"], node: ["node1.example.org", "node10.example.org"],
@@ -809,9 +812,12 @@ window.addEventListener("load", async () => {
         !get("#jobs").textContent.includes("cluster batch"), "overview shortcut should return to own jobs");
       get("#show-job-history").click();
       const historyOwner = get("#history-owner-filter");
+      const historyYears = () => Array.from(get("#history-calendar [data-calendar-year]").options, o => o.value).join();
+      await waitFor(() => historyYears() === "2022,2024,2026", "personal calendar years");
       assert(historyOwner.hidden && !get("#history-scope").hidden, "personal history default");
       get('[data-history-scope="all"]').click();
       await waitFor(() => get("#history-rows").rows.length === 2, "cluster history");
+      await waitFor(() => historyYears() === "2022,2023,2024,2026", "cluster calendar years");
       assert(!historyOwner.hidden && get("#history-report").hidden &&
         get("#history-rows tr:first-child .job-details-trigger") &&
         !get("#history-rows tr:last-child button"), "history permissions");
@@ -829,6 +835,7 @@ window.addEventListener("load", async () => {
         get("#history-rows").textContent.includes("bob task"), "history owner filter");
       await waitFor(() => lastSeries()?.get("owner_is") === "bob", "chart lost owner filter");
       get('[data-history-scope="own"]').click();
+      await waitFor(() => historyYears() === "2022,2024,2026", "cluster years remained in personal history");
       await waitFor(() => get("#history-rows .job-details-trigger"), "return to personal history");
       await waitFor(() => lastSeries() && !lastSeries().has("scope") && !lastSeries().has("owner_is"),
         "personal chart kept cluster filters");
@@ -2932,6 +2939,9 @@ window.addEventListener("load", async () => {
       ['#history-filters [name="q"]', '#history-filters [name="result"]']);
     assert(!get('#history-filters input[type="date"]') && !get("#history-calendar").hidden,
       "history date filters were not moved to the calendar");
+    const yearOptions = get("#history-calendar [data-calendar-year]").options;
+    await waitFor(() => Array.from(yearOptions, option => option.value).join() === "2022,2024,2026",
+      "history calendar did not skip empty years");
     const historyReset = get("#history-clear-filters");
     assert(!get("#history-apply-filters") && historyReset.querySelector(".icon-eraser"),
       "history should only show the reset button");

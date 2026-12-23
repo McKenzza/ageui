@@ -143,7 +143,7 @@ func (l *apiLimits) historyRequest(w http.ResponseWriter, r *http.Request, owner
 		}
 	} else if postgres && r.URL.Path == "/api/jobs/history" {
 		q := r.URL.Query()
-		if q.Get("options") == "1" || q.Get("pagination") != "cursor" {
+		if q.Get("options") == "1" || q.Get("options") == "years" || q.Get("pagination") != "cursor" {
 			readers, busy, timeout = l.statReaders, "history_stats_concurrency", l.cfg.statsTimeout
 		}
 	}

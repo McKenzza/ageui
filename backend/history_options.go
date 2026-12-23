@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"io"
 	"maps"
 	"net/http"
@@ -105,4 +106,90 @@ func (a *historyArchive) filterOptions(ctx context.Context, owner string, f hist
 		add(user, queue, node)
 	}
 	return rows.Err()
+}
+
+// Years are scoped to the visible job list, independent of the selected date range.
+func (a *application) serveHistoryYears(w http.ResponseWriter, r *http.Request, token, owner string, all bool, zone *time.Location) {
+	ctx := r.Context()
+	var years []int
+	var err error
+	if ar := a.historyArchive; ar.useIndex("") {
+		var snapshot archiveSnapshot
+		snapshot, err = ar.snapshotOn(ctx, ar.statsDB(), "")
+		if err == nil {
+			if all {
+				owner = ""
+			}
+			key := cacheKey("years", snapshot.end, all, owner, zone.String())
+			years, err = cachedHistory(ctx, &ar.cache, key, time.Minute, func(work context.Context) ([]int, error) {
+				return ar.calendarYears(work, owner, all, snapshot.end, zone)
+			})
+		}
+	} else {
+		available := make(map[int]bool)
+		err = a.accounting.readSnapshot(ctx, a.accountingFile, a.accountingBytes, "", func(io.ReaderAt) error {
+			for user := range a.accounting.owners {
+				if !all && user != owner {
+					continue
+				}
+				records := a.accounting.recordsForOwner(user)
+				seen := make(map[historyJobKey]bool)
+				for i := len(records) - 1; i >= 0; i-- {
+					if err := ctx.Err(); err != nil {
+						return err
+					}
+					record := records[i]
+					if !seen[record.key] {
+						seen[record.key] = true
+						available[time.Unix(record.ended, 0).In(zone).Year()] = true
+					}
+				}
+			}
+			return nil
+		})
+		years = slices.Sorted(maps.Keys(available))
+	}
+	if err != nil {
+		a.writeHistoryPage(w, r, token, historyPage{}, err)
+		return
+	}
+	if !historyTimedOut(w, r) && a.sessionValid(w, r, token) {
+		if years == nil {
+			years = []int{}
+		}
+		writeJSON(w, http.StatusOK, map[string][]int{"years": years})
+	}
+}
+
+// Seek to the last job before each local New Year using the history page
+// index. Empty years are skipped without scanning or grouping all jobs.
+func (a *historyArchive) calendarYears(ctx context.Context, owner string, all bool, end int64, zone *time.Location) (years []int, err error) {
+	if a.monitor != nil {
+		defer a.monitor.observeDB("history_years", time.Now(), &err)
+	}
+	query := "SELECT ended FROM ageui_history_job WHERE cluster=$1 AND version_at<=$2 AND (valid_until IS NULL OR valid_until>$2)"
+	args := []any{a.cluster, end}
+	if !all {
+		query, args = historyCondition(query, args, " AND owner_name=%s", owner)
+	}
+	var before int64
+	for {
+		stmt, params := query, args
+		if len(years) > 0 {
+			stmt, params = historyCondition(query, args, " AND ended<%s", before)
+		}
+		var ended int64
+		err = a.statsDB().QueryRowContext(ctx, stmt+" ORDER BY ended DESC LIMIT 1", params...).Scan(&ended)
+		if err == sql.ErrNoRows {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		year := time.Unix(ended, 0).In(zone).Year()
+		years = append(years, year)
+		before = time.Date(year, 1, 1, 0, 0, 0, 0, zone).Unix()
+	}
+	slices.Reverse(years)
+	return years, nil
 }
