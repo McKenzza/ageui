@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	_ "time/tzdata"
@@ -22,6 +23,7 @@ func profileLocation(name string) (*time.Location, error) {
 
 func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner, token string) {
 	profile := struct {
+		AgeUIRoles         []string                     `json:"ageuiRoles"`
 		AgeUIAdmin         bool                         `json:"ageuiAdmin"`
 		Role               string                       `json:"role"`
 		AllowClusterJobs   bool                         `json:"allowClusterJobs,omitempty"`
@@ -42,7 +44,7 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 		Compact            bool                         `json:"compact"`
 		Persistent         bool                         `json:"persistent"`
 	}{
-		Role: a.roles.Load().role(owner), AgeUIAdmin: a.adminUsers[owner],
+		Role:             a.roles.Load().role(owner),
 		AllowClusterJobs: a.allowClusterJobs, StartTab: "last", Cluster: a.clusterID, User: owner, Persistent: a.shares != nil,
 	}
 	if r.Method == http.MethodPost {
@@ -116,9 +118,16 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 			return
 		}
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	roles, err := a.appRoles(ctx, owner)
+	if err != nil {
+		writeError(w, 503, "profile_unavailable", "Настройки профиля недоступны.")
+		return
+	}
+	profile.AgeUIRoles = roles
+	profile.AgeUIAdmin = slices.Contains(roles, administratorRole)
 	if s := a.shares; s != nil {
-		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-		defer cancel()
 		zone, err := s.profileZone(ctx, owner, profile.Zone, r.Method == http.MethodPost)
 		profile.Zone = zone
 		if err != nil {

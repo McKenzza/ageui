@@ -396,6 +396,42 @@ Each API instance reads the Grid Engine lists using `qconf -sm` and `qconf -so` 
 
 Explicit Grid Engine role membership controls access to infrastructure notifications. Root privileges on administration hosts are excluded. Job control permissions remain unchanged.
 
+### AgeUI role assignments in PostgreSQL
+
+With `AGEUI_DB_DRIVER=postgres`, the backend creates the `ageui_roles` catalog and `ageui_user_roles` assignment table on the primary at startup. Initialization preserves existing grants. SQLite and deployments without a database use only the configured administrator list.
+
+PostgreSQL assignments support only `user` and `administrator`. Signed-in users have basic access without an explicit `user` row. The `administrator` role adds a profile badge and access to the Administration section. Grid Engine alone determines `manager` and `operator` membership. Neither grants the AgeUI administrator role.
+
+The table lists current features. The `administrator` column assumes a regular Grid Engine account. Users who hold both roles retain the capabilities of each.
+
+| Capability | user | operator | manager | administrator |
+| --- | --- | --- | --- | --- |
+| Overview, nodes, queues and events | Yes | Yes | Yes | Yes |
+| Own jobs, history, reports and job actions | Yes | Yes | Yes | Yes |
+| List other users’ active and completed jobs | If `jobs-visibility=all` | If `jobs-visibility=all` | If `jobs-visibility=all` | If `jobs-visibility=all` |
+| Administration placeholder | No | Yes | Yes | Yes |
+| Cluster data and infrastructure notifications | No | Yes | Yes | No |
+| Certificate notifications | No | No | Yes | No |
+| Manage other users’ jobs, queues or roles in the UI | No | No | No | No |
+
+To grant access for seven days, substitute your `AGEUI_METRICS_CLUSTER_ID` and exact session login below. Replace the expiry expression with `NULL` for a permanent grant. Running the statement again updates the expiry.
+
+```sql
+INSERT INTO ageui_user_roles (cluster_id, username, role, granted_by, expires_at)
+VALUES ('production-ge', 'ivanov', 'administrator', current_user, now() + interval '7 days')
+ON CONFLICT (cluster_id, username, role) DO UPDATE
+SET granted_by = excluded.granted_by, granted_at = now(), expires_at = excluded.expires_at;
+```
+
+To revoke the database grant for the same cluster and login, run the following statement.
+
+```sql
+DELETE FROM ageui_user_roles
+WHERE cluster_id = 'production-ge' AND username = 'ivanov' AND role = 'administrator';
+```
+
+Reload the page to verify the change. The backend reads assignments from the primary on each profile request without a restart. Expired rows remain stored and are ignored. AgeUI does not copy `AGEUI_ADMIN_USERS` into the database. If both sources grant access, also remove the login from every backend configuration and restart those instances for a full revocation.
+
 ## Prometheus
 
 [Grafana dashboard and alerts](monitoring.md)

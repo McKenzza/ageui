@@ -106,7 +106,13 @@ func (a *application) openStores(ctx context.Context, cfg backendConfig) error {
 	a.shares, err = openJobShares(cfg.metrics)
 	if err != nil {
 		logJobShareFailure(ctx, "open", err)
-		if a.ha != nil {
+		if a.ha != nil || cfg.metrics.driver == "postgres" {
+			return err
+		}
+	}
+	if a.shares != nil && a.shares.postgres {
+		if err := a.shares.initAppRoles(ctx); err != nil {
+			slog.Error("app_roles_init_failed", "error", err)
 			return err
 		}
 	}
