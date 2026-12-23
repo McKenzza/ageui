@@ -25,9 +25,9 @@ LDAP is the default. Choose `AGEUI_AUTH_MODE=oidc` or `both` for SSO. [Keycloak 
 | `AGEUI_REPORT_MAX_CONCURRENT` | `--report-max-concurrent` | No | `2` | Concurrent PostgreSQL reports. |
 | `AGEUI_DB_REPORT_DSN` | `--db-report-dsn` | No | — | Physical PostgreSQL standby DSN for reports. |
 | `AGEUI_DB_REPORT_DSN_FILE` | `--db-report-dsn-file` | No | — | File containing the standby DSN. |
-| `AGEUI_DB_HISTORY_READ_DSN` | `--db-history-read-dsn` | No | — | Physical PostgreSQL standby DSN for history pages and statistics. |
+| `AGEUI_DB_HISTORY_READ_DSN` | `--db-history-read-dsn` | No | — | Physical PostgreSQL standby DSN for history reads. |
 | `AGEUI_DB_HISTORY_READ_DSN_FILE` | `--db-history-read-dsn-file` | No | — | File containing the history read standby DSN. |
-| `AGEUI_HISTORY_READ_MODE` | `--history-read-mode` | No | See below | `primary` or `prefer-replica` for history pages and statistics. |
+| `AGEUI_HISTORY_READ_MODE` | `--history-read-mode` | No | See below | `primary` or `prefer-replica` for history reads. |
 | `AGEUI_GRID_MAX_CONCURRENT` | `--grid-max-concurrent` | No | `10` | Concurrent Grid Engine commands. |
 | `AGEUI_HISTORY_TIMEOUT` | `--history-timeout` | No | `15s` | History read timeout. |
 | `AGEUI_REPORT_TIMEOUT` | `--report-timeout` | No | `15s` | Report timeout. |
@@ -107,7 +107,7 @@ Each backend can open up to 11 primary connections for history by default. Budge
 | `history_reports` | 2 | Data version checks and primary reports |
 | `history_workers` | 2 | Imports, rollups and active job snapshots |
 | `history_replica` | 2 | Optional standby only, sized by `--report-max-concurrent` |
-| `history_replica_pages` | 4 | Standby history pages, sized by `--history-max-concurrent` |
+| `history_replica_pages` | 4 | History pages, cards and search, sized by `--history-max-concurrent` |
 | `history_replica_stats` | 3 | Optional statistics standby, sized by `--history-stats-max-concurrent` |
 
 Each of the three API request classes has a separate concurrency limit. Excess requests return HTTP 429 with `Retry-After`. Per-user minute quotas still apply.
@@ -120,19 +120,21 @@ export AGEUI_DB_REPORT_DSN_FILE=/run/secrets/ageui-report-dsn
 
 On a cache miss the backend checks recovery status, WAL replay position and the import checkpoint. The probe uses up to one second of the report timeout. On lag, unavailability or a standby read error, the backend retries on the primary within the remaining time. Imports and cache version checks always use the primary.
 
-#### Reading history pages and statistics from a standby
+#### Reading history from a standby
 
-History pages and statistics use the primary by default. Existing report standby settings continue to affect reports only. To reuse that standby for history pages and statistics, add the following on each backend:
+History reads use the primary by default. Existing report standby settings continue to affect reports only. To reuse that standby for history reads, add the following on each backend:
 
 ```sh
 export AGEUI_HISTORY_READ_MODE=prefer-replica
 ```
 
-For a dedicated physical standby of the same database, set either `AGEUI_DB_HISTORY_READ_DSN_FILE=/run/secrets/ageui-history-read-dsn` or `AGEUI_DB_HISTORY_READ_DSN`. This DSN takes precedence over the report DSN and enables standby reads for both pages and statistics on its own. Set `primary` to disable page and statistics routing while keeping report settings. Explicit `prefer-replica` requires at least one of the two DSNs. Restart the backend after changes.
+For a dedicated physical standby of the same database, set either `AGEUI_DB_HISTORY_READ_DSN_FILE=/run/secrets/ageui-history-read-dsn` or `AGEUI_DB_HISTORY_READ_DSN`. This DSN takes precedence over the report DSN and enables history reads on the standby. Set `primary` to disable history routing while keeping report settings. Explicit `prefer-replica` requires at least one of the two DSNs. Restart the backend after changes.
 
-The standby handles personal and cluster history pages, job and page counts, outcomes, charts, filter options and calendar years. Snapshot selection, job details and global search stay on the primary. Separate pools for pages, statistics and reports allow up to nine standby connections per backend by default when all three use the same server.
+The standby handles personal and cluster history pages, job and page counts, outcomes, charts, filter options and calendar years. The primary determines the history snapshot. Separate pools for interactive reads, statistics and reports allow up to nine standby connections per backend by default when all three use the same server.
 
-Before reading a page or computing uncached statistics, the backend checks recovery status, WAL replay, archive ID and import checkpoint on the same connection used for the standby read. The check takes up to one second. The whole standby attempt including the check gets up to two thirds of the remaining budget, bounded by `--history-timeout` for pages or `--history-stats-timeout` for statistics.
+History pages, global search for completed jobs and job details share the `history_replica_pages` pool. Global search remains restricted to the signed-in owner even when all jobs are visible in lists. Shared links keep their existing access checks. Only the completed job data is read from the standby. All executions for one card use the same connection and snapshot. If the standby interrupts a read, the backend rebuilds the entire card on the primary.
+
+Before loading a page, searching history or reading uncached details or statistics, the backend checks recovery status, WAL replay, archive ID and import checkpoint on the same connection used for the standby read. The check takes up to one second. The whole standby attempt including the check gets up to two thirds of the remaining budget, bounded by `--history-timeout` for interactive reads or `--history-stats-timeout` for statistics.
 
 On lag or error the backend discards partial results and retries once on the primary within the remaining time. Cursor navigation, jumps by page number and last-page requests retain the original snapshot, sorting and filters. Refresh the list to include new jobs. The next read checks the standby again.
 

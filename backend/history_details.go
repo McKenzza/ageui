@@ -303,7 +303,10 @@ func (a *historyArchive) cachedDetails(ctx context.Context, owner string, key hi
 		return nil, err
 	}
 	return a.cache.get(ctx, cacheKey("details", owner, key, snapshot.end, includeRecords), 15*time.Minute, func(work context.Context) (any, error) {
-		d, err := a.snapshotDetails(work, owner, key, snapshot, includeRecords)
+		// One attempt owns the entire card, including all execution batches.
+		d, err := runHistoryRead(work, a, a.db, a.pools.pageReplica, "details", func(attempt context.Context, db historyReader) (historyDetails, error) {
+			return a.snapshotDetails(attempt, db, owner, key, snapshot, includeRecords)
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -317,10 +320,10 @@ func (a *historyArchive) cachedDetails(ctx context.Context, owner string, key hi
 	})
 }
 
-func (a *historyArchive) snapshotDetails(ctx context.Context, owner string, key historyJobKey, snapshot archiveSnapshot, includeRecords bool) (historyDetails, error) {
+func (a *historyArchive) snapshotDetails(ctx context.Context, db historyReader, owner string, key historyJobKey, snapshot archiveSnapshot, includeRecords bool) (historyDetails, error) {
 	var details historyDetails
 	numbers := make(map[int64]int)
-	err := a.visitSnapshot(ctx, owner, key, snapshot, includeRecords, func(line string, job historyJob) {
+	err := a.visitSnapshot(ctx, db, owner, key, snapshot, includeRecords, func(line string, job historyJob) {
 		if details.Fields == nil {
 			details.Fields = historyDetailFields(line, owner, job)
 		}

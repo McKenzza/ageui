@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -305,6 +306,16 @@ func TestHistoryPoolReplicaLag(t *testing.T) {
 		conn.Close()
 		t.Fatal("stale standby accepted")
 	}
+	found, err := a.page(ctx, "alice", "", 1, historyFilters{global: true, exactID: 3}, 0, true)
+	if err != nil || len(found.Jobs) != 1 || found.Jobs[0].ID != 3 {
+		t.Fatalf("stale search: %+v %v", found, err)
+	}
+	details, err := a.details(ctx, "alice", historyJobKey{3, 100}, "", true)
+	if err != nil || len(details.Records) != 1 {
+		t.Fatalf("stale card: %+v %v", details, err)
+	}
+	requireMetrics(t, metrics, fmt.Sprintf("ageui_history_search_fallbacks_total{cluster=%q} 1", cfg.clusterID),
+		fmt.Sprintf("ageui_history_details_fallbacks_total{cluster=%q} 1", cfg.clusterID))
 	second := checkPage(first.NextCursor, 0, 1)
 	if second.SnapshotCursor != first.SnapshotCursor || second.PreviousCursor == "" || second.NextCursor != "" {
 		t.Fatalf("fallback: %+v", second)
@@ -366,4 +377,100 @@ func waitForStatsReplica(t *testing.T, ctx context.Context, a *historyArchive) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+}
+
+func TestHistoryPoolReplicaCards(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	cfg := metricsConfig{driver: "postgres", clusterID: fmt.Sprintf("cards-%d", time.Now().UnixNano()), postgresDSN: os.Getenv("AGEUI_TEST_HISTORY_POSTGRES_DSN"), historyReadDSN: os.Getenv("AGEUI_TEST_REPORT_STANDBY_DSN")}
+	if cfg.postgresDSN == "" || cfg.historyReadDSN == "" {
+		t.Skip("requires disposable primary and physical standby")
+	}
+	a, err := openHistoryArchive(ctx, cfg, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.db.Close()
+	limits := defaultAPIConfig()
+	limits.historyMax = 1
+	if err = a.openPools(cfg, limits); err != nil {
+		t.Fatal(err)
+	}
+	defer a.closePools()
+	app := &application{historyArchive: a, jobs: &jobCache{}, allowClusterJobs: true}
+	metrics := app.initMonitoring(backendConfig{metrics: cfg})
+	app.sessions.start("token", "alice", time.Now().Add(defaultSessionTTL))
+	source := filepath.Join(t.TempDir(), "accounting")
+	input := "q:n:g:bob:private:42:a:0:100:110:120:0:0:10\nq:n:g:alice:older:42:a:0:50:60:70:0:0:10\n"
+	for i := 0; i < 20; i++ {
+		input += fmt.Sprintf("q:n:g:alice:simulation:42:a:0:100:110:%d:0:0:10\n", 120+i)
+	}
+	ingest := func() {
+		t.Helper()
+		if err := os.WriteFile(source, []byte(input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.importAccounting(ctx, source); err != nil {
+			t.Fatal(err)
+		}
+		waitForStatsReplica(t, ctx, a)
+	}
+	ingest()
+	search := func(query string) historyPage {
+		t.Helper()
+		req := httptest.NewRequest("GET", "/api/search?scope=history&range=all&limit=1&"+query, nil).WithContext(ctx)
+		req.AddCookie(&http.Cookie{Name: cookieName, Value: "token"})
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, req)
+		var page historyPage
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &page) != nil {
+			t.Fatalf("search: %d %s", w.Code, w.Body.String())
+		}
+		return page
+	}
+	first := search("q=42")
+	if len(first.Jobs) != 1 || first.Jobs[0].Name != "simulation" || first.NextCursor == "" {
+		t.Fatalf("first: %+v", first)
+	}
+	if page := search("q=priv"); len(page.Jobs) != 0 {
+		t.Fatal("foreign job in personal search")
+	}
+	input += "q:n:g:alice:simulation:42:a:0:100:110:140:0:0:10\n"
+	ingest()
+	next := search("q=42&cursor=" + first.NextCursor)
+	if len(next.Jobs) != 1 || next.Jobs[0].Name != "older" || next.SnapshotCursor != first.SnapshotCursor {
+		t.Fatalf("next: %+v", next)
+	}
+	key := historyJobKey{42, 100}
+	card := func(owner, cursor string, n int) {
+		t.Helper()
+		d, err := a.details(ctx, owner, key, cursor, true)
+		if err != nil || len(d.Records) != n {
+			t.Fatalf("card %s: %d records, %v", owner, len(d.Records), err)
+		}
+		for i, r := range d.Records {
+			if r.RecordNumber != n-i || r.Ended != int64(119+n-i) {
+				t.Fatalf("execution %d: %+v", i, r)
+			}
+		}
+	}
+	card("alice", first.SnapshotCursor, 20)
+	card("alice", "", 21)
+	card("bob", "", 1)
+	shared, err := app.findSharedJob(ctx, jobShareKey{owner: "alice", id: 42, submitted: 100})
+	if err != nil || shared == nil || shared.Ended != 140 {
+		t.Fatalf("shared card: %+v %v", shared, err)
+	}
+	requireMetrics(t, metrics, fmt.Sprintf("ageui_history_search_replica_reads_total{cluster=%q} 3", cfg.clusterID),
+		fmt.Sprintf("ageui_history_details_replica_reads_total{cluster=%q} 4", cfg.clusterID))
+	a.pools.pageReplica.db.Close()
+	card("alice", "", 21) // cache hit
+	if d, err := a.details(ctx, "alice", key, "", false); err != nil || len(d.Fields) == 0 {
+		t.Fatalf("summary fallback: %v", err)
+	}
+	if page := search("q=simul"); len(page.Jobs) != 1 || page.Jobs[0].Name != "simulation" {
+		t.Fatalf("search fallback: %+v", page)
+	}
+	requireMetrics(t, metrics, fmt.Sprintf("ageui_history_search_fallbacks_total{cluster=%q} 1", cfg.clusterID),
+		fmt.Sprintf("ageui_history_details_fallbacks_total{cluster=%q} 1", cfg.clusterID))
 }

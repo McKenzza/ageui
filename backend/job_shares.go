@@ -109,10 +109,17 @@ func (a *application) findSharedJob(ctx context.Context, key jobShareKey) (*shar
 			return nil, ctx.Err()
 		}
 	}
-	if a.historyArchive.useIndex("") {
-		var result *sharedJob
-		err := a.historyArchive.visitRecords(ctx, key.owner, historyJobKey{key.id, key.submitted}, "", false,
-			func(line string, completed historyJob) { result = completedSharedJob(line, completed) })
+	if ar := a.historyArchive; ar.useIndex("") {
+		snapshot, err := ar.snapshot(ctx, "")
+		if err != nil {
+			return nil, err
+		}
+		result, err := runHistoryRead(ctx, ar, ar.db, ar.pools.pageReplica, "details", func(work context.Context, db historyReader) (*sharedJob, error) {
+			var result *sharedJob
+			err := ar.visitSnapshot(work, db, key.owner, historyJobKey{key.id, key.submitted}, snapshot, false,
+				func(line string, completed historyJob) { result = completedSharedJob(line, completed) })
+			return result, err
+		})
 		if err != nil || result != nil {
 			return result, err
 		}

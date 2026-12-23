@@ -285,11 +285,11 @@ func (a *historyArchive) page(ctx context.Context, owner, cursor string, limit i
 	read := func(work context.Context, source historyReader) ([]historyJob, error) {
 		return readHistoryPage(work, source, query, args, filters.cluster)
 	}
+	kind := "pages"
 	if filters.global {
-		result.Jobs, err = read(ctx, db)
-	} else {
-		result.Jobs, err = runHistoryRead(ctx, a, db, a.pools.pageReplica, read)
+		kind = "search"
 	}
+	result.Jobs, err = runHistoryRead(ctx, a, db, a.pools.pageReplica, kind, read)
 	if err != nil {
 		return historyPage{}, err
 	}
@@ -377,7 +377,7 @@ func (ref *archiveRecordRef) recordTarget(postgres bool) any {
 	return &ref.block
 }
 
-func (a *historyArchive) recordRefs(ctx context.Context, owner string, key historyJobKey, end int64,
+func (a *historyArchive) recordRefs(ctx context.Context, db historyReader, owner string, key historyJobKey, end int64,
 	limit int, before *archiveRecordRef) (references []archiveRecordRef, opErr error) {
 	if a.monitor != nil {
 		defer a.monitor.observeDB("history_details", time.Now(), &opErr)
@@ -396,7 +396,7 @@ func (a *historyArchive) recordRefs(ctx context.Context, owner string, key histo
 		args = append(args, before.ended, before.position)
 	}
 	query += " ORDER BY ended DESC,position DESC LIMIT $6"
-	rows, err := a.db.QueryContext(ctx, query, args...)
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -412,16 +412,7 @@ func (a *historyArchive) recordRefs(ctx context.Context, owner string, key histo
 	return refs, rows.Err()
 }
 
-func (a *historyArchive) visitRecords(ctx context.Context, owner string, key historyJobKey, cursor string, all bool,
-	visit func(string, historyJob)) error {
-	snapshot, err := a.snapshot(ctx, cursor)
-	if err != nil {
-		return err
-	}
-	return a.visitSnapshot(ctx, owner, key, snapshot, all, visit)
-}
-
-func (a *historyArchive) visitSnapshot(ctx context.Context, owner string, key historyJobKey, snapshot archiveSnapshot, all bool, visit func(string, historyJob)) error {
+func (a *historyArchive) visitSnapshot(ctx context.Context, db historyReader, owner string, key historyJobKey, snapshot archiveSnapshot, all bool, visit func(string, historyJob)) error {
 	limit := 1
 	if all {
 		limit = archiveRecordBatchSize
@@ -436,7 +427,7 @@ func (a *historyArchive) visitSnapshot(ctx context.Context, owner string, key hi
 	blocks := make(map[string][]byte)
 	var before *archiveRecordRef
 	for {
-		refs, err := a.recordRefs(ctx, owner, key, snapshot.end, limit, before)
+		refs, err := a.recordRefs(ctx, db, owner, key, snapshot.end, limit, before)
 		if err != nil {
 			return err
 		}

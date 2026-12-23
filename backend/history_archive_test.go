@@ -558,7 +558,11 @@ func TestHistoryArchiveMigratesSharedSQLiteIndex(t *testing.T) {
 
 func collectArchiveRecords(ctx context.Context, a *historyArchive, owner string, key historyJobKey, cursor string, all bool) ([]string, error) {
 	var lines []string
-	err := a.visitRecords(ctx, owner, key, cursor, all, func(line string, _ historyJob) {
+	snapshot, err := a.snapshot(ctx, cursor)
+	if err != nil {
+		return nil, err
+	}
+	err = a.visitSnapshot(ctx, a.db, owner, key, snapshot, all, func(line string, _ historyJob) {
 		lines = append(lines, line)
 	})
 	return lines, err

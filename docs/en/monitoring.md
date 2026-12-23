@@ -41,7 +41,9 @@ Compare `ageui_db_connections_in_use`, `ageui_db_connections_max` and `ageui_db_
 
 The `history_replica_stats` pool serves history statistics. `ageui_history_stats_replica_reads_total` counts successful standby calculations and `ageui_history_stats_fallbacks_total` counts redirects to the primary. Cache hits do not increment either counter.
 
-The `history_replica_pages` pool serves history pages. `ageui_history_pages_replica_reads_total` counts successful standby reads and `ageui_history_pages_fallbacks_total` counts retries on the primary. Neither counter includes global search or job details.
+The `history_replica_pages` pool serves history pages, job cards and search. `ageui_history_pages_replica_reads_total` counts successful standby reads and `ageui_history_pages_fallbacks_total` counts retries on the primary. Neither counter includes global search or job details.
+
+Use `ageui_history_search_replica_reads_total` and `ageui_history_search_fallbacks_total` for completed job searches. Use `ageui_history_details_replica_reads_total` and `ageui_history_details_fallbacks_total` for job cards, including shared views. A card read counts once across all execution batches. Cache hits are excluded.
 
 ### History cache
 

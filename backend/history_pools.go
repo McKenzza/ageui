@@ -18,7 +18,7 @@ type historyPools struct {
 type historyReadPool struct {
 	db      *sql.DB
 	timeout time.Duration
-	metrics historyReadMetrics
+	metrics map[string]historyReadMetrics
 }
 
 func (a *historyArchive) workerDB() *sql.DB { return cmp.Or(a.pools.workers, a.db) }
@@ -150,15 +150,16 @@ func cachedStats[T any](ctx context.Context, a *historyArchive, key historyCache
 }
 
 func runHistoryStats[T any](ctx context.Context, a *historyArchive, read func(context.Context, historyReader) (T, error)) (T, error) {
-	return runHistoryRead(ctx, a, a.statsDB(), a.pools.statsReplica, read)
+	return runHistoryRead(ctx, a, a.statsDB(), a.pools.statsReplica, "stats", read)
 }
 
 // Snapshot validation and query execution use the same physical connection.
 // Leave a third of the remaining budget for a single retry on the primary.
-func runHistoryRead[T any](ctx context.Context, a *historyArchive, primary *sql.DB, standby historyReadPool, read func(context.Context, historyReader) (T, error)) (T, error) {
+func runHistoryRead[T any](ctx context.Context, a *historyArchive, primary *sql.DB, standby historyReadPool, kind string, read func(context.Context, historyReader) (T, error)) (T, error) {
 	if standby.db == nil {
 		return read(ctx, primary)
 	}
+	metrics := standby.metrics[kind]
 	budget := standby.timeout
 	if deadline, ok := ctx.Deadline(); ok {
 		budget = min(budget, time.Until(deadline))
@@ -170,8 +171,8 @@ func runHistoryRead[T any](ctx context.Context, a *historyArchive, primary *sql.
 		conn.Close()
 		if readErr == nil {
 			cancel()
-			if standby.metrics.reads != nil {
-				standby.metrics.reads.Inc()
+			if metrics.reads != nil {
+				metrics.reads.Inc()
 			}
 			return result, nil
 		}
@@ -181,8 +182,8 @@ func runHistoryRead[T any](ctx context.Context, a *historyArchive, primary *sql.
 		var zero T
 		return zero, err
 	}
-	if standby.metrics.fallbacks != nil {
-		standby.metrics.fallbacks.Inc()
+	if metrics.fallbacks != nil {
+		metrics.fallbacks.Inc()
 	}
 	return read(ctx, primary)
 }

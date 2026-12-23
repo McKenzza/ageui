@@ -41,7 +41,9 @@ scrape_configs:
 
 Пул `history_replica_stats` обслуживает статистику истории. Счётчик `ageui_history_stats_replica_reads_total` показывает число успешных расчётов на реплике, `ageui_history_stats_fallbacks_total` — число переходов на основной сервер. Попадания в кэш не увеличивают эти счётчики.
 
-Пул `history_replica_pages` обслуживает страницы истории. `ageui_history_pages_replica_reads_total` считает успешные чтения с реплики, а `ageui_history_pages_fallbacks_total` — повторные попытки на основном сервере. Глобальный поиск и карточки задач в эти счётчики не входят.
+Пул `history_replica_pages` обслуживает страницы истории, карточки и поиск. `ageui_history_pages_replica_reads_total` считает успешные чтения с реплики, а `ageui_history_pages_fallbacks_total` — повторные попытки на основном сервере. Глобальный поиск и карточки задач в эти счётчики не входят.
+
+Для поиска по завершённым задачам используйте `ageui_history_search_replica_reads_total` и `ageui_history_search_fallbacks_total`. Для карточек, включая просмотр по общей ссылке, используйте `ageui_history_details_replica_reads_total` и `ageui_history_details_fallbacks_total`. Счётчики учитывают чтение карточки целиком независимо от числа пакетов запусков. Попадания в кэш не учитываются.
 
 ### Кэш истории
 

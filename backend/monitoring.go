@@ -159,14 +159,21 @@ func (a *application) initMonitoring(cfg backendConfig) *backendMetrics {
 				m.pools[name] = db
 			}
 		}
-		for kind, pool := range map[string]*historyReadPool{"stats": &ar.pools.statsReplica, "pages": &ar.pools.pageReplica} {
+		registerReads := func(pool *historyReadPool, name string, kinds ...string) {
 			if pool.db == nil {
-				continue
+				return
 			}
-			m.pools["history_replica_"+kind] = pool.db
-			pool.metrics.fallbacks = counter("history_"+kind+"_fallbacks_total", "History "+kind+" reads redirected to the primary after a standby failure or lag.")
-			pool.metrics.reads = counter("history_"+kind+"_replica_reads_total", "Successful history "+kind+" reads on the standby.")
+			m.pools[name] = pool.db
+			pool.metrics = make(map[string]historyReadMetrics, len(kinds))
+			for _, kind := range kinds {
+				pool.metrics[kind] = historyReadMetrics{
+					fallbacks: counter("history_"+kind+"_fallbacks_total", "History "+kind+" reads redirected to the primary after a standby failure or lag."),
+					reads:     counter("history_"+kind+"_replica_reads_total", "Successful history "+kind+" reads on the standby."),
+				}
+			}
 		}
+		registerReads(&ar.pools.statsReplica, "history_replica_stats", "stats")
+		registerReads(&ar.pools.pageReplica, "history_replica_pages", "pages", "search", "details")
 		if ar.pools.replica != nil {
 			m.reportFallback = counter("history_report_fallbacks_total", "Report reads redirected from the standby to the primary.")
 		}
