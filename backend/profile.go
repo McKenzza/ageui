@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 	_ "time/tzdata"
@@ -44,8 +43,8 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 		Compact            bool                         `json:"compact"`
 		Persistent         bool                         `json:"persistent"`
 	}{
-		Role:             a.roles.Load().role(owner),
-		AllowClusterJobs: a.allowClusterJobs, StartTab: "last", Cluster: a.clusterID, User: owner, Persistent: a.shares != nil,
+		Role:     a.roles.Load().role(owner),
+		StartTab: "last", Cluster: a.clusterID, User: owner, Persistent: a.shares != nil,
 	}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 104<<10)
@@ -126,7 +125,9 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 		return
 	}
 	profile.AgeUIRoles = roles
-	profile.AgeUIAdmin = slices.Contains(roles, administratorRole)
+	ac := a.gridAccess(owner, profile.Role).withAppRoles(roles)
+	profile.AgeUIAdmin = ac.roles&administratorMask != 0
+	profile.AllowClusterJobs = ac.can(jobsReadAll) && ac.can(historyReadAll)
 	if s := a.shares; s != nil {
 		zone, err := s.profileZone(ctx, owner, profile.Zone, r.Method == http.MethodPost)
 		profile.Zone = zone

@@ -485,13 +485,13 @@ func logHistoryFailure(ctx context.Context, operation string, err error) {
 	logging.RequestLogger(ctx).WarnContext(ctx, "accounting_read_failed", "operation", operation, "reason", reason)
 }
 
-func (a *application) clusterJobScope(w http.ResponseWriter, r *http.Request) (bool, bool) {
+func (a *application) clusterJobScope(w http.ResponseWriter, r *http.Request, owner string, listAll permission) (bool, bool) {
 	scope := r.URL.Query().Get("scope")
 	if scope != "" && scope != "own" && scope != "all" {
 		writeError(w, 400, "invalid_scope", "Неизвестная область просмотра задач.")
 		return false, false
 	}
-	if scope == "all" && !a.allowClusterJobs {
+	if scope == "all" && !a.sessionAccess(owner).can(listAll) {
 		writeError(w, 403, "forbidden", "Общий список задач недоступен.")
 		return false, false
 	}
@@ -499,7 +499,7 @@ func (a *application) clusterJobScope(w http.ResponseWriter, r *http.Request) (b
 }
 
 func (a *application) serveJobHistory(w http.ResponseWriter, r *http.Request, token, owner string) {
-	all, ok := a.clusterJobScope(w, r)
+	all, ok := a.clusterJobScope(w, r, owner, historyReadAll)
 	if !ok {
 		return
 	}

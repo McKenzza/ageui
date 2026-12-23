@@ -136,9 +136,40 @@ func (st *systemState) observe(x systemSample) {
 	}
 }
 
+// A missing role list defers delivery until the next sample. An empty
+// list means the lookup succeeded and there are no recipients in that role.
+func (msg systemMessage) recipients(roles *gridRoles) ([]string, bool) {
+	if roles == nil {
+		return nil, false
+	}
+	var required permission
+	switch msg.Category {
+	case "admin", "data":
+		required = notificationsSystem
+	case "manager":
+		required = notificationsCertificates
+	default:
+		return nil, false
+	}
+	var names []string
+	if builtinPermissions[required]&managerMask != 0 {
+		if roles.managers == nil {
+			return nil, false
+		}
+		names = slices.AppendSeq(names, maps.Keys(roles.managers))
+	}
+	if builtinPermissions[required]&operatorMask != 0 {
+		if roles.operators == nil {
+			return nil, false
+		}
+		names = slices.AppendSeq(names, maps.Keys(roles.operators))
+	}
+	return names, true
+}
+
 // Use a single INSERT ... SELECT per transition even on large clusters.
 // Neither user names nor service error messages are stored in the checkpoint.
-func (s *jobShareStore) sendSystem(ctx context.Context, tx *sql.Tx, msg systemMessage, roles *gridRoles) (int, error) {
+func (s *jobShareStore) sendSystem(ctx context.Context, tx *sql.Tx, msg systemMessage, names []string) (int, error) {
 	details, err := json.Marshal(struct {
 		Since  int64 `json:"since,omitempty"`
 		Expiry int64 `json:"expiry,omitempty"`
@@ -149,10 +180,6 @@ func (s *jobShareStore) sendSystem(ctx context.Context, tx *sql.Tx, msg systemMe
 	query := `INSERT INTO ageui_inbox(cluster_id,owner,category,severity,kind,job_id,submitted,created,details)
  SELECT cluster_id,owner,$2,$3,$4,0,0,$5,$6 FROM ageui_inbox_preferences WHERE cluster_id=$1`
 	args := []any{s.cluster, msg.Category, msg.Severity, msg.Kind, msg.At, string(details)}
-	names := slices.Collect(maps.Keys(roles.managers))
-	if msg.Category == "admin" || msg.Category == "data" {
-		names = slices.AppendSeq(names, maps.Keys(roles.operators))
-	}
 	if len(names) == 0 {
 		return 0, nil
 	}
@@ -197,10 +224,11 @@ func (s *jobShareStore) publishSystem(ctx context.Context, x systemSample, roles
 	var stats noticeStats
 	for _, key := range slices.Sorted(maps.Keys(state.Pending)) {
 		msg := state.Pending[key]
-		if roles == nil || roles.managers == nil || msg.Category != "manager" && roles.operators == nil {
+		names, ready := msg.recipients(roles)
+		if !ready {
 			continue
 		}
-		n, err := s.sendSystem(ctx, tx, msg, roles)
+		n, err := s.sendSystem(ctx, tx, msg, names)
 		if err != nil {
 			return err
 		}

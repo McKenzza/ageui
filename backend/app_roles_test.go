@@ -93,6 +93,13 @@ func TestAppRolesPostgres(t *testing.T) {
 		app.serveProfile(w, httptest.NewRequest("GET", "/api/profile", nil), "alice", "ldap.test")
 		return w
 	}
+	checkAdmin := func(want bool) {
+		t.Helper()
+		if got, err := b.permitted(ctx, "alice", adminOpen); err != nil || got != want {
+			t.Fatalf("admin permission: got %v, %v; want %v", got, err, want)
+		}
+	}
+	checkAdmin(true)
 	w := profile(b)
 	var p struct {
 		AgeUIAdmin bool
@@ -105,10 +112,18 @@ func TestAppRolesPostgres(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "DELETE FROM ageui_user_roles WHERE cluster_id=$1 AND role='administrator'", cluster); err != nil {
 		t.Fatal(err)
 	}
+	checkAdmin(false)
 	check(b, "alice", "user")
 	check(a, "alice", "administrator", "user")
 	b.adminUsers = a.adminUsers
 	b.shares.db.Close()
+	w = httptest.NewRecorder()
+	if b.requirePermission(w, httptest.NewRequest("GET", "/", nil), "alice", adminOpen) || w.Code != 503 {
+		t.Fatalf("admin permission lookup failure: %d", w.Code)
+	}
+	if ok, err := b.permitted(ctx, "alice", jobsReadOwn); !ok || err != nil {
+		t.Fatal("personal permission should not query PostgreSQL", err)
+	}
 	if w := profile(b); w.Code != 503 {
 		t.Fatalf("unavailable roles: %d", w.Code)
 	}

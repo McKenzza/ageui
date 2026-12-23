@@ -175,8 +175,42 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	shareManagement := r.URL.Path == "/api/job-shares" &&
 		(r.Method == http.MethodGet || r.Method == http.MethodPost || r.Method == http.MethodDelete)
 	shareResolve := r.URL.Path == "/api/job-shares/resolve" && r.Method == http.MethodPost
+	// More specific history routes also match the generic detail prefix.
+	var required permission
 	switch {
-	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || queueList || queueUsage || queueHosts || nodeList || nodeStatus || nodeTopology || search || jobHistory || historyImport || historyReport || jobHistoryDetails || jobDetailsRoute || jobActionRoute || smtpStatus || testEmail || inbox || watch || sessions || profile || metricsHistory || shareManagement || shareResolve || events:
+	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || jobDetailsRoute:
+		required = jobsReadOwn
+	case jobActionRoute:
+		required = jobsManageOwn
+	case historyReport:
+		required = reportsReadOwn
+	case historyImport || jobHistory || jobHistoryDetails:
+		required = historyReadOwn
+	case queueList || queueUsage || queueHosts:
+		required = queuesRead
+	case nodeList || nodeStatus || nodeTopology:
+		required = nodesRead
+	case search:
+		required = searchRead
+	case events:
+		required = eventsRead
+	case metricsHistory:
+		required = metricsRead
+	case smtpStatus || testEmail || profile:
+		required = profileOwn
+	case watch:
+		required = jobsWatchOwn
+	case inbox:
+		required = notificationsOwn
+	case sessions:
+		required = sessionsOwn
+	case shareManagement:
+		required = jobsShareOwn
+	case shareResolve:
+		required = jobsResolveShare
+	}
+	switch {
+	case required != "":
 		if r.Method != http.MethodGet && !a.validOrigin(r) {
 			a.rejectOrigin(w, r)
 			return
@@ -184,6 +218,9 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !signedIn {
 			a.monitor.deny("session")
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в систему.")
+			return
+		}
+		if !a.requirePermission(w, r, owner, required) {
 			return
 		}
 		if l := a.limits; l != nil {
@@ -318,7 +355,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, a.nodes)
 			return
 		}
-		all, ok := a.clusterJobScope(w, r)
+		all, ok := a.clusterJobScope(w, r, owner, jobsReadAll)
 		if !ok {
 			return
 		}

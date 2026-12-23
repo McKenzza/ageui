@@ -153,19 +153,19 @@ func (a *application) notifyInbox(parent context.Context, owner string, item inb
 const inboxLimit = 25
 
 // The API derives role from the authenticated session on every request.
-func inboxVisibility(role string) string {
-	switch role {
-	case "manager":
-		return ""
-	case "operator":
-		return " AND category <> 'manager'"
-	default:
-		return " AND category NOT IN ('data','admin','manager')"
+func inboxVisibility(ac access) string {
+	var filter string
+	if !ac.can(notificationsSystem) {
+		filter += " AND category NOT IN ('data','admin')"
 	}
+	if !ac.can(notificationsCertificates) {
+		filter += " AND category <> 'manager'"
+	}
+	return filter
 }
 
-func (s *jobShareStore) visibleInbox(ctx context.Context, owner, category, severity, state string, before int64, countOnly bool, role string) (inboxPage, error) {
-	visibility := inboxVisibility(role)
+func (s *jobShareStore) visibleInbox(ctx context.Context, owner, category, severity, state string, before int64, countOnly bool, ac access) (inboxPage, error) {
+	visibility := inboxVisibility(ac)
 	var p inboxPage
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
 	if err != nil {
@@ -230,7 +230,7 @@ func (a *application) serveInbox(w http.ResponseWriter, r *http.Request, owner s
 		haUnavailable(w)
 		return
 	}
-	role := a.roles.Load().role(owner)
+	ac := a.sessionAccess(owner)
 	invalid := func() { writeError(w, 400, "invalid_notification", "Некорректный запрос.") }
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 1024)
@@ -247,7 +247,7 @@ func (a *application) serveInbox(w http.ResponseWriter, r *http.Request, owner s
 			invalid()
 			return
 		}
-		result, err := s.db.ExecContext(ctx, "UPDATE ageui_inbox SET is_read=TRUE WHERE cluster_id=$1 AND owner=$2 AND NOT is_read AND id"+op+"$3"+inboxVisibility(role), s.cluster, owner, id)
+		result, err := s.db.ExecContext(ctx, "UPDATE ageui_inbox SET is_read=TRUE WHERE cluster_id=$1 AND owner=$2 AND NOT is_read AND id"+op+"$3"+inboxVisibility(ac), s.cluster, owner, id)
 		if err != nil {
 			s.notificationMetrics().fail("api")
 			haUnavailable(w)
@@ -271,7 +271,7 @@ func (a *application) serveInbox(w http.ResponseWriter, r *http.Request, owner s
 		invalid()
 		return
 	}
-	p, err := s.visibleInbox(ctx, owner, category, severity, state, before, q.Get("count") == "1", role)
+	p, err := s.visibleInbox(ctx, owner, category, severity, state, before, q.Get("count") == "1", ac)
 	if err != nil {
 		s.notificationMetrics().fail("api")
 		haUnavailable(w)
