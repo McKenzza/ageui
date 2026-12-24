@@ -4,6 +4,7 @@ Run from the repository root with GNU Make. Go targets use the compiler version 
 
 | Command | Scope |
 | --- | --- |
+| `make check-summary` | Summarize package tests, vet, and Git whitespace checks separately |
 | `make test-changed` | Select checks from Git paths (Python 3.9+) |
 | `make test-selection` | Exercise selection and Git discovery in a temporary repository |
 | `make docs-check` | Check local inline Markdown links and simple heading anchors |
@@ -33,3 +34,11 @@ Add `BASE=main` to include committed changes since the merge base with a local r
 The rules in `scripts/test_changed.py` combine checks across files. Translations select locale checks, other UI assets select browser tests, and backend edits select package or RBAC tests. PostgreSQL-specific paths add an isolated database run. Markdown and deleted files trigger local link checks. Unknown paths fall back to `make check`. The selector drops narrow checks covered by broader targets. Missing prerequisites fail selected commands.
 
 Selection is a path-based shortcut. Check the plan for indirect dependencies and keep full CI and release checks. The link checker covers inline repository paths and simple Markdown headings outside fenced blocks. It does not fetch external URLs or parse every Markdown extension.
+
+## Compact results
+
+Both `make test-changed` and `make check-summary` print one row per check, elapsed times, and a private temporary directory with one combined stdout/stderr log per target. Logs stay on the local machine until removed or cleaned by the OS. Review them before sharing. Add `VERBOSE=1` to print each log after its check. `PLAN=1` on test-changed creates no logs.
+
+Use `make check-summary CHECKS='test-rbac locales-check docs-check'` to select targets explicitly. Supported names include check (test, vet, diff-check), test-ui, test-postgres, test-rbac, test-integration, test-selection, docs-check, locales-check, monitoring-test, and screenshot. For a browser subset, use `make check-summary CHECKS=test-ui RUN='TestHistoryInBrowser/.*permissions'`.
+
+Checks run sequentially. A failure prints up to six diagnostic lines and causes a nonzero exit after the remaining checks finish. Go skip counts include subtests. PASS with skips means partial coverage. SKIP means only skips were reported and keeps the underlying successful exit status. A Go test command with no matching tests is a failure. Standard CI and release commands keep their original output.

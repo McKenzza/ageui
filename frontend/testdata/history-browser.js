@@ -1530,10 +1530,14 @@ window.addEventListener("load", async () => {
           assert(first() === name, "descending order displaced a favorite");
         } else {
           assert(first() === name && star().getAttribute("aria-pressed") === "true", "favorite lost on refresh");
-          const search = get("#" + kind + "-name-search");
-          search.value = "no-matches";
-          search.dispatchEvent(new Event("input"));
-          assert(!star(), "pinned object ignored search");
+          if (kind === "queue") {
+            get('#queues-view input[value="compute.q"]').click();
+          } else {
+            const search = get("#node-name-search");
+            search.value = "no-matches";
+            search.dispatchEvent(new Event("input"));
+          }
+          assert(!star(), "pinned object ignored filter");
           get("#reset-" + kind + "-filters").click();
           assert(first() === name, "reset cleared favorites");
           star().click();

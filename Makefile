@@ -62,12 +62,18 @@ monitoring-test:
 # Local development helpers. Keep CI targets and ordinary builds independent.
 .PHONY: test test-ui test-rbac test-postgres check screenshot release-check
 export GO RUN VIEW LOCALE SIZE OUT PGBIN
+export VERBOSE CHECKS
+TEST_FLAGS = $(if $(filter 1,$(AGEUI_CHECK_LOG)),-v)
+
+.PHONY: check-summary vet diff-check
+check-summary:
+	@python3 scripts/check_summary.py
 
 test: check-go
-	$(GO) test -count=1 ./...
+	$(GO) test $(TEST_FLAGS) -count=1 ./...
 
 test-rbac: check-go
-	$(GO) test -count=1 -run 'Test(AppRoles|GridRoles|Permission|BuiltinPermissions|ProfilePermissions)' ./backend
+	$(GO) test $(TEST_FLAGS) -count=1 -run 'Test(AppRoles|GridRoles|Permission|BuiltinPermissions|ProfilePermissions)' ./backend
 
 test-postgres: check-go
 	@bash scripts/test-postgres.sh
@@ -78,8 +84,12 @@ test-ui: check-go
 screenshot:
 	@bash scripts/browser.sh screenshot
 
-check: test
+check: test vet diff-check
+
+vet: check-go
 	$(GO) vet ./...
+
+diff-check:
 	git diff --check
 	git diff --cached --check
 
@@ -101,7 +111,7 @@ docs-check:
 	@python3 scripts/check_docs.py
 
 locales-check: check-go
-	$(GO) test -count=1 -run '^TestLocalesMatchEnglishKeysAndPlaceholders$$' ./frontend
+	$(GO) test $(TEST_FLAGS) -count=1 -run '^TestLocalesMatchEnglishKeysAndPlaceholders$$' ./frontend
 
 test-integration: check-go
-	$(GO) test -count=1 -tags=integration ./tests
+	$(GO) test $(TEST_FLAGS) -count=1 -tags=integration ./tests

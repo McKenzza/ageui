@@ -5,6 +5,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import check_summary
+
 
 def git_paths(*args):
     data = subprocess.check_output(["git", *args, "-z"])
@@ -56,7 +58,7 @@ def select(paths, deleted=()):
             targets.add("monitoring-test")
         elif path == "scripts/check_docs.py":
             targets.add("docs-check")
-        elif path in ("scripts/test_changed.py", "scripts/test_selection.py"):
+        elif path in ("scripts/test_changed.py", "scripts/test_selection.py", "scripts/check_summary.py"):
             targets.add("test-selection")
         elif path == "scripts/test-postgres.sh":
             targets.add("test-postgres")
@@ -91,8 +93,7 @@ def main():
         return
     # Avoid inheriting a narrow browser test filter or a screenshot destination.
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(["make", "--no-print-directory", "RUN=InBrowser",
-                        f"OUT={tmp}/capture.png", *targets], check=True)
+        sys.exit(check_summary.run(targets, ["RUN=InBrowser", f"OUT={tmp}/capture.png"]))
 
 
 if __name__ == "__main__":

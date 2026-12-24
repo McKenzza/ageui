@@ -14,11 +14,15 @@ fi
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 if ! "${GO:-go}" test -count=1 -tags=browser -v ./frontend -run "${RUN:-InBrowser}" >"$log" 2>&1; then
-    tail -40 "$log" | cut -c1-300 >&2
+    if [[ ${AGEUI_CHECK_LOG:-} == 1 ]]; then cat "$log"; else tail -40 "$log" | cut -c1-300 >&2; fi
     exit 1
 fi
 if ! grep -q '^=== RUN' "$log" || grep -q 'no tests to run' "$log"; then
     echo "No browser tests matched RUN" >&2
     exit 1
 fi
-grep -E 'SKIP:|^ok[[:space:]]' "$log"
+if [[ ${AGEUI_CHECK_LOG:-} == 1 ]]; then
+    cat "$log"
+else
+    grep -E 'SKIP:|^ok[[:space:]]' "$log"
+fi

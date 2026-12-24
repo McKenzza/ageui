@@ -34,7 +34,9 @@ dsn="host=$work user=postgres sslmode=disable"
 export AGEUI_TEST_POSTGRES_DSN="$dsn dbname=general"
 export AGEUI_TEST_HISTORY_POSTGRES_DSN="$dsn dbname=history"
 export AGEUI_TEST_HA_DSN="$dsn dbname=ha"
-"${GO:-go}" test -count=1 ./backend
+flags=()
+if [[ ${AGEUI_CHECK_LOG:-} == 1 ]]; then flags+=(-v); fi
+"${GO:-go}" test "${flags[@]}" -count=1 ./backend
 export AGEUI_TEST_HA_DSN="$dsn dbname=integration"
 "${GO:-go}" test -count=1 -tags=integration -v ./tests -run '^TestPostgresHA$' | tee "$work/ha.log"
 grep -q '^--- PASS: TestPostgresHA ' "$work/ha.log"

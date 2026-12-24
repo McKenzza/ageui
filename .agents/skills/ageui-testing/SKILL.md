@@ -12,4 +12,6 @@ Find related Go tests in the [code map](../../../docs/development/code-map.md#en
 - Run `make test-postgres` for isolated PostgreSQL and HA. For HTTP integration alone use `go test -tags=integration -count=1 -v ./tests`.
 - Use `make security-test` for vet, race, and integration, `make govulncheck` for dependency checks, and `make monitoring-test` for Prometheus.
 
+Use `make check-summary CHECKS='test-rbac locales-check'` for a compact manual run. Both this and `make test-changed` report durations and save private logs. On failure, inspect the relevant excerpt in the named log before rerunning. Use `VERBOSE=1` only when needed. Report skipped tests separately.
+
 Confirm that the intended tests ran. Investigate skips and reproduce failures individually before rerunning the affected group.

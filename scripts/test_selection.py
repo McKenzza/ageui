@@ -1,5 +1,6 @@
 """Regression tests for local test selection. No external services required."""
 import contextlib
+import io
 import os
 import subprocess
 import tempfile
@@ -9,6 +10,7 @@ from unittest.mock import patch
 
 from test_changed import changed, select
 import check_docs
+import check_summary
 
 
 class Selection(unittest.TestCase):
@@ -77,6 +79,54 @@ class Selection(unittest.TestCase):
         expected = {"one", "renamed file", "two", "untracked\nfile"}
         self.assertEqual(changed(), expected)
         self.assertEqual(changed("base"), expected | {"committed"})
+
+
+class Summary(unittest.TestCase):
+    def simulate(self, results, verbose=False):
+        output = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            def invoke(args, **kwargs):
+                code, text = results[args[-1]]
+                kwargs["stdout"].write(text.encode())
+                return subprocess.CompletedProcess(args, code)
+
+            with patch.object(check_summary.tempfile, "mkdtemp", return_value=tmp), \
+                    patch.object(subprocess, "run", side_effect=invoke) as run, \
+                    patch.dict(os.environ, VERBOSE="1" if verbose else "0"), \
+                    contextlib.redirect_stdout(output):
+                status = check_summary.run(list(results) * 2)
+            self.assertEqual(run.call_count, len(results))
+            for name, (_, text) in results.items():
+                self.assertEqual((Path(tmp) / (name + ".log")).read_text(), text)
+        return status, output.getvalue()
+
+    def test_failure_is_short_and_does_not_stop_later_checks(self):
+        status, output = self.simulate({
+            "test": (2, "--- FAIL: TestExample\n" + "unrelated noise\n" * 100),
+            "vet": (0, "details\n"),
+        })
+        self.assertEqual(status, 1)
+        self.assertIn("TestExample", output)
+        self.assertNotIn("noise", output)
+        self.assertIn("PASS", output)
+        self.assertNotIn("details", output)
+
+    def test_skip_counts_and_verbose(self):
+        status, output = self.simulate({
+            "test-rbac": (0, "--- PASS: TestOne\n--- SKIP: TestTwo\n"),
+            "test-integration": (0, "--- SKIP: TestHA\n"),
+        }, verbose=True)
+        self.assertEqual(status, 0)
+        self.assertIn("1 skipped", output)
+        self.assertIn("TestOne", output)
+        self.assertRegex(output, r"test-integration +SKIP")
+
+    def test_missing_tests_and_invalid_goals(self):
+        status, output = self.simulate({"test-ui": (0, "no tests to run")})
+        self.assertEqual(status, 1)
+        self.assertIn("No Go tests matched", output)
+        with self.assertRaises(SystemExit):
+            check_summary.run(["check-summary"])
 
 
 if __name__ == "__main__":
