@@ -1,0 +1,36 @@
+# AgeUI
+
+These instructions apply throughout this repository. Respond in the user's language. Before starting, check the repository root with `git rev-parse --show-toplevel` and inspect local changes with `git status --short`. Preserve other contributors' work. Distinguish requests to discuss a plan from requests to implement it.
+
+## Repository layout
+
+- `backend/` contains the Go API, Grid Engine integration, authorization, history, and background workers. `frontend/main.go` serves embedded assets and proxies API requests. Shared packages live in `internal/`.
+- `frontend/static/` contains HTML, CSS, and JavaScript modules. Rebuild and restart the Go frontend to serve updated embedded assets. Use local fixtures for UI checks.
+- `tests/` contains integration scenarios. `monitoring/` contains monitoring rules and dashboards. Check the `Makefile` for build options and the minimum Go version.
+- Compare plans with `TODO.md` and the implementation. When updating the roadmap, move completed items to the completed section.
+
+## Choosing a skill
+
+Read the relevant `.agents/skills/ageui-<name>/SKILL.md`. Combine skills as needed.
+
+| Name | When to use |
+| --- | --- |
+| development | Implement a feature across the API and UI |
+| testing | Select and run tests |
+| screenshots | Capture the running UI with synthetic data |
+| ui | Work on components, themes, and responsive layouts |
+| i18n | Edit UI text and translations |
+| documentation | Update English and Russian documentation, API references, and TODO items |
+| security | Work on access control, sessions, LDAP, and OIDC |
+| postgresql | Work on storage, migrations, replicas, and high availability |
+| gridengine | Handle commands, cluster snapshots, and accounting records |
+| commit | Prepare a commit |
+| release | Prepare or publish a release |
+
+## Compatibility, safety, and verification
+
+- Preserve compatibility with existing APIs, startup options, and data stores. If a contract changes, document the migration and test the upgrade.
+- Enforce permissions on the server. Keep data isolated across clusters and users. Keep secrets, real credentials, and production database contents out of the repository, tests, and screenshots.
+- Use isolated test data. Treat Grid Engine source files as read-only. Never run administrative commands against a production cluster during testing.
+- Format changed Go files with `gofmt`. Add coverage for changed behavior, run relevant tests, and check `git diff --check`. Maintain all UI locales and both documentation languages.
+- Report what you verified and what remains untested. Commit, push, and publish only within the scope of the user's request. A request to prepare a release does not authorize publication.
