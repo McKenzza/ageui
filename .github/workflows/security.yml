@@ -25,7 +25,7 @@ jobs:
         env:
           POSTGRES_PASSWORD: ageui-ci
         ports:
-          - 5432/tcp
+          - '5432'
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s
