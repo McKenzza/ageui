@@ -1,3 +1,5 @@
+const capture = new URLSearchParams(location.search).get("capture");
+if (capture) localStorage.setItem("ageui.language", new URLSearchParams(location.search).get("lang"));
 let trendSample = 0;
 const historyRequests = [];
 const searchRequests = [];
@@ -134,6 +136,13 @@ window.fetch = async (input, options) => {
       }
       if (location.search.endsWith("permissions")) {
         permissionLoads++;
+        if (capture) {
+          const allowed = ["jobs.read.own", "jobs.manage.own", "jobs.share.own", "jobs.share.resolve", "jobs.watch.own",
+            "history.read.own", "reports.read.own", "search.read", "nodes.read", "queues.read", "events.read",
+            "metrics.read", "profile.own", "sessions.own", "notifications.own"];
+          return Response.json({user: "alice", role: "user", permissionsRevision: permissionRevision,
+            permissions: Object.fromEntries(allowed.map(key => [key, true]))});
+        }
         const admin = permissionRevision === "first";
         return Response.json({user: "alice", role: "user", ageuiAdmin: admin, permissionsRevision: permissionRevision,
           permissions: { "admin.open": admin, "jobs.read.own": true, "unknown": true, "nodes.read": "true" }});
@@ -678,6 +687,24 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#open-settings").hidden, "jobs did not finish loading");
+    if (capture) {
+      if (capture === "settings" || capture === "permissions") {
+        get("#open-settings").click();
+        if (capture === "permissions") {
+          get('[data-open-panel="permissions"]').click();
+          await waitFor(() => !get("#permissions-list").hidden && permissionLoads >= 2, "permissions missing");
+        }
+      } else if (capture === "history") {
+        get("#show-job-history").click();
+        await waitFor(() => get("#history-rows").children.length > 0, "history missing");
+      } else if (capture !== "jobs") {
+        get('.cluster-nav [aria-controls="' + capture + '-view"]').click();
+        await waitFor(() => !get("#" + capture + "-view").hidden, "view missing");
+      }
+      await document.fonts.ready;
+      await realFetch("/capture-ready");
+      return;
+    }
     if (location.search.endsWith("permissions")) {
       const { can, checkPermissions } = await import("/permissions.js");
       const button = get('[data-open-panel="permissions"]');

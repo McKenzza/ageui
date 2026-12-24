@@ -58,3 +58,33 @@ monitoring-test:
 	$(PROMTOOL) check config monitoring/prometheus.yml
 	$(PROMTOOL) test rules monitoring/ageui.test.yml
 	python3 monitoring/check_dashboard.py "$(PROMTOOL)"
+
+# Local development helpers. Keep CI targets and ordinary builds independent.
+.PHONY: test test-ui test-rbac test-postgres check screenshot release-check
+export GO RUN VIEW LOCALE SIZE OUT PGBIN
+
+test: check-go
+	$(GO) test -count=1 ./...
+
+test-rbac: check-go
+	$(GO) test -count=1 -run 'Test(AppRoles|GridRoles|Permission|BuiltinPermissions|ProfilePermissions)' ./backend
+
+test-postgres: check-go
+	@bash scripts/test-postgres.sh
+
+test-ui: check-go
+	@bash scripts/browser.sh test
+
+screenshot:
+	@bash scripts/browser.sh screenshot
+
+check: test
+	$(GO) vet ./...
+	git diff --check
+	git diff --cached --check
+
+release-check: security-test govulncheck
+	git diff --check
+	git diff --cached --check
+	@test -s frontend/static/changelog.html
+	@echo "Local checks passed. Verify the release notes, target commit and versioned binaries separately."

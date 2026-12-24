@@ -34,3 +34,7 @@ Read the relevant `.agents/skills/ageui-<name>/SKILL.md`. Combine skills as need
 - Use isolated test data. Treat Grid Engine source files as read-only. Never run administrative commands against a production cluster during testing.
 - Format changed Go files with `gofmt`. Add coverage for changed behavior, run relevant tests, and check `git diff --check`. Maintain all UI locales and both documentation languages.
 - Report what you verified and what remains untested. Commit, push, and publish only within the scope of the user's request. A request to prepare a release does not authorize publication.
+
+## Efficient development
+
+Use the smallest relevant test selection first. Reuse successful results while inputs are unchanged. Prefer targeted searches and short failure excerpts over full logs. Load only relevant skills. See `scripts/README.md` for repeatable checks and captures. Keep security and release checks intact.

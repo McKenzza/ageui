@@ -51,6 +51,11 @@ func TestProfileAPI(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer s.db.Close()
+			if s.postgres {
+				if err := s.initAppRoles(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+			}
 			defer func() { _, _ = s.db.Exec("DELETE FROM ageui_profiles WHERE cluster_id=$1", cfg.clusterID) }()
 			defer func() { _, _ = s.db.Exec("DELETE FROM ageui_favorites WHERE cluster_id=$1", cfg.clusterID) }()
 			app := &application{shares: s, origin: localOrigin, nodes: []string{"node1.example.org"}, queues: []string{"compute.q"}}

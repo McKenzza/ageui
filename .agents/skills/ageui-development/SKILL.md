@@ -9,4 +9,4 @@ description: Develop AgeUI features in Go and JavaScript, change APIs and config
 2. Establish a reproducible scenario. For a new field, define how older clients handle it and how new clients handle responses without it. For a new setting, check the flag, environment variable, default, and invalid input.
 3. Pass the request context to storage operations. Bound the runtime and data volume of background work. With multiple API instances, check which instance performs background writes and what happens after a leadership change.
 4. Test loading, empty results, errors, and filter changes while a request is pending. Use `ageui-i18n` for UI text and `ageui-security` for access control.
-5. Run relevant checks from `ageui-testing`. For a standard build, run `make check-go` and `make`. The binaries are `bin/ageui-backend` and `bin/ageui-frontend`.
+5. Select focused checks from `scripts/README.md` or run `make check` for package tests and vet. Build both binaries with `make`.

@@ -9,4 +9,4 @@ description: Work on AgeUI RBAC, API permissions, profiles, LDAP, OIDC, and sess
 2. Apply shared server-side permission checks and verify object ownership where applicable. Check reads, changes, and shared-link access separately. If authorization checks fail, do not grant new access.
 3. Preserve Origin checks for state changes, session protections, and request limits. Keep cookies, tokens, passwords, and connection strings out of logs.
 4. Keep permissions consistent with `backend/profile.go` and `frontend/static/permissions.js`. Check revision changes, revocation during an active session, and API denial even when a button remains visible.
-5. With local fixtures, run `go test -count=1 -v ./backend -run 'Test(AppRoles|GridRoles|Permission|BuiltinPermissions|ProfilePermissions)'`. See `ageui-postgresql` and `ageui-testing` for database and browser checks.
+5. Run `make test-rbac`, then `make test-postgres` for database coverage and `make test-ui RUN=TestHistoryInBrowser/.*permissions` for profile changes.
