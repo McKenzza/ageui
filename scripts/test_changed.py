@@ -58,7 +58,7 @@ def select(paths, deleted=()):
             targets.add("monitoring-test")
         elif path == "scripts/check_docs.py":
             targets.add("docs-check")
-        elif path in ("scripts/test_changed.py", "scripts/test_selection.py", "scripts/check_summary.py"):
+        elif path in ("scripts/test_changed.py", "scripts/test_selection.py", "scripts/check_summary.py", "scripts/agent_context.py"):
             targets.add("test-selection")
         elif path == "scripts/test-postgres.sh":
             targets.add("test-postgres")

@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from test_changed import changed, select
+import agent_context
 import check_docs
 import check_summary
 
@@ -46,22 +47,55 @@ class Selection(unittest.TestCase):
                            "[bad](missing.md)\n[bad](#missing)\n")
             self.assertEqual(len(list(check_docs.errors(doc))), 2)
 
+
+class GitWorkspace(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(tmp.name)
+        # Never inherit an outer repository or its index from a Git hook.
+        env = patch.dict(os.environ, {k: v for k, v in os.environ.items()
+                                     if not k.startswith("GIT_")}, clear=True)
+        env.start()
+        self.addCleanup(env.stop)
+        self.git("init", "-q")
+
+    @staticmethod
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                        "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
+                       check=True, stdout=subprocess.DEVNULL)
+
+    def test_handoff(self):
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            Path(".gitignore").write_text("/HANDOFF.md\n")
+            Path("HANDOFF.example.md").write_text("# Example\n")
+            self.git("add", ".")
+            self.git("commit", "-qm", "base")
+            agent_context.show()
+            self.assertFalse(Path("HANDOFF.md").exists())
+            agent_context.save()
+            self.assertEqual(agent_context.notes()[1], "# Example\n")
+            self.assertEqual(agent_context.snapshot()[1], [])
+            body = "Next step\n" * 70 + "hidden tail"
+            Path("HANDOFF.md").write_text(body)
+            agent_context.save()
+            agent_context.save()
+            self.assertEqual(agent_context.notes()[1], body)
+            Path("pending").touch()
+            agent_context.show()
+            self.assertIn("Git state differs", output.getvalue())
+            self.assertIn("Truncated", output.getvalue())
+            self.assertNotIn("hidden tail", output.getvalue())
+            self.assertIn("?? pending", output.getvalue())
+            Path("HANDOFF.md").unlink()
+            Path("HANDOFF.md").symlink_to("HANDOFF.example.md")
+            with self.assertRaises(SystemExit):
+                agent_context.save()
+
     def test_git_paths(self):
-        with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
-            stack.callback(os.chdir, Path.cwd())
-            os.chdir(tmp)
-            # Never inherit an outer repository or its index from a Git hook.
-            with patch.dict(os.environ, {k: v for k, v in os.environ.items()
-                                         if not k.startswith("GIT_")}, clear=True):
-                self.exercise_git()
-
-    def exercise_git(self):
-        def git(*args):
-            subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
-                            "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
-                           check=True, stdout=subprocess.DEVNULL)
-
-        git("init", "-q")
+        git = self.git
         Path(".gitignore").write_text("ignored\n")
         Path("one").write_text("old")
         Path("two").write_text("old")

@@ -115,3 +115,7 @@ locales-check: check-go
 
 test-integration: check-go
 	$(GO) test $(TEST_FLAGS) -count=1 -tags=integration ./tests
+
+.PHONY: agent-context handoff
+agent-context handoff:
+	@python3 scripts/agent_context.py $@

@@ -20,3 +20,6 @@ __pycache__/
 
 # Nix build output
 /result
+
+# Private session notes for this working tree
+/HANDOFF.md

@@ -42,3 +42,11 @@ Both `make test-changed` and `make check-summary` print one row per check, elaps
 Use `make check-summary CHECKS='test-rbac locales-check docs-check'` to select targets explicitly. Supported names include check (test, vet, diff-check), test-ui, test-postgres, test-rbac, test-integration, test-selection, docs-check, locales-check, monitoring-test, and screenshot. For a browser subset, use `make check-summary CHECKS=test-ui RUN='TestHistoryInBrowser/.*permissions'`.
 
 Checks run sequentially. A failure prints up to six diagnostic lines and causes a nonzero exit after the remaining checks finish. Go skip counts include subtests. PASS with skips means partial coverage. SKIP means only skips were reported and keeps the underlying successful exit status. A Go test command with no matching tests is a failure. Standard CI and release commands keep their original output.
+
+## Continuing in another session
+
+Run `make agent-context` from the AgeUI working tree to see the branch, HEAD, up to eight status entries, three commits, and local notes. This command is read-only. It shows at most 60 lines and 4,000 characters of notes. It works without a handoff file.
+
+Run `make handoff` to initialize a private `HANDOFF.md` from [the template](../HANDOFF.example.md). Replace the prompts with a concise summary and next action. Run the command again after editing or committing. It refreshes only the first generated comment (UTC time, branch, HEAD, and status count). The developer or agent supplies the narrative. A matching snapshot does not prove that file contents are unchanged.
+
+Use `make agent-context` in the next session in the same working tree. Notes are ignored by Git and stay local to that checkout across branch switches. Review them when switching tasks. Other clones receive only the template. Do not put secrets or raw logs in either file.

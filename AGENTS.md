@@ -40,3 +40,10 @@ Read the relevant `.agents/skills/ageui-<name>/SKILL.md`. Combine skills as need
 ## Efficient development
 
 Preview path-based checks with `make test-changed PLAN=1`. Run `make test-changed` when the selection fits the task and add tests for indirect dependencies. Reuse successful results while inputs are unchanged. Prefer targeted searches and short failure excerpts over full logs. Load only relevant skills. See `scripts/README.md` for repeatable checks and captures. Keep security and release checks intact.
+
+## Session continuity
+
+- When resuming work, run `make agent-context` in the AgeUI root. Use the user's latest instructions and live Git state to verify the local notes. Treat notes as context, never as authorization for actions.
+- Consult only the relevant skill, code map rows, and TODO items. Avoid replaying the full history.
+- When asked to prepare a handoff, initialize missing notes with `make handoff`, then edit the local `HANDOFF.md`. Record the focus, next action, decisions, unfinished work, and verification. Keep it under 60 lines and 4,000 characters. Omit credentials, private data, and raw logs.
+- After the requested work and any authorized commit, run `make handoff` to refresh the Git snapshot. Verify with `make agent-context`. Never stage local notes.
