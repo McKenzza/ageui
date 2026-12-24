@@ -88,3 +88,20 @@ release-check: security-test govulncheck
 	git diff --cached --check
 	@test -s frontend/static/changelog.html
 	@echo "Local checks passed. Verify the release notes, target commit and versioned binaries separately."
+
+.PHONY: test-changed test-selection docs-check locales-check test-integration
+export BASE PLAN
+test-changed:
+	@python3 scripts/test_changed.py
+
+test-selection:
+	@python3 scripts/test_selection.py
+
+docs-check:
+	@python3 scripts/check_docs.py
+
+locales-check: check-go
+	$(GO) test -count=1 -run '^TestLocalesMatchEnglishKeysAndPlaceholders$$' ./frontend
+
+test-integration: check-go
+	$(GO) test -count=1 -tags=integration ./tests

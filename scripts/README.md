@@ -4,6 +4,11 @@ Run from the repository root with GNU Make. Go targets use the compiler version 
 
 | Command | Scope |
 | --- | --- |
+| `make test-changed` | Select checks from Git paths (Python 3.9+) |
+| `make test-selection` | Exercise selection and Git discovery in a temporary repository |
+| `make docs-check` | Check local inline Markdown links and simple heading anchors |
+| `make locales-check` | Compare translation keys and placeholders with English |
+| `make test-integration` | Run Go integration tests with local fixtures |
 | `make test` | Uncached Go package tests |
 | `make test-rbac` | Backend roles, permission rules, and profile revisions |
 | `make check` | Package tests, vet, and staged and unstaged whitespace checks |
@@ -18,3 +23,13 @@ The browser helpers need Bash and Chrome or Chromium on PATH, or an absolute pat
 For PostgreSQL, run as a non-root user with local server tools on PATH or set `PGBIN` to their directory. The helper starts an isolated server in a private directory under /tmp, uses Unix sockets only, overrides inherited test connections, and stops and removes its cluster on exit. It does not create a streaming standby. Tests requiring a standby remain separate.
 
 Browser and PostgreSQL helpers are optional local tools. Existing CI targets remain independent. Run `make test-postgres` separately to cover PostgreSQL when regular tests skip it. The release check needs a C compiler for race detection and network access for vulnerability data.
+
+## Selecting checks
+
+Use `make test-changed PLAN=1` to preview the selection. Run `make test-changed` to execute it. The input combines staged, unstaged, and non-ignored untracked paths. Renames include both names. Tests run on the current working tree, including unstaged edits. An empty selection exits successfully without running tests.
+
+Add `BASE=main` to include committed changes since the merge base with a local ref. For the last commit use `BASE=HEAD~1`. No refs are fetched. An invalid base fails the command.
+
+The rules in `scripts/test_changed.py` combine checks across files. Translations select locale checks, other UI assets select browser tests, and backend edits select package or RBAC tests. PostgreSQL-specific paths add an isolated database run. Markdown and deleted files trigger local link checks. Unknown paths fall back to `make check`. The selector drops narrow checks covered by broader targets. Missing prerequisites fail selected commands.
+
+Selection is a path-based shortcut. Check the plan for indirect dependencies and keep full CI and release checks. The link checker covers inline repository paths and simple Markdown headings outside fenced blocks. It does not fetch external URLs or parse every Markdown extension.

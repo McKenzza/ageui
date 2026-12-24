@@ -39,4 +39,4 @@ Read the relevant `.agents/skills/ageui-<name>/SKILL.md`. Combine skills as need
 
 ## Efficient development
 
-Use the smallest relevant test selection first. Reuse successful results while inputs are unchanged. Prefer targeted searches and short failure excerpts over full logs. Load only relevant skills. See `scripts/README.md` for repeatable checks and captures. Keep security and release checks intact.
+Preview path-based checks with `make test-changed PLAN=1`. Run `make test-changed` when the selection fits the task and add tests for indirect dependencies. Reuse successful results while inputs are unchanged. Prefer targeted searches and short failure excerpts over full logs. Load only relevant skills. See `scripts/README.md` for repeatable checks and captures. Keep security and release checks intact.
