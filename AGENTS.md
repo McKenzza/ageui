@@ -4,6 +4,8 @@ These instructions apply throughout this repository. Respond in the user's langu
 
 ## Repository layout
 
+Use the [code map](docs/development/code-map.md) to locate a feature. Read only the matching rows, e.g. `rg -F "/api/jobs/history" docs/development/code-map.md`. Verify behavior in the source.
+
 - `backend/` contains the Go API, Grid Engine integration, authorization, history, and background workers. `frontend/main.go` serves embedded assets and proxies API requests. Shared packages live in `internal/`.
 - `frontend/static/` contains HTML, CSS, and JavaScript modules. Rebuild and restart the Go frontend to serve updated embedded assets. Use local fixtures for UI checks.
 - `tests/` contains integration scenarios. `monitoring/` contains monitoring rules and dashboards. Check the `Makefile` for build options and the minimum Go version.

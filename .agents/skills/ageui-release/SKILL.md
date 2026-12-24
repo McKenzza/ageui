@@ -5,6 +5,8 @@ description: Prepare or publish a versioned release of AgeUI in McKenzza/ageui. 
 
 # Release AgeUI
 
+[Code map · operations](../../../docs/development/code-map.md#operations)
+
 Work in the AgeUI repository. Check the version requested by the user, the Git status, the push destination, and the published releases and tags. If a release or tag already exists, inspect its commit before proceeding. Preserve user changes and never overwrite an existing release or move a tag.
 
 Add a release section at the top of `frontend/static/changelog.html` with the version, release date, and user-facing changes. Keep earlier entries. Use Git history since the preceding published release. For the first release, summarize the capabilities users receive. Mention any deployment changes that affect an upgrade.
