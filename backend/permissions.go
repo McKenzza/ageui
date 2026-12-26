@@ -91,7 +91,7 @@ var builtinPermissions = map[permission]roleMask{
 	adminUsersManage:            0,
 	adminRolesManage:            0,
 	adminSessionsManage:         0,
-	adminAuditRead:              0,
+	adminAuditRead:              administratorMask,
 }
 
 type access struct {

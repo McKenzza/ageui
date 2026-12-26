@@ -141,6 +141,9 @@ func (a *application) authorizeAdmin(w http.ResponseWriter, r *http.Request, own
 	if roles.managers == nil || roles.operators == nil {
 		return permissionResult(w, false, errors.New("role lookup failed"))
 	}
+	if aw, ok := w.(*auditWriter); ok {
+		aw.entry.Role = roles.role(owner)
+	}
 	ac := a.gridAccess(owner, roles.role(owner))
 	if ac.roles&(managerMask|operatorMask) == 0 {
 		return permissionResult(w, false, nil)
@@ -224,6 +227,9 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 		(!confirm && len(form) != 2) || (confirm && (len(form) != 3 || len(form["confirmation"]) != 1 || len(ticket) < 16 || len(ticket) > 128)) {
 		invalid()
 		return
+	}
+	if aw, ok := w.(*auditWriter); ok {
+		aw.entry.Object = node
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*gridEngineTimeout)
 	defer cancel()

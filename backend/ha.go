@@ -111,6 +111,12 @@ func (a *application) openStores(ctx context.Context, cfg backendConfig) error {
 			return err
 		}
 	}
+	a.auditDays = cfg.auditDays
+	if a.shares != nil && a.auditDays > 0 {
+		if err := a.shares.initAudit(ctx); err != nil {
+			return err
+		}
+	}
 	if a.shares != nil && a.shares.postgres {
 		if err := a.shares.initAppRoles(ctx); err != nil {
 			slog.Error("app_roles_init_failed", "error", err)
@@ -188,6 +194,9 @@ func (a *application) runWorkers(ctx context.Context, cfg backendConfig, engine 
 	}
 	if a.mailer != nil {
 		run(func() { a.watchSMTP(ctx) })
+	}
+	if a.shares != nil && a.auditDays > 0 {
+		run(func() { a.shares.cleanupAudit(ctx, a.auditDays) })
 	}
 	for name, probe := range a.providers.probes() {
 		run(func() { a.watchProvider(ctx, name, probe) })

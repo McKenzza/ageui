@@ -27,7 +27,11 @@
     <p id="api-empty" role="status" hidden>No matching endpoints.</p>
     <div id="endpoints">
       <section class="api-group" aria-labelledby="group-admin">
-        <h2 id="group-admin">admin <span>Read-only checks</span></h2>
+        <h2 id="group-admin">admin <span>Audit and read-only checks</span></h2>
+        <details class="operation" data-method="GET">
+          <summary><span class="verb">GET</span> <code>/api/admin/audit</code> <span class="description">Read the cluster audit log</span></summary>
+          <div class="operation-body"><p>Requires admin.audit.read. Filter by user, object, action, result (success, denied, failed), from (inclusive) and to (exclusive) in Unix seconds. Returns up to 50 entries with time, user, ip, method, role, action, object, result, reason, before, after and requestId. Pass next as cursor. Errors include 400, 401, 403 and 503.</p></div>
+        </details>
         <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/api/admin/actions/preview</code> <span class="description">Preview queue instances on one node</span></summary>
           <div class="operation-body"><p>Requires adminActions in the profile, a session, matching Origin, admin.open, nodes.read, queues.read and current Grid Engine operator or manager membership. Send form fields action=check-node and node (exact hostname). Returns action, node, targets, confirmation and expires (Unix seconds). A new preview replaces the previous one.</p></div>

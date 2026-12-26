@@ -5,9 +5,9 @@ const groups = [
   ["jobsTab", ["jobs.read.own", "jobs.read.all", "jobs.manage.own", "jobs.share.own", "jobs.share.resolve", "jobs.watch.own"]],
   ["permissionHistory", ["history.read.own", "history.read.all", "reports.read.own", "search.read"]],
   ["permissionCluster", ["nodes.read", "queues.read", "events.read", "metrics.read"]],
-  ["permissionAccount", ["profile.own", "sessions.own", "notifications.own", "notifications.data", "notifications.infrastructure", "notifications.system", "notifications.certificates", "admin.open"]],
+  ["permissionAccount", ["profile.own", "sessions.own", "notifications.own", "notifications.data", "notifications.infrastructure", "notifications.system", "notifications.certificates", "admin.open", "admin.audit.read"]],
   ["permissionPlanned", ["jobs.manage.all", "reports.read.all", "nodes.manage", "queues.manage", "queues.configure",
-    "admin.system.read", "admin.users.manage", "admin.roles.manage", "admin.sessions.manage", "admin.audit.read"]],
+    "admin.system.read", "admin.users.manage", "admin.roles.manage", "admin.sessions.manage"]],
 ];
 const known = new Set(groups.flatMap(([, keys]) => keys));
 // Account badges and the administration panel update in place.

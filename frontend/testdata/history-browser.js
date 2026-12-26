@@ -1,7 +1,8 @@
 const capture = new URLSearchParams(location.search).get("capture");
 if (capture) localStorage.setItem("ageui.language", new URLSearchParams(location.search).get("lang"));
+const auditTest = location.search.endsWith("audit");
 const adminCheck = location.search.endsWith("admin-check");
-if (adminCheck && innerWidth < 500) {
+if ((adminCheck || (auditTest && !capture)) && innerWidth < 500) {
   localStorage.setItem("ageui.language", "ru");
   localStorage.setItem("ageui.theme", "dark");
 }
@@ -93,6 +94,23 @@ window.fetch = async (input, options) => {
       return Response.json({ status: "available", checked_at: "2026-03-01T10:00:00Z", latency_ms: 24 });
     case "/api/profile/email/test":
       return new Response(null, { status: options.method === "POST" && String(options.body) === "user=alice" ? 204 : 400 });
+    case "/api/admin/audit": {
+      const user = searchParams.get("user");
+      if (user === "error") return new Response(null, {status:503});
+      if (user === "slow") await new Promise(resolve => setTimeout(resolve, 100));
+      const entries = [
+        ["alice", "hold", "18452", "success", "204", "pending", "held"],
+        ["bob", "check-node.confirm", "node01.example.org", "denied", "admin_preview_changed"],
+        ["alice", "check-node.preview", "node01.example.org", "success", "200"],
+        ["alice", "cancel", "18451", "failed", "job_action_failed", "running"],
+        ["bob", "resume", "18450", "success", "204", "held", "pending"],
+      ].map(([user, action, object, result, reason, before, after], i) => ({
+        user, action, object, result, reason, before, after, role: "operator", method: "ldap",
+        time: 1798281000 - 120*i, ip: "192.0.2.10", requestId: "a1b2c3d4e5f67890123456789012345" + i,
+      }));
+      if (searchParams.has("cursor")) return Response.json({entries: entries.slice(-1)});
+      return Response.json({entries: entries.filter(e => !user || e.user === user), next: user ? undefined : "5"});
+    }
     case "/api/admin/actions/preview":
       if (options.method !== "POST" || options.body.get("action") !== "check-node" || options.body.get("node") !== "n1.example.org") return new Response(null, {status:400});
       return Response.json({ node: "n1.example.org", confirmation: "example", targets: [{name:"compute.q@n1.example.org", used_slots:3, total_slots:16, state:"d"}] });
@@ -100,8 +118,8 @@ window.fetch = async (input, options) => {
       if (options.body.get("confirmation") !== "example") return new Response(null, {status:400});
       return new Response(null, {status: ++adminAttempts === 1 ? 409 : 204});
     case "/api/profile":
-      if (adminCheck) return Response.json({user:"alice", role:"operator", adminActions:true, permissions: {
-        "admin.open":true, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
+      if (adminCheck || auditTest) return Response.json({user:"alice", role:"operator", adminActions:true, permissions: {
+        "admin.open":true, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
       if (location.search.endsWith("revocation")) {
         const revoked = !!sessionStorage.getItem("revoked");
@@ -713,6 +731,41 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#open-settings").hidden, "jobs did not finish loading");
+    if (auditTest) {
+      get("#open-settings").click();
+      get('[data-open-panel="administration"]').click();
+      get("#admin-audit").click();
+      await waitFor(() => get("#audit-list summary"), "audit missing");
+      get("#audit-list summary").click();
+      assert(get("#audit-list details[open] dd").textContent === "192.0.2.10", "audit details");
+      await document.fonts.ready;
+      assert(get("#settings").scrollWidth <= get("#settings").clientWidth + 1, "audit overflow");
+      if (capture) {
+        await realFetch("/capture-ready");
+        return;
+      }
+      const form = get("#audit-filters");
+      const filter = value => { form.elements.user.value = value; form.requestSubmit(); };
+      const count = () => document.querySelectorAll("#audit-list details").length;
+      get('#audit [data-i18n="historyNext"]').click();
+      await waitFor(() => count() === 1, "audit pagination");
+      get('#audit [data-i18n="historyPrevious"]').click();
+      await waitFor(() => count() === 5, "audit previous");
+      filter("slow");
+      filter("bob");
+      await new Promise(resolve => setTimeout(resolve, 150));
+      assert(count() === 2, "stale audit result");
+      filter("missing");
+      await waitFor(() => get("#audit [data-key=auditEmpty]"), "audit empty");
+      filter("error");
+      await waitFor(() => get("#audit [data-key=auditFailed]"), "audit error");
+      form.reset();
+      await waitFor(() => count() === 5, "audit reset");
+      get("#administration-panel [data-back-settings]").click();
+      assert(count() === 0, "audit not cleared");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (capture) {
       if (capture === "settings" || capture === "permissions") {
         get("#open-settings").click();
@@ -791,7 +844,8 @@ window.addEventListener("load", async () => {
       await waitFor(() => permissionLoads >= 2 && !get("#permissions-list").hidden, "permissions missing");
       const panel = get("#permissions-panel");
       assert(!panel.hidden && panel.scrollWidth <= panel.clientWidth + 1, "permission panel overflow");
-      assert(panel.querySelectorAll("[data-permission]").length === 32 && panel.querySelectorAll(".icon-clock").length === 10,
+      assert(panel.querySelectorAll("[data-permission]").length === 32 && panel.querySelectorAll(".icon-clock").length === 9 &&
+        panel.querySelector('[data-permission="admin.audit.read"] .icon-times-circle'),
         "incomplete permission groups");
       assert(!panel.textContent.includes("permission.") && can("jobs.read.own") && can("admin.open") &&
         !can("unknown") && !can("nodes.read") && !can("toString"), "incorrect granted permissions");

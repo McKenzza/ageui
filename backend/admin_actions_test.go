@@ -125,10 +125,24 @@ cat "$FIXTURE/hosts"
 		}
 		confirm(ticket, 403)
 	})
+	store, err := openJobShares(metricsConfig{driver: "sqlite", sqlitePath: filepath.Join(dir, "audit.db"), clusterID: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	if err := store.initAudit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	a.shares, a.auditDays = store, 90
 	ticket := preview()
 	post(adminConfirmPath, "second", localOrigin, ticket, 409)
 	confirm(ticket, 204)
 	confirm(ticket, 409)
+	var count int
+	if err := store.db.QueryRowContext(t.Context(), `SELECT count(*) FROM ageui_audit WHERE username='alice' AND grid_role='operator' AND target='n1.example.org' AND action='check-node.confirm' AND result='success'`).Scan(&count); err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+	a.shares = nil
 	old := preview()
 	ticket = preview()
 	confirm(old, 409)

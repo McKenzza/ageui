@@ -38,6 +38,7 @@ type application struct {
 	permissions      *permissionCache
 	tlsExpiry        time.Time
 	inboxOutage      atomic.Int64
+	auditDays        int
 	adminUsers       map[string]bool
 	admin            *adminActions
 	allowClusterJobs bool
@@ -91,6 +92,9 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {
+	if aw, ok := w.(*auditWriter); ok {
+		aw.entry.Reason = code
+	}
 	writeJSON(w, status, map[string]string{"code": code, "error": message})
 }
 
@@ -181,6 +185,8 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// More specific history routes also match the generic detail prefix.
 	var required permission
 	switch {
+	case r.Method == http.MethodGet && r.URL.Path == "/api/admin/audit":
+		required = adminAuditRead
 	case adminAction:
 		required = adminOpen
 	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || jobDetailsRoute:
@@ -216,6 +222,11 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case required != "":
+		if (adminAction || jobActionRoute) && a.shares != nil && a.auditDays > 0 {
+			aw := a.startAudit(w, r, owner, token, jobActionID)
+			defer a.shares.recordAudit(r.Context(), aw)
+			w = aw
+		}
 		if r.Method != http.MethodGet && !a.validOrigin(r) {
 			a.rejectOrigin(w, r)
 			return
@@ -240,6 +251,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 				defer release()
 			}
+		}
+		if required == adminAuditRead {
+			a.serveAudit(w, r)
+			return
 		}
 		if adminAction {
 			a.serveAdminAction(w, r, owner, token)

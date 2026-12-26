@@ -977,6 +977,26 @@
         <h2 id="administration-heading" data-i18n="administration">Administration</h2>
         <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
       </div>
+      <nav id="admin-nav" hidden>
+        <button type="button" class="settings-option" id="admin-nodes" data-i18n="auditConfirm">Verify node</button>
+        <button type="button" class="settings-option" id="admin-audit" data-i18n="auditTitle">Audit log</button>
+      </nav>
+      <section id="audit" aria-labelledby="admin-audit" hidden>
+        <form id="audit-filters">
+          <label><span data-i18n="queueHistoryFrom">From</span><input type="date" name="from"></label>
+          <label><span data-i18n="queueHistoryTo">To</span><input type="date" name="to"></label>
+          <label><span data-i18n="auditUser">User</span><input name="user" maxlength="255"></label>
+          <label><span data-i18n="eventsObject">Object</span><input name="object" maxlength="255"></label>
+          <label><span data-i18n="auditAction">Action</span><select name="action"></select></label>
+          <label><span data-i18n="auditResult">Result</span><select name="result"></select></label>
+          <button type="submit" class="settings-action" data-i18n="thresholdApply">Apply</button>
+          <button type="reset" class="settings-action" data-i18n="resetFilters">Reset filters</button>
+        </form>
+        <p role="status"></p>
+        <div id="audit-list"></div>
+        <button type="button" class="settings-action" data-i18n="historyPrevious" hidden>Previous</button>
+        <button type="button" class="settings-action" data-i18n="historyNext" hidden>Next</button>
+      </section>
       <p id="admin-inactive" data-i18n="adminInactive">Administrative checks are unavailable.</p>
       <form id="admin-check" hidden>
         <label><span data-i18n="node">Compute node</span><select name="node" required></select></label>

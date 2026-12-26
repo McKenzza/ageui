@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"time"
 )
 
 // The read-only qstat filter must use a literal account name.
@@ -83,6 +84,10 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 		writeError(w, http.StatusBadRequest, "invalid_job_action", "Некорректное действие над задачей.")
 		return
 	}
+	aw, _ := w.(*auditWriter)
+	if aw != nil {
+		aw.entry.Action = request.Action
+	}
 	logger := a.limits.securityLog(r).With("job_id", id, "action", request.Action)
 	if !jobActionOwner.MatchString(owner) {
 		a.monitor.deny("action")
@@ -145,6 +150,9 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 	for _, j := range live[owner] {
 		if request.matches(j, id) {
 			notice.Submitted = j.SubmittedAt
+			if aw != nil {
+				aw.entry.Before = j.Status
+			}
 			break
 		}
 	}
@@ -156,6 +164,21 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 		return
 	}
 	a.jobs.markChanged()
+	// Only record observed states. A successful command need not have taken effect yet.
+	if aw != nil {
+		lookup, stop := context.WithTimeout(ctx, 2*time.Second)
+		current, err := a.liveJobs(lookup, owner)
+		stop()
+		if err == nil {
+			aw.entry.After = "absent"
+			for _, j := range current[owner] {
+				if request.matches(j, id) {
+					aw.entry.After = j.Status
+					break
+				}
+			}
+		}
+	}
 	a.notifyJobAction(ctx, owner, notice, request.Name)
 	logger.InfoContext(r.Context(), "grid_engine_job_action", "result", "success")
 	w.WriteHeader(http.StatusNoContent)

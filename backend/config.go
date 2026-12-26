@@ -45,6 +45,7 @@ func registerLimits(flags *flag.FlagSet, options ...positiveOption) func(map[str
 type backendConfig struct {
 	retention                       notificationRetention
 	adminUsers                      map[string]bool
+	auditDays                       int
 	adminActions                    bool
 	jobsVisibility                  string
 	email                           emailConfig
@@ -86,6 +87,8 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	var cfg backendConfig
 	cfg.oidc.register(flags)
 	cfg.email.register(flags)
+	cfg.auditDays = 90
+	resolveAudit := registerLimits(flags, positiveOption{"audit-days", "AGEUI_AUDIT_DAYS", "Days to keep audit entries", &cfg.auditDays})
 	resolveRetention := cfg.retention.register(flags)
 	flags.BoolVar(&cfg.adminActions, "admin-actions", false, "Enable administrative preflight checks (read-only)")
 	adminUsers := flags.String("admin-users", os.Getenv("AGEUI_ADMIN_USERS"), "Comma-separated AgeUI administrator logins (case-sensitive)")
@@ -144,6 +147,9 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 			return cfg, fmt.Errorf("AGEUI_ADMIN_ACTIONS must be a boolean")
 		}
 		cfg.adminActions = enabled
+	}
+	if err := resolveAudit(explicit); err != nil || cfg.auditDays > 36500 {
+		return cfg, fmt.Errorf("--audit-days must be between 1 and 36500")
 	}
 	if err := resolveRetention(explicit); err != nil {
 		return cfg, err

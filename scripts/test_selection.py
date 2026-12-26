@@ -22,6 +22,7 @@ class Selection(unittest.TestCase):
             "backend/profile.go": "test",
             "backend/migrations/history.sql": "test test-postgres",
             "backend/admin_actions.go": "test test-postgres",
+            "backend/audit.go": "test test-postgres",
             "backend/permission_store_test.go": "test-postgres",
             "frontend/static/style.css": "test-ui",
             "frontend/static/locales/en.js": "locales-check",
