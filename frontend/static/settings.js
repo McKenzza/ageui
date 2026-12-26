@@ -1,4 +1,5 @@
 import { can, refreshPermissions, serviceCategories } from "./permissions.js";
+import { openAdminCheck, closeAdminCheck } from "./admin-actions.js";
 import { prepareSessions, clearSessions } from "./active-sessions.js";
 import { prepareLayout, setupLayout, tabKey } from "./profile-layout.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
@@ -40,6 +41,7 @@ function showInterval() {
 
 function closePanel(restoreFocus = true) {
   if (!activePanel) return;
+  if (activePanel.id === "administration-panel") closeAdminCheck();
   if (activePanel.id === "sessions-panel") clearSessions();
   if (activePanel.id === "email-panel") {
     stopSMTPStatus?.();
@@ -70,6 +72,7 @@ function openPanel(button) {
     document.querySelector("#permissions-list").scrollTop = 0;
     void refreshPermissions();
   }
+  if (activeButton.dataset.openPanel === "administration") void openAdminCheck();
   if (activeButton.dataset.openPanel === "sessions") prepareSessions();
   if (activeButton.dataset.openPanel === "email") startSMTPStatus();
   if (activeButton.dataset.openPanel === "layout") prepareLayout();

@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// Explicit list membership is for display only. It cannot establish effective
-// privileges (for example, root privileges depend on the administration host).
+// These lists record explicit membership only. The cached copy used for
+// profiles never authorizes an administrative action on its own.
 type gridRoles struct {
 	managers, operators map[string]bool
 }
@@ -32,7 +32,7 @@ func (roles *gridRoles) role(owner string) string {
 	return "user"
 }
 
-func (g *gridEngine) roleList(parent context.Context, flag string) map[string]bool {
+func (g *gridEngine) roleOutput(parent context.Context, flag string) (string, bool) {
 	ctx, cancel := context.WithTimeout(parent, gridEngineTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qconf"), flag)
@@ -42,10 +42,18 @@ func (g *gridEngine) roleList(parent context.Context, flag string) map[string]bo
 		if parent.Err() == nil {
 			slog.WarnContext(ctx, "grid_engine_role_list_unavailable", "option", flag, "error", err)
 		}
+		return "", false
+	}
+	return string(output), true
+}
+
+func (g *gridEngine) roleList(parent context.Context, flag string) map[string]bool {
+	output, ok := g.roleOutput(parent, flag)
+	if !ok {
 		return nil
 	}
 	names := make(map[string]bool)
-	for _, name := range strings.Fields(string(output)) {
+	for _, name := range strings.Fields(output) {
 		names[name] = true
 	}
 	return names

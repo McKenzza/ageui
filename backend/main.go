@@ -39,6 +39,7 @@ type application struct {
 	tlsExpiry        time.Time
 	inboxOutage      atomic.Int64
 	adminUsers       map[string]bool
+	admin            *adminActions
 	allowClusterJobs bool
 	mailer           *mailer
 	providers        providerHealth
@@ -148,6 +149,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet && a.authRoute(w, r, token, signedIn) {
 		return
 	}
+	adminAction := r.Method == http.MethodPost && (r.URL.Path == adminPreviewPath || r.URL.Path == adminConfirmPath)
 	manualRefresh := r.Method == http.MethodPost && r.URL.Path == "/api/jobs/refresh"
 	historyImport := r.Method == http.MethodGet && r.URL.Path == "/api/jobs/history/import"
 	historyReport := r.Method == http.MethodGet && r.URL.Path == "/api/jobs/history/report"
@@ -179,6 +181,8 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// More specific history routes also match the generic detail prefix.
 	var required permission
 	switch {
+	case adminAction:
+		required = adminOpen
 	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || jobDetailsRoute:
 		required = jobsReadOwn
 	case jobActionRoute:
@@ -236,6 +240,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 				defer release()
 			}
+		}
+		if adminAction {
+			a.serveAdminAction(w, r, owner, token)
+			return
 		}
 		if smtpStatus {
 			if a.mailer == nil {
@@ -606,6 +614,9 @@ func main() {
 		logins: loginLimiter{config: cfg.login}, authenticate: authenticate, sso: sso, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails,
 		liveJobs: engine.jobsFor, changeJob: engine.changeJob, queues: queues, queueCatalogOK: queueCatalogOK, nodes: nodes,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL, nodeExtraComplexes: cfg.nodeExtraComplexes}
+	if cfg.adminActions {
+		app.admin = &adminActions{engine: engine}
+	}
 	app.providers.ldap = directoryProbe
 	if sso != nil {
 		app.providers.oidc = sso.probe

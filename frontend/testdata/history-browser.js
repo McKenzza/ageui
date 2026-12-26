@@ -1,5 +1,11 @@
 const capture = new URLSearchParams(location.search).get("capture");
 if (capture) localStorage.setItem("ageui.language", new URLSearchParams(location.search).get("lang"));
+const adminCheck = location.search.endsWith("admin-check");
+if (adminCheck && innerWidth < 500) {
+  localStorage.setItem("ageui.language", "ru");
+  localStorage.setItem("ageui.theme", "dark");
+}
+let adminAttempts = 0;
 let trendSample = 0;
 const historyRequests = [];
 const searchRequests = [];
@@ -87,7 +93,16 @@ window.fetch = async (input, options) => {
       return Response.json({ status: "available", checked_at: "2026-03-01T10:00:00Z", latency_ms: 24 });
     case "/api/profile/email/test":
       return new Response(null, { status: options.method === "POST" && String(options.body) === "user=alice" ? 204 : 400 });
+    case "/api/admin/actions/preview":
+      if (options.method !== "POST" || options.body.get("action") !== "check-node" || options.body.get("node") !== "n1.example.org") return new Response(null, {status:400});
+      return Response.json({ node: "n1.example.org", confirmation: "example", targets: [{name:"compute.q@n1.example.org", used_slots:3, total_slots:16, state:"d"}] });
+    case "/api/admin/actions/confirm":
+      if (options.body.get("confirmation") !== "example") return new Response(null, {status:400});
+      return new Response(null, {status: ++adminAttempts === 1 ? 409 : 204});
     case "/api/profile":
+      if (adminCheck) return Response.json({user:"alice", role:"operator", adminActions:true, permissions: {
+        "admin.open":true, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
+      }});
       if (location.search.endsWith("revocation")) {
         const revoked = !!sessionStorage.getItem("revoked");
         return Response.json({ user: "alice", persistent: true, startTab: "nodes",
@@ -325,6 +340,7 @@ window.fetch = async (input, options) => {
       if (searchParams.get("name") === "node2.example.org") return Response.json({ cpu: "SCTTCTT", in_use: "SCTTCTT" });
       return Response.json({ code: "node_topology_unavailable" }, { status: 404 });
     case "/api/nodes/status":
+      if (adminCheck) return Response.json({nodes:[{name:"n1.example.org",queues:[{name:"compute.q"}]}]});
       if (location.search.endsWith("grouping")) {
         const node = (name, architecture, version, queues) => ({
           name, architecture, cpu_percent: 60, memory_used: "2G", memory_total: "4G",
@@ -713,6 +729,29 @@ window.addEventListener("load", async () => {
       }
       await document.fonts.ready;
       await realFetch("/capture-ready");
+      return;
+    }
+    if (adminCheck) {
+      get("#open-settings").click();
+      get('[data-open-panel="administration"]').click();
+      const form = get("#admin-check");
+      const submit = form.querySelector('[type="submit"]');
+      const status = form.querySelector('[role="status"]');
+      await waitFor(() => !form.hidden && !submit.disabled, "node selection");
+      for (const result of ["cancel", "adminChanged", "adminVerified"]) {
+        submit.click();
+        await waitFor(() => form.querySelector("li")?.textContent.includes("compute.q@n1.example.org"), "missing target");
+        assert(form.scrollWidth <= form.clientWidth + 1 && form.elements.node.disabled, "preview layout");
+        if (result === "cancel") form.querySelector('[type="button"]').click();
+        else {
+          submit.click();
+          submit.click();
+          await waitFor(() => status.dataset.i18n === result, "confirmation " + result);
+        }
+        assert(!form.querySelector("li") && !form.elements.node.disabled, "stale preview");
+      }
+      assert(adminAttempts === 2, "duplicate confirmation");
+      document.body.dataset.browserResult = "passed";
       return;
     }
     if (location.search.endsWith("revocation")) {

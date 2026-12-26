@@ -977,7 +977,14 @@
         <h2 id="administration-heading" data-i18n="administration">Administration</h2>
         <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
       </div>
-      <p data-i18n="administrationPending">This section is under development.</p>
+      <p id="admin-inactive" data-i18n="adminInactive">Administrative checks are unavailable.</p>
+      <form id="admin-check" hidden>
+        <label><span data-i18n="node">Compute node</span><select name="node" required></select></label>
+        <p role="status" data-i18n="adminCheckHint">Check queue instances without changing the cluster.</p>
+        <ul></ul>
+        <button type="submit" class="settings-action" data-i18n="adminPreview" disabled>Preview</button>
+        <button type="button" class="settings-action" data-i18n="cancel" hidden>Cancel</button>
+      </form>
     </section>
     <section id="sessions-panel" class="settings-panel settings-submenu" aria-labelledby="sessions-heading" hidden>
       <div class="settings-panel-header">

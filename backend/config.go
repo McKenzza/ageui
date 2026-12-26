@@ -45,6 +45,7 @@ func registerLimits(flags *flag.FlagSet, options ...positiveOption) func(map[str
 type backendConfig struct {
 	retention                       notificationRetention
 	adminUsers                      map[string]bool
+	adminActions                    bool
 	jobsVisibility                  string
 	email                           emailConfig
 	oidc                            oidcConfig
@@ -86,6 +87,7 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	cfg.oidc.register(flags)
 	cfg.email.register(flags)
 	resolveRetention := cfg.retention.register(flags)
+	flags.BoolVar(&cfg.adminActions, "admin-actions", false, "Enable administrative preflight checks (read-only)")
 	adminUsers := flags.String("admin-users", os.Getenv("AGEUI_ADMIN_USERS"), "Comma-separated AgeUI administrator logins (case-sensitive)")
 	flags.StringVar(&cfg.jobsVisibility, "jobs-visibility", cmp.Or(os.Getenv("AGEUI_JOBS_VISIBILITY"), "own"), "Visible active and completed jobs: own or all")
 	cfg.prometheus.Register(flags, "127.0.0.1:9091")
@@ -136,6 +138,13 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	}
 	explicit := map[string]bool{}
 	flags.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	if value := os.Getenv("AGEUI_ADMIN_ACTIONS"); !explicit["admin-actions"] && value != "" {
+		enabled, err := strconv.ParseBool(value)
+		if err != nil {
+			return cfg, fmt.Errorf("AGEUI_ADMIN_ACTIONS must be a boolean")
+		}
+		cfg.adminActions = enabled
+	}
 	if err := resolveRetention(explicit); err != nil {
 		return cfg, err
 	}

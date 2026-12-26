@@ -40,6 +40,7 @@ LDAP is the default. Choose `AGEUI_AUTH_MODE=oidc` or `both` for SSO. [Keycloak 
 | `AGEUI_ACCESS_URL` | `--access-url` | When the public URL differs from the default | `https://ageui.example.org` | Public origin without a trailing slash. Used to check the `Origin` header and set `Secure` on HTTPS session cookies. Defaults to `http://127.0.0.1:8000`. |
 | `AGEUI_SESSION_TTL` | `--session-ttl` | No | `24h` | Session lifetime measured from sign-in, such as `8h` or `72h`. Minimum `1s`. The flag overrides the variable. |
 | — | `--accounting-tail-bytes` | No | `33554432` | History block size for older records. Defaults to 32 MiB, range 4–512 MiB. |
+| `AGEUI_ADMIN_ACTIONS` | `--admin-actions` | No | `false` | Enable read-only administrative checks. |
 | `SGE_ROOT` | `--sge-root` | Yes | `/path/to/SGE_ROOT` | Absolute path to a Grid Engine installation accessible to the backend. Used to read jobs from Grid Engine. |
 | `SGE_CELL` | `--sge-cell` | No | `default` | Grid Engine cell name. When unset, `qstat` uses the `default` cell. |
 | `AGEUI_NODE_EXTRA_COMPLEXES` | `--node-extra-complexes` | No | `gpu,gpu_model,versionOS` | Comma-separated Grid Engine resource names. No extra resources are requested by default. An empty flag value clears the environment setting. |
@@ -390,11 +391,21 @@ The backend refreshes one shared `qstat -g c` snapshot per minute. Queue utiliza
 
 Set `AGEUI_ADMIN_USERS=ivanov,petrov` or `--admin-users=ivanov,petrov` on the backend to assign the AgeUI Administrator role independently. The default list is empty. The flag takes precedence, including `--admin-users=` to clear the list. Separate case-sensitive logins with commas. Surrounding whitespace is ignored. Use 1–255 ASCII letters, digits, underscores, hyphens or dots. The first character cannot be a hyphen or dot. Invalid lists prevent startup.
 
-Both LDAP and OIDC use the session login. Email is ignored. This setting works with any storage mode. In HA, configure the same list on all API instances and restart them after changes. Administrators see an additional “AgeUI · Administrator” badge and the Administration placeholder. Grid Engine roles appear separately. Managers and operators retain access to the placeholder. By default, the AgeUI role does not change Grid Engine privileges, job visibility or access to system notifications.
+Both LDAP and OIDC use the session login. Email is ignored. This setting works with any storage mode. In HA, configure the same list on all API instances and restart them after changes. Administrators see an additional “AgeUI · Administrator” badge and the Administration section. Grid Engine roles appear separately. Managers and operators retain access to the section. By default, the AgeUI role does not change Grid Engine privileges, job visibility or access to system notifications.
 
 Each API instance reads the Grid Engine lists using `qconf -sm` and `qconf -so` at startup and every five minutes. Session usernames are matched exactly, including case. Manager takes precedence over operator. Accounts absent from both lists display User. Failed checks retry after one minute. Unconfirmed roles display Role unknown. Reload the page to fetch the latest profile.
 
 By default, explicit Grid Engine role membership controls access to infrastructure notifications. Root privileges on administration hosts are excluded. Job control permissions remain unchanged.
+
+### Administrative checks
+
+Set `AGEUI_ADMIN_ACTIONS=true` or pass `--admin-actions` on the backend and restart all API instances with the same setting. The flag overrides the environment. The default is off. Invalid boolean values prevent startup. This only enables a read-only check. It leaves personal job controls unchanged and does not enable cluster changes or management of other users’ jobs.
+
+Run the backend as a dedicated unprivileged OS account, for example `ageui`. For this check it needs execution access to the configured Grid Engine clients and permission to read `qconf -sm`, `qconf -so` and `qhost -xml -q -F`. Keep the client binaries and installation directories outside its write access. Do not grant root, sudo or Grid Engine management privileges for this check. Commands run under the backend account. The caller's session login determines authorization.
+
+In **Profile → Administration**, select a node and preview its queue instances. You need `admin.open`, `nodes.read`, `queues.read` and explicit Grid Engine manager or operator membership. AgeUI checks both role lists and the current permissions again before accepting confirmation. Missing lists or incomplete queue data stop the check. The preview expires after 60 seconds. Any change in the target list, state or slot counts requires a new preview.
+
+In HA, startup adds `ageui_admin_confirmation` in PostgreSQL for one-time confirmations across replicas. The table stores digests and expiry times per cluster. Outside HA, restarting the backend invalidates pending previews.
 
 ### AgeUI role assignments in PostgreSQL
 
@@ -409,7 +420,7 @@ The table lists current features. The `administrator` column assumes a regular G
 | Overview, nodes, queues and events | Yes | Yes | Yes | Yes |
 | Own jobs, history, reports and job actions | Yes | Yes | Yes | Yes |
 | List other users’ active and completed jobs | If `jobs-visibility=all` | If `jobs-visibility=all` | If `jobs-visibility=all` | If `jobs-visibility=all` |
-| Administration placeholder | No | Yes | Yes | Yes |
+| Administration section | No | Yes | Yes | Yes |
 | Cluster data and infrastructure notifications | No | Yes | Yes | No |
 | Certificate notifications | No | No | Yes | No |
 | Manage other users’ jobs, queues or roles in the UI | No | No | No | No |
@@ -448,7 +459,7 @@ The built-in matrix above applies by default. On startup the backend creates `ag
 | Resources, events, metrics and notification center | `nodes.read`, `queues.read`, `events.read`, `metrics.read`, `notifications.own` |
 | Service notifications | `notifications.data`, `notifications.infrastructure`, `notifications.certificates` |
 
-Permissions apply to the corresponding API operations. Built-in rules control profile access, personal sessions and the administration placeholder. The table cannot enable reserved actions. Cluster lists require `AGEUI_JOBS_VISIBILITY=all` and both read permissions for that list. Server-side search also requires `history.read.own`.
+Permissions apply to the corresponding API operations. Built-in rules control profile access, personal sessions and the administration section. The table cannot enable reserved actions. Cluster lists require `AGEUI_JOBS_VISIBILITY=all` and both read permissions for that list. Server-side search also requires `history.read.own`.
 
 The UI filters navigation, startup choices, overview blocks, search results and job actions using the effective permissions. Active jobs and history have separate scopes. Listing another user's jobs does not grant access to their details or actions. If the saved page is unavailable, AgeUI opens the first available view. When the application detects changes to data access or actions, it reloads the page in the same session to clear cached data. Unsaved edits can be lost. Without active job access, the visible page checks the profile every minute. Restricting one route does not redact fields returned by other permitted routes.
 

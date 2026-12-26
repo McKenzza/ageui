@@ -65,6 +65,7 @@ func (a *application) openStores(ctx context.Context, cfg backendConfig) error {
 			return err
 		}
 		for _, stmt := range []string{
+			adminConfirmationSchema,
 			`CREATE TABLE IF NOT EXISTS ageui_ha_cluster(cluster TEXT PRIMARY KEY,epoch BIGINT NOT NULL DEFAULT 0,archive TEXT NOT NULL)`,
 			`CREATE TABLE IF NOT EXISTS ageui_ha_snapshot(cluster TEXT PRIMARY KEY,revision BIGINT NOT NULL,payload BYTEA NOT NULL,updated TIMESTAMPTZ NOT NULL)`,
 			`CREATE TABLE IF NOT EXISTS ageui_ha_limit(cluster TEXT NOT NULL,scope TEXT NOT NULL,digest BYTEA NOT NULL,used BIGINT NOT NULL,expires TIMESTAMPTZ NOT NULL,PRIMARY KEY(cluster,scope,digest))`,

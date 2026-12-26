@@ -73,7 +73,7 @@ test: check-go
 	$(GO) test $(TEST_FLAGS) -count=1 ./...
 
 test-rbac: check-go
-	$(GO) test $(TEST_FLAGS) -count=1 -run 'Test(AppRoles|GridRoles|Permission|BuiltinPermissions|ProfilePermissions)' ./backend
+	$(GO) test $(TEST_FLAGS) -count=1 -run 'Test(AdminActions|AdminUsers|AppRoles|GridRole|Permission|BuiltinPermissions|ProfilePermissions)' ./backend
 
 test-postgres: check-go
 	@bash scripts/test-postgres.sh

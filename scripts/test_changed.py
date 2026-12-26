@@ -47,7 +47,7 @@ def select(paths, deleted=()):
             else:
                 targets.add("test")
             if (path.startswith("backend/migrations/") or "postgres" in name
-                    or name.startswith(("ha.", "ha_", "history_pools", "history_partitions",
+                    or name.startswith(("ha.", "ha_", "admin_actions", "history_pools", "history_partitions",
                                         "history_maintenance", "permission_store", "app_roles"))):
                 targets.add("test-postgres")
         elif path.startswith("tests/"):
