@@ -1,3 +1,4 @@
+import { allowed } from "./permissions.js";
 import { timeZoom } from "./chart-zoom.js";
 import { usageAxis, usageBands } from "./usage-bands.js";
 import { dateFormat } from "./time-zone.js";
@@ -139,6 +140,7 @@ function plot(canvas, data, markers, clock, format) {
 }
 
 export function attachEventLoad(details, event, events, lifetime, chain) {
+  if (!allowed("metrics.read")) return;
   const first = chain?.[0] ?? event;
   const info = incident(first) ?? chain?.map(incident).find(Boolean);
   if (!info) return;

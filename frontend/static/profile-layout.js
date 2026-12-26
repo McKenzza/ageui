@@ -1,3 +1,4 @@
+import { allowed, canView, canShowBlock } from "./permissions.js";
 import { profile } from "./time-zone.js";
 import { t } from "./i18n.js";
 
@@ -32,12 +33,19 @@ function valid(layout) {
 
 function apply(layout) {
   current = layout;
+  const visible = layout.overview.filter(canShowBlock);
   for (const block of document.querySelectorAll("#overview-view [data-block]")) {
-    block.hidden = !layout.overview.includes(block.dataset.block);
+    block.hidden = !canShowBlock(block.dataset.block) || (visible.length > 0 && !visible.includes(block.dataset.block));
   }
+  for (const card of document.querySelectorAll("[data-summary]")) {
+    card.hidden = !canView(card.dataset.summary === "slots" ? "queues" : "nodes");
+  }
+  for (const kind of ["nodes", "queues"]) document.querySelector("#overview-" + kind + "-status").hidden = !canView(kind);
   const more = document.querySelector("#mobile-more");
   more.querySelectorAll('[data-target$="-view"]').forEach(item => item.remove());
   for (const tab of tabs) {
+    tab.hidden = tab.disabled = !canView(tabKey(tab));
+    if (tab.hidden) continue;
     const secondary = !layout.mobile.includes(tabKey(tab));
     tab.classList.toggle("secondary-tab", secondary);
     if (!secondary) continue;
@@ -58,10 +66,18 @@ try {
   // Keep the default layout if browser storage is unavailable.
 }
 apply(current);
+for (const button of document.querySelectorAll(".details-events, #node-events")) button.hidden = !canView("events");
+if (!allowed("metrics.read")) {
+  for (const button of document.querySelectorAll("[data-utilization-history], [data-compare]")) {
+    button.hidden = true;
+  }
+}
+
 
 for (const [group, choices] of Object.entries(options)) {
   const fieldset = form.querySelector('fieldset[name="' + group + '"]');
   for (const [value, message] of Object.entries(choices)) {
+    if (!(group === "mobile" ? canView(value) : canShowBlock(value))) continue;
     const label = document.createElement("label");
     const input = document.createElement("input");
     input.type = "checkbox";
@@ -78,6 +94,10 @@ for (const [group, choices] of Object.entries(options)) {
 function selection() {
   const layout = { overview: [], mobile: [] };
   for (const input of form.querySelectorAll("input:checked")) layout[input.name].push(input.value);
+  // Preserve preferences for a section with no editable options.
+  for (const group of Object.keys(layout)) {
+    if (!form.querySelector('input[name="' + group + '"]')) layout[group] = current[group];
+  }
   return layout;
 }
 
@@ -93,6 +113,12 @@ function updateLimits() {
 export function prepareLayout(layout = current) {
   error.hidden = true;
   for (const input of form.querySelectorAll("input")) input.checked = layout[input.name].includes(input.value);
+  for (const fieldset of form.querySelectorAll("fieldset")) {
+    if (!fieldset.querySelector(":checked")) {
+      const first = fieldset.querySelector("input");
+      if (first) first.checked = true;
+    }
+  }
   updateLimits();
 }
 

@@ -1,3 +1,4 @@
+import { allowed } from "./permissions.js";
 import { createFilterPicker } from "./filter-picker.js";
 import { shortNode } from "./host-name.js";
 import { dayStart } from "./time-zone.js";
@@ -75,6 +76,7 @@ export function historyPickers(form, range, changed) {
     details.querySelector(".queue-picker-options").setAttribute("aria-labelledby", field.querySelector("span").id);
     details.querySelector(".queue-picker-clear").textContent = t("historyClearFilters");
     field.append(details);
+    if (!allowed("history.read.own")) field.hidden = true;
     const [allLabel, selectedLabel] = labels[name];
     // Older saved sets used substring searches. Keep them until cleared or replaced.
     const previous = document.createElement("button");

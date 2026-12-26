@@ -1,3 +1,4 @@
+import { allowed } from "./permissions.js";
 import { eventTypes } from "./event-types.js";
 import { eventIndicator } from "./events.js";
 import { shortNode } from "./host-name.js";
@@ -264,7 +265,7 @@ markAll.addEventListener("click", () => save({ through: page.latest }));
 prev.addEventListener("click", () => { cursors.pop(); load(); });
 next.addEventListener("click", () => { cursors.push(page.next); load(); });
 
-if (profile?.persistent) {
+if (profile?.persistent && allowed("notifications.own")) {
   trigger.hidden = false;
   attachTooltip(trigger);
   document.addEventListener("inboxchange", load);

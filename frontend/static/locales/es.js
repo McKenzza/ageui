@@ -1,4 +1,5 @@
 export default {
+  "accessDenied": "Acceso denegado.",
   "inboxData": "Datos del clúster",
   "inboxAdmin": "Infraestructura",
   "inboxCertificates": "Certificados",

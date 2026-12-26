@@ -447,7 +447,9 @@ The built-in matrix above applies by default. On startup the backend creates `ag
 | History, reports and server-side search | `history.read.own`, `history.read.all`, `reports.read.own`, `search.read` |
 | Resources, events, metrics and notification center | `nodes.read`, `queues.read`, `events.read`, `metrics.read`, `notifications.own` |
 
-Permissions apply to the corresponding API operations. Built-in rules control profile access, personal sessions, the administration placeholder and system notification categories. The table cannot enable reserved actions. Cluster lists require `AGEUI_JOBS_VISIBILITY=all` and both read permissions for that list. Server-side search also requires `history.read.own`. The UI loads active jobs at startup and shares data across views. Denying reads can disrupt those views. Restricting one route does not redact fields returned by other permitted routes.
+Permissions apply to the corresponding API operations. Built-in rules control profile access, personal sessions, the administration placeholder and system notification categories. The table cannot enable reserved actions. Cluster lists require `AGEUI_JOBS_VISIBILITY=all` and both read permissions for that list. Server-side search also requires `history.read.own`.
+
+The UI filters navigation, startup choices, overview blocks, search results and job actions using the effective permissions. Active jobs and history have separate scopes. Listing another user's jobs does not grant access to their details or actions. If the saved page is unavailable, AgeUI opens the first available view. When the application detects changes to data access or actions, it reloads the page in the same session to clear cached data. Unsaved edits can be lost. Without active job access, the visible page checks the profile every minute. Restricting one route does not redact fields returned by other permitted routes.
 
 For example, to allow only managers and AgeUI administrators to request personal reports in cluster `production-ge`, run the following statement.
 

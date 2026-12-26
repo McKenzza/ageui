@@ -154,7 +154,7 @@ async function generate() {
     const data = response.ok ? await response.json() : await response.json().catch(() => ({}));
     if (controller.signal.aborted) return;
     if (!response.ok) {
-      message = data.code === "history_archive_disabled" ? "reportDisabled"
+      message = response.status === 403 ? "accessDenied" : data.code === "history_archive_disabled" ? "reportDisabled"
         : data.code === "history_analysis_too_large" ? "reportTooLarge"
         : data.code === "history_archive_importing" ? "reportImporting"
         : response.status === 429 ? "historyRateLimited" : response.status === 504 ? "historyTimedOut" : "historyError";

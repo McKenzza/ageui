@@ -1,3 +1,4 @@
+import { allowed } from "./permissions.js";
 import { metricValue } from "./metric-value.js";
 import { t } from "./i18n.js";
 import { isFavorite } from "./favorites.js";
@@ -73,6 +74,7 @@ function loadButton(queue, ratio, percent) {
   const content = reserved == null ? "" : t("queueReservedSlots") + " · " + reserved;
   button.setAttribute("aria-label", [label, value.firstChild?.textContent, content].filter(Boolean).join(" · "));
   attachTooltip(track, { label, content });
+  button.disabled = !allowed("metrics.read");
   button.onclick = () => openClusterHistory(button, "queue_slots", [queue]);
   button.append(track, value);
   return button;

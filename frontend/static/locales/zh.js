@@ -1,4 +1,5 @@
 export default {
+  "accessDenied": "无权访问。",
   "inboxData": "集群数据",
   "inboxAdmin": "基础设施",
   "inboxCertificates": "证书",

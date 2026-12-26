@@ -1,3 +1,4 @@
+import { allowed } from "./permissions.js";
 import { metricValue } from "./metric-value.js";
 import { t } from "./i18n.js";
 import { formatMemory } from "./memory-size.js";
@@ -84,7 +85,7 @@ export function renderOverview(nodeSnapshot, queueSummary, nodeStatus, queueStat
     coverage.textContent = t(slots ? "queueOverviewSlotCoverage" : "queueResourceCoverage", {
       known: number.format(reported), reported: number.format(reported), total: number.format(items.length),
     });
-    card.disabled = !items.length;
+    card.disabled = !allowed("metrics.read") || !items.length;
     card.onclick = () => openClusterHistory(card, slots ? "queue_slots" : "node_" + key, items,
       slots ? undefined : { nodes: new Map(nodes.map(node => [node.name, node])),
         updated_at: nodeSnapshot.updated_at, stale: nodeSnapshot.stale });

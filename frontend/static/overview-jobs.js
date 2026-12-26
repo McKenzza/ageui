@@ -1,3 +1,4 @@
+import { allowed } from "./permissions.js";
 import { allJobs, clusterActiveJobs, jobsError, jobsLoaded, refreshJobs, showClusterJobs, showOwnStatus } from "./jobs.js";
 import { historyDates, showTodayHistory } from "./history.js";
 import { calendarDate, dateFormat, timeZone } from "./time-zone.js";
@@ -7,6 +8,9 @@ const overview = document.querySelector("#overview-view");
 const cluster = document.querySelector(".overview-cluster-jobs");
 const active = document.querySelector("#overview-active");
 const today = document.querySelector("#overview-today");
+cluster.hidden = !allowed("jobs.read.all");
+active.hidden = overview.querySelector("#overview-jobs h3").hidden = !allowed("jobs.read.own");
+today.hidden = document.querySelector("#overview-day").hidden = !allowed("history.read.own");
 const rows = new Map();
 let summary, pending, midnight;
 
@@ -51,6 +55,7 @@ function render() {
 
 export async function updateOverviewJobs(manual) {
   if (manual) void refreshJobs();
+  if (today.hidden) return render();
   const date = calendarDate();
   const params = historyDates({ from: date, to: date });
   const start = params.get("ended_from");

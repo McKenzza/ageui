@@ -1,4 +1,5 @@
 export default {
+  "accessDenied": "पहुँच अस्वीकृत है।",
   "inboxData": "क्लस्टर डेटा",
   "inboxAdmin": "अवसंरचना",
   "inboxCertificates": "प्रमाणपत्र",

@@ -107,6 +107,7 @@ const startError = startPanel.querySelector('[role="alert"]');
 const startLabel = settings.querySelector("#current-start-tab");
 settings.querySelector('[data-open-panel="start-tab"]').disabled = !profile;
 for (const tab of document.querySelectorAll(".cluster-nav button[aria-pressed]")) {
+  if (tab.hidden) continue;
   const button = startPanel.querySelector("[data-start-tab]").cloneNode(false);
   button.dataset.i18n = tab.querySelector("[data-i18n]").dataset.i18n;
   button.dataset.startTab = tabKey(tab);
@@ -433,7 +434,7 @@ if (profile?.email) {
   });
 }
 
-if (profile?.persistent) {
+if (profile?.persistent && (!profile.permissions || can("notifications.own"))) {
   settings.querySelector('[data-open-panel="inbox-settings"]').hidden = false;
   setupDeliveryChannels();
 } else if (profile?.email) {

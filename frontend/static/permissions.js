@@ -10,6 +10,9 @@ const groups = [
     "admin.system.read", "admin.users.manage", "admin.roles.manage", "admin.sessions.manage", "admin.audit.read"]],
 ];
 const known = new Set(groups.flatMap(([, keys]) => keys));
+// Account badges and the administration panel update in place.
+const liveKeys = new Set(["admin.open", "notifications.system", "notifications.certificates"]);
+const reloadKeys = [...known].filter(key => !liveKeys.has(key));
 const panel = document.querySelector("#permissions-panel");
 const status = document.querySelector("#permissions-status");
 const list = document.querySelector("#permissions-list");
@@ -20,6 +23,37 @@ let lastDenied = -Infinity;
 
 export function can(key) {
   return known.has(key) && profile?.permissions?.[key] === true;
+}
+
+// Older servers only expose the two cluster-list flags. Once a map is
+// present, missing or malformed grants must never enable a control.
+export function allowed(key) {
+  if (profile?.permissions) return can(key);
+  if (key === "jobs.read.all") return !!profile?.allowClusterJobs;
+  if (key === "history.read.all") return !!(profile?.allowClusterHistory ?? profile?.allowClusterJobs);
+  return known.has(key);
+}
+
+export function canView(name) {
+  switch (name) {
+    case "overview": return ["summary", "jobs", "recent"].some(canShowBlock);
+    case "jobs": return allowed("jobs.read.own") || allowed("history.read.own");
+    case "history": return allowed("history.read.own");
+    case "reports": return allowed("reports.read.own");
+    default: return allowed(name + ".read");
+  }
+}
+
+export function canShowBlock(name) {
+  switch (name) {
+    case "summary": return canView("nodes") || canView("queues");
+    case "load": return canView("nodes") && canView("queues") && allowed("metrics.read");
+    case "jobs": return canView("jobs");
+    case "queues": return canView("queues");
+    case "problems": return canView("nodes") && canView("queues") && canView("events");
+    case "recent": return canView("events");
+    default: return false;
+  }
 }
 
 function render() {
@@ -59,9 +93,18 @@ export function refreshPermissions() {
       if (!response.ok) throw new Error();
       const next = await response.json();
       if (!profile || next.user !== profile.user || next.cluster !== profile.cluster || !next.permissions) throw new Error();
+      const changed = reloadKeys.some(key => can(key) !== (next.permissions[key] === true));
       // Leave unsaved preferences and the current page's time zone alone.
       for (const key of ["permissions", "permissionsRevision", "ageuiAdmin", "ageuiRoles", "role", "allowClusterJobs", "allowClusterHistory"]) {
         profile[key] = next[key];
+      }
+      // Rebuild data modules together so late responses from the previous
+      // scope cannot repopulate a closed dialog, chart or cached list.
+      if (changed) {
+        for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+        document.body.replaceChildren();
+        location.reload();
+        return;
       }
       failed = false;
       document.dispatchEvent(new Event("permissionschange"));

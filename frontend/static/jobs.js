@@ -1,4 +1,4 @@
-import { checkPermissions } from "./permissions.js";
+import { allowed, checkPermissions, refreshPermissions } from "./permissions.js";
 import { loadJobWatch, resetJobWatch } from "./job-watch.js";
 import { jobSort, sortActiveJobs } from "./job-sort.js";
 import { watchAuthStatus } from "./auth-status.js";
@@ -30,7 +30,7 @@ export let allJobs = [];
 let clusterRows;
 const scopeControl = document.querySelector("#job-scope");
 const scopeButtons = scopeControl.querySelectorAll("button");
-scopeControl.hidden = !profile?.allowClusterJobs;
+scopeControl.hidden = !allowed("jobs.read.all");
 let requestCluster = !scopeControl.hidden && readFilter("jobs-scope") === "all";
 
 function useOwnJobs() {
@@ -110,7 +110,7 @@ async function fetchJobDetails(endpoint, signal, status) {
     return;
   }
   if (!response.ok) {
-    status.textContent = t(response.status === 409 ? "historyChanged" : response.status === 404 ? "jobDetailsMissing" : "jobDetailsFailed");
+    status.textContent = t(response.status === 403 ? "accessDenied" : response.status === 409 ? "historyChanged" : response.status === 404 ? "jobDetailsMissing" : "jobDetailsFailed");
     return;
   }
   const data = await response.json();
@@ -234,11 +234,11 @@ export async function showJobDetails(job, trigger, endpoint) {
         ...job, accounting: details, cpu_seconds: cpu ? Number(cpu) : null,
       }, request.signal));
     } else {
-      void loadJobWatch(job, details, request.signal);
+      if (allowed("jobs.watch.own")) void loadJobWatch(job, details, request.signal);
       renderWaiting(job, details);
-      if (job.status === "running" || job.status === "suspended") renderJobBinding(details, job.node);
+      if (allowed("nodes.read") && (job.status === "running" || job.status === "suspended")) renderJobBinding(details, job.node);
     }
-    if (result.sharing) {
+    if (result.sharing && allowed("jobs.share.own")) {
       const submitted = details.find(field => field.name === "submission_time")?.value ?? job.submission_time;
       if (submitted) setShareTarget({ id: job.id, submission_time: String(submitted) });
     }
@@ -350,7 +350,7 @@ function jobRow(job) {
   } else {
     jobCell(row, "historyRuntime", duration);
   }
-  jobCell(row, "jobActions", own ? jobActions(job) : "");
+  jobCell(row, "jobActions", own && allowed("jobs.manage.own") ? jobActions(job) : "");
   return row;
 }
 
@@ -623,7 +623,7 @@ function renderRefreshStatus() {
 function scheduleRefresh(spread = 0) {
   clearTimeout(timer);
   scheduledRefresh = undefined;
-  if (!document.hidden && !refreshing && !signedOut) {
+  if (allowed("jobs.read.own") && !document.hidden && !refreshing && !signedOut) {
     const now = performance.now();
     const delay = Math.max(spread, nextRefresh - now);
     scheduledRefresh = now + delay;
@@ -644,7 +644,7 @@ function resetRefreshInterval() {
 }
 
 function updateRefreshButton() {
-  refreshButton.disabled = signedOut || (historyRefresh ? historyRefresh.loading : refreshing || manualCooldown);
+  refreshButton.disabled = (!historyRefresh && !allowed("jobs.read.own")) || signedOut || (historyRefresh ? historyRefresh.loading : refreshing || manualCooldown);
 }
 
 export function setHistoryRefreshState(state) {
@@ -666,6 +666,7 @@ async function loadQueueCatalog() {
 }
 
 export function refreshJobs(manual = false) {
+  if (!allowed("jobs.read.own")) return;
   if ((!manual && document.hidden) || refreshing || signedOut) return;
   jobsRefreshInFlight = loadJobs(manual);
   return jobsRefreshInFlight;
@@ -688,6 +689,10 @@ async function openNotificationJob() {
   const active = allJobs.find(job => job.id === id && job.submitted_at === submitted);
   if (active && !params.has("completed")) {
     return showJobDetails(active, trigger, "/api/jobs/" + id);
+  }
+  if (!allowed("search.read") || !allowed("history.read.own")) {
+    document.querySelector("#access-denied").hidden = false;
+    return;
   }
   try {
     const response = await fetch("/api/search?scope=history&limit=20&q=" + id, { signal: AbortSignal.timeout(12000) });
@@ -765,7 +770,7 @@ async function loadJobs(manual) {
     document.querySelector("#jobs-screen").hidden = false;
     document.dispatchEvent(new Event("jobsupdated"));
     if (initialLoad) void openNotificationJob();
-    if (!queueCatalogLoaded) void loadQueueCatalog();
+    if (allowed("queues.read") && !queueCatalogLoaded) void loadQueueCatalog();
   } catch {
     if (!clusterRows) requestCluster = false;
     snapshotError = "loadFailed";
@@ -881,7 +886,15 @@ mountFilterSets("jobs", document.querySelector("#reset-job-filters"), {
 }, restartList);
 
 updateRefreshClock();
-refreshJobs();
+if (allowed("jobs.read.own")) refreshJobs();
+else {
+  currentUser.textContent = profile.user;
+  document.querySelector("#open-settings").hidden = false;
+  updateRefreshButton();
+  void openNotificationJob();
+  // No job responses to carry the revision hint in this mode.
+  setInterval(() => { if (!document.hidden) void refreshPermissions(); }, 60000);
+}
 
 window.addEventListener("pageshow", event => {
   if (event.persisted) location.reload();

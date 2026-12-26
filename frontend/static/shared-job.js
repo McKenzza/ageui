@@ -101,7 +101,7 @@ async function load() {
       return;
     }
     if (!response.ok) {
-      statusKey = response.status === 404 ? "jobShareMissing" : "jobShareFailed";
+      statusKey = response.status === 403 ? "accessDenied" : response.status === 404 ? "jobShareMissing" : "jobShareFailed";
     } else {
       const result = await response.json();
       if (controller.signal.aborted) return;

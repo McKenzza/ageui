@@ -60,6 +60,12 @@ func TestPermissionRoutes(t *testing.T) {
 	a.permissions.current.Store(&permissionSnapshot{checked: time.Now().Add(-time.Minute)})
 	call("/api/jobs", 503)
 	a.permissions.current.Store(&permissionSnapshot{checked: time.Now(), rules: permissionMatrix{
+		jobsReadOwn: {deny: userMask}, nodesRead: {deny: userMask}, queuesRead: {deny: userMask},
+	}})
+	for _, path := range []string{"/api/jobs/12", "/api/nodes/topology?name=node1", "/api/queues/hosts?queue=example"} {
+		call(path, 403)
+	}
+	a.permissions.current.Store(&permissionSnapshot{checked: time.Now(), rules: permissionMatrix{
 		historyReadOwn: {deny: userMask}, jobsReadAll: {deny: userMask}, reportsReadOwn: {deny: userMask},
 	}})
 	call("/api/jobs", 200)

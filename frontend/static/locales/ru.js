@@ -1,4 +1,5 @@
 export default {
+  "accessDenied": "Доступ ограничен.",
   "inboxData": "Данные кластера",
   "inboxAdmin": "Инфраструктура",
   "inboxCertificates": "Сертификаты",

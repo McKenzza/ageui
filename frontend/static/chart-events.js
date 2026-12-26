@@ -1,3 +1,4 @@
+import { allowed } from "./permissions.js";
 import { eventLevel, eventTypes } from "./event-types.js";
 import { shortNode } from "./host-name.js";
 import { t } from "./i18n.js";
@@ -7,6 +8,7 @@ import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 const levels = ["info", "recovery", "warning", "error"];
 // Bound work on busy clusters, even for a 90-day history.
 export async function loadChartEvents(range, parent) {
+  if (!allowed("events.read")) return { events: [], note: "" };
   const events = [];
   const query = new URLSearchParams({ view: "search", ...range });
   const signal = AbortSignal.any([parent, AbortSignal.timeout(10000)]);

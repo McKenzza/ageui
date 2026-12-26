@@ -88,6 +88,12 @@ window.fetch = async (input, options) => {
     case "/api/profile/email/test":
       return new Response(null, { status: options.method === "POST" && String(options.body) === "user=alice" ? 204 : 400 });
     case "/api/profile":
+      if (location.search.endsWith("revocation")) {
+        const revoked = !!sessionStorage.getItem("revoked");
+        return Response.json({ user: "alice", persistent: true, startTab: "nodes",
+          permissions: { "jobs.read.own": !revoked, "jobs.read.all": !revoked, "nodes.read": !revoked,
+            "history.read.own": true, "history.read.all": revoked } });
+      }
       if (options?.method === "POST") {
         if (options.body.get("user") !== "alice") return new Response(null, {status:400});
         if (options.body.has("inboxNotifications")) {
@@ -705,7 +711,33 @@ window.addEventListener("load", async () => {
       await realFetch("/capture-ready");
       return;
     }
+    if (location.search.endsWith("revocation")) {
+      if (!sessionStorage.getItem("revoked")) {
+        assert(!get("#nodes-view").hidden && !get("#job-scope").hidden && get("#history-scope").hidden, "initial scopes");
+        get("#open-settings").click();
+        sessionStorage.setItem("revoked", "1");
+        const { refreshPermissions } = await import("/permissions.js");
+        await refreshPermissions();
+        return;
+      }
+      assert(get("#nodes-view").hidden && !get("#access-denied").hidden && !get("#overview-view").hidden, "restricted startup fallback");
+      get('[aria-controls="my-jobs-view"]').click();
+      assert(!get("#job-history").hidden && !get("#history-scope").hidden && get("#show-active-jobs").hidden, "history-only scope");
+      assert(!get("#jobs").childElementCount && !get("#settings").open && get("#history-report").hidden, "stale job data");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (location.search.endsWith("permissions")) {
+      for (const id of ["nodes", "queues", "events", "reports"]) {
+        const tab = get('.cluster-nav [aria-controls="' + id + '-view"]');
+        assert(tab.hidden && !tab.getClientRects().length && !document.querySelector('#mobile-more [data-target="' + id + '-view"]'), "restricted navigation " + id);
+        assert(!document.querySelector('[data-start-tab="' + id + '"]'), "restricted startup " + id);
+      }
+      assert(get("#open-search").hidden && get("#show-job-history").hidden && get("#job-scope").hidden, "restricted job controls");
+      assert(!document.querySelector("#jobs .job-action-button"), "manage actions without permission");
+      get('[aria-controls="overview-view"]').click();
+      assert(!get("#overview-day").getClientRects().length && !get(".overview-cluster-jobs").getClientRects().length, "restricted overview counters");
+      assert(get("#overview-queues").hidden && get("#overview-today").hidden, "restricted overview");
       const { can, checkPermissions } = await import("/permissions.js");
       const button = get('[data-open-panel="permissions"]');
       const admin = get('[data-open-panel="administration"]');

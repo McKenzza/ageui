@@ -2973,3 +2973,10 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   .inbox-header { flex-wrap: wrap; }
   #inbox-all { order: 1; }
 }
+
+/* Component display rules must respect permission-based visibility. */
+.jobs-page :is(.cluster-nav button, .job-view-tabs button, #open-search, #search-scopes button,
+  [data-summary], #overview-active, #overview-day, .details-events, #node-events,
+  [data-utilization-history], [data-compare], .node-spark-toggle, [data-history-picker])[hidden] {
+  display: none !important;
+}

@@ -1,3 +1,4 @@
+import { allowed } from "./permissions.js";
 import { syncHistoryCharts } from "./history-charts.js";
 import { jobSort } from "./job-sort.js";
 import { historyPickers } from "./history-pickers.js";
@@ -25,7 +26,7 @@ const calendar = document.querySelector("#history-calendar");
 const filtersForm = document.querySelector("#history-filters");
 const historyScope = document.querySelector("#history-scope");
 const ownerFilter = document.querySelector("#history-owner-filter");
-historyScope.hidden = !(profile?.allowClusterHistory ?? profile?.allowClusterJobs);
+historyScope.hidden = !allowed("history.read.all");
 let clusterHistory = !historyScope.hidden && readFilter("history-scope") === "all";
 
 function syncScope() {
@@ -36,7 +37,7 @@ function syncScope() {
   document.querySelector("#history-owner-column").hidden = !clusterHistory;
   if (!clusterHistory && sorting.field === "owner") sorting.reset();
   else sorting.sync();
-  document.querySelector("#history-report").hidden = clusterHistory;
+  document.querySelector("#history-report").hidden = clusterHistory || !allowed("reports.read.own");
 }
 
 function setScope(all) {
@@ -224,6 +225,7 @@ async function loadPageCount() {
 }
 
 function historyFailure(status) {
+  if (status === 403) return "accessDenied";
   if (status === 429) return "historyRateLimited";
   if (status === 504) return "historyTimedOut";
   return "historyError";
@@ -344,6 +346,7 @@ function reloadHistory() {
 }
 
 function showHistory(show) {
+  if (show ? historyButton.hidden : activeButton.hidden) return;
   active.hidden = show;
   history.hidden = !show;
   calendar.hidden = !show;
@@ -592,7 +595,9 @@ mountFilterSets("history", document.querySelector("#history-clear-filters"), {
   range: calendarField(dateRange, storeHistoryFilters),
 });
 
-if (readFilter("jobs-view") === "history") showHistory(true);
+activeButton.hidden = !allowed("jobs.read.own");
+historyButton.hidden = !allowed("history.read.own");
+if (!historyButton.hidden && (activeButton.hidden || readFilter("jobs-view") === "history")) showHistory(true);
 
 export function showTodayHistory() {
   filtersForm.reset();

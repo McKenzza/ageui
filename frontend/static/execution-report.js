@@ -1,3 +1,4 @@
+import { allowed } from "./permissions.js";
 import { attachTooltip } from "./tooltip.js";
 import { wallTime, timeZone } from "./time-zone.js";
 import { eventTypes } from "./event-types.js";
@@ -20,7 +21,7 @@ function timeWindow(record) {
 // Request measurements only on export. Retain the plotted fields rather than
 // the full list of queues for every sample of a long execution.
 async function measurements(record, range, signal) {
-  if (!range || !record.node) return { error: "utilizationHistoryEmpty" };
+  if (!allowed("metrics.read") || !range || !record.node) return { error: "utilizationHistoryEmpty" };
   const points = [];
   for (let from = Math.floor(range.from / 300) * 300; from <= range.to; from += maxRange) {
     const params = new URLSearchParams({
@@ -257,6 +258,7 @@ export async function executionPDF(job, record, signal, options = pdfDefaults("e
   return { blob: await page.finish(), error: metrics.error };
 }
 export function executionDownload(job, record, signal) {
+  if (!allowed("reports.read.own")) return document.createDocumentFragment();
   const box = document.createElement("div");
   box.className = "execution-download";
   const button = document.createElement("button");
@@ -296,7 +298,7 @@ export function executionDownload(job, record, signal) {
 }
 
 async function executionEvents(record, range, signal) {
-  if (!range || !record.node) return null;
+  if (!allowed("events.read") || !range || !record.node) return null;
   const params = new URLSearchParams({
     node: record.node, queue: record.queue ?? "", from: range.from, to: range.to + 1,
   });

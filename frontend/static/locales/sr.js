@@ -1,4 +1,5 @@
 export default {
+  "accessDenied": "Приступ је одбијен.",
   "inboxData": "Подаци кластера",
   "inboxAdmin": "Инфраструктура",
   "inboxCertificates": "Сертификати",

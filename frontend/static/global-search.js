@@ -1,3 +1,4 @@
+import { allowed, canView } from "./permissions.js";
 import { attachTooltip } from "./tooltip.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { copyText } from "./clipboard.js";
@@ -20,6 +21,13 @@ const trigger = document.querySelector("#open-search");
 const dialog = document.querySelector("#global-search");
 const input = document.querySelector("#search-query");
 const scopes = document.querySelectorAll("#search-scopes button");
+trigger.hidden = !allowed("search.read");
+function searchable(kind) {
+  if (kind === "jobs") return allowed("jobs.read.own");
+  if (["nodes", "queues", "events", "reports", "history"].includes(kind)) return canView(kind);
+  return true;
+}
+for (const button of scopes) button.hidden = !searchable(button.dataset.scope);
 const results = document.querySelector("#search-results");
 const status = document.querySelector("#search-status");
 const range = document.querySelector("#search-range");
@@ -46,7 +54,7 @@ let localLimit;
 let moved = false;
 
 function openSearch() {
-  if (dialog.open || document.querySelector("dialog[open]")) return;
+  if (trigger.hidden || dialog.open || document.querySelector("dialog[open]")) return;
   target = document.activeElement === document.body ? trigger : document.activeElement;
   beforeHelp = undefined;
   selectedScope = "all";
@@ -57,7 +65,7 @@ function openSearch() {
   catalogs.clear();
   search();
   for (const kind of ["nodes", "queues"]) {
-    void refreshCatalog(kind);
+    if (searchable(kind)) void refreshCatalog(kind);
   }
 }
 
@@ -113,7 +121,7 @@ function search() {
 function prepareEvents() {
   eventPage = undefined;
   eventMessage = "";
-  if (query.invalid || query.q === "?" || !(scope === "events" || (scope === "all" && query.q))) return;
+  if (!searchable("events") || query.invalid || query.q === "?" || !(scope === "events" || (scope === "all" && query.q))) return;
   const start = calendarDate();
   const end = calendarDate();
   start.setDate(start.getDate() - Number(query.events.days ?? 7) + 1);
@@ -463,7 +471,7 @@ function shortcutGroup(kind, items, append, fuzzy = false) {
 }
 
 function renderFilters(q) {
-  const sets = savedFilters().sort((a, b) => Number(!!b.isDefault) - Number(!!a.isDefault));
+  const sets = savedFilters().filter(set => searchable(set.scope)).sort((a, b) => Number(!!b.isDefault) - Number(!!a.isDefault));
   const names = { ...labels, reports: "reportsTab", events: "eventsTab" };
   const match = q ? ranked(sets, "filters", q) : { items: sets };
   shortcutGroup("filters", match.items, (group, set) => {
@@ -526,7 +534,7 @@ const commands = [
   ["refresh", "refreshNow", "sync", refreshView],
   ["reset", "resetFilters", "eraser", resetView],
   ["settings", "settings", "user", () => document.querySelector("#open-settings").click()],
-];
+].filter(([name]) => searchable(name));
 
 function renderActions() {
   const term = query.q.toLowerCase();
@@ -616,7 +624,7 @@ limitsForm.addEventListener("reset", event => {
 
 function renderProblems(format, messages) {
   const mode = query.problem;
-  const needsNodes = !jobProblems.includes(mode);
+  const needsNodes = searchable("nodes") && !jobProblems.includes(mode);
   const needsJobs = !mode || jobProblems.includes(mode);
   const nodes = catalogs.get("nodes");
   if (needsNodes && !nodes) messages.push(t("nodesTab") + " · " + t(nodes === null ? "catalogUnavailable" : "catalogLoading"));
@@ -703,7 +711,7 @@ function render() {
   else if (query.invalid) messages.push(t("searchInvalid", { term: query.invalid.token }));
   if (!blocked && scope === "problems") renderProblems(format, messages);
   for (const kind of Object.keys(labels)) {
-    if (blocked || !hasTerms || (scope !== "all" && scope !== kind)) continue;
+    if (!searchable(kind) || blocked || !hasTerms || (scope !== "all" && scope !== kind)) continue;
     const history = kind === "history";
     const source = kind === "jobs" ? allJobs : history ? page?.jobs : catalogs.get(kind);
     if (!source && !history) messages.push(t(labels[kind]) + " · " + t(source === null ? "catalogUnavailable" : "catalogLoading"));

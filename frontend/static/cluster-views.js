@@ -1,3 +1,4 @@
+import { allowed } from "./permissions.js";
 import { loginPath } from "./job-share-link.js";
 import { tabKey } from "./profile-layout.js";
 import { renderQueueLoad } from "./overview-queues.js";
@@ -38,7 +39,8 @@ const nodeQueuePicker = createFilterPicker(nodesPanel.querySelector(".queue-pick
   searchable: true, storageName: "node-queue",
 });
 const nodeSparklines = nodesPanel.querySelector("#node-sparklines");
-nodeSparklines.checked = readFilter(nodeSparklines.id) !== "off";
+nodeSparklines.closest("label").hidden = !allowed("metrics.read");
+nodeSparklines.checked = allowed("metrics.read") && readFilter(nodeSparklines.id) !== "off";
 nodeSparklines.addEventListener("change", () => {
   saveFilter(nodeSparklines.id, nodeSparklines.checked ? "" : "off");
   updateNodes();
@@ -310,6 +312,7 @@ const pendingCatalogs = new Map();
 const catalogTimes = new Map();
 
 export function loadCatalog(panel) {
+  if (!allowed(panel === nodesPanel ? "nodes.read" : "queues.read")) return Promise.resolve();
   if (!pendingCatalogs.has(panel)) {
     pendingCatalogs.set(panel, fetchCatalog(panel).finally(() => pendingCatalogs.delete(panel)));
   }
@@ -481,6 +484,8 @@ more.addEventListener("click", event => {
 
 for (const tab of tabs) {
   tab.addEventListener("click", () => {
+    if (tab.disabled) return;
+    document.querySelector("#access-denied").hidden = true;
     const changed = tab.getAttribute("aria-pressed") !== "true";
     for (const candidate of tabs) {
       const selected = candidate === tab;
@@ -702,4 +707,17 @@ mountFilterSets("nodes", document.querySelector("#reset-node-filters"), {
 const startPanel = [...tabs].find(tab => tabKey(tab) === profile?.startTab);
 const initialPanel = pendingDetails?.panel.id || startPanel?.getAttribute("aria-controls") || readFilter("cluster-view");
 updatePageTitle();
-[...tabs].find(tab => tab.getAttribute("aria-controls") === initialPanel)?.click();
+const requested = [...tabs].find(tab => tab.getAttribute("aria-controls") === initialPanel);
+const selected = requested ?? [...tabs].find(tab => tab.getAttribute("aria-pressed") === "true");
+if (selected?.disabled) {
+  const fallback = [...tabs].find(tab => !tab.disabled);
+  if (fallback) fallback.click();
+  else {
+    document.querySelector("#my-jobs-view").hidden = true;
+    selected.setAttribute("aria-pressed", "false");
+    mobileTitle.dataset.i18n = "accessDenied";
+    mobileTitle.textContent = t("accessDenied");
+    updatePageTitle();
+  }
+  document.querySelector("#access-denied").hidden = false;
+} else requested?.click();
