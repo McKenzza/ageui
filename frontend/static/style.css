@@ -753,6 +753,8 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   .settings-menu :is(.settings-option, .settings-row) { gap: .4rem; font-size: .9375rem; }
   .settings-panel-header { margin-bottom: 1rem; }
   .settings-panel-header h2 { font-size: 1.5rem; }
+  #administration-panel .settings-panel-header { flex-wrap: wrap; gap: .25rem; padding-inline: 0; }
+  #administration-heading { font-size: 1.125rem; overflow-wrap: anywhere; }
   .settings-action, .settings-submenu :is(.language-options, .zone-options) button { min-block-size: 2.75rem; }
   .settings-option, .settings-row { min-block-size: 3rem; }
 

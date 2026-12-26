@@ -742,6 +742,8 @@ window.addEventListener("load", async () => {
         submit.click();
         await waitFor(() => form.querySelector("li")?.textContent.includes("compute.q@n1.example.org"), "missing target");
         assert(form.scrollWidth <= form.clientWidth + 1 && form.elements.node.disabled, "preview layout");
+        const dialog = get("#settings");
+        assert(dialog.scrollWidth <= dialog.clientWidth + 1, "administration dialog overflow");
         if (result === "cancel") form.querySelector('[type="button"]').click();
         else {
           submit.click();
