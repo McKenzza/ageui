@@ -78,6 +78,8 @@ export default {
   "permission.profile.own": "Подешавање профила",
   "permission.sessions.own": "Управљање мојим сесијама",
   "permission.notifications.own": "Приступ центру за обавештења",
+  "permission.notifications.data": "Подаци кластера",
+  "permission.notifications.infrastructure": "Инфраструктура",
   "permission.notifications.system": "Системска обавештења",
   "permission.notifications.certificates": "Обавештења о сертификатима",
   "permission.admin.open": "Приступ администрацији",

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -136,35 +137,120 @@ func (st *systemState) observe(x systemSample) {
 	}
 }
 
-// A missing role list defers delivery until the next sample. An empty
-// list means the lookup succeeded and there are no recipients in that role.
-func (msg systemMessage) recipients(roles *gridRoles) ([]string, bool) {
-	if roles == nil {
-		return nil, false
-	}
-	var required permission
-	switch msg.Category {
-	case "admin", "data":
-		required = notificationsSystem
-	case "manager":
-		required = notificationsCertificates
-	default:
-		return nil, false
-	}
-	var names []string
-	if builtinPermissions[required]&managerMask != 0 {
-		if roles.managers == nil {
-			return nil, false
+var servicePermissions = map[string]permission{
+	"data": notificationsData, "admin": notificationsInfrastructure, "manager": notificationsCertificates,
+}
+
+func (a *application) noticeAccess(ctx context.Context, owner string, fresh bool) (access, error) {
+	ac := a.sessionAccess(owner)
+	var err error
+	if a.permissions != nil {
+		if fresh {
+			ac.rules, err = a.permissions.store.readPermissions(ctx)
+		} else {
+			ac.rules, err = a.permissions.snapshot()
 		}
-		names = slices.AppendSeq(names, maps.Keys(roles.managers))
 	}
-	if builtinPermissions[required]&operatorMask != 0 {
-		if roles.operators == nil {
-			return nil, false
+	if err != nil {
+		return access{}, err
+	}
+	// Most inbox polls need no assignment query. Compare the effective
+	// outcome with and without the independent AgeUI administrator role.
+	admin := ac
+	admin.roles |= administratorMask
+	for _, p := range []permission{notificationsOwn, notificationsData, notificationsInfrastructure, notificationsCertificates} {
+		if ac.can(p) != admin.can(p) {
+			roles, err := a.appRoles(ctx, owner)
+			return ac.withAppRoles(roles), err
 		}
-		names = slices.AppendSeq(names, maps.Keys(roles.operators))
 	}
-	return names, true
+	return ac, nil
+}
+
+type serviceAudience struct {
+	inbox []string
+	email map[string]subscription
+}
+
+// Resolve all categories once per transition batch. Use the same primary
+// transaction as the checkpoint, without a database round trip per user.
+func (a *application) serviceAudiences(ctx context.Context, tx *sql.Tx, roles *gridRoles) (map[string]*serviceAudience, error) {
+	s := a.shares
+	var rules permissionMatrix
+	var err error
+	admin := "FALSE"
+	if s.postgres {
+		rules, err = s.permissionRules(ctx, tx)
+		if err != nil {
+			return nil, err
+		}
+		admin = `EXISTS (SELECT 1 FROM ageui_user_roles r WHERE r.cluster_id=i.cluster_id
+   AND r.username=i.owner AND r.role='administrator' AND (r.expires_at IS NULL OR r.expires_at>now()))`
+	}
+	fields, join := "'', '', '', 0", ""
+	if a.mailer != nil {
+		fields = `COALESCE(m.address,''),COALESCE(m.source,''),COALESCE(m.preferences,''),COALESCE(m.updated,0)`
+		join = ` LEFT JOIN ageui_notification_preferences m ON m.cluster_id=i.cluster_id AND m.owner=i.owner`
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT i.owner,i.preferences,"+admin+","+fields+" FROM ageui_inbox_preferences i"+join+" WHERE i.cluster_id=$1", s.cluster)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	audiences := make(map[string]*serviceAudience)
+	for category := range servicePermissions {
+		audiences[category] = &serviceAudience{email: make(map[string]subscription)}
+	}
+	for rows.Next() {
+		var owner, raw, email string
+		var assigned bool
+		var sub subscription
+		if err := rows.Scan(&owner, &raw, &assigned, &sub.Address, &sub.Source, &email, &sub.updated); err != nil {
+			return nil, err
+		}
+		ac := a.gridAccess(owner, roles.role(owner))
+		ac.rules = rules
+		if assigned || a.adminUsers[owner] {
+			ac.roles |= administratorMask
+		}
+		var prefs servicePreferences
+		inboxOK := json.Unmarshal([]byte(raw), &prefs) == nil
+		emailOK := mailbox(sub.Address) && json.Unmarshal([]byte(email), &sub.jobNotifications) == nil && sub.valid()
+		for category, p := range servicePermissions {
+			if !ac.can(p) {
+				continue
+			}
+			audience := audiences[category]
+			if inboxOK && prefs.subscribed(p, true) {
+				audience.inbox = append(audience.inbox, owner)
+			}
+			if emailOK && sub.subscribed(p, false) {
+				audience.email[owner] = sub
+			}
+		}
+	}
+	return audiences, rows.Err()
+}
+
+func (s *jobShareStore) queueSystem(ctx context.Context, tx *sql.Tx, msg systemMessage, subs map[string]subscription, now int64) error {
+	for owner, sub := range subs {
+		card := mailCard{Title: serviceLabel(sub.Language, msg.Kind), Status: serviceLabel(sub.Language, msg.Severity), Tone: msg.Severity, Note: time.Unix(msg.At, 0).UTC().Format(time.RFC3339)}
+		if msg.Expiry > 0 {
+			card.Fields = []mailField{{Label: serviceLabel(sub.Language, "expiry"), Value: time.Unix(msg.Expiry, 0).UTC().Format(time.RFC3339)}}
+		}
+		view := mailView{Language: sub.Language, Cluster: mailLabel(s.cluster), Owner: mailLabel(owner), Zone: "UTC", Cards: []mailCard{card}}
+		data, err := json.Marshal(view)
+		if err != nil {
+			return err
+		}
+		// Keep different grants in separate digests, including rate-limit deferrals.
+		ticket := "service:" + msg.Category + ":" + sub.fingerprint()
+		if _, err = tx.ExecContext(ctx, `INSERT INTO ageui_notification_queue(cluster_id,id,owner,subscription,body,created,due,attempts,view_data)
+ VALUES($1,$2,$3,$4,$5,$6,$6,0,$7)`, s.cluster, rand.Text(), owner, ticket, view.plain(), now, string(data)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Use a single INSERT ... SELECT per transition even on large clusters.
@@ -201,7 +287,8 @@ func (s *jobShareStore) sendSystem(ctx context.Context, tx *sql.Tx, msg systemMe
 	return int(n), err
 }
 
-func (s *jobShareStore) publishSystem(ctx context.Context, x systemSample, roles *gridRoles) error {
+func (a *application) publishSystem(ctx context.Context, x systemSample, roles *gridRoles) error {
+	s := a.shares
 	if err := s.ensureInbox(ctx); err != nil {
 		return err
 	}
@@ -222,13 +309,24 @@ func (s *jobShareStore) publishSystem(ctx context.Context, x systemSample, roles
 	}
 	state.observe(x)
 	var stats noticeStats
+	var audiences map[string]*serviceAudience
+	// Keep pending transitions until Grid Engine membership can be established.
+	if len(state.Pending) > 0 && roles != nil && roles.managers != nil && roles.operators != nil {
+		audiences, err = a.serviceAudiences(ctx, tx, roles)
+		if err != nil {
+			return err
+		}
+	}
 	for _, key := range slices.Sorted(maps.Keys(state.Pending)) {
 		msg := state.Pending[key]
-		names, ready := msg.recipients(roles)
-		if !ready {
+		audience := audiences[msg.Category]
+		if audience == nil {
 			continue
 		}
-		n, err := s.sendSystem(ctx, tx, msg, names)
+		if err := s.queueSystem(ctx, tx, msg, audience.email, x.now.Unix()); err != nil {
+			return err
+		}
+		n, err := s.sendSystem(ctx, tx, msg, audience.inbox)
 		if err != nil {
 			return err
 		}
@@ -304,7 +402,7 @@ func (a *application) watchSystemNotices(ctx context.Context) {
 			}
 		}
 		run, cancel := context.WithTimeout(ctx, 5*time.Second)
-		err := a.shares.publishSystem(run, x, a.roles.Load())
+		err := a.publishSystem(run, x, a.roles.Load())
 		cancel()
 		if err == nil {
 			a.inboxOutage.CompareAndSwap(x.inboxOutage, 0)

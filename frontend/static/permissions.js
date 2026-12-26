@@ -5,13 +5,13 @@ const groups = [
   ["jobsTab", ["jobs.read.own", "jobs.read.all", "jobs.manage.own", "jobs.share.own", "jobs.share.resolve", "jobs.watch.own"]],
   ["permissionHistory", ["history.read.own", "history.read.all", "reports.read.own", "search.read"]],
   ["permissionCluster", ["nodes.read", "queues.read", "events.read", "metrics.read"]],
-  ["permissionAccount", ["profile.own", "sessions.own", "notifications.own", "notifications.system", "notifications.certificates", "admin.open"]],
+  ["permissionAccount", ["profile.own", "sessions.own", "notifications.own", "notifications.data", "notifications.infrastructure", "notifications.system", "notifications.certificates", "admin.open"]],
   ["permissionPlanned", ["jobs.manage.all", "reports.read.all", "nodes.manage", "queues.manage", "queues.configure",
     "admin.system.read", "admin.users.manage", "admin.roles.manage", "admin.sessions.manage", "admin.audit.read"]],
 ];
 const known = new Set(groups.flatMap(([, keys]) => keys));
 // Account badges and the administration panel update in place.
-const liveKeys = new Set(["admin.open", "notifications.system", "notifications.certificates"]);
+const liveKeys = new Set(["admin.open", "notifications.system"]);
 const reloadKeys = [...known].filter(key => !liveKeys.has(key));
 const panel = document.querySelector("#permissions-panel");
 const status = document.querySelector("#permissions-status");
@@ -32,6 +32,18 @@ export function allowed(key) {
   if (key === "jobs.read.all") return !!profile?.allowClusterJobs;
   if (key === "history.read.all") return !!(profile?.allowClusterHistory ?? profile?.allowClusterJobs);
   return known.has(key);
+}
+
+export const serviceCategories = [
+  ["data", "serviceData", "inboxData", "notifications.data"],
+  ["admin", "serviceInfrastructure", "inboxAdmin", "notifications.infrastructure"],
+  ["manager", "serviceCertificates", "inboxCertificates", "notifications.certificates"],
+];
+
+export function serviceAllowed(key) {
+  if (!profile?.permissions) return profile?.role === "manager" || (profile?.role === "operator" && key !== "notifications.certificates");
+  if (!(key in profile.permissions) && key !== "notifications.certificates") return can("notifications.system");
+  return can(key);
 }
 
 export function canView(name) {

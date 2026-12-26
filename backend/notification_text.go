@@ -336,3 +336,22 @@ var favoriteEventEnglish = map[string]string{
 	"queue_slots_changed": "Queue slot count changed",
 	"queue_changed":       "Queue state changed",
 }
+
+func serviceLabel(language, key string) string {
+	if label := serviceLabels[language][key]; label != "" {
+		return label
+	}
+	if label := serviceLabels["en"][key]; label != "" {
+		return label
+	}
+	return key
+}
+
+var serviceLabels = map[string]map[string]string{
+	"en": {"jobs": "Jobs", "nodes": "Nodes", "queues": "Queues", "database": "AgeUI database", "inbox_database": "Notification database", "import_complete": "Job history import completed", "ha_leader": "HA leader changed", "error": "Error", "warning": "Warning", "recovery": "Recovery", "info": "Information", "accounting": "History", "expiry": "Expires", "qstat_queues": "qstat -g c", "ldap": "LDAP", "oidc": "OIDC", "smtp": "SMTP", "smtp_tls": "SMTP TLS", "tls": "AgeUI HTTPS"},
+	"ru": {"jobs": "Задачи", "nodes": "Узлы", "queues": "Очереди", "database": "База данных AgeUI", "inbox_database": "База уведомлений", "import_complete": "Импорт истории задач завершён", "ha_leader": "Сменился лидер HA", "error": "Ошибка", "warning": "Предупреждение", "recovery": "Восстановление", "info": "Информация", "accounting": "История", "expiry": "Срок действия до"},
+	"sr": {"jobs": "Zadaci", "nodes": "Čvorovi", "queues": "Redovi", "database": "AgeUI база података", "inbox_database": "База обавештења", "import_complete": "Увоз историје задатака је завршен", "ha_leader": "Промењен је HA лидер", "error": "Грешка", "warning": "Упозорење", "recovery": "Опоравак", "info": "Информација", "accounting": "Istorija", "expiry": "Важи до"},
+	"es": {"jobs": "Trabajos", "nodes": "Nodos", "queues": "Colas", "database": "Base de datos de AgeUI", "inbox_database": "Base de datos de notificaciones", "import_complete": "Importación del historial de tareas completada", "ha_leader": "Cambio de líder de HA", "error": "Error", "warning": "Advertencia", "recovery": "Recuperación", "info": "Información", "accounting": "Historial", "expiry": "Vence"},
+	"hi": {"jobs": "कार्य", "nodes": "नोड", "queues": "कतारें", "database": "AgeUI डेटाबेस", "inbox_database": "सूचना डेटाबेस", "import_complete": "जॉब इतिहास का आयात पूरा हुआ", "ha_leader": "HA लीडर बदला", "error": "त्रुटि", "warning": "चेतावनी", "recovery": "बहाली", "info": "जानकारी", "accounting": "इतिहास", "expiry": "समाप्ति"},
+	"zh": {"jobs": "作业", "nodes": "节点", "queues": "队列", "database": "AgeUI 数据库", "inbox_database": "通知数据库", "import_complete": "作业历史导入完成", "ha_leader": "HA 主节点已切换", "error": "错误", "warning": "警告", "recovery": "恢复", "info": "信息", "accounting": "历史", "expiry": "到期时间"},
+}

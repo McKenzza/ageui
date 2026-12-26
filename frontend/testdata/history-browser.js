@@ -153,7 +153,11 @@ window.fetch = async (input, options) => {
         return Response.json({user: "alice", role: "user", ageuiAdmin: admin, permissionsRevision: permissionRevision,
           permissions: { "admin.open": admin, "jobs.read.own": true, "unknown": true, "nodes.read": "true" }});
       }
-      return Response.json({ user: "alice", ageuiAdmin: /test=(zone|inbox)$/.test(location.search), role: location.search.endsWith("inbox") ? "manager" : location.search.endsWith("layout") ? "operator" : "user", allowClusterJobs: location.search.endsWith("job-scope"), inboxNotifications: JSON.parse(sessionStorage.getItem("fixture-inbox")) || {failed:true}, notifications: JSON.parse(sessionStorage.getItem("fixture-notifications")) || {}, profileEmail: "alice@example.org", email: fixtureZone || location.search.endsWith("watch") ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
+      const serviceGrants = location.search.endsWith("inbox") ? {permissions: {
+        "jobs.read.own": true, "notifications.own": true, "notifications.data": true,
+        "notifications.infrastructure": true, "notifications.certificates": true, "admin.open": true,
+      }} : {};
+      return Response.json({ ...serviceGrants, user: "alice", ageuiAdmin: /test=(zone|inbox)$/.test(location.search), role: location.search.endsWith("inbox") ? "manager" : location.search.endsWith("layout") ? "operator" : "user", allowClusterJobs: location.search.endsWith("job-scope"), inboxNotifications: JSON.parse(sessionStorage.getItem("fixture-inbox")) || {failed:true}, notifications: JSON.parse(sessionStorage.getItem("fixture-notifications")) || {}, profileEmail: "alice@example.org", email: fixtureZone || location.search.endsWith("watch") ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
     case "/api/events":
       if (location.search.endsWith("overview") && !searchParams.has("view")) {
         feedRequests++;
@@ -746,7 +750,7 @@ window.addEventListener("load", async () => {
       await waitFor(() => permissionLoads >= 2 && !get("#permissions-list").hidden, "permissions missing");
       const panel = get("#permissions-panel");
       assert(!panel.hidden && panel.scrollWidth <= panel.clientWidth + 1, "permission panel overflow");
-      assert(panel.querySelectorAll("[data-permission]").length === 30 && panel.querySelectorAll(".icon-clock").length === 10,
+      assert(panel.querySelectorAll("[data-permission]").length === 32 && panel.querySelectorAll(".icon-clock").length === 10,
         "incomplete permission groups");
       assert(!panel.textContent.includes("permission.") && can("jobs.read.own") && can("admin.open") &&
         !can("unknown") && !can("nodes.read") && !can("toString"), "incorrect granted permissions");
@@ -988,9 +992,12 @@ window.addEventListener("load", async () => {
       get('[data-open-panel="inbox-settings"]').click();
       const panel = get("#delivery-channels");
       const inboxToggle = name => panel.querySelector(`[data-channel="inboxNotifications"][name="${name}"]`);
-      assert(panel.querySelectorAll('[data-channel="notifications"]:disabled').length === 16 && !get("#channel-hint").hidden, "email unavailable");
+      assert(panel.querySelectorAll('[data-channel="notifications"]:disabled').length === 19 && !get("#channel-hint").hidden, "email unavailable");
       assert(panel.scrollWidth <= panel.clientWidth + 1, "channels overflow");
-      assert(!panel.hidden && panel.querySelectorAll("input:checked").length === 1 && inboxToggle("failed").checked, "failed only");
+      assert(!panel.hidden && panel.querySelectorAll("input:checked").length === 4 && inboxToggle("failed").checked, "default channels");
+      assert(inboxToggle("serviceData").checked && inboxToggle("serviceInfrastructure").checked && inboxToggle("serviceCertificates").checked, "service defaults");
+      inboxToggle("serviceCertificates").click();
+      await waitFor(() => JSON.parse(sessionStorage.getItem("fixture-inbox"))?.serviceCertificates === false, "disable certificate notifications");
       inboxToggle("failed").click();
       await waitFor(() => JSON.parse(sessionStorage.getItem("fixture-inbox"))?.failed === false, "disable failures");
       inboxToggle("waitMinutes").click();

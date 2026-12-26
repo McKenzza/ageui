@@ -155,8 +155,11 @@ const inboxLimit = 25
 // The API derives role from the authenticated session on every request.
 func inboxVisibility(ac access) string {
 	var filter string
-	if !ac.can(notificationsSystem) {
-		filter += " AND category NOT IN ('data','admin')"
+	if !ac.can(notificationsData) {
+		filter += " AND category <> 'data'"
+	}
+	if !ac.can(notificationsInfrastructure) {
+		filter += " AND category <> 'admin'"
 	}
 	if !ac.can(notificationsCertificates) {
 		filter += " AND category <> 'manager'"
@@ -230,7 +233,10 @@ func (a *application) serveInbox(w http.ResponseWriter, r *http.Request, owner s
 		haUnavailable(w)
 		return
 	}
-	ac := a.sessionAccess(owner)
+	ac, err := a.noticeAccess(ctx, owner, false)
+	if !permissionResult(w, ac.can(notificationsOwn), err) {
+		return
+	}
 	invalid := func() { writeError(w, 400, "invalid_notification", "Некорректный запрос.") }
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 1024)

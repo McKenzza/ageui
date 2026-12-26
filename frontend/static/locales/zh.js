@@ -78,6 +78,8 @@ export default {
   "permission.profile.own": "管理个人资料",
   "permission.sessions.own": "管理我的会话",
   "permission.notifications.own": "打开通知中心",
+  "permission.notifications.data": "集群数据",
+  "permission.notifications.infrastructure": "基础设施",
   "permission.notifications.system": "系统通知",
   "permission.notifications.certificates": "证书通知",
   "permission.admin.open": "打开管理页面",

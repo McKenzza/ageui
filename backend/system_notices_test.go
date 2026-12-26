@@ -27,6 +27,11 @@ func TestInboxSystem(t *testing.T) {
 				return s
 			}
 			s := store()
+			if s.postgres {
+				if err := s.initAppRoles(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
 			replica := store()
 			a := application{shares: replica, origin: localOrigin, sessionTTL: time.Hour, allowClusterJobs: true}
 			for _, owner := range []string{"alice", "bob", "carol"} {
@@ -43,7 +48,7 @@ func TestInboxSystem(t *testing.T) {
 			x.snapshot.Archive = &archiveStatus{State: "importing"}
 			publish := func(store *jobShareStore, roles *gridRoles) {
 				t.Helper()
-				if err := store.publishSystem(ctx, x, roles); err != nil {
+				if err := (&application{shares: store}).publishSystem(ctx, x, roles); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -183,5 +188,94 @@ func TestInboxSystemArchiveRebuild(t *testing.T) {
 		if len(state.Pending) > 0 {
 			t.Fatal("repeated completion")
 		}
+	}
+}
+
+func TestPermissionServiceDelivery(t *testing.T) {
+	for _, driver := range []string{"sqlite", "postgres"} {
+		t.Run(driver, func(t *testing.T) {
+			ctx := t.Context()
+			cfg := metricsConfig{driver: driver, sqlitePath: t.TempDir() + "/test.db", postgresDSN: os.Getenv("AGEUI_TEST_POSTGRES_DSN"), clusterID: fmt.Sprintf("notice-access-%d", time.Now().UnixNano())}
+			if driver == "postgres" && cfg.postgresDSN == "" {
+				t.Skip("requires disposable PostgreSQL")
+			}
+			s, err := openJobShares(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.db.Close()
+			must := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			exec := func(q string) { t.Helper(); _, err := s.db.Exec(q, s.cluster); must(err) }
+			a := application{shares: s, mailer: &mailer{}, adminUsers: map[string]bool{"alice": true}}
+			roles := &gridRoles{managers: map[string]bool{}, operators: map[string]bool{"alice": true}}
+			a.roles.Store(roles)
+			if s.postgres {
+				must(s.initAppRoles(ctx))
+				defer s.db.Exec("DELETE FROM ageui_role_permissions WHERE cluster_id=$1", s.cluster)
+				defer s.db.Exec("DELETE FROM ageui_user_roles WHERE cluster_id=$1", s.cluster)
+				exec(`INSERT INTO ageui_role_permissions VALUES ($1,'operator','notifications.infrastructure',false),($1,'administrator','notifications.certificates',true)`)
+				exec(`INSERT INTO ageui_user_roles(cluster_id,username,role,granted_by) VALUES ($1,'bob','administrator','test')`)
+				a.permissions = &permissionCache{store: s}
+				must(a.permissions.refresh(ctx))
+			}
+			must(s.initNotifications(ctx))
+			for _, owner := range []string{"alice", "bob"} {
+				_, err := s.inboxPreferences(ctx, owner)
+				must(err)
+			}
+			for _, table := range []string{"inbox", "inbox_preferences", "notification_preferences", "notification_queue", "system_notices"} {
+				defer s.db.Exec("DELETE FROM ageui_"+table+" WHERE cluster_id=$1", s.cluster)
+			}
+			exec(`UPDATE ageui_inbox_preferences SET preferences='{"serviceData":false}' WHERE cluster_id=$1 AND owner='alice'`)
+			exec(`INSERT INTO ageui_notification_preferences VALUES ($1,'alice','alice@example.org','ldap','{"serviceData":true,"language":"ru"}',1)`)
+			now := time.Now()
+			x := systemSample{now: now, tlsExpiry: now.Add(time.Hour)}
+			x.snapshot.JobsStale = true
+			must(a.publishSystem(ctx, x, roles))
+			must(a.publishSystem(ctx, x, roles))
+			check := func(owner string, want int, category string) {
+				t.Helper()
+				ac, err := a.noticeAccess(ctx, owner, false)
+				must(err)
+				p, err := s.visibleInbox(ctx, owner, "", "", "", 0, false, ac)
+				must(err)
+				if p.Unread != want || len(p.Items) != want || want > 0 && p.Items[0].Category != category {
+					t.Fatal(owner, p)
+				}
+			}
+			if s.postgres {
+				check("alice", 1, "manager")
+				check("bob", 1, "manager")
+				exec("DELETE FROM ageui_user_roles WHERE cluster_id=$1")
+				check("bob", 0, "")
+				exec(`INSERT INTO ageui_role_permissions VALUES ($1,'operator','notifications.data',false)`)
+			} else {
+				check("alice", 1, "admin")
+				check("bob", 0, "")
+				a.roles.Store(nil)
+			}
+			var body string
+			must(s.db.QueryRow("SELECT body FROM ageui_notification_queue WHERE cluster_id=$1", s.cluster).Scan(&body))
+			if !strings.Contains(body, "Задачи") {
+				t.Fatal(body)
+			}
+			// A revoked grant must discard the queued message before SMTP, even
+			// when the API permission snapshot has not refreshed yet.
+			processed, err := a.deliverNotification(ctx, now)
+			must(err)
+			if !processed {
+				t.Fatal("expected queued service mail")
+			}
+			var count int
+			must(s.db.QueryRow("SELECT COUNT(*) FROM ageui_notification_queue WHERE cluster_id=$1", s.cluster).Scan(&count))
+			if count != 0 {
+				t.Fatal("stale service mail", count)
+			}
+		})
 	}
 }

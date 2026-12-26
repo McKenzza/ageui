@@ -390,11 +390,11 @@ The backend refreshes one shared `qstat -g c` snapshot per minute. Queue utiliza
 
 Set `AGEUI_ADMIN_USERS=ivanov,petrov` or `--admin-users=ivanov,petrov` on the backend to assign the AgeUI Administrator role independently. The default list is empty. The flag takes precedence, including `--admin-users=` to clear the list. Separate case-sensitive logins with commas. Surrounding whitespace is ignored. Use 1–255 ASCII letters, digits, underscores, hyphens or dots. The first character cannot be a hyphen or dot. Invalid lists prevent startup.
 
-Both LDAP and OIDC use the session login. Email is ignored. This setting works with any storage mode. In HA, configure the same list on all API instances and restart them after changes. Administrators see an additional “AgeUI · Administrator” badge and the Administration placeholder. Grid Engine roles appear separately. Managers and operators retain access to the placeholder. The AgeUI role does not change Grid Engine privileges, job visibility or access to system notifications.
+Both LDAP and OIDC use the session login. Email is ignored. This setting works with any storage mode. In HA, configure the same list on all API instances and restart them after changes. Administrators see an additional “AgeUI · Administrator” badge and the Administration placeholder. Grid Engine roles appear separately. Managers and operators retain access to the placeholder. By default, the AgeUI role does not change Grid Engine privileges, job visibility or access to system notifications.
 
 Each API instance reads the Grid Engine lists using `qconf -sm` and `qconf -so` at startup and every five minutes. Session usernames are matched exactly, including case. Manager takes precedence over operator. Accounts absent from both lists display User. Failed checks retry after one minute. Unconfirmed roles display Role unknown. Reload the page to fetch the latest profile.
 
-Explicit Grid Engine role membership controls access to infrastructure notifications. Root privileges on administration hosts are excluded. Job control permissions remain unchanged.
+By default, explicit Grid Engine role membership controls access to infrastructure notifications. Root privileges on administration hosts are excluded. Job control permissions remain unchanged.
 
 ### AgeUI role assignments in PostgreSQL
 
@@ -446,8 +446,9 @@ The built-in matrix above applies by default. On startup the backend creates `ag
 | Manage own links and resolve a shared token | `jobs.share.own`, `jobs.share.resolve` |
 | History, reports and server-side search | `history.read.own`, `history.read.all`, `reports.read.own`, `search.read` |
 | Resources, events, metrics and notification center | `nodes.read`, `queues.read`, `events.read`, `metrics.read`, `notifications.own` |
+| Service notifications | `notifications.data`, `notifications.infrastructure`, `notifications.certificates` |
 
-Permissions apply to the corresponding API operations. Built-in rules control profile access, personal sessions, the administration placeholder and system notification categories. The table cannot enable reserved actions. Cluster lists require `AGEUI_JOBS_VISIBILITY=all` and both read permissions for that list. Server-side search also requires `history.read.own`.
+Permissions apply to the corresponding API operations. Built-in rules control profile access, personal sessions and the administration placeholder. The table cannot enable reserved actions. Cluster lists require `AGEUI_JOBS_VISIBILITY=all` and both read permissions for that list. Server-side search also requires `history.read.own`.
 
 The UI filters navigation, startup choices, overview blocks, search results and job actions using the effective permissions. Active jobs and history have separate scopes. Listing another user's jobs does not grant access to their details or actions. If the saved page is unavailable, AgeUI opens the first available view. When the application detects changes to data access or actions, it reloads the page in the same session to clear cached data. Unsaved edits can be lost. Without active job access, the visible page checks the profile every minute. Restricting one route does not redact fields returned by other permitted routes.
 
@@ -627,7 +628,7 @@ AgeUI matches the cluster, owner, job ID and submission time. Each selected chan
 
 ### System notifications
 
-The inbox requires SQLite or PostgreSQL. Loading the profile registers a recipient. System notifications reach registered operators and managers in the app, even when offline. These notices do not trigger email.
+The inbox requires SQLite or PostgreSQL. Loading the profile registers a recipient. The table shows default grants. Eligible users receive notices in the inbox by default, including while offline. In profile settings they can disable individual categories or opt into email separately when SMTP and a verified address are available. Disabling a channel affects future deliveries. Revoking a grant also hides existing items and excludes them from counts and read receipts.
 
 | Filter | Recipients | Events |
 |---|---|---|
@@ -637,7 +638,16 @@ The inbox requires SQLite or PostgreSQL. Loading the profile registers a recipie
 
 The backend checks every 15 seconds. A failed poll or two missed refresh intervals (60 seconds for jobs, 120 for nodes and queues) mark a snapshot stale. Repeated checks of the same failure generate no duplicates. Recovery appears separately with the outage interval. Routine archive updates do not trigger import completion notices.
 
-In HA the leader distributes notifications. For every read, unread count or read receipt the API uses the latest role on that replica. System notifications are hidden when the role is unknown. When recipient lists are unavailable, the latest transition for each affected source is retained until the lists refresh. Upgrade all API replicas in HA.
+In HA the leader queues deliveries. The backend checks the category and `notifications.own` for each recipient and checks again before SMTP delivery. When Grid Engine lists are unavailable, the latest transition for each source remains pending. Startup upgrades the PostgreSQL permission constraint in place. Upgrade all API instances before inserting new keys. Remove these keys before rolling back to an older version. To grant all three categories to AgeUI administrators and restrict operators to cluster data, replace the example cluster ID and run the following SQL.
+
+```sql
+INSERT INTO ageui_role_permissions (cluster_id, role, permission, allowed) VALUES
+  ('production-ge', 'administrator', 'notifications.data', true),
+  ('production-ge', 'administrator', 'notifications.infrastructure', true),
+  ('production-ge', 'administrator', 'notifications.certificates', true),
+  ('production-ge', 'operator', 'notifications.infrastructure', false)
+ON CONFLICT (cluster_id, role, permission) DO UPDATE SET allowed = excluded.allowed;
+```
 
 During an inbox database outage the process remembers the start time in memory. The notice appears when connectivity returns if that state survives. Use Prometheus for independent monitoring. SMTP certificate expiry requires a successful TLS connection. Monitor frontend and external proxy certificates separately.
 

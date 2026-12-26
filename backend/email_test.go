@@ -52,7 +52,7 @@ func TestEmailConfig(t *testing.T) {
 }
 
 func TestSMTP(t *testing.T) {
-	for _, mode := range []string{"tls", "starttls", "none", "downgrade", "untrusted", "notification", "watch", "probe"} {
+	for _, mode := range []string{"tls", "starttls", "none", "downgrade", "untrusted", "notification", "watch", "service", "probe"} {
 		t.Run(mode, func(t *testing.T) {
 			ln, err := net.Listen("tcp", "127.0.0.1:0")
 			if errors.Is(err, os.ErrPermission) {
@@ -66,7 +66,7 @@ func TestSMTP(t *testing.T) {
 			cert := srv.TLS.Certificates[0]
 			srv.Close()
 			cfg := emailConfig{enabled: true, source: "auto", security: mode, host: "127.0.0.1", port: ln.Addr().(*net.TCPAddr).Port, from: "ageui@example.org", timeout: 4 * time.Second}
-			queued := mode == "notification" || mode == "watch"
+			queued := mode == "notification" || mode == "watch" || mode == "service"
 			if mode == "probe" || queued || mode == "downgrade" || mode == "untrusted" {
 				cfg.security = "starttls"
 			}
@@ -160,6 +160,9 @@ func TestSMTP(t *testing.T) {
 				if err != nil || !strings.Contains(string(body), "To: alice@example.org\n") || !strings.Contains(string(body), "multipart/alternative") || !strings.Contains(string(body), "text/html") {
 					t.Error("message", err)
 				}
+				if mode == "service" && !strings.Contains(string(body), "AgeUI HTTPS: Warning") {
+					t.Error("wrong service content")
+				}
 				if mode == "watch" && !strings.Contains(string(body), "Job #7: completed successfully") {
 					t.Error("wrong watch content")
 				}
@@ -192,7 +195,20 @@ func TestSMTP(t *testing.T) {
 				}
 				a.shares = s
 				a.jobs = &jobCache{updatedAt: time.Now()}
-				if mode == "watch" {
+				if mode == "service" {
+					roles := &gridRoles{managers: map[string]bool{"alice": true}, operators: map[string]bool{}}
+					a.roles.Store(roles)
+					if _, err := s.inboxPreferences(t.Context(), "alice"); err != nil {
+						t.Fatal(err)
+					}
+					if _, err := s.db.Exec(`INSERT INTO ageui_notification_preferences VALUES ('test','alice','alice@example.org','ldap','{"serviceCertificates":true}',1)`); err != nil {
+						t.Fatal(err)
+					}
+					now := time.Now()
+					if err := a.publishSystem(t.Context(), systemSample{now: now, tlsExpiry: now.Add(time.Hour)}, roles); err != nil {
+						t.Fatal(err)
+					}
+				} else if mode == "watch" {
 					a.accountingFile = t.TempDir() + "/accounting"
 					if err = s.saveJobWatch(t.Context(), jobShareKey{"alice", 7, 100}, watchChannels{Email: true}, "alice@example.org", "en", 0); err != nil {
 						t.Fatal(err)

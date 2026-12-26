@@ -27,9 +27,9 @@ func TestBuiltinPermissions(t *testing.T) {
 		extra []permission
 	}{
 		{"", nil}, {"user", nil}, {"admin", []permission{adminOpen}},
-		{"operator", []permission{adminOpen, notificationsSystem}},
-		{"manager", []permission{adminOpen, notificationsSystem, notificationsCertificates}},
-		{"both", []permission{adminOpen, notificationsSystem, notificationsCertificates}},
+		{"operator", []permission{adminOpen, notificationsSystem, notificationsData, notificationsInfrastructure}},
+		{"manager", []permission{adminOpen, notificationsSystem, notificationsData, notificationsInfrastructure, notificationsCertificates}},
+		{"both", []permission{adminOpen, notificationsSystem, notificationsData, notificationsInfrastructure, notificationsCertificates}},
 	} {
 		for _, all := range []bool{false, true} {
 			a.allowClusterJobs = all
@@ -124,5 +124,29 @@ func TestProfilePermissionsRevision(t *testing.T) {
 	delete(a.adminUsers, "alice")
 	if read().PermissionsRevision == next.PermissionsRevision {
 		t.Fatal("role revocation missed")
+	}
+}
+
+func TestPermissionServiceCategories(t *testing.T) {
+	a := application{permissions: &permissionCache{}}
+	a.roles.Store(&gridRoles{managers: map[string]bool{}, operators: map[string]bool{"alice": true}})
+	rules := permissionMatrix{notificationsInfrastructure: {deny: operatorMask}, notificationsCertificates: {allow: operatorMask}}
+	a.permissions.current.Store(&permissionSnapshot{checked: time.Now(), rules: rules})
+	summary, err := a.permissionSummary(t.Context(), "alice")
+	if err != nil || !summary.Permissions[notificationsData] || summary.Permissions[notificationsInfrastructure] || summary.Permissions[notificationsSystem] || !summary.Permissions[notificationsCertificates] {
+		t.Fatal(summary, err)
+	}
+	rules[notificationsOwn] = permissionRule{deny: userMask}
+	for _, p := range servicePermissions {
+		if ok, err := a.permitted(t.Context(), "alice", p); ok || err != nil {
+			t.Fatal(p, ok, err)
+		}
+	}
+	// A user cannot subscribe to a restricted category through a direct POST.
+	user := application{}
+	yes := true
+	w := httptest.NewRecorder()
+	if user.allowServicePreferences(w, httptest.NewRequest("POST", "/api/profile", nil), "bob", servicePreferences{Certificates: &yes}) || w.Code != 403 {
+		t.Fatal(w.Code)
 	}
 }

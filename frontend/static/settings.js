@@ -1,4 +1,4 @@
-import { can, refreshPermissions } from "./permissions.js";
+import { can, refreshPermissions, serviceCategories } from "./permissions.js";
 import { prepareSessions, clearSessions } from "./active-sessions.js";
 import { prepareLayout, setupLayout, tabKey } from "./profile-layout.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
@@ -461,6 +461,11 @@ function setupDeliveryChannels() {
     ["favoriteQueueState", "notifyState"], ["favoriteQueueSlots", "notifySlots"],
     ["favoriteQueueMembers", "notifyMembers"],
   ];
+  const services = serviceCategories.filter(([, , , permission]) => can(permission));
+  if (profile.permissions?.["notifications.data"] !== undefined && services.length) {
+    events.push([null, "permission.notifications.system"]);
+    for (const [, name, label] of services) events.push([name, label]);
+  }
   const notices = new Map();
   const controls = [];
   let group = "";
@@ -540,7 +545,7 @@ function setupDeliveryChannels() {
     const available = !!profile[key] && (key !== "notifications" || !!profile.email?.address);
     for (const { toggle, minutes, initial } of controls.filter(c => c.key === key)) {
       const value = profile[key]?.[toggle.name];
-      toggle.checked = Boolean(value);
+      toggle.checked = value == null ? key === "inboxNotifications" && services.some(([, name]) => name === toggle.name) : Boolean(value);
       toggle.disabled = !available;
       if (minutes) {
         minutes.disabled = !available || !toggle.checked;

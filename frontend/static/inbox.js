@@ -1,4 +1,4 @@
-import { allowed } from "./permissions.js";
+import { allowed, serviceCategories, serviceAllowed } from "./permissions.js";
 import { eventTypes } from "./event-types.js";
 import { eventIndicator } from "./events.js";
 import { shortNode } from "./host-name.js";
@@ -29,11 +29,9 @@ function element(tag, text, className) {
 }
 
 const categories = { jobs: "jobsTab", node: "nodesTab", queue: "queuesTab", sessions: "activeSessions" };
-if (["operator", "manager"].includes(profile?.role)) {
-  categories.data = "inboxData";
-  categories.admin = "inboxAdmin";
+for (const [category, , label, permission] of serviceCategories) {
+  if (serviceAllowed(permission)) categories[category] = label;
 }
-if (profile?.role === "manager") categories.manager = "inboxCertificates";
 
 for (const [name, title, choices] of [
   ["state", "status", { unread: "inboxUnread", read: "inboxRead" }],

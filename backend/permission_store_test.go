@@ -170,3 +170,38 @@ func TestPermissionCachePostgres(t *testing.T) {
 		t.Fatal("failed refresh must invalidate grants")
 	}
 }
+
+func TestPermissionCategoryUpgrade(t *testing.T) {
+	dsn := os.Getenv("AGEUI_TEST_HA_DSN")
+	if dsn == "" {
+		t.Skip("requires disposable PostgreSQL")
+	}
+	ctx := t.Context()
+	s, err := openJobShares(metricsConfig{driver: "postgres", postgresDSN: dsn, clusterID: "upgrade"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.db.Close()
+	// Shadow the real table for this connection only.
+	s.db.SetMaxOpenConns(1)
+	for _, q := range []string{
+		`CREATE TEMP TABLE ageui_role_permissions(cluster_id TEXT,role TEXT,permission TEXT CHECK(permission IN ('jobs.read.own')),allowed BOOLEAN)`,
+		`INSERT INTO ageui_role_permissions VALUES ('upgrade','user','jobs.read.own',false)`,
+	} {
+		if _, err := s.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		if err := s.initAppRoles(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.db.Exec(`INSERT INTO ageui_role_permissions VALUES ('upgrade','administrator','notifications.infrastructure',true)`); err != nil {
+		t.Fatal(err)
+	}
+	rules, err := s.readPermissions(ctx)
+	if err != nil || rules[jobsReadOwn].deny != userMask || rules[notificationsInfrastructure].allow != administratorMask {
+		t.Fatal(rules, err)
+	}
+}

@@ -78,6 +78,8 @@ export default {
   "permission.profile.own": "Gestionar mi perfil",
   "permission.sessions.own": "Gestionar mis sesiones",
   "permission.notifications.own": "Abrir centro de notificaciones",
+  "permission.notifications.data": "Datos del clúster",
+  "permission.notifications.infrastructure": "Infraestructura",
   "permission.notifications.system": "Notificaciones del sistema",
   "permission.notifications.certificates": "Avisos de certificados",
   "permission.admin.open": "Abrir Administración",

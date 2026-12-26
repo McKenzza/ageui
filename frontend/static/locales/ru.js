@@ -78,6 +78,8 @@ export default {
   "permission.profile.own": "Настройка своего профиля",
   "permission.sessions.own": "Управление своими сессиями",
   "permission.notifications.own": "Доступ к центру уведомлений",
+  "permission.notifications.data": "Данные кластера",
+  "permission.notifications.infrastructure": "Инфраструктура",
   "permission.notifications.system": "Системные уведомления",
   "permission.notifications.certificates": "Уведомления о сертификатах",
   "permission.admin.open": "Доступ к разделу «Администрирование»",

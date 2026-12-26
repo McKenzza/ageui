@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log/slog"
 	"sync/atomic"
@@ -9,22 +10,25 @@ import (
 )
 
 // Sparse overrides apply to existing API operations only. Profile/session
-// recovery, system recipients, the admin placeholder and future operations
+// recovery, the admin placeholder and future operations
 // keep their built-in policy. Keep the SQL constraint and catalog in sync.
+const permissionCheck = `CHECK (permission IN (
+        'jobs.read.own','jobs.read.all','jobs.manage.own','jobs.share.own','jobs.share.resolve',
+        'jobs.watch.own','history.read.own','history.read.all','reports.read.own',
+        'nodes.read','queues.read','events.read','metrics.read','search.read','notifications.own',
+        'notifications.data','notifications.infrastructure','notifications.certificates'
+ ))`
+
 const permissionSchema = `CREATE TABLE IF NOT EXISTS ageui_role_permissions (
 	cluster_id TEXT NOT NULL,
 	role TEXT NOT NULL CHECK (role IN ('user','operator','manager','administrator')),
-	permission TEXT NOT NULL CHECK (permission IN (
-		'jobs.read.own','jobs.read.all','jobs.manage.own','jobs.share.own','jobs.share.resolve',
-		'jobs.watch.own','history.read.own','history.read.all','reports.read.own',
-		'nodes.read','queues.read','events.read','metrics.read','search.read','notifications.own'
-	)),
+	permission TEXT NOT NULL CONSTRAINT ageui_permission_categories ` + permissionCheck + `,
 	allowed BOOLEAN NOT NULL,
 	PRIMARY KEY (cluster_id, role, permission)
 )`
 
 func configurable(p permission) bool {
-	return builtinPermissions[p] == userMask && p != profileOwn && p != sessionsOwn
+	return p == notificationsData || p == notificationsInfrastructure || p == notificationsCertificates || builtinPermissions[p] == userMask && p != profileOwn && p != sessionsOwn
 }
 
 type permissionRule struct {
@@ -33,12 +37,18 @@ type permissionRule struct {
 
 type permissionMatrix map[permission]permissionRule
 
-// Read all overrides in one statement (at most 60 rows per cluster).
+// Read all overrides in one statement (at most 72 rows per cluster).
 // An empty result means that the last override has been removed.
 func (s *jobShareStore) readPermissions(parent context.Context) (permissionMatrix, error) {
 	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
 	defer cancel()
-	rows, err := s.db.QueryContext(ctx, `SELECT role,permission,allowed
+	return s.permissionRules(ctx, s.db)
+}
+
+func (s *jobShareStore) permissionRules(ctx context.Context, db interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}) (permissionMatrix, error) {
+	rows, err := db.QueryContext(ctx, `SELECT role,permission,allowed
 		FROM ageui_role_permissions WHERE cluster_id=$1`, s.cluster)
 	if err != nil {
 		return nil, err

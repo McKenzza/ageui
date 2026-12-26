@@ -14,36 +14,38 @@ import (
 type permission string
 
 const (
-	jobsReadOwn               permission = "jobs.read.own"
-	jobsReadAll               permission = "jobs.read.all"
-	jobsManageOwn             permission = "jobs.manage.own"
-	jobsManageAll             permission = "jobs.manage.all"
-	jobsShareOwn              permission = "jobs.share.own"
-	jobsResolveShare          permission = "jobs.share.resolve"
-	jobsWatchOwn              permission = "jobs.watch.own"
-	historyReadOwn            permission = "history.read.own"
-	historyReadAll            permission = "history.read.all"
-	reportsReadOwn            permission = "reports.read.own"
-	reportsReadAll            permission = "reports.read.all"
-	nodesRead                 permission = "nodes.read"
-	nodesManage               permission = "nodes.manage"
-	queuesRead                permission = "queues.read"
-	queuesManage              permission = "queues.manage"
-	queuesConfigure           permission = "queues.configure"
-	eventsRead                permission = "events.read"
-	metricsRead               permission = "metrics.read"
-	searchRead                permission = "search.read"
-	profileOwn                permission = "profile.own"
-	sessionsOwn               permission = "sessions.own"
-	notificationsOwn          permission = "notifications.own"
-	notificationsSystem       permission = "notifications.system"
-	notificationsCertificates permission = "notifications.certificates"
-	adminOpen                 permission = "admin.open"
-	adminSystemRead           permission = "admin.system.read"
-	adminUsersManage          permission = "admin.users.manage"
-	adminRolesManage          permission = "admin.roles.manage"
-	adminSessionsManage       permission = "admin.sessions.manage"
-	adminAuditRead            permission = "admin.audit.read"
+	jobsReadOwn                 permission = "jobs.read.own"
+	jobsReadAll                 permission = "jobs.read.all"
+	jobsManageOwn               permission = "jobs.manage.own"
+	jobsManageAll               permission = "jobs.manage.all"
+	jobsShareOwn                permission = "jobs.share.own"
+	jobsResolveShare            permission = "jobs.share.resolve"
+	jobsWatchOwn                permission = "jobs.watch.own"
+	historyReadOwn              permission = "history.read.own"
+	historyReadAll              permission = "history.read.all"
+	reportsReadOwn              permission = "reports.read.own"
+	reportsReadAll              permission = "reports.read.all"
+	nodesRead                   permission = "nodes.read"
+	nodesManage                 permission = "nodes.manage"
+	queuesRead                  permission = "queues.read"
+	queuesManage                permission = "queues.manage"
+	queuesConfigure             permission = "queues.configure"
+	eventsRead                  permission = "events.read"
+	metricsRead                 permission = "metrics.read"
+	searchRead                  permission = "search.read"
+	profileOwn                  permission = "profile.own"
+	sessionsOwn                 permission = "sessions.own"
+	notificationsOwn            permission = "notifications.own"
+	notificationsData           permission = "notifications.data"
+	notificationsInfrastructure permission = "notifications.infrastructure"
+	notificationsSystem         permission = "notifications.system"
+	notificationsCertificates   permission = "notifications.certificates"
+	adminOpen                   permission = "admin.open"
+	adminSystemRead             permission = "admin.system.read"
+	adminUsersManage            permission = "admin.users.manage"
+	adminRolesManage            permission = "admin.roles.manage"
+	adminSessionsManage         permission = "admin.sessions.manage"
+	adminAuditRead              permission = "admin.audit.read"
 )
 
 type roleMask uint8
@@ -58,36 +60,38 @@ const (
 // All signed-in users inherit userMask. Zero reserves a permission without
 // granting it to anyone until the corresponding operation is implemented.
 var builtinPermissions = map[permission]roleMask{
-	jobsReadOwn:               userMask,
-	jobsReadAll:               userMask,
-	jobsManageOwn:             userMask,
-	jobsManageAll:             0,
-	jobsShareOwn:              userMask,
-	jobsResolveShare:          userMask,
-	jobsWatchOwn:              userMask,
-	historyReadOwn:            userMask,
-	historyReadAll:            userMask,
-	reportsReadOwn:            userMask,
-	reportsReadAll:            0,
-	nodesRead:                 userMask,
-	nodesManage:               0,
-	queuesRead:                userMask,
-	queuesManage:              0,
-	queuesConfigure:           0,
-	eventsRead:                userMask,
-	metricsRead:               userMask,
-	searchRead:                userMask,
-	profileOwn:                userMask,
-	sessionsOwn:               userMask,
-	notificationsOwn:          userMask,
-	notificationsSystem:       operatorMask | managerMask,
-	notificationsCertificates: managerMask,
-	adminOpen:                 operatorMask | managerMask | administratorMask,
-	adminSystemRead:           0,
-	adminUsersManage:          0,
-	adminRolesManage:          0,
-	adminSessionsManage:       0,
-	adminAuditRead:            0,
+	jobsReadOwn:                 userMask,
+	jobsReadAll:                 userMask,
+	jobsManageOwn:               userMask,
+	jobsManageAll:               0,
+	jobsShareOwn:                userMask,
+	jobsResolveShare:            userMask,
+	jobsWatchOwn:                userMask,
+	historyReadOwn:              userMask,
+	historyReadAll:              userMask,
+	reportsReadOwn:              userMask,
+	reportsReadAll:              0,
+	nodesRead:                   userMask,
+	nodesManage:                 0,
+	queuesRead:                  userMask,
+	queuesManage:                0,
+	queuesConfigure:             0,
+	eventsRead:                  userMask,
+	metricsRead:                 userMask,
+	searchRead:                  userMask,
+	profileOwn:                  userMask,
+	sessionsOwn:                 userMask,
+	notificationsOwn:            userMask,
+	notificationsData:           operatorMask | managerMask,
+	notificationsInfrastructure: operatorMask | managerMask,
+	notificationsSystem:         operatorMask | managerMask,
+	notificationsCertificates:   managerMask,
+	adminOpen:                   operatorMask | managerMask | administratorMask,
+	adminSystemRead:             0,
+	adminUsersManage:            0,
+	adminRolesManage:            0,
+	adminSessionsManage:         0,
+	adminAuditRead:              0,
 }
 
 type access struct {
@@ -122,6 +126,13 @@ func (a *application) gridAccess(owner, role string) access {
 
 func (ac access) can(p permission) bool {
 	switch p {
+	case notificationsSystem:
+		// Legacy clients associate this grant with both categories.
+		return ac.can(notificationsData) && ac.can(notificationsInfrastructure)
+	case notificationsData, notificationsInfrastructure, notificationsCertificates:
+		if ac.gridUnknown || !ac.can(notificationsOwn) {
+			return false
+		}
 	case jobsReadAll:
 		if !ac.clusterLists || !ac.can(jobsReadOwn) {
 			return false
@@ -161,7 +172,7 @@ func (a *application) checkPermission(ctx context.Context, owner string, p permi
 	if ac.roles == 0 || builtinPermissions[p] == 0 {
 		return false, nil
 	}
-	if a.permissions != nil && configurable(p) {
+	if a.permissions != nil && (configurable(p) || p == notificationsSystem) {
 		var err error
 		if fresh {
 			ac.rules, err = a.permissions.store.readPermissions(ctx)

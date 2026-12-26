@@ -78,6 +78,8 @@ export default {
   "permission.profile.own": "अपनी प्रोफ़ाइल प्रबंधित करें",
   "permission.sessions.own": "अपने सत्र प्रबंधित करें",
   "permission.notifications.own": "सूचना केंद्र खोलें",
+  "permission.notifications.data": "क्लस्टर डेटा",
+  "permission.notifications.infrastructure": "अवसंरचना",
   "permission.notifications.system": "सिस्टम सूचनाएँ",
   "permission.notifications.certificates": "प्रमाणपत्र सूचनाएँ",
   "permission.admin.open": "प्रशासन खोलें",

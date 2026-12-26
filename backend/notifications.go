@@ -14,7 +14,32 @@ const notificationSchema = `CREATE TABLE IF NOT EXISTS ageui_notification_prefer
  cluster_id TEXT NOT NULL, owner TEXT NOT NULL, address TEXT NOT NULL, source TEXT NOT NULL,
  preferences TEXT NOT NULL, updated BIGINT NOT NULL, PRIMARY KEY(cluster_id,owner))`
 
+type servicePreferences struct {
+	Data           *bool `json:"serviceData,omitempty"`
+	Infrastructure *bool `json:"serviceInfrastructure,omitempty"`
+	Certificates   *bool `json:"serviceCertificates,omitempty"`
+}
+
+func (n servicePreferences) subscribed(p permission, inbox bool) bool {
+	var value *bool
+	switch p {
+	case notificationsData:
+		value = n.Data
+	case notificationsInfrastructure:
+		value = n.Infrastructure
+	case notificationsCertificates:
+		value = n.Certificates
+	default:
+		return false
+	}
+	if value == nil {
+		return inbox
+	}
+	return *value
+}
+
 type jobNotifications struct {
+	servicePreferences
 	favoriteNotifications
 	Held        bool   `json:"held"`
 	Suspended   bool   `json:"suspended"`
@@ -82,8 +107,21 @@ func (a *application) saveNotifications(w http.ResponseWriter, r *http.Request, 
 		writeError(w, 400, "invalid_profile", "Некорректные настройки уведомлений.")
 		return
 	}
+	if !a.allowServicePreferences(w, r, owner, n.servicePreferences) {
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
+	// Email is opt-in. Avoid keeping an address solely for disabled flags.
+	if n.Data != nil && !*n.Data {
+		n.Data = nil
+	}
+	if n.Infrastructure != nil && !*n.Infrastructure {
+		n.Infrastructure = nil
+	}
+	if n.Certificates != nil && !*n.Certificates {
+		n.Certificates = nil
+	}
 	s := a.shares
 	var err error
 	if *n == (jobNotifications{Language: n.Language}) {
@@ -156,4 +194,24 @@ func (a *application) notifyJobAction(parent context.Context, owner string, item
 	if err = a.shares.enqueue(ctx, subs, mail, "", nil, time.Now(), a.origin); err != nil {
 		a.emailDBError("notification_enqueue_failed")
 	}
+}
+
+func (n *servicePreferences) restrict(grants map[permission]bool) {
+	if !grants[notificationsData] {
+		n.Data = nil
+	}
+	if !grants[notificationsInfrastructure] {
+		n.Infrastructure = nil
+	}
+	if !grants[notificationsCertificates] {
+		n.Certificates = nil
+	}
+}
+
+func (a *application) allowServicePreferences(w http.ResponseWriter, r *http.Request, owner string, n servicePreferences) bool {
+	if n == (servicePreferences{}) {
+		return true
+	}
+	ac, err := a.noticeAccess(r.Context(), owner, true)
+	return permissionResult(w, (n.Data == nil || ac.can(notificationsData)) && (n.Infrastructure == nil || ac.can(notificationsInfrastructure)) && (n.Certificates == nil || ac.can(notificationsCertificates)), err)
 }

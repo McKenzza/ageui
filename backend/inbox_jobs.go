@@ -51,6 +51,9 @@ func (a *application) saveInboxPreferences(w http.ResponseWriter, r *http.Reques
 		writeError(w, 400, "invalid_profile", "Некорректные настройки уведомлений.")
 		return
 	}
+	if !a.allowServicePreferences(w, r, owner, n.servicePreferences) {
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
 	err := s.ensureInbox(ctx)

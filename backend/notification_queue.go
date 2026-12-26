@@ -74,6 +74,9 @@ func (sub subscription) fingerprint() string {
 	if sub.favoriteNotifications != (favoriteNotifications{}) {
 		value += fmt.Sprintf(":favorites:%v", sub.favoriteNotifications)
 	}
+	if sub.servicePreferences != (servicePreferences{}) {
+		value += fmt.Sprintf(":service:%t:%t:%t", sub.subscribed(notificationsData, false), sub.subscribed(notificationsInfrastructure, false), sub.subscribed(notificationsCertificates, false))
+	}
 	if sub.Language != "" {
 		value += ":" + sub.Language
 	}
@@ -337,6 +340,18 @@ func (a *application) deliverNotification(ctx context.Context, now time.Time) (b
 	sub, err := s.deliverySubscription(ctx, d)
 	if err != nil {
 		return false, err
+	}
+	if ticket, service := strings.CutPrefix(d.fingerprint, "service:"); service {
+		category, hash, ok := strings.Cut(ticket, ":")
+		p := servicePermissions[category]
+		ac, err := a.noticeAccess(ctx, d.owner, true)
+		if err != nil {
+			return false, err
+		}
+		if !ok || !ac.can(p) || !sub.subscribed(p, false) || hash != sub.fingerprint() {
+			return true, s.finishDelivery(ctx, d, time.Time{})
+		}
+		sub.watchTicket = d.fingerprint
 	}
 	var metrics *emailMetrics
 	if a.monitor != nil {

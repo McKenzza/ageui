@@ -44,6 +44,19 @@ func (s *jobShareStore) initAppRoles(parent context.Context) error {
 			return fmt.Errorf("initialize AgeUI roles: %w", err)
 		}
 	}
+	// Upgrade the original inline CHECK once under the startup advisory lock.
+	var legacy bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_constraint
+ WHERE conrelid='ageui_role_permissions'::regclass AND conname='ageui_role_permissions_permission_check')`).Scan(&legacy); err != nil {
+		return err
+	}
+	if legacy {
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE ageui_role_permissions
+ DROP CONSTRAINT ageui_role_permissions_permission_check,
+ ADD CONSTRAINT ageui_permission_categories `+permissionCheck); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 

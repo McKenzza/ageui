@@ -155,6 +155,7 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
 		if n, err := a.shares.inboxPreferences(ctx, owner); err == nil {
+			n.restrict(summary.Permissions)
 			profile.InboxNotifications = &n
 		}
 	}
@@ -173,6 +174,7 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 			defer cancel()
 			if subs, err := a.shares.subscriptions(ctx, owner); err == nil {
 				n := subs[owner].jobNotifications
+				n.restrict(summary.Permissions)
 				profile.Notifications = &n
 			}
 		}
