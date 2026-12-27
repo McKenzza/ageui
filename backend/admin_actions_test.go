@@ -101,8 +101,8 @@ cat "$FIXTURE/hosts"
 		r.AddCookie(&http.Cookie{Name: cookieName, Value: token})
 		w := httptest.NewRecorder()
 		a.ServeHTTP(w, r)
-		var res struct{ AdminQueueActions bool }
-		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &res) != nil || res.AdminQueueActions != want {
+		var res struct{ AdminQueueActions, AdminQueueClear bool }
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &res) != nil || res.AdminQueueActions != want || res.AdminQueueClear != want {
 			t.Fatalf("profile status %d, queue access %v, want %v", w.Code, res.AdminQueueActions, want)
 		}
 	}
@@ -196,6 +196,8 @@ echo "$1 $2" >> "$FIXTURE/calls"
 			}
 			return body + "&confirmation=" + url.QueryEscape(res.Confirmation)
 		}
+		const clearErrors = "action=clear-queue-errors&node=n1.example.org&queue=batch.q"
+		check(clearErrors, 403)
 		check(enable, 403)
 		a.admin.queueChanges = true
 		queueAccess("first", true)
@@ -257,6 +259,8 @@ echo "$1 $2" >> "$FIXTURE/calls"
 		confirm(strings.Replace(ticket, "repair", "other", 1), 409)
 		confirm(check(start+"&reason=repair", 200), 204)
 		check(enable, 409)
+		write("hosts", strings.Replace(report, ">d<", ">dE<", 1))
+		check(clearErrors, 409)
 		check(suspend, 409)
 		check(resume, 409)
 		check(start+"&reason=repair", 409)
@@ -364,7 +368,40 @@ cat "$FIXTURE/jobs"
 		if err := store.db.QueryRow("SELECT count(*) FROM ageui_audit WHERE action IN ('suspend-queues.confirm','resume-queues.confirm') AND result='success' AND prior='batch.q'").Scan(&count); err != nil || count != 2 {
 			t.Fatal(count, err)
 		}
-
+		t.Run("clear queue errors", func(t *testing.T) {
+			check(clearErrors, 409)
+			check(clearErrors+"&queue=batch.q", 400)
+			check(clearErrors+"&queue=*", 400)
+			failed := strings.Replace(report, ">d<", ">dsE<", 1)
+			write("hosts", strings.Replace(failed, "</host>", extra+"</host>", 1))
+			post(adminPreviewPath, "admin", localOrigin, clearErrors, 403)
+			check(clearErrors+"&queue=long.q", 409)
+			ticket := check(clearErrors, 200)
+			write("hosts", report)
+			confirm(ticket, 409)
+			write("hosts", failed)
+			confirm(ticket, 409)
+			ticket = check(clearErrors, 200)
+			write("operators", "bob")
+			confirm(ticket, 403)
+			write("operators", "alice")
+			both := strings.Replace(failed, "</host>", strings.Replace(extra, "></queuevalue></queue>", ">E</queuevalue></queue>", 1)+"</host>", 1)
+			write("hosts", both)
+			ticket = check(clearErrors+"&queue=long.q", 200)
+			confirm(ticket, 204)
+			confirm(ticket, 409)
+			updated, err := os.ReadFile(filepath.Join(dir, "calls"))
+			if err != nil || string(updated) != string(calls)+"-cq batch.q@n1.example.org,long.q@n1.example.org\n" {
+				t.Fatal(string(updated), err)
+			}
+			if err := store.db.QueryRow("SELECT count(*) FROM ageui_audit WHERE action='clear-queue-errors.confirm' AND result='success' AND prior='batch.q, long.q'").Scan(&count); err != nil || count != 1 {
+				t.Fatal(count, err)
+			}
+			write("fail", "1")
+			ticket = check(clearErrors, 200)
+			confirm(ticket, 502)
+			confirm(ticket, 409)
+		})
 	})
 
 	ticket := preview()

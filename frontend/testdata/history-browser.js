@@ -127,6 +127,9 @@ window.fetch = async (input, options) => {
         progress:{checked:Date.now()/1000, jobs:2, slots:3, disabled:true}} : null);
     case "/api/admin/actions/preview": {
       const action = options.body.get("action");
+      if (action === "clear-queue-errors" && options.body.getAll("queue").join() === "failed.q")
+        return Response.json({action, node:"n1.example.org", confirmation:"clear-test",
+          targets:[{name:"failed.q@n1.example.org",used_slots:0,total_slots:16,state:"dsE"}]});
       if (["suspend-queues", "resume-queues"].includes(action)) {
         const name = options.body.get("queue") + "@n1.example.org";
         return Response.json({action, node:"n1.example.org", confirmation:"execution-test",
@@ -146,6 +149,8 @@ window.fetch = async (input, options) => {
       return Response.json({ node: "n1.example.org", confirmation: "example", targets: [{name:"compute.q@n1.example.org", used_slots:3, total_slots:16, state:"d"}] });
     }
     case "/api/admin/actions/confirm":
+      if (options.body.get("confirmation") === "clear-test" && options.body.get("action") === "clear-queue-errors" &&
+          options.body.getAll("queue").join() === "failed.q") return new Response(null, {status:204});
       if (options.body.get("confirmation") === "execution-test") return new Response(null, {status:204});
       if (options.body.get("confirmation") === "cancel-test") {
         drainActive = false;
@@ -160,7 +165,7 @@ window.fetch = async (input, options) => {
       if (options.body.get("confirmation") !== "example") return new Response(null, {status:400});
       return new Response(null, {status: ++adminAttempts === 1 ? 409 : 204});
     case "/api/profile":
-      if (adminCheck || auditTest) return Response.json({user:"alice", role:"operator", adminActions:true, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, permissions: {
+      if (adminCheck || auditTest) return Response.json({user:"alice", role:"operator", adminActions:true, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueClear:adminCheck, permissions: {
         "nodes.manage":adminCheck,
         "admin.open":true, "admin.system.read":auditTest, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
@@ -401,7 +406,7 @@ window.fetch = async (input, options) => {
       if (searchParams.get("name") === "node2.example.org") return Response.json({ cpu: "SCTTCTT", in_use: "SCTTCTT" });
       return Response.json({ code: "node_topology_unavailable" }, { status: 404 });
     case "/api/nodes/status":
-      if (adminCheck) return Response.json({nodes:[{name:"n1.example.org",queues:[{name:"compute.q",state:"d"},{name:"batch.q",state:""},{name:"manual.q",state:"ds"},{name:"auto.q",state:"S"}]}]});
+      if (adminCheck) return Response.json({nodes:[{name:"n1.example.org",queues:[{name:"compute.q",state:"d"},{name:"batch.q",state:""},{name:"manual.q",state:"ds"},{name:"auto.q",state:"S"},{name:"failed.q",state:"dsE"}]}]});
       if (location.search.endsWith("grouping")) {
         const node = (name, architecture, version, queues) => ({
           name, architecture, cpu_percent: 60, memory_used: "2G", memory_total: "4G",
@@ -892,6 +897,17 @@ window.addEventListener("load", async () => {
         submit.click();
         await waitFor(() => status.dataset.i18n === "adminSubmitted", "execution confirmation");
       }
+      assert(!action.querySelector('[value="clear-queue-errors"]').disabled, "clear errors unavailable");
+      action.value = "clear-queue-errors";
+      action.dispatchEvent(new Event("change"));
+      assert(submit.disabled && form.querySelector('input[value="batch.q"]').disabled, "healthy queue selectable");
+      form.querySelector('input[value="failed.q"]').click();
+      submit.click();
+      await waitFor(() => submit.dataset.i18n === "adminClearErrors", "clear errors preview");
+      assert(status.dataset.i18n === "adminClearErrorsHint" && form.querySelector("li").textContent.includes("dsE"), "missing E warning");
+      assert(form.scrollWidth <= form.clientWidth + 1, "clear errors preview overflow");
+      submit.click();
+      await waitFor(() => status.dataset.i18n === "adminSubmitted", "clear errors confirmation");
       await waitFor(() => !action.querySelector('[value="drain"]').disabled, "drain available");
       action.value = "drain";
       action.dispatchEvent(new Event("change"));
@@ -905,6 +921,7 @@ window.addEventListener("load", async () => {
       await waitFor(() => get("#drain-status").textContent.includes("repair"), "drain progress");
       assert(!action.querySelector('[value="cancel-drain"]').disabled && form.scrollWidth <= form.clientWidth + 1, "drain layout");
       assert(action.querySelector('[value="resume-queues"]').disabled, "resume during drain");
+      assert(action.querySelector('[value="clear-queue-errors"]').disabled, "clear errors during drain");
       action.value = "cancel-drain";
       action.dispatchEvent(new Event("change"));
       submit.click();

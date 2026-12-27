@@ -264,6 +264,8 @@ func (p *adminPlan) showImpact(tasks []queueTask, owner string, ac access) {
 
 func queueActionAllowed(action, state string) bool {
 	switch action {
+	case "clear-queue-errors":
+		return strings.Contains(state, "E")
 	case "suspend-queues":
 		return !strings.ContainsAny(state, "sSCA")
 	case "resume-queues":
@@ -322,7 +324,7 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	ticket := form.Get("confirmation")
 	action := form.Get("action")
 	execution := action == "suspend-queues" || action == "resume-queues"
-	queueAction := execution || action == "enable-queues" || action == "disable-queues"
+	queueAction := execution || action == "clear-queue-errors" || action == "enable-queues" || action == "disable-queues"
 	drainAction := action == "drain" || action == "cancel-drain"
 	change := queueAction || drainAction
 	fields := 2
@@ -519,6 +521,8 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 func (g *gridEngine) changeNodeQueues(parent context.Context, plan adminPlan) error {
 	var flag string
 	switch plan.Action {
+	case "clear-queue-errors":
+		flag = "-cq"
 	case "suspend-queues":
 		flag = "-sq"
 	case "resume-queues":

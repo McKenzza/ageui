@@ -19,6 +19,7 @@ const actions = { hold: "jobHold", resume: "jobResume", cancel: "jobCancel", job
   "disable-queues.preview": "adminDisablePreview", "disable-queues.confirm": "adminDisable",
   "suspend-queues.preview": "adminSuspendPreview", "suspend-queues.confirm": "adminSuspend",
   "resume-queues.preview": "adminResumePreview", "resume-queues.confirm": "adminResume",
+  "clear-queue-errors.preview": "adminClearErrorsPreview", "clear-queue-errors.confirm": "adminClearErrors",
   "enable-queues.preview": "adminEnablePreview", "enable-queues.confirm": "adminEnable",
   "check-node.preview": "auditPreview", "check-node.confirm": "auditConfirm" };
 const results = { success: "auditSuccess", denied: "auditDenied", failed: "auditFailure" };
@@ -61,7 +62,7 @@ function render() {
     cell(summary, e.object);
     cell(summary, t(results[e.result])).className = "audit-" + e.result;
     const dl = document.createElement("dl");
-    const queueAction = e.action.includes("-queues.") || e.action.includes("drain.");
+    const queueAction = e.action.startsWith("clear-queue-errors.") || e.action.includes("-queues.") || e.action.includes("drain.");
     for (const [label, value] of [["IP", e.ip], [t("auditMethod"), e.method?.toUpperCase()],
       [t("auditRole"), t("profileRole_" + e.role)], [t(e.action.includes("drain.") && e.result === "success" ? "drainReason" : "auditReason"), e.reason],
       [t(queueAction ? "queuesTab" : "auditPrevious"), queueAction ? e.before : state(e.before)],

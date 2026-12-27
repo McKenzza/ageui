@@ -21,6 +21,7 @@ const drainLabels = new Map([["drain", "drainStart"], ["cancel-drain", "drainCan
 const executionHints = new Map([["suspend-queues", "adminSuspendHint"], ["resume-queues", "adminResumeHint"]]);
 
 function actionHint() {
+  if (operation.value === "clear-queue-errors") return "adminClearErrorsHint";
   if (drainLabels.has(operation.value)) return "drainHint";
   return executionHints.get(operation.value) || (choices.hidden ? "adminCheckHint" : "adminChoose");
 }
@@ -43,6 +44,9 @@ function drainOptions(active) {
   for (const option of operation.options) {
     if (drainLabels.has(option.value)) {
       option.hidden = option.disabled = active == null || active !== (option.value === "cancel-drain");
+    } else if (option.value === "clear-queue-errors") {
+      option.hidden = !profile?.adminQueueClear;
+      option.disabled = option.hidden || !!active;
     } else if (executionHints.has(option.value)) {
       option.hidden = !profile?.adminQueueExecution;
       option.disabled = option.hidden || !!active;
@@ -96,6 +100,15 @@ function updateSubmit() {
   submit.disabled = !node.value || (operation.value === "drain" && !reason.value.trim()) || (!choices.hidden && (!count || count > 64));
 }
 
+function selectableQueue(state) {
+  if (state == null) return false;
+  if (operation.value === "clear-queue-errors") return state.includes("E");
+  if (executionHints.has(operation.value)) {
+    return !/[SCA]/.test(state) && state.includes("s") === (operation.value === "resume-queues");
+  }
+  return state.includes("d") === (operation.value === "enable-queues");
+}
+
 function queues() {
   reason.parentElement.hidden = reason.disabled = operation.value !== "drain";
   choices.hidden = operation.value === "check-node" || drainLabels.has(operation.value);
@@ -106,9 +119,7 @@ function queues() {
       const input = document.createElement("input");
       input.type = "checkbox";
       input.value = queue.name;
-      input.disabled = queue.state == null || (executionHints.has(operation.value)
-        ? /[SCA]/.test(queue.state) || queue.state.includes("s") !== (operation.value === "resume-queues")
-        : queue.state.includes("d") !== (operation.value === "enable-queues"));
+      input.disabled = !selectableQueue(queue.state);
       label.append(input, queue.name + (queue.state ? " · " + queue.state : ""));
       options.append(label);
     }
@@ -246,7 +257,8 @@ form.onsubmit = async event => {
       submit.dataset.i18n = change ? operation.selectedOptions[0].dataset.i18n : "adminConfirm";
       submit.textContent = t(submit.dataset.i18n);
       submit.disabled = cancel.hidden = false;
-      message(executionHints.get(action) || (drainLabel && !plan.targets.length ? "drainNoChanges" : change ? "adminChangeTargets" : "adminCheckTargets"));
+      if (executionHints.has(action) || action === "clear-queue-errors") message(actionHint());
+      else message(drainLabel && !plan.targets.length ? "drainNoChanges" : change ? "adminChangeTargets" : "adminCheckTargets");
       timer = setTimeout(() => {
         reset();
         message("adminChanged");
