@@ -349,6 +349,10 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	node := form.Get("node")
 	ticket := form.Get("confirmation")
 	action := form.Get("action")
+	if action == "hold-job" || action == "release-job" {
+		a.serveAdminJob(w, r, owner, token)
+		return
+	}
 	execution := action == "suspend-queues" || action == "resume-queues"
 	resize := action == "set-queue-slots"
 	queueAction := resize || execution || action == "clear-queue-errors" || action == "enable-queues" || action == "disable-queues"

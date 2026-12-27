@@ -413,13 +413,15 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		jobs, stale, updatedAt, activeCount := a.jobs.list(owner, all)
+		manageAll := false
 		// Best effort only: a slow profile lookup must not fail the job list.
 		probe, cancel := context.WithTimeout(r.Context(), 250*time.Millisecond)
 		if summary, err := a.permissionSummary(probe, owner); err == nil {
+			manageAll = summary.Permissions[jobsManageAll]
 			w.Header().Set("X-AgeUI-Permissions-Revision", summary.PermissionsRevision)
 		}
 		cancel()
+		jobs, stale, updatedAt, activeCount := a.jobs.list(owner, all, manageAll)
 		w.Header().Set("X-AgeUI-Username", url.PathEscape(owner))
 		w.Header().Set("X-AgeUI-Build", buildID)
 		w.Header().Set("X-AgeUI-Cluster", url.PathEscape(a.clusterID))
@@ -617,6 +619,9 @@ func main() {
 	ctx := context.Background()
 	startupCtx, cancel := context.WithTimeout(ctx, gridEngineTimeout)
 	engine, err := newGridEngine(startupCtx, cfg.sgeRoot, cfg.sgeCell, cfg.api.gridMax)
+	if err == nil {
+		engine.operatorHolds = cfg.adminJobActions
+	}
 	var initialJobs map[string][]job
 	if err == nil && !cfg.haEnabled {
 		initialJobs, err = engine.jobs(startupCtx)

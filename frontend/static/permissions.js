@@ -2,11 +2,11 @@ import { t } from "./i18n.js";
 import { profile } from "./time-zone.js";
 
 const groups = [
-  ["jobsTab", ["jobs.read.own", "jobs.read.all", "jobs.manage.own", "jobs.share.own", "jobs.share.resolve", "jobs.watch.own"]],
+  ["jobsTab", ["jobs.read.own", "jobs.read.all", "jobs.manage.own", "jobs.manage.all", "jobs.share.own", "jobs.share.resolve", "jobs.watch.own"]],
   ["permissionHistory", ["history.read.own", "history.read.all", "reports.read.own", "search.read"]],
   ["permissionCluster", ["nodes.read", "nodes.manage", "queues.read", "queues.manage", "queues.configure", "events.read", "metrics.read"]],
   ["permissionAccount", ["profile.own", "sessions.own", "notifications.own", "notifications.data", "notifications.infrastructure", "notifications.system", "notifications.certificates", "admin.open", "admin.audit.read", "admin.system.read"]],
-  ["permissionPlanned", ["jobs.manage.all", "reports.read.all",
+  ["permissionPlanned", [ "reports.read.all",
     "admin.users.manage", "admin.roles.manage", "admin.sessions.manage"]],
 ];
 const known = new Set(groups.flatMap(([, keys]) => keys));

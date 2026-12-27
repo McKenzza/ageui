@@ -1,7 +1,10 @@
 import { t } from "./i18n.js";
+import { can } from "./permissions.js";
 import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 
 const controls = {
+  "hold-job": ["jobOperatorHold", "icon-pause"],
+  "release-job": ["jobOperatorRelease", "icon-play"],
   hold: ["jobHold", "icon-pause"],
   resume: ["jobResume", "icon-play"],
   cancel: ["jobCancel", "icon-stop-circle"],
@@ -96,19 +99,135 @@ export function createJobActions(refresh) {
   });
   document.addEventListener("languagechange", showFeedback);
 
-  return job => {
+  const operator = document.querySelector("#job-operator-confirmation");
+  const apply = operator.querySelector('[type="submit"]');
+  const dismiss = operator.querySelector('[type="button"]');
+  const message = operator.querySelector('[role="status"]');
+  let preview, timer;
+  function showMessage(key) {
+    message.dataset.i18n = key;
+    message.textContent = t(key);
+  }
+  function clearPreview() {
+    clearTimeout(timer);
+    preview?.controller.abort();
+    preview = undefined;
+    apply.disabled = true;
+  }
+  dismiss.onclick = () => operator.close();
+  operator.onclose = clearPreview;
+  operator.oncancel = event => { if (dismiss.disabled) event.preventDefault(); };
+  document.addEventListener("permissionschange", () => {
+    if (!can("jobs.manage.all") && !dismiss.disabled) operator.close();
+  });
+
+  async function operatorRequest(job, action, confirming = false) {
+    if (!can("jobs.manage.all")) return;
+    if (!confirming) {
+      clearPreview();
+      preview = { job, action, controller: new AbortController() };
+      for (const el of [operator.querySelector("h2"), apply]) {
+        el.dataset.i18n = controls[action][0];
+        el.textContent = t(el.dataset.i18n);
+      }
+      operator.querySelector(".job-operator-target").textContent = "#" + job.id + " · " + job.owner + " · " + job.name;
+      operator.showModal();
+    }
+    const current = preview;
+    clearTimeout(timer);
+    apply.disabled = true;
+    dismiss.disabled = confirming;
+    showMessage("catalogLoading");
+    const body = new URLSearchParams({action, id:job.id, owner:job.owner, name:job.name, submission_time:job.submission_time});
+    if (confirming) body.set("confirmation", current.ticket);
+    try {
+      const signal = AbortSignal.any([current.controller.signal, AbortSignal.timeout(23000)]);
+      const response = await fetch("/api/admin/actions/" + (confirming ? "confirm" : "preview"), {method:"POST", body, signal});
+      if (preview !== current || !operator.open) return;
+      if (response.status === 401) return location.replace("/login");
+      if (!response.ok) {
+        showMessage(response.status === 403 ? "accessDenied" : response.status === 409 ? "jobOperatorRetry" :
+          confirming ? "adminUncertain" : "jobActionFailed");
+        if (response.status === 409) await refresh();
+        return;
+      }
+      if (confirming) {
+        if (response.status !== 204) throw new Error();
+        operator.close();
+        feedback = {key:"jobActionAccepted", id:job.id};
+        showFeedback();
+        await refresh();
+        return;
+      }
+      const plan = await response.json();
+      if (preview !== current || !operator.open) return;
+      if (!plan.confirmation || plan.action !== action || plan.id !== job.id || plan.name !== job.name ||
+          plan.submission_time !== job.submission_time || plan.owner !== job.owner || plan.status !== job.status) throw new Error();
+      current.ticket = plan.confirmation;
+      delete message.dataset.i18n;
+      message.textContent = "";
+      apply.disabled = false;
+      timer = setTimeout(() => { apply.disabled = true; showMessage("adminChanged"); }, 60000);
+    } catch {
+      if (preview === current) showMessage(confirming ? "adminUncertain" : "jobActionFailed");
+    } finally {
+      if (preview === current || !operator.open) dismiss.disabled = false;
+    }
+  }
+
+  operator.querySelector("form").onsubmit = event => {
+    event.preventDefault();
+    if (operator.open && !apply.disabled && preview?.ticket) void operatorRequest(preview.job, preview.action, true);
+  };
+
+  function closeMenu() {
+    rows.querySelector(".job-actions-menu:popover-open")?.hidePopover();
+  }
+  window.addEventListener("resize", closeMenu);
+  document.addEventListener("scroll", closeMenu, true);
+
+  return (job, own) => {
+    if (job.deleting) return "";
+    const actions = [];
+    if (own) {
+      if (["pending", "held"].includes(job.status) && typeof job.user_hold === "boolean") {
+        actions.push(job.user_hold ? "resume" : "hold");
+      }
+      actions.push("cancel");
+    } else {
+      if (!job.submission_time || !job.name || job.tasks || !job.owner ||
+          !(job.status === "pending" || (job.status === "held" && typeof job.operator_hold === "boolean"))) return "";
+      actions.push(job.operator_hold ? "release-job" : "hold-job");
+    }
     const group = document.createElement("div");
     group.className = "job-actions";
-    if (job.deleting) return group;
-    const actions = ["cancel"];
-    if (["pending", "held"].includes(job.status) && typeof job.user_hold === "boolean") {
-      actions.unshift(job.user_hold ? "resume" : "hold");
-    }
+    const trigger = document.createElement("button");
+    trigger.className = "icon-button job-actions-trigger";
+    trigger.type = "button";
+    trigger.textContent = "⋮";
+    trigger.dataset.jobId = job.id;
+    trigger.disabled = pending.has(job.id);
+    trigger.setAttribute("aria-label", t("jobActions") + " · #" + job.id);
+    attachTooltip(trigger, { label:t("jobActions") });
+    const menu = document.createElement("div");
+    menu.popover = "auto";
+    menu.className = "job-actions-menu";
+    trigger.popoverTargetElement = menu;
+    group.append(trigger, menu);
+    trigger.onclick = event => event.stopPropagation();
+    menu.ontoggle = () => {
+      if (!menu.matches(":popover-open")) return;
+      dismissTooltipWithin(rows);
+      const rect = trigger.getBoundingClientRect();
+      menu.style.left = Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, rect.right - menu.offsetWidth)) + "px";
+      menu.style.top = Math.max(8, rect.bottom + menu.offsetHeight + 8 < innerHeight ? rect.bottom + 4 : rect.top - menu.offsetHeight - 4) + "px";
+      menu.firstElementChild.focus({preventScroll:true});
+    };
     for (const action of actions) {
       const [label, iconClass] = controls[action];
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "icon-button job-action-button";
+      button.className = "job-action-button";
       button.dataset.jobId = job.id;
       button.dataset.action = action;
       button.disabled = pending.has(job.id);
@@ -116,10 +235,15 @@ export function createJobActions(refresh) {
       const icon = document.createElement("span");
       icon.classList.add("semantic-icon", iconClass);
       icon.setAttribute("aria-hidden", "true");
-      button.append(icon);
-      attachTooltip(button, { label: t(label) });
+      button.append(icon, t(label));
       button.addEventListener("click", event => {
         event.stopPropagation();
+        menu.hidePopover();
+        trigger.focus({preventScroll:true});
+        if (!own) {
+          void operatorRequest(job, action);
+          return;
+        }
         if (action !== "cancel") {
           void run(job, action);
           return;
@@ -130,7 +254,7 @@ export function createJobActions(refresh) {
         dismissTooltipWithin(rows);
         dialog.showModal();
       });
-      group.append(button);
+      menu.append(button);
     }
     return group;
   };

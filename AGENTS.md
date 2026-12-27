@@ -8,7 +8,7 @@ Use the [code map](docs/development/code-map.md) to locate a feature. Read only 
 
 - `backend/` contains the Go API, Grid Engine integration, authorization, history, and background workers. `frontend/main.go` serves embedded assets and proxies API requests. Shared packages live in `internal/`.
 - `frontend/static/` contains HTML, CSS, and JavaScript modules. Rebuild and restart the Go frontend to serve updated embedded assets. Use local fixtures for UI checks.
-- Place all administrative actions on the Administration page. Other views may link to that page with the relevant resource selected.
+- Place infrastructure actions on the Administration page. Other views may link there with the resource selected. Keep job actions in the Jobs table under Actions and priority editing in the job card.
 - `tests/` contains integration scenarios. `monitoring/` contains monitoring rules and dashboards. Check the `Makefile` for build options and the minimum Go version.
 - Compare plans with `TODO.md` and the implementation. When updating the roadmap, move completed items to the completed section.
 

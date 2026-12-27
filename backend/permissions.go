@@ -63,7 +63,7 @@ var builtinPermissions = map[permission]roleMask{
 	jobsReadOwn:                 userMask,
 	jobsReadAll:                 userMask,
 	jobsManageOwn:               userMask,
-	jobsManageAll:               0,
+	jobsManageAll:               operatorMask | managerMask,
 	jobsShareOwn:                userMask,
 	jobsResolveShare:            userMask,
 	jobsWatchOwn:                userMask,
@@ -97,6 +97,7 @@ var builtinPermissions = map[permission]roleMask{
 type access struct {
 	roles        roleMask
 	clusterLists bool
+	jobChanges   bool
 	gridUnknown  bool
 	rules        permissionMatrix
 }
@@ -121,7 +122,7 @@ func (a *application) gridAccess(owner, role string) access {
 	if owner == "" {
 		return access{}
 	}
-	return access{roles: userMask | gridMask(role), clusterLists: a.allowClusterJobs, gridUnknown: role == "unknown"}
+	return access{roles: userMask | gridMask(role), clusterLists: a.allowClusterJobs, jobChanges: a.admin != nil && a.admin.engine != nil && a.admin.engine.operatorHolds, gridUnknown: role == "unknown"}
 }
 
 func (ac access) can(p permission) bool {
@@ -131,6 +132,10 @@ func (ac access) can(p permission) bool {
 		return ac.can(notificationsData) && ac.can(notificationsInfrastructure)
 	case notificationsData, notificationsInfrastructure, notificationsCertificates:
 		if ac.gridUnknown || !ac.can(notificationsOwn) {
+			return false
+		}
+	case jobsManageAll:
+		if !ac.jobChanges || !ac.can(jobsReadAll) || !ac.can(adminOpen) || !ac.can(nodesRead) || !ac.can(queuesRead) {
 			return false
 		}
 	case jobsReadAll:
@@ -172,7 +177,7 @@ func (a *application) checkPermission(ctx context.Context, owner string, p permi
 	if ac.roles == 0 || builtinPermissions[p] == 0 {
 		return false, nil
 	}
-	if a.permissions != nil && (configurable(p) || p == notificationsSystem) {
+	if a.permissions != nil && (configurable(p) || p == notificationsSystem || p == jobsManageAll) {
 		var err error
 		if fresh {
 			ac.rules, err = a.permissions.store.readPermissions(ctx)

@@ -79,6 +79,7 @@ func TestGridEngineActionsTargetOnlyOneJobID(t *testing.T) {
 	for _, tc := range []struct{ action, binary, args string }{
 		{"hold", "qhold", "-h\nu\n42\n"},
 		{"resume", "qrls", "-h\nu\n42\n"},
+		{"hold-job", "qhold", "-h\no\n42\n"}, {"release-job", "qrls", "-h\no\n42\n"},
 		{"cancel", "qdel", "42\n"},
 	} {
 		script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$AGEUI_TEST_ACTION_ARGS\"\n"
@@ -109,19 +110,24 @@ if test "$#" = 3; then
   printf '%s\n' '<job_list state="running"><JB_job_number>3</JB_job_number><JB_owner>alice</JB_owner><state>hr</state></job_list>'
   printf '%s\n' '<job_list state="pending"><JB_job_number>4</JB_job_number><JB_owner>alice</JB_owner><state>qw</state></job_list>'
 else
-  test "$4" = -s && test "$5" = hu || exit 1
+  test "$4" = -s || exit 1
+  case "$5" in
+    hu) ;;
+    ho) echo '<job_list state="pending"><JB_job_number>2</JB_job_number><JB_owner>alice</JB_owner><state>hqw</state></job_list>';;
+    *) exit 1;;
+  esac
 fi
 printf '%s\n' '</job_info></job_info>'
 `
 	if err := os.WriteFile(qstat, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	engine := gridEngine{qstat: qstat}
+	engine := gridEngine{qstat: qstat, operatorHolds: true}
 	jobs, err := engine.jobsFor(context.Background(), "alice")
 	got := jobs["alice"]
 	if err != nil || len(got) != 4 ||
 		got[0].Status != "held" || !got[0].OnHold || got[0].UserHold == nil || !*got[0].UserHold ||
-		got[1].Status != "held" || !got[1].OnHold || got[1].UserHold == nil || *got[1].UserHold ||
+		got[1].OperatorHold == nil || !*got[1].OperatorHold || got[1].Status != "held" || !got[1].OnHold || got[1].UserHold == nil || *got[1].UserHold ||
 		got[2].Status != "running" || !got[2].OnHold ||
 		got[3].Status != "pending" || got[3].OnHold {
 		t.Fatalf("could not distinguish user and other holds: %+v (%v)", got, err)

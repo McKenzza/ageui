@@ -1490,6 +1490,18 @@
     <button id="manage-node" class="settings-action" type="button" data-i18n="adminManage" hidden>Manage queues</button>
     <div class="job-details-content" id="node-details-content"></div>
   </dialog>
+  <dialog id="job-operator-confirmation" class="confirmation" aria-labelledby="job-operator-heading">
+    <form>
+      <h2 id="job-operator-heading"></h2>
+      <p class="job-operator-target"></p>
+      <p data-i18n="jobOperatorHint">Other holds will remain in effect.</p>
+      <p role="status"></p>
+      <div class="confirmation-actions">
+        <button class="settings-action" type="button" data-i18n="close" autofocus>Close</button>
+        <button class="settings-action" type="submit" disabled></button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="job-cancel-confirmation" class="confirmation" aria-labelledby="job-cancel-heading" aria-describedby="job-cancel-description">
     <form method="dialog">
       <h2 id="job-cancel-heading" data-i18n="jobCancel">Cancel job</h2>

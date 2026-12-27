@@ -11,10 +11,11 @@ import (
 )
 
 type gridEngine struct {
-	monitor  *backendMetrics
-	commands chan struct{}
-	qstat    string
-	env      []string
+	operatorHolds bool
+	monitor       *backendMetrics
+	commands      chan struct{}
+	qstat         string
+	env           []string
 }
 
 func newGridEngine(ctx context.Context, root, cell string, maxCommands int) (*gridEngine, error) {
@@ -102,7 +103,10 @@ func (g *gridEngine) jobsFor(ctx context.Context, user string) (map[string][]job
 	for _, list := range jobs {
 		for _, job := range list {
 			if job.Status == "held" {
-				g.markUserHolds(ctx, user, jobs)
+				g.markHolds(ctx, user, jobs, "hu")
+				if g.operatorHolds {
+					g.markHolds(ctx, user, jobs, "ho")
+				}
 				return jobs, nil
 			}
 		}
@@ -110,9 +114,9 @@ func (g *gridEngine) jobsFor(ctx context.Context, user string) (map[string][]job
 	return jobs, nil
 }
 
-func (g *gridEngine) markUserHolds(ctx context.Context, user string, jobs map[string][]job) {
-	// A plain qstat state only indicates that some kind of hold is present.
-	held, err := g.queryJobs(ctx, user, "-s", "hu")
+// A plain qstat state only indicates that some kind of hold is present.
+func (g *gridEngine) markHolds(ctx context.Context, user string, jobs map[string][]job, filter string) {
+	held, err := g.queryJobs(ctx, user, "-s", filter)
 	if err != nil {
 		return
 	}
@@ -123,8 +127,12 @@ func (g *gridEngine) markUserHolds(ctx context.Context, user string, jobs map[st
 		}
 		for i := range list {
 			if list[i].waiting() {
-				_, userHold := byID[list[i].ID]
-				list[i].UserHold = &userHold
+				_, held := byID[list[i].ID]
+				if filter == "ho" {
+					list[i].OperatorHold = &held
+				} else {
+					list[i].UserHold = &held
+				}
 			}
 		}
 	}

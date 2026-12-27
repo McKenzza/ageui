@@ -47,6 +47,7 @@ type backendConfig struct {
 	adminUsers                      map[string]bool
 	auditDays                       int
 	adminActions, adminQueueActions bool
+	adminJobActions                 bool
 	jobsVisibility                  string
 	email                           emailConfig
 	oidc                            oidcConfig
@@ -90,6 +91,7 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	cfg.auditDays = 90
 	resolveAudit := registerLimits(flags, positiveOption{"audit-days", "AGEUI_AUDIT_DAYS", "Days to keep audit entries", &cfg.auditDays})
 	resolveRetention := cfg.retention.register(flags)
+	flags.BoolVar(&cfg.adminJobActions, "admin-job-actions", false, "Allow operator holds on other users’ jobs with --admin-actions and --jobs-visibility=all")
 	flags.BoolVar(&cfg.adminQueueActions, "admin-queue-actions", false, "Allow queue instance changes with --admin-actions")
 	flags.BoolVar(&cfg.adminActions, "admin-actions", false, "Enable administrative preflight checks (read-only)")
 	adminUsers := flags.String("admin-users", os.Getenv("AGEUI_ADMIN_USERS"), "Comma-separated AgeUI administrator logins (case-sensitive)")
@@ -155,6 +157,16 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 			return cfg, fmt.Errorf("AGEUI_ADMIN_QUEUE_ACTIONS must be a boolean")
 		}
 		cfg.adminQueueActions = enabled
+	}
+	if value := os.Getenv("AGEUI_ADMIN_JOB_ACTIONS"); !explicit["admin-job-actions"] && value != "" {
+		enabled, err := strconv.ParseBool(value)
+		if err != nil {
+			return cfg, fmt.Errorf("AGEUI_ADMIN_JOB_ACTIONS must be a boolean")
+		}
+		cfg.adminJobActions = enabled
+	}
+	if cfg.adminJobActions && (!cfg.adminActions || cfg.jobsVisibility != "all") {
+		return cfg, fmt.Errorf("--admin-job-actions requires --admin-actions and --jobs-visibility=all")
 	}
 	if cfg.adminQueueActions && !cfg.adminActions {
 		return cfg, fmt.Errorf("--admin-queue-actions requires --admin-actions")

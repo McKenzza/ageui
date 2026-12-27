@@ -19,6 +19,8 @@ let feedRequests = 0;
 let completeArchiveCount;
 const archiveFixture = new URLSearchParams(location.search).get("test") === "archive";
 const jobActionRequests = [];
+const operatorJobs = location.search.endsWith("operator-jobs");
+let operatorHeld = false;
 let firstJobHeld = false;
 let shareExpires = 0;
 let lastJobCancelled = false;
@@ -131,6 +133,7 @@ window.fetch = async (input, options) => {
         progress:{checked:Date.now()/1000, jobs:2, slots:3, disabled:true}} : null);
     case "/api/admin/actions/preview": {
       const action = options.body.get("action");
+      if (operatorJobs) return Response.json({...Object.fromEntries(options.body),id:91,status:operatorHeld ? "held" : "pending",confirmation:"job-ticket"});
       if (action === "configure-queue") {
         if (options.body.get("field") === "hostlist") {
           const add = options.body.get("value") === "add=@gpu";
@@ -194,6 +197,10 @@ window.fetch = async (input, options) => {
       return Response.json({ node: "n1.example.org", confirmation: "example", targets: [{name:"compute.q@n1.example.org", used_slots:3, total_slots:16, state:"d"}] });
     }
     case "/api/admin/actions/confirm":
+      if (operatorJobs && options.body.get("confirmation") === "job-ticket" && options.body.get("owner") === "bob") {
+        operatorHeld = options.body.get("action") === "hold-job";
+        return new Response(null,{status:204});
+      }
       if (options.body.get("action") === "configure-queue" && options.body.get("confirmation") === "edit-test" &&
           options.body.get("field") === "seq_no" && options.body.get("value") === "12" && options.body.get("revision") === "a".repeat(64)) {
         queueSequence = "12";
@@ -221,6 +228,7 @@ window.fetch = async (input, options) => {
       if (options.body.get("confirmation") !== "example") return new Response(null, {status:400});
       return new Response(null, {status: ++adminAttempts === 1 ? 409 : 204});
     case "/api/profile":
+      if (operatorJobs) return Response.json({user:"alice",role:"operator",allowClusterJobs:true,permissions:{"jobs.read.own":true,"jobs.read.all":true,"jobs.manage.all":true,"jobs.manage.own":true}});
       if (adminCheck || auditTest) return Response.json({user:"alice", role:adminCheck ? "manager" : "operator", adminActions:true, queueConfigEdit:adminCheck, queueConfig:adminCheck, queueState:adminCheck, adminBatch:adminCheck, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
         "nodes.manage":adminCheck, "queues.manage":adminCheck, "queues.configure":adminCheck,
         "admin.open":true, "admin.system.read":auditTest, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
@@ -382,6 +390,10 @@ window.fetch = async (input, options) => {
       return Response.json({ events: entries, next_cursor: "older" });
     case "/api/jobs":
     case "/api/jobs/refresh":
+      if (operatorJobs && searchParams.get("scope") === "all") {
+        const job = {id:91,owner:"bob",name:"operator test",status:operatorHeld ? "held" : "pending",submission_time:"2026-12-10T12:00:00",operator_hold:operatorHeld,slots:1};
+        return Response.json([job,{...job,id:92,tasks:"1-3"},{...job,id:93,status:"running"}],{headers:{"X-AgeUI-Username":"alice"}});
+      }
       if (searchParams.get("scope") === "all") {
         return Response.json([
           { id: 33, owner: "alice", name: "waiting job", status: "pending", submitted_at: Math.floor(Date.now()/1000) - 3600, slots: 4, user_hold: false },
@@ -1201,7 +1213,8 @@ window.addEventListener("load", async () => {
       await waitFor(() => permissionLoads >= 2 && !get("#permissions-list").hidden, "permissions missing");
       const panel = get("#permissions-panel");
       assert(!panel.hidden && panel.scrollWidth <= panel.clientWidth + 1, "permission panel overflow");
-      assert(panel.querySelectorAll("[data-permission]").length === 32 && panel.querySelectorAll(".icon-clock").length === 5 &&
+      assert(panel.querySelectorAll("[data-permission]").length === 32 && panel.querySelectorAll(".icon-clock").length === 4 &&
+        panel.querySelector('[data-permission="jobs.manage.all"] .icon-times-circle') &&
         panel.querySelector('[data-permission="queues.configure"] .icon-times-circle') &&
         panel.querySelector('[data-permission="queues.manage"] .icon-times-circle') &&
         panel.querySelector('[data-permission="admin.audit.read"] .icon-times-circle'),
@@ -1279,6 +1292,27 @@ window.addEventListener("load", async () => {
       form.querySelector('[type="button"]').click();
       await waitFor(() => form.hidden && bell.dataset.active === "false", "cancel");
       assert(!jobWatch.inbox && !jobWatch.email, "channels not cleared");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
+    if (operatorJobs) {
+      get('[data-job-scope="all"]').click();
+      for (const action of ["hold-job","release-job"]) {
+        await waitFor(() => get('#jobs [data-action="'+action+'"]'), "operator job action "+action);
+        assert(get("#jobs").querySelectorAll(".job-actions-trigger").length === 1 && !get('#jobs [data-action="cancel"]'), "foreign action scope");
+        const trigger = get("#jobs .job-actions-trigger");
+        trigger.click();
+        await waitFor(() => get(".job-actions-menu:popover-open"), "open job actions");
+        const button = get('#jobs [data-action="'+action+'"]');
+        assert(button.getBoundingClientRect().right <= innerWidth, "action clipped");
+        button.click();
+        const dialog = get("#job-operator-confirmation");
+        const apply = dialog.querySelector('[type="submit"]');
+        await waitFor(() => dialog.open && !apply.disabled, "preview for operator");
+        assert(dialog.textContent.includes("bob") && dialog.textContent.includes("91") && dialog.scrollWidth <= dialog.clientWidth + 1, "operator target");
+        apply.click();
+        await waitFor(() => !dialog.open && operatorHeld === (action === "hold-job"), "apply operator action");
+      }
       document.body.dataset.browserResult = "passed";
       return;
     }

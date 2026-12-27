@@ -13,7 +13,7 @@ func TestBuiltinPermissions(t *testing.T) {
 	base := []permission{jobsReadOwn, jobsManageOwn, jobsShareOwn, jobsResolveShare, jobsWatchOwn,
 		historyReadOwn, reportsReadOwn, nodesRead, queuesRead, eventsRead, metricsRead, searchRead,
 		profileOwn, sessionsOwn, notificationsOwn}
-	reserved := []permission{jobsManageAll, reportsReadAll,
+	reserved := []permission{reportsReadAll,
 		adminUsersManage, adminRolesManage, adminSessionsManage}
 	for _, p := range append(slices.Clone(base), reserved...) {
 		if _, ok := builtinPermissions[p]; !ok {

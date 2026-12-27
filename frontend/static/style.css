@@ -562,7 +562,11 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 #jobs-screen:has(.job-filter .queue-picker[open]) { overflow: visible; }
 .job-actions-column { inline-size: 7rem; text-align: end; }
 .job-actions { display: flex; justify-content: flex-end; gap: .35rem; }
-.job-action-button { background: var(--surface); color: var(--text); border-color: var(--field-border); }
+.job-actions-trigger { font-size: 1.4rem; line-height: 1; }
+.job-actions-menu { position: fixed; inset: auto; margin: 0; max-width: calc(100vw - 1rem); padding: .3rem; border: 1px solid var(--field-border); border-radius: .6rem; background: var(--surface); color: var(--text); box-shadow: 0 8px 24px #10204026; }
+.job-actions-menu:popover-open { display: grid; }
+.job-operator-target { overflow-wrap: anywhere; }
+.job-actions-menu .job-action-button { display: flex; align-items: center; gap: .6rem; padding: .6rem; inline-size: auto; block-size: auto; background: var(--surface); color: var(--text); border: 0; text-align: start; white-space: normal; }
 .job-action-button:hover { background: var(--selected); }
 .job-action-button:disabled { opacity: .45; cursor: default; }
 .job-action-button[data-action="cancel"] { color: var(--error-text); }

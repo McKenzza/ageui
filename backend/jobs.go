@@ -27,6 +27,7 @@ type job struct {
 	SubmittedAt    int64   `json:"submitted_at,omitempty"`
 	SubmissionTime string  `json:"submission_time,omitempty"`
 	OnHold         bool    `json:"on_hold,omitempty"`
+	OperatorHold   *bool   `json:"operator_hold,omitempty"`
 	UserHold       *bool   `json:"user_hold,omitempty"`
 	Deleting       bool    `json:"deleting,omitempty"`
 }
@@ -72,9 +73,19 @@ type clusterJob struct {
 
 // Refreshes replace the entire immutable snapshot. Copy only its reference
 // under the lock so formatting a large response does not delay a refresh.
-func (c *jobCache) list(owner string, all bool) (any, bool, time.Time, int) {
+func (c *jobCache) list(owner string, all, manageAll bool) (any, bool, time.Time, int) {
 	if !all {
-		return c.forOwner(owner)
+		rows, stale, at, count := c.forOwner(owner)
+		for _, row := range rows {
+			if row.OperatorHold != nil {
+				rows = slices.Clone(rows)
+				for i := range rows {
+					rows[i].OperatorHold = nil
+				}
+				break
+			}
+		}
+		return rows, stale, at, count
 	}
 	c.mu.RLock()
 	byOwner, stale, at, count := c.byOwner, c.stale, c.updatedAt, c.activeCount
@@ -89,6 +100,9 @@ func (c *jobCache) list(owner string, all bool) (any, bool, time.Time, int) {
 	result := make([]clusterJob, 0, size)
 	for _, user := range owners {
 		for _, row := range byOwner[user] {
+			if !manageAll || user == owner {
+				row.OperatorHold = nil
+			}
 			if user != owner {
 				row.UserHold = nil
 			}

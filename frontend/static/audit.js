@@ -16,6 +16,8 @@ const status = view.querySelector('[role="status"]');
 const list = view.querySelector("#audit-list");
 const [previous, next] = view.querySelectorAll(":scope > button");
 const actions = { hold: "jobHold", resume: "jobResume", cancel: "jobCancel", job: "auditJob",
+  "hold-job.preview": "jobOperatorHold", "hold-job.confirm": "jobOperatorHold",
+  "release-job.preview": "jobOperatorRelease", "release-job.confirm": "jobOperatorRelease",
   "drain.preview": "drainPreview", "drain.confirm": "drainStart",
   "cancel-drain.preview": "drainCancelPreview", "cancel-drain.confirm": "drainCancel",
   "disable-queues.preview": "adminDisablePreview", "disable-queues.confirm": "adminDisable",

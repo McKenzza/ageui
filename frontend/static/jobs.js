@@ -1,4 +1,4 @@
-import { allowed, checkPermissions, refreshPermissions } from "./permissions.js";
+import { can, allowed, checkPermissions, refreshPermissions } from "./permissions.js";
 import { loadJobWatch, resetJobWatch } from "./job-watch.js";
 import { jobSort, sortActiveJobs } from "./job-sort.js";
 import { watchAuthStatus } from "./auth-status.js";
@@ -350,7 +350,7 @@ function jobRow(job) {
   } else {
     jobCell(row, "historyRuntime", duration);
   }
-  jobCell(row, "jobActions", own && allowed("jobs.manage.own") ? jobActions(job) : "");
+  jobCell(row, "jobActions", (own ? allowed("jobs.manage.own") : can("jobs.manage.all")) ? jobActions(job, own) : "");
   return row;
 }
 

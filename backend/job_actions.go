@@ -48,6 +48,10 @@ func (g *gridEngine) changeJob(ctx context.Context, action string, id int) error
 	var name string
 	var args []string
 	switch action {
+	case "hold-job":
+		name, args = "qhold", []string{"-h", "o"}
+	case "release-job":
+		name, args = "qrls", []string{"-h", "o"}
 	case "hold":
 		name, args = "qhold", []string{"-h", "u"}
 	case "resume":
@@ -58,7 +62,7 @@ func (g *gridEngine) changeJob(ctx context.Context, action string, id int) error
 		return fmt.Errorf("invalid job action")
 	}
 	// A user selector can broaden a mutation to other jobs owned by that
-	// account. The caller has verified ownership and supplies one ID only.
+	// account. The caller has verified the target owner and supplies one ID only.
 	args = append(args, strconv.Itoa(id))
 	command := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), name), args...)
 	command.Env = g.env
@@ -102,31 +106,13 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 		writeError(w, http.StatusNotFound, "job_not_found", "Задача не найдена.")
 		return
 	}
-	if _, busy := a.jobActions.LoadOrStore(id, struct{}{}); busy {
-		writeError(w, http.StatusConflict, "job_action_conflict", "Другое действие над задачей ещё выполняется.")
-		return
-	}
-	defer a.jobActions.Delete(id)
 	ctx, cancel := context.WithTimeout(r.Context(), gridEngineTimeout)
 	defer cancel()
-	if a.ha != nil {
-		// The single bigint key space is separate from the two-key election locks.
-		tx, err := a.ha.actions.BeginTx(ctx, nil)
-		if err != nil {
-			haUnavailable(w)
-			return
-		}
-		defer tx.Rollback()
-		var acquired bool
-		if err := tx.QueryRowContext(ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended($1,$2))", a.ha.cluster, id).Scan(&acquired); err != nil {
-			haUnavailable(w)
-			return
-		}
-		if !acquired {
-			writeError(w, http.StatusConflict, "job_action_conflict", "Другое действие над задачей ещё выполняется.")
-			return
-		}
+	unlock := a.lockJobAction(ctx, w, id)
+	if unlock == nil {
+		return
 	}
+	defer unlock()
 	live, err := a.liveJobs(ctx, owner)
 	if err != nil {
 		logger.WarnContext(r.Context(), "grid_engine_job_action", "result", "lookup_failed", "timeout", ctx.Err() == context.DeadlineExceeded)
@@ -182,4 +168,38 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 	a.notifyJobAction(ctx, owner, notice, request.Name)
 	logger.InfoContext(r.Context(), "grid_engine_job_action", "result", "success")
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *application) lockJobAction(ctx context.Context, w http.ResponseWriter, id int) func() {
+	if _, busy := a.jobActions.LoadOrStore(id, struct{}{}); busy {
+		writeError(w, http.StatusConflict, "job_action_conflict", "Другое действие над задачей ещё выполняется.")
+		return nil
+	}
+	release := func() { a.jobActions.Delete(id) }
+
+	if a.ha != nil {
+		// The single bigint key space is separate from the two-key election locks.
+		tx, err := a.ha.actions.BeginTx(ctx, nil)
+		if err != nil {
+			release()
+			haUnavailable(w)
+			return nil
+		}
+
+		var acquired bool
+		if err := tx.QueryRowContext(ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended($1,$2))", a.ha.cluster, id).Scan(&acquired); err != nil {
+			tx.Rollback()
+			release()
+			haUnavailable(w)
+			return nil
+		}
+		if !acquired {
+			writeError(w, http.StatusConflict, "job_action_conflict", "Другое действие над задачей ещё выполняется.")
+			tx.Rollback()
+			release()
+			return nil
+		}
+		return func() { tx.Rollback(); release() }
+	}
+	return release
 }
