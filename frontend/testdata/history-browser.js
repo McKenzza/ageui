@@ -127,6 +127,9 @@ window.fetch = async (input, options) => {
         progress:{checked:Date.now()/1000, jobs:2, slots:3, disabled:true}} : null);
     case "/api/admin/actions/preview": {
       const action = options.body.get("action");
+      if (action === "set-queue-slots" && options.body.get("slots") === "8" && options.body.getAll("queue").join() === "batch.q")
+        return Response.json({action, slots:8, node:"n1.example.org", confirmation:"slots-test",
+          targets:[{name:"batch.q@n1.example.org",used_slots:3,reserved_slots:1,total_slots:16}]});
       if (action === "clear-queue-errors" && options.body.getAll("queue").join() === "failed.q")
         return Response.json({action, node:"n1.example.org", confirmation:"clear-test",
           targets:[{name:"failed.q@n1.example.org",used_slots:0,total_slots:16,state:"dsE"}]});
@@ -149,6 +152,8 @@ window.fetch = async (input, options) => {
       return Response.json({ node: "n1.example.org", confirmation: "example", targets: [{name:"compute.q@n1.example.org", used_slots:3, total_slots:16, state:"d"}] });
     }
     case "/api/admin/actions/confirm":
+      if (options.body.get("confirmation") === "slots-test" && options.body.get("action") === "set-queue-slots" &&
+          options.body.get("slots") === "8" && options.body.getAll("queue").join() === "batch.q") return new Response(null, {status:204});
       if (options.body.get("confirmation") === "clear-test" && options.body.get("action") === "clear-queue-errors" &&
           options.body.getAll("queue").join() === "failed.q") return new Response(null, {status:204});
       if (options.body.get("confirmation") === "execution-test") return new Response(null, {status:204});
@@ -165,7 +170,7 @@ window.fetch = async (input, options) => {
       if (options.body.get("confirmation") !== "example") return new Response(null, {status:400});
       return new Response(null, {status: ++adminAttempts === 1 ? 409 : 204});
     case "/api/profile":
-      if (adminCheck || auditTest) return Response.json({user:"alice", role:"operator", adminActions:true, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueClear:adminCheck, permissions: {
+      if (adminCheck || auditTest) return Response.json({user:"alice", role:"operator", adminActions:true, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
         "nodes.manage":adminCheck,
         "admin.open":true, "admin.system.read":auditTest, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
@@ -898,6 +903,18 @@ window.addEventListener("load", async () => {
         await waitFor(() => status.dataset.i18n === "adminSubmitted", "execution confirmation");
       }
       assert(!action.querySelector('[value="clear-queue-errors"]').disabled, "clear errors unavailable");
+      action.value = "set-queue-slots";
+      action.dispatchEvent(new Event("change"));
+      form.querySelector('input[value="batch.q"]').click();
+      assert(submit.disabled, "empty slots");
+      form.elements.slots.value = "8";
+      form.elements.slots.dispatchEvent(new Event("input"));
+      submit.click();
+      await waitFor(() => submit.dataset.i18n === "adminSetSlots", "slots preview");
+      assert(form.elements.slots.disabled && form.querySelector("li").textContent.includes("16 → 8 · 3 + 1"), "slot diff");
+      assert(form.scrollWidth <= form.clientWidth + 1, "slots overflow");
+      submit.click();
+      await waitFor(() => status.dataset.i18n === "adminSubmitted", "slots confirmation");
       action.value = "clear-queue-errors";
       action.dispatchEvent(new Event("change"));
       assert(submit.disabled && form.querySelector('input[value="batch.q"]').disabled, "healthy queue selectable");

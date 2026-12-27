@@ -189,6 +189,7 @@ type queueImpact struct {
 }
 
 type adminPlan struct {
+	Slots   int                    `json:"slots,omitempty"`
 	Impact  map[string]queueImpact `json:"impact,omitempty"`
 	Reason  string                 `json:"reason,omitempty"`
 	DrainID string                 `json:"drainId,omitempty"`
@@ -264,6 +265,8 @@ func (p *adminPlan) showImpact(tasks []queueTask, owner string, ac access) {
 
 func queueActionAllowed(action, state string) bool {
 	switch action {
+	case "set-queue-slots":
+		return true
 	case "clear-queue-errors":
 		return strings.Contains(state, "E")
 	case "suspend-queues":
@@ -324,7 +327,8 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	ticket := form.Get("confirmation")
 	action := form.Get("action")
 	execution := action == "suspend-queues" || action == "resume-queues"
-	queueAction := execution || action == "clear-queue-errors" || action == "enable-queues" || action == "disable-queues"
+	resize := action == "set-queue-slots"
+	queueAction := resize || execution || action == "clear-queue-errors" || action == "enable-queues" || action == "disable-queues"
 	drainAction := action == "drain" || action == "cancel-drain"
 	change := queueAction || drainAction
 	fields := 2
@@ -337,6 +341,17 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 		}
 	}
 	selected := form["queue"]
+	var slots int
+	if resize {
+		fields++
+		raw := form.Get("slots")
+		n, err := strconv.ParseUint(raw, 10, 16)
+		if len(selected) != 1 || len(form["slots"]) != 1 || err != nil || n == 0 || strconv.Itoa(int(n)) != raw {
+			invalid()
+			return
+		}
+		slots = int(n)
+	}
 	if queueAction {
 		fields++
 		if len(selected) == 0 || len(selected) > 64 {
@@ -399,7 +414,14 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 			return
 		}
 	}
-	if !a.authorizeAdmin(w, r, owner, token, change, nil) {
+	var ac access
+	authorize := func() bool {
+		if !a.authorizeAdmin(w, r, owner, token, change, &ac) {
+			return false
+		}
+		return !resize || permissionResult(w, ac.roles&managerMask != 0, nil)
+	}
+	if !authorize() {
 		return
 	}
 	plan, err := a.admin.engine.nodePlan(ctx, node)
@@ -459,6 +481,19 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 			}
 		}
 	}
+	if resize {
+		q := plan.Targets[0]
+		if q.Reserved == nil || slots == *q.Total || slots < *q.Used || slots-*q.Used < *q.Reserved {
+			conflict()
+			return
+		}
+		plan.Slots = slots
+		if aw, ok := w.(*auditWriter); ok {
+			aw.entry.Object = q.Name
+			aw.entry.Before = strconv.Itoa(*q.Total)
+			aw.entry.After = strconv.Itoa(slots)
+		}
+	}
 	var tasks []queueTask
 	if execution {
 		tasks, err = a.admin.engine.queueTasks(ctx, plan)
@@ -482,8 +517,7 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	}
 	// qhost can take several seconds. Check again before returning the
 	// preview or accepting confirmation.
-	var ac access
-	if !a.authorizeAdmin(w, r, owner, token, change, &ac) {
+	if !authorize() {
 		return
 	}
 	if confirm {
@@ -516,9 +550,19 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	}{plan, ticket, c.expires.Unix()})
 }
 
-// A single bounded qmod invocation avoids interleaving requests. A nonzero
+// A single bounded invocation avoids interleaving requests. A nonzero
 // exit may mean partial application, so never retry the command automatically.
 func (g *gridEngine) changeNodeQueues(parent context.Context, plan adminPlan) error {
+	ctx, cancel := context.WithTimeout(parent, gridEngineTimeout)
+	defer cancel()
+	if plan.Action == "set-queue-slots" {
+		// Override only this host, preserving the queue default and other hosts.
+		queue := strings.TrimSuffix(plan.Targets[0].Name, "@"+plan.Node)
+		value := "[" + plan.Node + "=" + strconv.Itoa(plan.Slots) + "]"
+		cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qconf"), "-mattr", "queue", "slots", value, queue)
+		cmd.Env = g.env
+		return g.runCommand(ctx, cmd.Path, cmd.Run)
+	}
 	var flag string
 	switch plan.Action {
 	case "clear-queue-errors":
@@ -538,8 +582,6 @@ func (g *gridEngine) changeNodeQueues(parent context.Context, plan adminPlan) er
 	for i, q := range plan.Targets {
 		names[i] = q.Name
 	}
-	ctx, cancel := context.WithTimeout(parent, gridEngineTimeout)
-	defer cancel()
 	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qmod"), flag, strings.Join(names, ","))
 	cmd.Env = g.env
 	return g.runCommand(ctx, cmd.Path, cmd.Run)

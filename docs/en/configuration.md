@@ -431,6 +431,8 @@ The same flags also allow suspending selected queue instances (`qmod -sq`) and r
 
 To clear queue errors, first fix the underlying problem. In Administration select instances marked `E`, review the preview and confirm. AgeUI runs `qmod -cq` on those instances only. It leaves job errors, manual disablement and suspension unchanged. New jobs may start immediately if no other restriction remains. Verify the next snapshot.
 
+With both flags enabled, Grid Engine managers with queue change permissions can change the slot limit of one queue on one node. The backend account needs permission to run `qconf -mattr queue slots "[n1.example.org=8]" batch.q`. This creates or updates a persistent host override, so future changes to the queue default will no longer apply to that instance. Check used and reserved slots before confirming and verify the next snapshot.
+
 
 ### AgeUI role assignments in PostgreSQL
 

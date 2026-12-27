@@ -60,6 +60,7 @@ func TestAdminActions(t *testing.T) {
 	}
 	write("qconf", `#!/bin/sh
 case "$1" in
+ -mattr) echo "$# $*" >> "$FIXTURE/slots";;
  -sm) cat "$FIXTURE/managers";;
  -so) cat "$FIXTURE/operators";;
  *) exit 1;;
@@ -101,8 +102,8 @@ cat "$FIXTURE/hosts"
 		r.AddCookie(&http.Cookie{Name: cookieName, Value: token})
 		w := httptest.NewRecorder()
 		a.ServeHTTP(w, r)
-		var res struct{ AdminQueueActions, AdminQueueClear bool }
-		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &res) != nil || res.AdminQueueActions != want || res.AdminQueueClear != want {
+		var res struct{ AdminQueueActions, AdminQueueClear, AdminQueueSlots bool }
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &res) != nil || res.AdminQueueActions != want || res.AdminQueueClear != want || res.AdminQueueSlots != (want && token == "manager") {
 			t.Fatalf("profile status %d, queue access %v, want %v", w.Code, res.AdminQueueActions, want)
 		}
 	}
@@ -178,6 +179,55 @@ cat "$FIXTURE/hosts"
 		t.Fatal(err)
 	}
 	a.shares, a.auditDays = store, 90
+	t.Run("queue slots", func(t *testing.T) {
+		defer func() { a.admin.queueChanges = false; write("hosts", report); write("managers", "bob") }()
+		const base = "action=set-queue-slots&node=n1.example.org&queue=batch.q&slots="
+		request := func(value string, want int) string {
+			t.Helper()
+			w := post(adminPreviewPath, "manager", localOrigin, base+value, want)
+			var res struct {
+				Confirmation string
+				Slots        int
+			}
+			if want == 200 && (json.Unmarshal(w.Body.Bytes(), &res) != nil || res.Slots != 8 || res.Confirmation == "") {
+				t.Fatal(w.Body)
+			}
+			return "&confirmation=" + url.QueryEscape(res.Confirmation)
+		}
+		request("8", 403)
+		a.admin.queueChanges = true
+		post(adminPreviewPath, "first", localOrigin, base+"8", 403)
+		for _, bad := range []string{"", "0", "01", "-1", "65536", "1.5", "8&slots=9", "8&queue=other"} {
+			request(bad, 400)
+		}
+		request("8", 409)
+		hosts := strings.Replace(report, "</queue>", `<queuevalue name="slots_resv">2</queuevalue></queue>`, 1)
+		write("hosts", hosts)
+		request("4", 409)
+		request("16", 409)
+		apply := func(body string, want int) {
+			t.Helper()
+			post(adminConfirmPath, "manager", localOrigin, base+body, want)
+		}
+		apply("9"+request("8", 200), 409)
+		ticket := "8" + request("8", 200)
+		write("hosts", strings.Replace(hosts, ">16<", ">15<", 1))
+		apply(ticket, 409)
+		ticket = "8" + request("8", 200)
+		write("managers", "carol")
+		apply(ticket, 403)
+		write("managers", "bob")
+		ticket = "8" + request("8", 200)
+		apply(ticket, 204)
+		apply(ticket, 409)
+		var count int
+		if err := store.db.QueryRow("SELECT count(*) FROM ageui_audit WHERE action='set-queue-slots.confirm' AND result='success' AND target='batch.q@n1.example.org' AND prior='15' AND subsequent='8'").Scan(&count); err != nil || count != 1 {
+			t.Fatal(count, err)
+		}
+		if got, err := os.ReadFile(filepath.Join(dir, "slots")); err != nil || string(got) != "5 -mattr queue slots [n1.example.org=8] batch.q\n" {
+			t.Fatal(string(got), err)
+		}
+	})
 	t.Run("queue changes", func(t *testing.T) {
 		defer func() { a.admin.queueChanges = false; write("hosts", report); write("operators", "alice") }()
 		write("qmod", `#!/bin/sh

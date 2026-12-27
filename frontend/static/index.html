@@ -1014,6 +1014,7 @@
               <option value="disable-queues" data-i18n="adminDisable">Disable queues</option>
               <option value="suspend-queues" data-i18n="adminSuspend" disabled hidden>Suspend selected queues</option>
               <option value="resume-queues" data-i18n="adminResume" disabled hidden>Resume selected queues</option>
+              <option value="set-queue-slots" data-i18n="adminSetSlots" disabled hidden>Change slot count</option>
               <option value="clear-queue-errors" data-i18n="adminClearErrors" disabled hidden>Clear queue errors</option>
               <option value="enable-queues" data-i18n="adminEnable">Enable queues</option>
             </select>
@@ -1021,6 +1022,9 @@
           <p id="drain-status" hidden></p>
           <label id="drain-reason" hidden><span data-i18n="drainReason">Maintenance reason</span>
             <input name="reason" maxlength="256" disabled>
+          </label>
+          <label id="queue-slots" hidden><span data-i18n="adminNewSlots">New slot count</span>
+            <input name="slots" type="number" min="1" max="65535" required disabled>
           </label>
           <fieldset hidden><legend data-i18n="queuesTab">Queues</legend><div></div></fieldset>
         </div>

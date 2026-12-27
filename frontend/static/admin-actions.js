@@ -13,6 +13,8 @@ const operation = form.elements.operation;
 const choices = controls.querySelector("fieldset");
 const options = choices.querySelector("div");
 let request, timer, confirmation, nodes = [];
+const slots = form.elements.slots;
+const resize = "set-queue-slots";
 const reason = form.elements.reason;
 const progress = form.querySelector("#drain-status");
 let drainRequest, poll, drain;
@@ -21,6 +23,7 @@ const drainLabels = new Map([["drain", "drainStart"], ["cancel-drain", "drainCan
 const executionHints = new Map([["suspend-queues", "adminSuspendHint"], ["resume-queues", "adminResumeHint"]]);
 
 function actionHint() {
+  if (operation.value === resize) return "adminSlotsHint";
   if (operation.value === "clear-queue-errors") return "adminClearErrorsHint";
   if (drainLabels.has(operation.value)) return "drainHint";
   return executionHints.get(operation.value) || (choices.hidden ? "adminCheckHint" : "adminChoose");
@@ -44,6 +47,9 @@ function drainOptions(active) {
   for (const option of operation.options) {
     if (drainLabels.has(option.value)) {
       option.hidden = option.disabled = active == null || active !== (option.value === "cancel-drain");
+    } else if (option.value === resize) {
+      option.hidden = !profile?.adminQueueSlots;
+      option.disabled = option.hidden || !!active;
     } else if (option.value === "clear-queue-errors") {
       option.hidden = !profile?.adminQueueClear;
       option.disabled = option.hidden || !!active;
@@ -89,7 +95,7 @@ async function refreshDrain(background = false) {
 }
 
 document.addEventListener("languagechange", showDrain);
-reason.oninput = updateSubmit;
+reason.oninput = slots.oninput = updateSubmit;
 
 function selection() {
   return [...options.querySelectorAll("input:checked")].map(input => input.value);
@@ -97,11 +103,13 @@ function selection() {
 
 function updateSubmit() {
   const count = selection().length;
-  submit.disabled = !node.value || (operation.value === "drain" && !reason.value.trim()) || (!choices.hidden && (!count || count > 64));
+  submit.disabled = !node.value || (operation.value === resize && (!slots.validity.valid || count !== 1)) ||
+    (operation.value === "drain" && !reason.value.trim()) || (!choices.hidden && (!count || count > 64));
 }
 
 function selectableQueue(state) {
   if (state == null) return false;
+  if (operation.value === resize) return true;
   if (operation.value === "clear-queue-errors") return state.includes("E");
   if (executionHints.has(operation.value)) {
     return !/[SCA]/.test(state) && state.includes("s") === (operation.value === "resume-queues");
@@ -110,6 +118,8 @@ function selectableQueue(state) {
 }
 
 function queues() {
+  slots.parentElement.hidden = slots.disabled = operation.value !== resize;
+  slots.value = "";
   reason.parentElement.hidden = reason.disabled = operation.value !== "drain";
   choices.hidden = operation.value === "check-node" || drainLabels.has(operation.value);
   options.replaceChildren();
@@ -117,10 +127,14 @@ function queues() {
     for (const queue of nodes.find(item => item.name === node.value)?.queues ?? []) {
       const label = document.createElement("label");
       const input = document.createElement("input");
-      input.type = "checkbox";
+      input.type = operation.value === resize ? "radio" : "checkbox";
+      if (operation.value === resize) input.name = "queue";
       input.value = queue.name;
       input.disabled = !selectableQueue(queue.state);
       label.append(input, queue.name + (queue.state ? " · " + queue.state : ""));
+      if (operation.value === resize && Number.isInteger(queue.total_slots)) {
+        label.append(" · " + queue.total_slots);
+      }
       options.append(label);
     }
   }
@@ -147,6 +161,7 @@ function reset() {
   confirmation = undefined;
   targets.replaceChildren();
   cancel.hidden = true;
+  slots.disabled = operation.value !== resize;
   reason.disabled = operation.value !== "drain";
   node.disabled = operation.disabled = choices.disabled = false;
   updateSubmit();
@@ -208,11 +223,12 @@ form.onsubmit = async event => {
   const selected = selection();
   const body = new URLSearchParams({ action, node: node.value });
   const drainLabel = drainLabels.get(action);
+  if (action === resize) body.set("slots", String(slots.valueAsNumber));
   if (action === "drain") body.set("reason", reason.value.trim());
   if (change && !drainLabel) for (const name of selected) body.append("queue", name);
   if (confirming) body.set("confirmation", confirmation);
   clearTimeout(timer);
-  reason.disabled = submit.disabled = node.disabled = operation.disabled = choices.disabled = cancel.hidden = true;
+  slots.disabled = reason.disabled = submit.disabled = node.disabled = operation.disabled = choices.disabled = cancel.hidden = true;
   message("catalogLoading");
   const controller = request = new AbortController();
   try {
@@ -222,7 +238,7 @@ form.onsubmit = async event => {
     if (controller.signal.aborted) return;
     if (!response.ok) {
       reset();
-      message(response.status === 403 ? "accessDenied" : response.status === 409 ? "adminChanged" : confirming && change ? "adminUncertain" : "adminCheckFailed");
+      message(response.status === 403 ? "accessDenied" : response.status === 409 ? (action === resize && !confirming ? "adminSlotsConflict" : "adminChanged") : confirming && change ? "adminUncertain" : "adminCheckFailed");
     } else if (confirming) {
       if (response.status !== 204) throw new Error();
       reset();
@@ -244,6 +260,10 @@ form.onsubmit = async event => {
       targets.replaceChildren(...plan.targets.map(item => {
         const row = document.createElement("li");
         row.textContent = item.name + " · " + item.used_slots + "/" + item.total_slots + (item.state ? " · " + item.state : "");
+        if (action === resize) {
+          if (plan.slots !== slots.valueAsNumber || !Number.isInteger(item.reserved_slots)) throw new Error();
+          row.textContent = item.name + " · " + item.total_slots + " → " + plan.slots + " · " + item.used_slots + " + " + item.reserved_slots;
+        }
         if (executionHints.has(action)) {
           const { count, jobs } = plan.impact[item.name];
           if (!Number.isInteger(count) || count < 0 || !Array.isArray(jobs) || count < jobs.length) throw new Error();
@@ -257,7 +277,7 @@ form.onsubmit = async event => {
       submit.dataset.i18n = change ? operation.selectedOptions[0].dataset.i18n : "adminConfirm";
       submit.textContent = t(submit.dataset.i18n);
       submit.disabled = cancel.hidden = false;
-      if (executionHints.has(action) || action === "clear-queue-errors") message(actionHint());
+      if (action === resize || executionHints.has(action) || action === "clear-queue-errors") message(actionHint());
       else message(drainLabel && !plan.targets.length ? "drainNoChanges" : change ? "adminChangeTargets" : "adminCheckTargets");
       timer = setTimeout(() => {
         reset();
