@@ -179,6 +179,121 @@ cat "$FIXTURE/hosts"
 		t.Fatal(err)
 	}
 	a.shares, a.auditDays = store, 90
+	t.Run("batch", func(t *testing.T) {
+		defer func() { a.admin.queueChanges = false; write("hosts", report) }()
+		const base = "batch=1&action=enable-queues&queue=batch.q&node=b1.example.org&node=b2.example.org&node=missing"
+		post(adminPreviewPath, "first", localOrigin, base, 403)
+		a.admin.queueChanges = true
+		for _, bad := range []string{"&batch=1", "&node=missing", "&node=*", "&queue=other", "&node=", strings.Repeat("&node=x", 65)} {
+			post(adminPreviewPath, "first", localOrigin, base+bad, 400)
+		}
+		post(adminPreviewPath, "first", localOrigin, strings.Replace(base, "enable-queues", "set-queue-slots", 1)+"&slots=8", 403)
+		hosts := strings.ReplaceAll(strings.TrimSuffix(report, "</qhost>"), "n1.", "b1.") + strings.Replace(strings.TrimPrefix(report, "<qhost>"), "n1.", "b2.", 1)
+		write("hosts", hosts)
+		write("qmod", `#!/bin/sh
+echo "$*" >> "$FIXTURE/batch-calls"
+[ "$2" != "batch.q@b2.example.org" ]
+`)
+		preview := func() string {
+			t.Helper()
+			w := post(adminPreviewPath, "first", localOrigin, base, 200)
+			var res struct {
+				Confirmation string
+				Items        []batchItem
+				Affected     int
+			}
+			if json.Unmarshal(w.Body.Bytes(), &res) != nil || res.Confirmation == "" || len(res.Items) != 3 || res.Items[2].Status != "batchMissing" || res.Affected != 32 {
+				t.Fatal(w.Body)
+			}
+			return base + "&confirmation=" + res.Confirmation
+		}
+		first := preview()
+		post(adminConfirmPath, "first", localOrigin, strings.Replace(first, "&node=missing", "", 1), 409)
+		stale := preview()
+		write("hosts", report)
+		post(adminConfirmPath, "first", localOrigin, stale, 409)
+		write("hosts", hosts)
+		ticket := preview()
+		post(adminConfirmPath, "first", localOrigin, ticket, 202)
+		post(adminConfirmPath, "first", localOrigin, ticket, 409)
+		history := func(token string) []batchReport {
+			t.Helper()
+			req := httptest.NewRequest("GET", "/api/admin/batches", nil)
+			req.AddCookie(&http.Cookie{Name: cookieName, Value: token})
+			w := httptest.NewRecorder()
+			a.ServeHTTP(w, req)
+			var data []batchReport
+			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &data) != nil {
+				t.Fatal(w.Code, w.Body)
+			}
+			return data
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			data := history("first")
+			if len(data) != 1 {
+				t.Fatal(data)
+			}
+			r := data[0]
+			if r.Finished {
+				if r.Results["missing"] != "batchMissing" || r.Results["b1.example.org"] != "auditSuccess" || r.Results["b2.example.org"] != "adminUncertain" {
+					t.Fatal(r)
+				}
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal(r)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if len(history("manager")) != 0 {
+			t.Fatal("cross-user history")
+		}
+		got, err := os.ReadFile(filepath.Join(dir, "batch-calls"))
+		if err != nil || string(got) != "-e batch.q@b1.example.org\n-e batch.q@b2.example.org\n" {
+			t.Fatal(string(got), err)
+		}
+		var count int
+		if err := store.db.QueryRow("SELECT count(*) FROM ageui_audit WHERE action='enable-queues.confirm' AND request_id IN (SELECT request_id FROM ageui_audit WHERE action='batch.confirm' AND result='success')").Scan(&count); err != nil || count != 2 {
+			t.Fatal(count, err)
+		}
+	})
+	t.Run("batch rechecks permissions between commands", func(t *testing.T) {
+		defer func() { a.admin.queueChanges = false; write("hosts", report); write("operators", "alice") }()
+		a.admin.queueChanges = true
+		hosts := strings.ReplaceAll(report, "n1.", "c1.")
+		write("hosts", strings.TrimSuffix(hosts, "</qhost>")+strings.Replace(strings.TrimPrefix(hosts, "<qhost>"), "c1.", "c2.", 1))
+		write("qmod", `#!/bin/sh
+echo "$*" >> "$FIXTURE/revoked-calls"
+echo bob > "$FIXTURE/operators"
+`)
+		const fields = "batch=1&action=enable-queues&queue=batch.q&node=c1.example.org&node=c2.example.org"
+		var preview struct{ Confirmation string }
+		w := post(adminPreviewPath, "first", localOrigin, fields, 200)
+		if json.Unmarshal(w.Body.Bytes(), &preview) != nil || preview.Confirmation == "" {
+			t.Fatal(w.Body)
+		}
+		w = post(adminConfirmPath, "first", localOrigin, fields+"&confirmation="+preview.Confirmation, 202)
+		var result batchReport
+		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for !a.admin.busy.TryLock() {
+			if time.Now().After(deadline) {
+				t.Fatal("worker timeout")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		a.admin.busy.Unlock()
+		var data string
+		if err := store.db.QueryRow("SELECT report FROM ageui_batch WHERE id=$1", result.ID).Scan(&data); err != nil || json.Unmarshal([]byte(data), &result) != nil || !result.Finished || result.Results["c2.example.org"] != "accessDenied" {
+			t.Fatal(data, err)
+		}
+		if got, err := os.ReadFile(filepath.Join(dir, "revoked-calls")); err != nil || string(got) != "-e batch.q@c1.example.org\n" {
+			t.Fatal(string(got), err)
+		}
+	})
 	t.Run("queue slots", func(t *testing.T) {
 		defer func() { a.admin.queueChanges = false; write("hosts", report); write("managers", "bob") }()
 		const base = "action=set-queue-slots&node=n1.example.org&queue=batch.q&slots="
@@ -394,6 +509,17 @@ cat "$FIXTURE/jobs"
 				t.Fatal(impact)
 			}
 		}
+		wBatch := post(adminPreviewPath, "first", localOrigin, suspend+"&batch=1", 200)
+		var batch struct {
+			Items        []batchItem
+			Confirmation string
+		}
+		if json.Unmarshal(wBatch.Body.Bytes(), &batch) != nil || len(batch.Items) != 1 || batch.Items[0].Jobs != 2 || strings.Contains(wBatch.Body.String(), "bob") {
+			t.Fatal(wBatch.Body)
+		}
+		write("jobs", strings.Replace(jobs, ">42<", ">43<", 1))
+		post(adminConfirmPath, "first", localOrigin, suspend+"&batch=1&confirmation="+batch.Confirmation, 409)
+		write("jobs", jobs)
 		previewImpact("31.2")
 		a.allowClusterJobs = true
 		previewImpact("31.2,42")

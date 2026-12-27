@@ -433,6 +433,10 @@ To clear queue errors, first fix the underlying problem. In Administration selec
 
 With both flags enabled, Grid Engine managers with queue change permissions can change the slot limit of one queue on one node. The backend account needs permission to run `qconf -mattr queue slots "[n1.example.org=8]" batch.q`. This creates or updates a persistent host override, so future changes to the queue default will no longer apply to that instance. Check used and reserved slots before confirming and verify the next snapshot.
 
+Bulk actions require both flags and SQLite or PostgreSQL. Upgrade and restart all APIs and the frontend. Startup adds the `ageui_batch` table automatically. Reports follow `AGEUI_AUDIT_DAYS`. On Nodes select individual nodes, all matches or groups. Only selections matching the active filters enter a new batch. Check the exact names and skipped nodes. A warning appears at 25% of configured queue slots. Queues may share hardware, so this is not physical capacity.
+
+The accepting API processes nodes sequentially under the cluster action lock for up to five minutes. It rechecks each node, session and permissions before execution. Closing the dialog does not stop work. A restart can interrupt it. Pending results become uncertain after the deadline and commands are never replayed automatically. Review the batch history and the actual queue states before previewing failed nodes again. Drain completion is tracked separately for each node.
+
 
 ### AgeUI role assignments in PostgreSQL
 

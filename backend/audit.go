@@ -106,7 +106,7 @@ func (s *jobShareStore) initAudit(parent context.Context) error {
 			return err
 		}
 	}
-	for _, stmt := range []string{
+	for _, stmt := range []string{batchSchema, batchIndex,
 		`CREATE TABLE IF NOT EXISTS ageui_audit(id ` + id + `,cluster_id TEXT NOT NULL,at_sec BIGINT NOT NULL,
  username TEXT NOT NULL,ip TEXT NOT NULL,method TEXT NOT NULL,grid_role TEXT NOT NULL,action TEXT NOT NULL,
  target TEXT NOT NULL,result TEXT NOT NULL,reason TEXT NOT NULL,prior TEXT NOT NULL,subsequent TEXT NOT NULL,request_id TEXT NOT NULL)`,
@@ -139,6 +139,9 @@ func (s *jobShareStore) recordAudit(parent context.Context, w *auditWriter) {
 func auditCutoff(days int) int64 { return time.Now().Unix() - int64(days)*86400 }
 
 func (s *jobShareStore) expireAudit(ctx context.Context, days int) (int64, error) {
+	if _, err := workerExec(ctx, s.db, `DELETE FROM ageui_batch WHERE cluster_id=$1 AND id IN (SELECT id FROM ageui_batch WHERE cluster_id=$1 AND started<$2 LIMIT 1000)`, s.cluster, auditCutoff(days)); err != nil {
+		return 0, err
+	}
 	res, err := workerExec(ctx, s.db, `DELETE FROM ageui_audit WHERE id IN (SELECT id FROM ageui_audit WHERE cluster_id=$1 AND at_sec<$2 ORDER BY at_sec LIMIT 1000)`, s.cluster, auditCutoff(days))
 	if err != nil {
 		return 0, err

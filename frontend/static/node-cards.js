@@ -431,7 +431,7 @@ function nodeGroups(nodes, field, availability, language, sortNodes) {
   }));
 }
 
-function groupHeading(group, table, number) {
+function groupHeading(group, table, number, selection) {
   const row = document.createElement(table ? "tr" : "li");
   row.className = "node-group-heading";
   const toggle = document.createElement("button");
@@ -446,6 +446,15 @@ function groupHeading(group, table, number) {
     cell.append(toggle);
     row.append(cell);
   } else row.append(toggle);
+  if (profile?.adminBatch && can("nodes.manage")) {
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.checked = group.nodes.every(node => selection.selected.has(node.name));
+    check.indeterminate = !check.checked && group.nodes.some(node => selection.selected.has(node.name));
+    check.setAttribute("aria-label", t("selectNodes") + " · " + group.label);
+    check.onchange = () => selection.selectGroup(group.nodes);
+    toggle.parentElement.prepend(check);
+  }
   return row;
 }
 
@@ -716,7 +725,7 @@ export function renderNodeCards(panel, snapshot, queuePicker, selectedAvailabili
   const showSparklines = view === "cards" && panel.querySelector("#node-sparklines").checked;
   const cards = [];
   for (const group of groups) {
-    if (group.key) rows.push(groupHeading(group, view === "table", number));
+    if (group.key) rows.push(groupHeading(group, view === "table", number, selection));
     if (group.collapsed) continue;
     for (const node of group.nodes) {
       const row = renderNode(node, group.key);

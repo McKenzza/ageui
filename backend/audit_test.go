@@ -130,8 +130,18 @@ func TestAudit(t *testing.T) {
 			if len(page.Entries) != 50 || page.Next == "" || len(read("?cursor="+page.Next).Entries) != 1 {
 				t.Fatal("paging or retention")
 			}
+			batch := batchReport{ID: "expired", Started: auditCutoff(100)}
+			for range 2 {
+				if err := s.saveBatch(ctx, "alice", batch); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if n, err := s.expireAudit(ctx, 90); err != nil || n != 1 {
 				t.Fatal("cleanup", n, err)
+			}
+			var batches int
+			if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM ageui_batch WHERE cluster_id=$1", s.cluster).Scan(&batches); err != nil || batches != 0 {
+				t.Fatal(batches, err)
 			}
 			delete(a.adminUsers, "root")
 			request("root", path, "", 403)

@@ -350,7 +350,17 @@ func (cache *nodeStatusCache) current(configured []string) nodeStatusSnapshot {
 }
 
 func (g *gridEngine) drainNodes(ctx context.Context) ([]nodeStatus, error) {
-	query := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qhost"), "-xml", "-q", "-j")
+	return g.nodesWithJobs(ctx, "")
+}
+
+func (g *gridEngine) nodesWithJobs(ctx context.Context, host string) ([]nodeStatus, error) {
+	ctx, cancel := context.WithTimeout(ctx, gridEngineTimeout)
+	defer cancel()
+	args := []string{"-xml", "-q", "-j"}
+	if host != "" {
+		args = append(args, "-h", host)
+	}
+	query := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qhost"), args...)
 	query.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
 	output, err := g.output(ctx, query)
 	if err != nil {

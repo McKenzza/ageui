@@ -9,6 +9,8 @@ if ((adminCheck || auditTest) && !capture && innerWidth < 500) {
 }
 let drainActive = false;
 let adminAttempts = 0;
+const batchReport = { id:"example", action:"enable-queues", queue:"compute.q", started:1798281000,
+  results:{"n1.example.org":"auditSuccess","n2.example.org":"adminUncertain"}, finished:true };
 let trendSample = 0;
 const historyRequests = [];
 const searchRequests = [];
@@ -122,11 +124,18 @@ window.fetch = async (input, options) => {
       if (searchParams.has("cursor")) return Response.json({entries: entries.slice(-1)});
       return Response.json({entries: entries.filter(e => !user || e.user === user), next: user ? undefined : "5"});
     }
+    case "/api/admin/batches": return Response.json([batchReport]);
     case "/api/admin/drain":
       return Response.json(drainActive ? {id:"run1", owner:"alice", reason:"repair", started:1798281000,
         progress:{checked:Date.now()/1000, jobs:2, slots:3, disabled:true}} : null);
     case "/api/admin/actions/preview": {
       const action = options.body.get("action");
+      if (options.body.has("batch")) {
+        const nodes = options.body.getAll("node");
+        if (nodes.join() !== "n1.example.org,n2.example.org" || options.body.get("queue") !== "compute.q") return new Response(null,{status:400});
+        return Response.json({action, nodes, queue:"compute.q", confirmation:"batch-test", capacity:64, affected:32,
+          items:nodes.map(node => ({node, status:"batchReady", jobs:1, targets:[{name:"compute.q@"+node,total_slots:16,used_slots:1}]}))});
+      }
       if (action === "set-queue-slots" && options.body.get("slots") === "8" && options.body.getAll("queue").join() === "batch.q")
         return Response.json({action, slots:8, node:"n1.example.org", confirmation:"slots-test",
           targets:[{name:"batch.q@n1.example.org",used_slots:3,reserved_slots:1,total_slots:16}]});
@@ -152,6 +161,8 @@ window.fetch = async (input, options) => {
       return Response.json({ node: "n1.example.org", confirmation: "example", targets: [{name:"compute.q@n1.example.org", used_slots:3, total_slots:16, state:"d"}] });
     }
     case "/api/admin/actions/confirm":
+      if (options.body.get("confirmation") === "batch-test" && options.body.getAll("node").length === 2 &&
+          options.body.get("queue") === "compute.q" && options.body.get("batch") === "1") return Response.json(batchReport,{status:202});
       if (options.body.get("confirmation") === "slots-test" && options.body.get("action") === "set-queue-slots" &&
           options.body.get("slots") === "8" && options.body.getAll("queue").join() === "batch.q") return new Response(null, {status:204});
       if (options.body.get("confirmation") === "clear-test" && options.body.get("action") === "clear-queue-errors" &&
@@ -170,7 +181,7 @@ window.fetch = async (input, options) => {
       if (options.body.get("confirmation") !== "example") return new Response(null, {status:400});
       return new Response(null, {status: ++adminAttempts === 1 ? 409 : 204});
     case "/api/profile":
-      if (adminCheck || auditTest) return Response.json({user:"alice", role:"operator", adminActions:true, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
+      if (adminCheck || auditTest) return Response.json({user:"alice", role:"operator", adminActions:true, adminBatch:adminCheck, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
         "nodes.manage":adminCheck,
         "admin.open":true, "admin.system.read":auditTest, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
@@ -411,7 +422,7 @@ window.fetch = async (input, options) => {
       if (searchParams.get("name") === "node2.example.org") return Response.json({ cpu: "SCTTCTT", in_use: "SCTTCTT" });
       return Response.json({ code: "node_topology_unavailable" }, { status: 404 });
     case "/api/nodes/status":
-      if (adminCheck) return Response.json({nodes:[{name:"n1.example.org",queues:[{name:"compute.q",state:"d"},{name:"batch.q",state:""},{name:"manual.q",state:"ds"},{name:"auto.q",state:"S"},{name:"failed.q",state:"dsE"}]}]});
+      if (adminCheck) return Response.json({nodes:[{name:"n1.example.org",queues:[{name:"compute.q",state:"d"},{name:"batch.q",state:""},{name:"manual.q",state:"ds"},{name:"auto.q",state:"S"},{name:"failed.q",state:"dsE"}]},{name:"n2.example.org",queues:[{name:"compute.q",state:"d"}]}]});
       if (location.search.endsWith("grouping")) {
         const node = (name, architecture, version, queues) => ({
           name, architecture, cpu_percent: 60, memory_used: "2G", memory_total: "4G",
@@ -846,6 +857,34 @@ window.addEventListener("load", async () => {
       return;
     }
     if (adminCheck) {
+      if (!capture) {
+        get('.cluster-nav [aria-controls="nodes-view"]').click();
+        await waitFor(() => document.querySelectorAll(".node-card-select").length === 2, "batch nodes");
+        const grouping = get("#node-group-by");
+        grouping.value = "queue";
+        grouping.dispatchEvent(new Event("change"));
+        const groupCheck = [...document.querySelectorAll(".node-group-heading input")].find(input => input.getAttribute("aria-label").includes("compute.q"));
+        groupCheck.click();
+        assert(document.querySelectorAll("#node-chips button").length === 2, "batch group selection");
+        grouping.value = "";
+        grouping.dispatchEvent(new Event("change"));
+        assert(!get("#batch-open").hidden, "batch unavailable");
+        get("#batch-open").click();
+        const batch = get("#node-batch");
+        const fields = batch.querySelector("form").elements;
+        fields.action.value = "enable-queues";
+        fields.action.dispatchEvent(new Event("change"));
+        fields.queue.value = "compute.q";
+        const run = batch.querySelector('[type="submit"]');
+        run.click();
+        await waitFor(() => batch.querySelectorAll("li").length === 2, "batch preview");
+        assert(batch.querySelector(".batch-plan p") && batch.scrollWidth <= batch.clientWidth + 1, "batch warning and layout");
+        run.click();
+        await waitFor(() => batch.querySelector(".batch-reports button"), "batch report");
+        batch.querySelector(".batch-reports button").click();
+        assert(batch.querySelector("details p").textContent === "n2.example.org" && !fields.action.disabled, "retry scope");
+        batch.close();
+      }
       if (innerWidth > 500 && !capture) {
         get('.cluster-nav [aria-controls="nodes-view"]').click();
         await waitFor(() => get('.node-card-trigger[data-node-name="n1.example.org"]'), "admin node missing");

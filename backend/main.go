@@ -155,6 +155,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	adminAction := r.Method == http.MethodPost && (r.URL.Path == adminPreviewPath || r.URL.Path == adminConfirmPath)
+	batchHistory := r.Method == http.MethodGet && r.URL.Path == "/api/admin/batches"
 	drainStatus := r.Method == http.MethodGet && r.URL.Path == "/api/admin/drain"
 	manualRefresh := r.Method == http.MethodPost && r.URL.Path == "/api/jobs/refresh"
 	historyImport := r.Method == http.MethodGet && r.URL.Path == "/api/jobs/history/import"
@@ -191,7 +192,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		required = adminSystemRead
 	case r.Method == http.MethodGet && r.URL.Path == "/api/admin/audit":
 		required = adminAuditRead
-	case adminAction, drainStatus:
+	case adminAction, drainStatus, batchHistory:
 		required = adminOpen
 	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || jobDetailsRoute:
 		required = jobsReadOwn
@@ -262,6 +263,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if required == adminAuditRead {
 			a.serveAudit(w, r)
+			return
+		}
+		if batchHistory {
+			a.serveBatchHistory(w, r, owner, token)
 			return
 		}
 		if drainStatus {

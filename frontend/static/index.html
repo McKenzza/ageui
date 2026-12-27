@@ -631,6 +631,7 @@
             </button>
           </div>
         </div>
+        <button id="batch-history" type="button" class="settings-action" data-i18n="batchHistory" hidden>Batch history</button>
         <div id="node-selection" hidden>
           <div class="node-selection-actions">
             <strong id="node-selection-count" role="status"></strong>
@@ -638,6 +639,7 @@
             <span id="node-selected-slots"></span>
             <button type="button" data-compare="node_cpu" data-i18n="compareCPU">Compare CPU</button>
             <button type="button" data-compare="node_ram" data-i18n="compareRAM">Compare RAM</button>
+            <button type="button" id="batch-open" data-i18n="batchTitle" hidden>Bulk actions</button>
             <button type="button" id="node-events" data-i18n="eventsTab">Events</button>
             <button type="button" data-clear-nodes data-i18n="clearNodes">Clear selection</button>
           </div>
@@ -1395,6 +1397,27 @@
       <div id="node-comparison" hidden></div>
       <div id="queue-jobs-stats" hidden></div>
     </div>
+  </dialog>
+  <dialog id="node-batch" class="confirmation" aria-labelledby="batch-heading">
+    <div class="settings-panel-header">
+      <h2 id="batch-heading" data-i18n="batchTitle">Bulk actions</h2>
+      <button type="button" class="settings-action" data-i18n="close">Close</button>
+    </div>
+    <form>
+      <details><summary></summary><p></p></details>
+      <fieldset>
+        <label><span data-i18n="auditAction">Action</span><select name="action" required></select></label>
+        <label><span data-i18n="queue">Queue</span><select name="queue" required></select></label>
+        <label><span data-i18n="drainReason">Maintenance reason</span><input name="reason" required maxlength="256"></label>
+        <label><span data-i18n="adminNewSlots">New slot count</span><input name="slots" type="number" min="1" max="65535" required></label>
+      </fieldset>
+      <p class="batch-hint"></p>
+      <div class="batch-plan"></div>
+      <button type="submit" class="settings-action" data-i18n="adminPreview">Preview</button>
+      <button type="button" class="settings-action" data-i18n="cancel" hidden>Cancel</button>
+    </form>
+    <p role="status"></p>
+    <div class="batch-reports"></div>
   </dialog>
   <dialog id="node-details" class="confirmation" aria-labelledby="node-details-heading">
     <form method="dialog" class="job-details-header">

@@ -1,3 +1,4 @@
+import { updateBatch } from "./node-batch.js";
 import { attachTooltip } from "./tooltip.js";
 import { readFilter, readSelection, saveFilter, saveSelection } from "./filter-state.js";
 import { shortNode } from "./host-name.js";
@@ -127,6 +128,7 @@ export function createNodeSelection(search, resetSearch, render) {
     candidates = matches;
     visible = cards;
     active = matches.filter(node => selected.has(node.name));
+    updateBatch(active);
     updateOptions();
     for (const button of clearButtons) button.disabled = !selected.size;
     bar.hidden = !selected.size;
@@ -149,5 +151,13 @@ export function createNodeSelection(search, resetSearch, render) {
     }));
     return active;
   }
-  return { selected, reset, toggle, update, only: () => only.checked };
+  function selectGroup(nodes) {
+    const remove = nodes.every(node => selected.has(node.name));
+    for (const node of nodes) {
+      if (remove) selected.delete(node.name);
+      else selected.add(node.name);
+    }
+    changed();
+  }
+  return { selected, reset, toggle, update, selectGroup, only: () => only.checked };
 }

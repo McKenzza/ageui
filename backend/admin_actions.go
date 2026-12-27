@@ -143,44 +143,63 @@ func (g *gridEngine) adminMembers(ctx context.Context, flag string) map[string]b
 // Never substitute an AgeUI administrator assignment or cached profile
 // role for explicit, current Grid Engine membership.
 func (a *application) authorizeAdmin(w http.ResponseWriter, r *http.Request, owner, token string, change bool, currentAccess *access) bool {
-	ctx := r.Context()
-	g := a.admin.engine
-	roles := gridRoles{managers: g.adminMembers(ctx, "-sm"), operators: g.adminMembers(ctx, "-so")}
-	if roles.managers == nil || roles.operators == nil {
-		return permissionResult(w, false, errors.New("role lookup failed"))
-	}
+	var entry *auditEntry
 	if aw, ok := w.(*auditWriter); ok {
-		aw.entry.Role = roles.role(owner)
+		entry = &aw.entry
 	}
-	ac := a.gridAccess(owner, roles.role(owner))
-	if ac.roles&(managerMask|operatorMask) == 0 {
-		return permissionResult(w, false, nil)
-	}
-	if a.permissions != nil {
-		rules, err := a.permissions.store.readPermissions(ctx)
-		if err != nil {
-			return permissionResult(w, false, err)
-		}
-		ac.rules = rules
-	}
-	assigned, err := a.appRoles(ctx, owner)
-	if err != nil {
-		return permissionResult(w, false, err)
-	}
-	ac = ac.withAppRoles(assigned)
-	current, ok, err := a.lookupSession(ctx, token)
-	if err != nil {
-		sessionUnavailable(w, err)
+	ac, err := a.adminAccess(r.Context(), owner, token, change, entry)
+	if errors.Is(err, errAdminSession) {
+		writeError(w, 401, "unauthorized", "Войдите в систему.")
 		return false
 	}
-	if !ok || current != owner {
-		writeError(w, 401, "unauthorized", "Войдите в систему.")
+	if errors.Is(err, errRefreshUnavailable) {
+		sessionUnavailable(w, err)
 		return false
 	}
 	if currentAccess != nil {
 		*currentAccess = ac
 	}
-	return permissionResult(w, (!change || ac.can(nodesManage)) && ac.can(adminOpen) && ac.can(nodesRead) && ac.can(queuesRead), ctx.Err())
+	return permissionResult(w, ac.roles != 0, err)
+}
+
+var errAdminSession = errors.New("admin session ended")
+
+func (a *application) adminAccess(ctx context.Context, owner, token string, change bool, entry *auditEntry) (access, error) {
+	g := a.admin.engine
+	roles := gridRoles{managers: g.adminMembers(ctx, "-sm"), operators: g.adminMembers(ctx, "-so")}
+	if roles.managers == nil || roles.operators == nil {
+		return access{}, errors.New("role lookup failed")
+	}
+	if entry != nil {
+		entry.Role = roles.role(owner)
+	}
+	ac := a.gridAccess(owner, roles.role(owner))
+	if ac.roles&(managerMask|operatorMask) == 0 {
+		return access{}, nil
+	}
+	if a.permissions != nil {
+		rules, err := a.permissions.store.readPermissions(ctx)
+		if err != nil {
+			return access{}, err
+		}
+		ac.rules = rules
+	}
+	assigned, err := a.appRoles(ctx, owner)
+	if err != nil {
+		return access{}, err
+	}
+	ac = ac.withAppRoles(assigned)
+	current, ok, err := a.lookupSession(ctx, token)
+	if err != nil {
+		return access{}, err
+	}
+	if !ok || current != owner {
+		return access{}, errAdminSession
+	}
+	if (change && !ac.can(nodesManage)) || !ac.can(adminOpen) || !ac.can(nodesRead) || !ac.can(queuesRead) {
+		return access{}, nil
+	}
+	return ac, ctx.Err()
 }
 
 type queueImpact struct {
@@ -218,7 +237,7 @@ func (g *gridEngine) queueTasks(ctx context.Context, plan adminPlan) ([]queueTas
 	var tasks []queueTask
 	for owner, list := range jobs {
 		for _, j := range list {
-			if j.Node == nil || j.Queue == nil || *j.Node != plan.Node {
+			if j.Node == nil || j.Queue == nil || plan.Node != "" && *j.Node != plan.Node {
 				continue
 			}
 			name := *j.Queue + "@" + *j.Node
@@ -284,10 +303,14 @@ func queueActionAllowed(action, state string) bool {
 // Construct selectors only from exact names in a fresh qhost response.
 func (g *gridEngine) nodePlan(ctx context.Context, name string) (adminPlan, error) {
 	nodes, err := g.nodeStatus(ctx, nodeResourceNames, nil)
-	plan := adminPlan{Action: "check-node", Node: name}
 	if err != nil {
-		return plan, err
+		return adminPlan{}, err
 	}
+	return planForNode(nodes, name)
+}
+
+func planForNode(nodes []nodeStatus, name string) (adminPlan, error) {
+	plan := adminPlan{Action: "check-node", Node: name}
 	for _, node := range nodes {
 		if node.Name != name {
 			continue
@@ -332,6 +355,21 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	drainAction := action == "drain" || action == "cancel-drain"
 	change := queueAction || drainAction
 	fields := 2
+	_, bulk := form["batch"]
+	if bulk {
+		fields++
+		if !change || len(form["batch"]) != 1 || form.Get("batch") != "1" || len(form["node"]) < 1 || len(form["node"]) > 64 || queueAction && len(form["queue"]) != 1 {
+			invalid()
+			return
+		}
+		slices.Sort(form["node"])
+		for i, n := range form["node"] {
+			if len(n) > 255 || !complexNamePattern.MatchString(n) || i > 0 && n == form["node"][i-1] {
+				invalid()
+				return
+			}
+		}
+	}
 	reason := strings.TrimSpace(form.Get("reason"))
 	if action == "drain" {
 		fields++
@@ -366,7 +404,7 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 			}
 		}
 	}
-	if len(form["action"]) != 1 || (!change && action != "check-node") || len(form["node"]) != 1 || len(node) > 255 || !complexNamePattern.MatchString(node) ||
+	if len(form["action"]) != 1 || (!change && action != "check-node") || (!bulk && len(form["node"]) != 1) || len(node) > 255 || !complexNamePattern.MatchString(node) ||
 		(!confirm && len(form) != fields) || (confirm && (len(form) != fields+1 || len(form["confirmation"]) != 1 || len(ticket) < 16 || len(ticket) > 128)) {
 		invalid()
 		return
@@ -391,6 +429,14 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	key := sha256.Sum256([]byte(a.clusterID + "\x00" + owner + "\x00" + token))
 	conflict := func() {
 		writeError(w, 409, "admin_preview_changed", "Повторите предварительную проверку.")
+	}
+	if bulk {
+		if a.shares == nil || a.auditDays <= 0 {
+			permissionResult(w, false, nil)
+			return
+		}
+		a.serveBatch(w, r, owner, token, key, batchSpec{Action: action, Nodes: form["node"], Queue: form.Get("queue"), Slots: slots, Reason: reason})
+		return
 	}
 	var prior []byte
 	if confirm {
@@ -443,23 +489,11 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 				return
 			}
 		}
-		if (d != nil) != (action == "cancel-drain") {
+		if plan.selectQueues(d, selected, reason, slots) != "" {
 			conflict()
 			return
 		}
 		if drainAction {
-			plan.Reason = reason
-			if d != nil {
-				plan.DrainID = d.ID
-				plan.Reason = d.Reason
-			}
-			plan.Targets = slices.DeleteFunc(plan.Targets, func(q nodeQueue) bool {
-				disabled := strings.Contains(*q.State, "d")
-				if d == nil {
-					return disabled
-				}
-				return !disabled || !slices.Contains(d.Targets, q.Name)
-			})
 			for _, q := range plan.Targets {
 				selected = append(selected, strings.TrimSuffix(q.Name, "@"+node))
 			}
@@ -467,27 +501,10 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 				aw.entry.Before = strings.Join(selected, ", ")
 				aw.entry.Reason = plan.Reason
 			}
-		} else {
-			plan.Targets = slices.DeleteFunc(plan.Targets, func(q nodeQueue) bool { return !slices.Contains(selected, strings.TrimSuffix(q.Name, "@"+node)) })
-			if len(plan.Targets) != len(selected) {
-				conflict()
-				return
-			}
-			for _, q := range plan.Targets {
-				if !queueActionAllowed(action, *q.State) {
-					conflict()
-					return
-				}
-			}
 		}
 	}
 	if resize {
 		q := plan.Targets[0]
-		if q.Reserved == nil || slots == *q.Total || slots < *q.Used || slots-*q.Used < *q.Reserved {
-			conflict()
-			return
-		}
-		plan.Slots = slots
 		if aw, ok := w.(*auditWriter); ok {
 			aw.entry.Object = q.Name
 			aw.entry.Before = strconv.Itoa(*q.Total)
@@ -585,4 +602,43 @@ func (g *gridEngine) changeNodeQueues(parent context.Context, plan adminPlan) er
 	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qmod"), flag, strings.Join(names, ","))
 	cmd.Env = g.env
 	return g.runCommand(ctx, cmd.Path, cmd.Run)
+}
+
+// selectQueues applies the same eligibility rules to individual and batch changes.
+func (p *adminPlan) selectQueues(d *nodeDrain, selected []string, reason string, slots int) string {
+	if (d != nil) != (p.Action == "cancel-drain") {
+		return "batchDrainConflict"
+	}
+	if p.Action == "drain" || p.Action == "cancel-drain" {
+		p.Reason = reason
+		if d != nil {
+			p.DrainID = d.ID
+			p.Reason = d.Reason
+		}
+		p.Targets = slices.DeleteFunc(p.Targets, func(q nodeQueue) bool {
+			disabled := strings.Contains(*q.State, "d")
+			if d == nil {
+				return disabled
+			}
+			return !disabled || !slices.Contains(d.Targets, q.Name)
+		})
+		return ""
+	}
+	p.Targets = slices.DeleteFunc(p.Targets, func(q nodeQueue) bool { return !slices.Contains(selected, strings.TrimSuffix(q.Name, "@"+p.Node)) })
+	if len(p.Targets) != len(selected) {
+		return "batchMissing"
+	}
+	for _, q := range p.Targets {
+		if !queueActionAllowed(p.Action, *q.State) {
+			return "batchState"
+		}
+	}
+	if p.Action == "set-queue-slots" {
+		q := p.Targets[0]
+		if q.Reserved == nil || slots == *q.Total || slots < *q.Used || slots-*q.Used < *q.Reserved {
+			return "adminSlotsConflict"
+		}
+		p.Slots = slots
+	}
+	return ""
 }
