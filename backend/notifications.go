@@ -181,8 +181,13 @@ func (a *application) notifyJobAction(parent context.Context, owner string, item
 		return
 	}
 	action := item.Kind
-	if action == "resume" {
+	switch action {
+	case "resume":
 		action = "release"
+	case "suspend-job":
+		action = "suspend"
+	case "resume-job":
+		action = "resume"
 	}
 	failed := item.Severity == "error"
 	event := action + " request accepted"

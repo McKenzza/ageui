@@ -15,21 +15,22 @@ const (
 )
 
 type job struct {
-	Tasks          string  `json:"tasks,omitempty"`
-	ID             int     `json:"id"`
-	Name           string  `json:"name"`
-	Status         string  `json:"status"`
-	Queue          *string `json:"queue"`
-	Node           *string `json:"node"`
-	Slots          int     `json:"slots"`
-	StartTime      string  `json:"start_time,omitempty"`
-	StartedAt      int64   `json:"started_at,omitempty"`
-	SubmittedAt    int64   `json:"submitted_at,omitempty"`
-	SubmissionTime string  `json:"submission_time,omitempty"`
-	OnHold         bool    `json:"on_hold,omitempty"`
-	OperatorHold   *bool   `json:"operator_hold,omitempty"`
-	UserHold       *bool   `json:"user_hold,omitempty"`
-	Deleting       bool    `json:"deleting,omitempty"`
+	Tasks           string  `json:"tasks,omitempty"`
+	ID              int     `json:"id"`
+	Name            string  `json:"name"`
+	Status          string  `json:"status"`
+	Queue           *string `json:"queue"`
+	Node            *string `json:"node"`
+	Slots           int     `json:"slots"`
+	StartTime       string  `json:"start_time,omitempty"`
+	StartedAt       int64   `json:"started_at,omitempty"`
+	SubmittedAt     int64   `json:"submitted_at,omitempty"`
+	SubmissionTime  string  `json:"submission_time,omitempty"`
+	OnHold          bool    `json:"on_hold,omitempty"`
+	ExecutionAction string  `json:"execution_action,omitempty"`
+	OperatorHold    *bool   `json:"operator_hold,omitempty"`
+	UserHold        *bool   `json:"user_hold,omitempty"`
+	Deleting        bool    `json:"deleting,omitempty"`
 }
 
 func (j job) waiting() bool {
@@ -77,10 +78,11 @@ func (c *jobCache) list(owner string, all, manageAll bool) (any, bool, time.Time
 	if !all {
 		rows, stale, at, count := c.forOwner(owner)
 		for _, row := range rows {
-			if row.OperatorHold != nil {
+			if row.OperatorHold != nil || row.ExecutionAction != "" {
 				rows = slices.Clone(rows)
 				for i := range rows {
 					rows[i].OperatorHold = nil
+					rows[i].ExecutionAction = ""
 				}
 				break
 			}
@@ -102,6 +104,7 @@ func (c *jobCache) list(owner string, all, manageAll bool) (any, bool, time.Time
 		for _, row := range byOwner[user] {
 			if !manageAll || user == owner {
 				row.OperatorHold = nil
+				row.ExecutionAction = ""
 			}
 			if user != owner {
 				row.UserHold = nil

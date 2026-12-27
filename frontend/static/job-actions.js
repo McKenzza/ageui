@@ -3,6 +3,8 @@ import { can } from "./permissions.js";
 import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 
 const controls = {
+  "suspend-job": ["jobOperatorSuspend", "icon-pause", "jobOperatorSuspendHint"],
+  "resume-job": ["jobOperatorResume", "icon-play", "jobOperatorResumeHint"],
   "hold-job": ["jobOperatorHold", "icon-pause"],
   "release-job": ["jobOperatorRelease", "icon-play"],
   hold: ["jobHold", "icon-pause"],
@@ -123,6 +125,7 @@ export function createJobActions(refresh) {
 
   async function operatorRequest(job, action, confirming = false) {
     if (!can("jobs.manage.all")) return;
+    const execution = action === "suspend-job" || action === "resume-job";
     if (!confirming) {
       clearPreview();
       preview = { job, action, controller: new AbortController() };
@@ -130,7 +133,12 @@ export function createJobActions(refresh) {
         el.dataset.i18n = controls[action][0];
         el.textContent = t(el.dataset.i18n);
       }
-      operator.querySelector(".job-operator-target").textContent = "#" + job.id + " · " + job.owner + " · " + job.name;
+      const hint = operator.querySelector(".job-operator-hint");
+      hint.dataset.i18n = controls[action][2] || "jobOperatorHint";
+      hint.textContent = t(hint.dataset.i18n);
+      const target = ["#" + job.id, job.owner, job.name];
+      if (execution) target.push(job.queue + "@" + job.node, job.start_time);
+      operator.querySelector(".job-operator-target").textContent = target.join(" · ");
       operator.showModal();
     }
     const current = preview;
@@ -138,7 +146,9 @@ export function createJobActions(refresh) {
     apply.disabled = true;
     dismiss.disabled = confirming;
     showMessage("catalogLoading");
-    const body = new URLSearchParams({action, id:job.id, owner:job.owner, name:job.name, submission_time:job.submission_time});
+    const body = new URLSearchParams({action, id:job.id, owner:job.owner, name:job.name});
+    if (execution) body.set("start_time", job.start_time);
+    else body.set("submission_time", job.submission_time);
     if (confirming) body.set("confirmation", current.ticket);
     try {
       const signal = AbortSignal.any([current.controller.signal, AbortSignal.timeout(23000)]);
@@ -162,7 +172,9 @@ export function createJobActions(refresh) {
       const plan = await response.json();
       if (preview !== current || !operator.open) return;
       if (!plan.confirmation || plan.action !== action || plan.id !== job.id || plan.name !== job.name ||
-          plan.submission_time !== job.submission_time || plan.owner !== job.owner || plan.status !== job.status) throw new Error();
+          plan.owner !== job.owner || plan.status !== job.status) throw new Error();
+      if (execution ? plan.start_time !== job.start_time || plan.queue !== job.queue || plan.node !== job.node :
+          plan.submission_time !== job.submission_time) throw new Error();
       current.ticket = plan.confirmation;
       delete message.dataset.i18n;
       message.textContent = "";
@@ -195,9 +207,14 @@ export function createJobActions(refresh) {
       }
       actions.push("cancel");
     } else {
-      if (!job.submission_time || !job.name || job.tasks || !job.owner ||
-          !(job.status === "pending" || (job.status === "held" && typeof job.operator_hold === "boolean"))) return "";
-      actions.push(job.operator_hold ? "release-job" : "hold-job");
+      if (!job.name || job.tasks || !job.owner) return "";
+      if (job.submission_time && (job.status === "pending" || (job.status === "held" && typeof job.operator_hold === "boolean"))) {
+        actions.push(job.operator_hold ? "release-job" : "hold-job");
+      } else if (job.start_time && job.queue && job.node &&
+          ((job.status === "running" && job.execution_action === "suspend-job") ||
+           (job.status === "suspended" && job.execution_action === "resume-job"))) {
+        actions.push(job.execution_action);
+      } else return "";
     }
     const group = document.createElement("div");
     group.className = "job-actions";

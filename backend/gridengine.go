@@ -11,11 +11,11 @@ import (
 )
 
 type gridEngine struct {
-	operatorHolds bool
-	monitor       *backendMetrics
-	commands      chan struct{}
-	qstat         string
-	env           []string
+	adminJobActions bool
+	monitor         *backendMetrics
+	commands        chan struct{}
+	qstat           string
+	env             []string
 }
 
 func newGridEngine(ctx context.Context, root, cell string, maxCommands int) (*gridEngine, error) {
@@ -92,7 +92,7 @@ func (g *gridEngine) queryJobs(ctx context.Context, user string, options ...stri
 		return nil, fmt.Errorf("run Grid Engine qstat: %w", err)
 	}
 
-	return parseGridEngineJobs(output)
+	return parseJobSnapshot(output, g.adminJobActions)
 }
 
 func (g *gridEngine) jobsFor(ctx context.Context, user string) (map[string][]job, error) {
@@ -104,7 +104,7 @@ func (g *gridEngine) jobsFor(ctx context.Context, user string) (map[string][]job
 		for _, job := range list {
 			if job.Status == "held" {
 				g.markHolds(ctx, user, jobs, "hu")
-				if g.operatorHolds {
+				if g.adminJobActions {
 					g.markHolds(ctx, user, jobs, "ho")
 				}
 				return jobs, nil
@@ -139,6 +139,10 @@ func (g *gridEngine) markHolds(ctx context.Context, user string, jobs map[string
 }
 
 func parseGridEngineJobs(output []byte) (map[string][]job, error) {
+	return parseJobSnapshot(output, false)
+}
+
+func parseJobSnapshot(output []byte, adminJobActions bool) (map[string][]job, error) {
 	var report struct {
 		XMLName xml.Name   `xml:"job_info"`
 		Queued  []qstatJob `xml:"job_info>job_list"`
@@ -176,6 +180,16 @@ func parseGridEngineJobs(output []byte) (map[string][]job, error) {
 				Queue: queue, Node: node, Slots: entry.Slots,
 				StartTime: entry.StartTime, StartedAt: gridEngineStartTime(entry.StartTime), SubmissionTime: entry.SubmissionTime, SubmittedAt: shareSubmissionTime(entry.SubmissionTime),
 				OnHold: strings.ContainsAny(entry.State, "hH"), Deleting: strings.ContainsRune(entry.State, 'd'),
+			}
+			// Do not infer manual suspension from the display status. Queue
+			// suspension (S), thresholds (T) and transfers (t) are distinct.
+			if adminJobActions && current.Tasks == "" && current.StartedAt > 0 && queue != nil && node != nil {
+				switch entry.State {
+				case "r", "Rr":
+					current.ExecutionAction = "suspend-job"
+				case "s", "Rs", "rs", "Rrs":
+					current.ExecutionAction = "resume-job"
+				}
 			}
 			if current.Status == "pending" {
 				userHold := false

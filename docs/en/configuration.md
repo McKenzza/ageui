@@ -42,7 +42,7 @@ LDAP is the default. Choose `AGEUI_AUTH_MODE=oidc` or `both` for SSO. [Keycloak 
 | — | `--accounting-tail-bytes` | No | `33554432` | History block size for older records. Defaults to 32 MiB, range 4–512 MiB. |
 | `AGEUI_AUDIT_DAYS` | `--audit-days` | No | `90` | Audit retention in days (1–36500). |
 | `AGEUI_ADMIN_ACTIONS` | `--admin-actions` | No | `false` | Enable read-only administrative checks. |
-| `AGEUI_ADMIN_JOB_ACTIONS` | `--admin-job-actions` | No | `false` | Allow operator holds on other users’ jobs. Requires `--admin-actions` and `--jobs-visibility=all`. |
+| `AGEUI_ADMIN_JOB_ACTIONS` | `--admin-job-actions` | No | `false` | Allow holds, suspension and resumption of other users’ jobs. Requires `--admin-actions` and `--jobs-visibility=all`. |
 | `AGEUI_ADMIN_QUEUE_ACTIONS` | `--admin-queue-actions` | No | `false` | Allow queue instance changes including suspension, resumption and clearing errors. Requires `--admin-actions`. |
 | `SGE_ROOT` | `--sge-root` | Yes | `/path/to/SGE_ROOT` | Absolute path to a Grid Engine installation accessible to the backend. Used to read jobs from Grid Engine. |
 | `SGE_CELL` | `--sge-cell` | No | `default` | Grid Engine cell name. When unset, `qstat` uses the `default` cell. |
@@ -53,6 +53,8 @@ LDAP is the default. Choose `AGEUI_AUTH_MODE=oidc` or `both` for SSO. [Keycloak 
 Use `-jobs-visibility all` or `AGEUI_JOBS_VISIBILITY=all` to let signed-in users switch between **My jobs** and **All jobs** independently in the active list and history. The default is `own`. Other users’ rows are read-only by default. Job cards, reports and global search remain personal.
 
 To enable **Jobs → All jobs → Actions** for operators and managers, restart all API instances with `--admin-actions --admin-job-actions --jobs-visibility=all` and deploy the rebuilt frontend. The built-in `jobs.manage.all` grant requires current Grid Engine membership, `jobs.read.all`, `admin.open`, `nodes.read` and `queues.read`. An AgeUI administrator assignment alone is insufficient. The service account needs `qstat -s ho`, `qhold -h o` and `qrls -h o`. Select a waiting non-array job with a known submission time, verify the owner and job in the preview, and confirm. Releasing an operator hold leaves user and system holds in place. Personal actions still use the owner endpoint.
+
+The same opt-in also enables **Suspend job** and **Resume job** for individual jobs with a known start time and queue instance. Before upgrading, check that the service account may run `qmod -sj ID` and `qmod -usj ID`. The preview identifies the run and its full host name. Suspension keeps allocated slots. Resume is offered only for explicit job suspension. Queue suspension, load thresholds, transfers, deletion and ambiguous states block the action. The owner receives an action notification through the configured channels.
 
 With an archive, the background importer creates indexes for cluster history by end time and job ID. Allow extra disk space and time on the first run. The accounting tail is available while it builds.
 
@@ -469,7 +471,7 @@ The table lists current features. The `administrator` column assumes a regular G
 | Administration section | No | Yes | Yes | Yes |
 | Cluster data and infrastructure notifications | No | Yes | Yes | No |
 | Certificate notifications | No | No | Yes | No |
-| Operator holds on other users’ jobs | No | Opt-in | Opt-in | No |
+| Operator holds, suspension and resumption of other users’ jobs | No | Opt-in | Opt-in | No |
 
 To grant access for seven days, substitute your `AGEUI_METRICS_CLUSTER_ID` and exact session login below. Replace the expiry expression with `NULL` for a permanent grant. Running the statement again updates the expiry.
 

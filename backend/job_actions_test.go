@@ -80,6 +80,8 @@ func TestGridEngineActionsTargetOnlyOneJobID(t *testing.T) {
 		{"hold", "qhold", "-h\nu\n42\n"},
 		{"resume", "qrls", "-h\nu\n42\n"},
 		{"hold-job", "qhold", "-h\no\n42\n"}, {"release-job", "qrls", "-h\no\n42\n"},
+		{"suspend-job", "qmod", "-sj\n42\n"},
+		{"resume-job", "qmod", "-usj\n42\n"},
 		{"cancel", "qdel", "42\n"},
 	} {
 		script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$AGEUI_TEST_ACTION_ARGS\"\n"
@@ -122,7 +124,7 @@ printf '%s\n' '</job_info></job_info>'
 	if err := os.WriteFile(qstat, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	engine := gridEngine{qstat: qstat, operatorHolds: true}
+	engine := gridEngine{qstat: qstat, adminJobActions: true}
 	jobs, err := engine.jobsFor(context.Background(), "alice")
 	got := jobs["alice"]
 	if err != nil || len(got) != 4 ||

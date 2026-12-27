@@ -37,7 +37,7 @@ func TestAdminActionsJobFlags(t *testing.T) {
 	}
 }
 
-func TestAdminActionsJobHolds(t *testing.T) {
+func TestAdminActionsJobs(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, value string) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(value), 0700); err != nil {
@@ -92,7 +92,7 @@ esac`)
 		return body + "&confirmation=" + url.QueryEscape(plan.Confirmation)
 	}
 	request(adminPreviewPath, hold, 403)
-	g.operatorHolds = true
+	g.adminJobActions = true
 	if !a.sessionAccess("alice").can(jobsManageAll) || a.sessionAccess("bob").can(jobsManageAll) {
 		t.Fatal("role gates")
 	}
@@ -133,20 +133,76 @@ esac`)
 	if calls != "hold-job release-job " {
 		t.Fatal(calls)
 	}
+
+	queue, node := "compute.q", "n1.example.org"
+	started := "2026-12-10T12:05:00"
+	j = job{ID: 42, Name: "test", Status: "running", StartTime: started, StartedAt: gridEngineStartTime(started), Queue: &queue, Node: &node, ExecutionAction: "suspend-job"}
+	suspend := "action=suspend-job&id=42&name=test&owner=bob&start_time=" + url.QueryEscape(started)
+	resume := strings.Replace(suspend, "suspend-job", "resume-job", 1)
+	request(adminPreviewPath, strings.Replace(suspend, "start_time", "submission_time", 1), 400)
+	request(adminPreviewPath, resume, 409)
+	request(adminPreviewPath, hold, 409)
+	request(adminPreviewPath, suspend+"&node=n1", 400)
+	j.Tasks = "2"
+	request(adminPreviewPath, suspend, 409)
+	j.Tasks = ""
+	j.Deleting = true
+	request(adminPreviewPath, suspend, 409)
+	j.Deleting = false
+	ticket = preview(suspend)
+	node = "n2.example.org"
+	request(adminConfirmPath, ticket, 409)
+	ticket = preview(suspend)
+	j.StartTime = "2026-12-10T12:06:00"
+	request(adminConfirmPath, ticket, 409)
+	j.StartTime = started
+	ticket = preview(suspend)
+	write("operator", "other")
+	request(adminConfirmPath, ticket, 403)
+	write("operator", "alice")
+	ticket = preview(suspend)
+	request(adminConfirmPath, ticket, 204)
+	request(adminConfirmPath, ticket, 409)
+	j.Status = "suspended"
+	j.ExecutionAction = ""
+	request(adminPreviewPath, resume, 409)
+	j.ExecutionAction = "resume-job"
+	ticket = preview(resume)
+	j.ExecutionAction = ""
+	request(adminConfirmPath, ticket, 409)
+	j.ExecutionAction = "resume-job"
+	request(adminConfirmPath, preview(resume), 204)
+	if calls != "hold-job release-job suspend-job resume-job " {
+		t.Fatal(calls)
+	}
 }
 
 func TestAdminActionsJobList(t *testing.T) {
 	held := true
-	cache := jobCache{byOwner: map[string][]job{"bob": {{ID: 42, OperatorHold: &held, UserHold: &held}}}}
+	cache := jobCache{byOwner: map[string][]job{"bob": {{ID: 42, ExecutionAction: "suspend-job", OperatorHold: &held, UserHold: &held}}}}
 	own, _, _, _ := cache.list("bob", false, false)
-	if own.([]job)[0].OperatorHold != nil {
+	if own.([]job)[0].OperatorHold != nil || own.([]job)[0].ExecutionAction != "" {
 		t.Fatal("unexpected operator metadata")
 	}
 	for _, admin := range []bool{false, true} {
 		all, _, _, _ := cache.list("alice", true, admin)
 		row := all.([]clusterJob)[0]
-		if row.UserHold != nil || (row.OperatorHold != nil) != admin {
+		if row.UserHold != nil || (row.OperatorHold != nil) != admin || (row.ExecutionAction != "") != admin {
 			t.Fatal(row)
+		}
+	}
+}
+
+func TestAdminActionsJobExecutionStates(t *testing.T) {
+	for _, tc := range []struct{ state, extra, want string }{
+		{"r", "", "suspend-job"}, {"Rr", "", "suspend-job"}, {"s", "", "resume-job"}, {"Rs", "", "resume-job"},
+		{"S", "", ""}, {"T", "", ""}, {"sS", "", ""}, {"sT", "", ""}, {"t", "", ""}, {"dr", "", ""}, {"hr", "", ""}, {"", "", ""},
+		{"r", "<tasks>1-10</tasks>", ""}, {"s", "<JAT_task_number>2</JAT_task_number>", ""},
+	} {
+		xml := `<job_info><queue_info><job_list state="running"><JB_job_number>42</JB_job_number><JB_owner>bob</JB_owner><queue_name>compute.q@n1.example.org</queue_name><JAT_start_time>2026-12-10T12:05:00</JAT_start_time><state>` + tc.state + `</state>` + tc.extra + `</job_list></queue_info></job_info>`
+		jobs, err := parseJobSnapshot([]byte(xml), true)
+		if err != nil || len(jobs["bob"]) != 1 || jobs["bob"][0].ExecutionAction != tc.want {
+			t.Fatal(tc, jobs, err)
 		}
 	}
 }

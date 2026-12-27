@@ -91,7 +91,7 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	cfg.auditDays = 90
 	resolveAudit := registerLimits(flags, positiveOption{"audit-days", "AGEUI_AUDIT_DAYS", "Days to keep audit entries", &cfg.auditDays})
 	resolveRetention := cfg.retention.register(flags)
-	flags.BoolVar(&cfg.adminJobActions, "admin-job-actions", false, "Allow operator holds on other users’ jobs with --admin-actions and --jobs-visibility=all")
+	flags.BoolVar(&cfg.adminJobActions, "admin-job-actions", false, "Allow holds, suspension and resumption of other users’ jobs with --admin-actions and --jobs-visibility=all")
 	flags.BoolVar(&cfg.adminQueueActions, "admin-queue-actions", false, "Allow queue instance changes with --admin-actions")
 	flags.BoolVar(&cfg.adminActions, "admin-actions", false, "Enable administrative preflight checks (read-only)")
 	adminUsers := flags.String("admin-users", os.Getenv("AGEUI_ADMIN_USERS"), "Comma-separated AgeUI administrator logins (case-sensitive)")

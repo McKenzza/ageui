@@ -20,7 +20,7 @@ let completeArchiveCount;
 const archiveFixture = new URLSearchParams(location.search).get("test") === "archive";
 const jobActionRequests = [];
 const operatorJobs = location.search.endsWith("operator-jobs");
-let operatorHeld = false;
+let operatorHeld = false, operatorSuspended = false;
 let firstJobHeld = false;
 let shareExpires = 0;
 let lastJobCancelled = false;
@@ -133,6 +133,10 @@ window.fetch = async (input, options) => {
         progress:{checked:Date.now()/1000, jobs:2, slots:3, disabled:true}} : null);
     case "/api/admin/actions/preview": {
       const action = options.body.get("action");
+      if (operatorJobs && options.body.get("id") === "93") {
+        if (!options.body.get("start_time") || options.body.has("submission_time")) return new Response(null,{status:400});
+        return Response.json({...Object.fromEntries(options.body),id:93,queue:"compute.q",node:"n1.example.org",status:operatorSuspended ? "suspended" : "running",confirmation:"job-ticket"});
+      }
       if (operatorJobs) return Response.json({...Object.fromEntries(options.body),id:91,status:operatorHeld ? "held" : "pending",confirmation:"job-ticket"});
       if (action === "configure-queue") {
         if (options.body.get("field") === "hostlist") {
@@ -198,7 +202,8 @@ window.fetch = async (input, options) => {
     }
     case "/api/admin/actions/confirm":
       if (operatorJobs && options.body.get("confirmation") === "job-ticket" && options.body.get("owner") === "bob") {
-        operatorHeld = options.body.get("action") === "hold-job";
+        if (options.body.get("id") === "93") operatorSuspended = options.body.get("action") === "suspend-job";
+        else operatorHeld = options.body.get("action") === "hold-job";
         return new Response(null,{status:204});
       }
       if (options.body.get("action") === "configure-queue" && options.body.get("confirmation") === "edit-test" &&
@@ -392,7 +397,8 @@ window.fetch = async (input, options) => {
     case "/api/jobs/refresh":
       if (operatorJobs && searchParams.get("scope") === "all") {
         const job = {id:91,owner:"bob",name:"operator test",status:operatorHeld ? "held" : "pending",submission_time:"2026-12-10T12:00:00",operator_hold:operatorHeld,slots:1};
-        return Response.json([job,{...job,id:92,tasks:"1-3"},{...job,id:93,status:"running"}],{headers:{"X-AgeUI-Username":"alice"}});
+        const running = {id:93,owner:"bob",name:"render",status:operatorSuspended ? "suspended" : "running",start_time:"2026-12-10T12:05:00",queue:"compute.q",node:"n1.example.org",execution_action:operatorSuspended ? "resume-job" : "suspend-job",slots:4};
+        return Response.json([job,{...job,id:92,tasks:"1-3"},running,{...running,id:94,status:"suspended",execution_action:undefined},{...running,id:95,tasks:"1"}],{headers:{"X-AgeUI-Username":"alice"}});
       }
       if (searchParams.get("scope") === "all") {
         return Response.json([
@@ -1297,10 +1303,11 @@ window.addEventListener("load", async () => {
     }
     if (operatorJobs) {
       get('[data-job-scope="all"]').click();
-      for (const action of ["hold-job","release-job"]) {
+      for (const action of ["hold-job","release-job","suspend-job","resume-job"]) {
+        const execution = action === "suspend-job" || action === "resume-job";
         await waitFor(() => get('#jobs [data-action="'+action+'"]'), "operator job action "+action);
-        assert(get("#jobs").querySelectorAll(".job-actions-trigger").length === 1 && !get('#jobs [data-action="cancel"]'), "foreign action scope");
-        const trigger = get("#jobs .job-actions-trigger");
+        assert(get("#jobs").querySelectorAll(".job-actions-trigger").length === 2 && !get('#jobs [data-action="cancel"]'), "foreign action scope");
+        const trigger = get('#jobs [data-action="'+action+'"]').closest(".job-actions").querySelector(".job-actions-trigger");
         trigger.click();
         await waitFor(() => get(".job-actions-menu:popover-open"), "open job actions");
         const button = get('#jobs [data-action="'+action+'"]');
@@ -1309,9 +1316,9 @@ window.addEventListener("load", async () => {
         const dialog = get("#job-operator-confirmation");
         const apply = dialog.querySelector('[type="submit"]');
         await waitFor(() => dialog.open && !apply.disabled, "preview for operator");
-        assert(dialog.textContent.includes("bob") && dialog.textContent.includes("91") && dialog.scrollWidth <= dialog.clientWidth + 1, "operator target");
+        assert(dialog.textContent.includes("bob") && dialog.textContent.includes(execution ? "compute.q@n1.example.org" : "91") && dialog.scrollWidth <= dialog.clientWidth + 1, "operator target");
         apply.click();
-        await waitFor(() => !dialog.open && operatorHeld === (action === "hold-job"), "apply operator action");
+        await waitFor(() => !dialog.open && (execution ? operatorSuspended === (action === "suspend-job") : operatorHeld === (action === "hold-job")), "apply operator action");
       }
       document.body.dataset.browserResult = "passed";
       return;

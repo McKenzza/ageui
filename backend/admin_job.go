@@ -12,21 +12,50 @@ import (
 )
 
 // A job ID can be reused. Bind the preview to the owner, submission,
-// requested action and observed state. Never apply an ID-wide hold to an array.
+// requested action and observed state. Never apply an ID-wide action to an array.
 type adminJobPlan struct {
 	Action    string `json:"action"`
 	ID        int    `json:"id"`
 	Owner     string `json:"owner"`
 	Name      string `json:"name"`
-	Submitted string `json:"submission_time"`
+	Submitted string `json:"submission_time,omitempty"`
+	Started   string `json:"start_time,omitempty"`
+	Queue     string `json:"queue,omitempty"`
+	Node      string `json:"node,omitempty"`
 	Status    string `json:"status"`
+}
+
+func executionJobAction(action string) bool {
+	return action == "suspend-job" || action == "resume-job"
+}
+
+func (p *adminJobPlan) matches(j *job) bool {
+	if j == nil || j.Tasks != "" || j.Deleting || j.Name != p.Name {
+		return false
+	}
+	p.Status = j.Status
+	if executionJobAction(p.Action) {
+		if j.ExecutionAction != p.Action || p.Started != j.StartTime || j.StartedAt <= 0 || j.Queue == nil || j.Node == nil {
+			return false
+		}
+		p.Queue, p.Node, p.Submitted = *j.Queue, *j.Node, j.SubmissionTime
+		return (p.Action == "suspend-job" && j.Status == "running") || (p.Action == "resume-job" && j.Status == "suspended")
+	}
+	if !j.waiting() || j.SubmissionTime != p.Submitted || (j.Status == "held" && j.OperatorHold == nil) {
+		return false
+	}
+	return (j.OperatorHold != nil && *j.OperatorHold) == (p.Action == "release-job")
 }
 
 func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, actor, token string) {
 	form := r.PostForm
 	confirm := r.URL.Path == adminConfirmPath
 	invalid := func() { writeError(w, 400, "invalid_admin_action", "Некорректный запрос.") }
-	keys := []string{"action", "id", "owner", "name", "submission_time"}
+	stamp := "submission_time"
+	if executionJobAction(form.Get("action")) {
+		stamp = "start_time"
+	}
+	keys := []string{"action", "id", "owner", "name", stamp}
 	if confirm {
 		keys = append(keys, "confirmation")
 	}
@@ -41,8 +70,8 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 		}
 	}
 	id, err := strconv.Atoi(form.Get("id"))
-	plan := adminJobPlan{Action: form.Get("action"), ID: id, Owner: form.Get("owner"), Name: form.Get("name"), Submitted: form.Get("submission_time")}
-	if err != nil || id <= 0 || strconv.Itoa(id) != form.Get("id") || !jobActionOwner.MatchString(plan.Owner) || actor == plan.Owner || len(plan.Owner) > 255 || len(plan.Submitted) > 128 {
+	plan := adminJobPlan{Action: form.Get("action"), ID: id, Owner: form.Get("owner"), Name: form.Get("name"), Submitted: form.Get("submission_time"), Started: form.Get("start_time")}
+	if err != nil || id <= 0 || strconv.Itoa(id) != form.Get("id") || !jobActionOwner.MatchString(plan.Owner) || actor == plan.Owner || len(plan.Owner) > 255 || len(form.Get(stamp)) > 128 {
 		invalid()
 		return
 	}
@@ -61,7 +90,7 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 		var ac access
 		return a.authorizeAdmin(w, r, actor, token, false, &ac) && permissionResult(w, ac.can(jobsManageAll), nil)
 	}
-	if a.admin.engine == nil || !a.admin.engine.operatorHolds {
+	if a.admin.engine == nil || !a.admin.engine.adminJobActions {
 		permissionResult(w, false, nil)
 		return
 	}
@@ -105,16 +134,10 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 		}
 		target = &j
 	}
-	if target == nil || target.Tasks != "" || target.Deleting || !target.waiting() || target.Name != plan.Name || target.SubmissionTime != plan.Submitted {
+	if !plan.matches(target) {
 		conflict()
 		return
 	}
-	held := target.OperatorHold
-	if (target.Status == "held" && held == nil) || (held != nil && *held) != (plan.Action == "release-job") {
-		conflict()
-		return
-	}
-	plan.Status = target.Status
 	data, _ := json.Marshal(plan)
 	digest := sha256.Sum256(data)
 	if !authorized() {
@@ -122,6 +145,9 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 	}
 	if aw != nil {
 		aw.entry.Before = plan.Owner + " · " + plan.Status
+		if plan.Started != "" {
+			aw.entry.Before += " · " + plan.Queue + "@" + plan.Node + " · " + plan.Started
+		}
 	}
 	if !confirm {
 		ticket := rand.Text()
@@ -148,8 +174,11 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 		return
 	}
 	a.jobs.markChanged()
-	kind := "hold"
-	if plan.Action == "release-job" {
+	kind := plan.Action
+	switch plan.Action {
+	case "hold-job":
+		kind = "hold"
+	case "release-job":
 		kind = "resume"
 	}
 	a.notifyJobAction(ctx, plan.Owner, inboxItem{Category: "jobs", Severity: "info", Kind: kind, Job: id, Submitted: target.SubmittedAt}, plan.Name)

@@ -122,7 +122,7 @@ func (a *application) gridAccess(owner, role string) access {
 	if owner == "" {
 		return access{}
 	}
-	return access{roles: userMask | gridMask(role), clusterLists: a.allowClusterJobs, jobChanges: a.admin != nil && a.admin.engine != nil && a.admin.engine.operatorHolds, gridUnknown: role == "unknown"}
+	return access{roles: userMask | gridMask(role), clusterLists: a.allowClusterJobs, jobChanges: a.admin != nil && a.admin.engine != nil && a.admin.engine.adminJobActions, gridUnknown: role == "unknown"}
 }
 
 func (ac access) can(p permission) bool {

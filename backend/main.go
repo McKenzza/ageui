@@ -620,7 +620,7 @@ func main() {
 	startupCtx, cancel := context.WithTimeout(ctx, gridEngineTimeout)
 	engine, err := newGridEngine(startupCtx, cfg.sgeRoot, cfg.sgeCell, cfg.api.gridMax)
 	if err == nil {
-		engine.operatorHolds = cfg.adminJobActions
+		engine.adminJobActions = cfg.adminJobActions
 	}
 	var initialJobs map[string][]job
 	if err == nil && !cfg.haEnabled {
