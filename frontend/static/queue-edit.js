@@ -4,7 +4,7 @@ import { profile } from "./time-zone.js";
 
 const editor = document.querySelector("#queue-edit");
 const form = editor.querySelector("form");
-const { field, proposed } = form.elements;
+const { field, proposed, resource, removeThreshold } = form.elements;
 const submit = form.querySelector('[type="submit"]');
 const cancel = form.querySelector('[type="button"]');
 const status = form.querySelector('[role="status"]');
@@ -13,8 +13,36 @@ const [before, after] = diff.querySelectorAll("code");
 const refresh = document.querySelector("#queue-config .queue-config-tools button");
 let config, reload, ticket, request, timer, original, blocked;
 
+const threshold = () => field.value === "load_thresholds";
+const examples = new Map([["DOUBLE","1.5"], ["INT","4"], ["MEMORY","4G"], ["TIME","1:30:00"]]);
+let defaults, suffix;
+
+function changeValue() {
+  if (!threshold()) return String(proposed.valueAsNumber);
+  return resource.value + "=" + (removeThreshold.checked ? "NONE" : proposed.value);
+}
+
+function expectedValue() {
+  if (!threshold()) return changeValue() + suffix;
+  const next = new Map(defaults);
+  if (removeThreshold.checked) next.delete(resource.value);
+  else next.set(resource.value, proposed.value);
+  return ([...next].map(pair => pair.join("=")).join(",") || "NONE") + suffix;
+}
+
 function updateSubmit() {
-  submit.disabled = !!blocked || !proposed.validity.valid || String(proposed.valueAsNumber) === original?.split(",")[0];
+  proposed.disabled = !!blocked || removeThreshold.checked;
+  submit.disabled = !!blocked || !original || !proposed.validity.valid ||
+    (threshold() ? !resource.value || (!removeThreshold.checked && (proposed.value === "NONE" || proposed.value === defaults.get(resource.value)))
+      : String(proposed.valueAsNumber) === original.split(",")[0]);
+}
+
+function selectResource() {
+  removeThreshold.checked = false;
+  removeThreshold.parentElement.hidden = !defaults.has(resource.value);
+  proposed.value = defaults.get(resource.value) || "";
+  proposed.placeholder = examples.get(config.thresholdResources[resource.value]) || "";
+  reset();
 }
 
 function reset(key) {
@@ -24,7 +52,7 @@ function reset(key) {
   diff.hidden = true;
   before.replaceChildren();
   after.replaceChildren();
-  proposed.disabled = field.disabled = !!blocked;
+  resource.disabled = removeThreshold.disabled = field.disabled = !!blocked;
   cancel.disabled = false;
   key = blocked || key;
   status.textContent = key ? t(key) : "";
@@ -42,9 +70,29 @@ const ranges = new Map([
 ]);
 
 function selectField() {
-  [proposed.min, proposed.max] = ranges.get(field.value) || ["", ""];
   original = config?.settings.find(row => row.name === field.value)?.value;
+  resource.replaceChildren();
+  defaults = undefined;
+  resource.parentElement.hidden = !threshold();
+  removeThreshold.checked = false;
+  removeThreshold.parentElement.hidden = true;
+  proposed.value = "";
+  proposed.type = threshold() ? "text" : "number";
+  proposed.placeholder = "";
+  if (threshold()) {
+    const start = original.search(/,\s*\[/);
+    suffix = start < 0 ? "" : original.slice(start);
+    const base = start < 0 ? original : original.slice(0,start);
+    defaults = new Map(base === "NONE" ? [] : base.split(",").map(entry => entry.trim().split("=")));
+    const names = Object.keys(config.thresholdResources).sort();
+    const ordered = new Set([...defaults.keys(), ...names]);
+    resource.replaceChildren(...[...ordered].filter(name => Object.hasOwn(config.thresholdResources, name)).map(name =>
+      new Option(name + " (" + config.thresholdResources[name] + ")", name)));
+    return selectResource();
+  }
+  [proposed.min, proposed.max] = ranges.get(field.value) || ["", ""];
   proposed.value = original?.split(",")[0] || "";
+  suffix = original?.slice(proposed.value.length) || "";
   reset();
 }
 
@@ -54,17 +102,24 @@ export function setQueueEditor(data, onSaved) {
   reload = onSaved;
   editor.open = false;
   refresh.disabled = false;
-  const fields = data?.settings.filter(row => ranges.has(row.name) &&
-    (row.name === "priority" ? /^-?[0-9]+(,\s*\[@?[\w.-]+=-?[0-9]+\])*$/.test(row.value) :
-    /^[0-9]+(,\s*\[@?[\w.-]+=[0-9]+\])*$/.test(row.value))) || [];
+  const fields = data?.settings.filter(row => {
+    if (row.name === "load_thresholds") return Object.keys(data.thresholdResources || {}).length > 0;
+    if (!ranges.has(row.name)) return false;
+    const pattern = row.name === "priority" ? /^-?[0-9]+(,\s*\[@?[\w.-]+=-?[0-9]+\])*$/ :
+      /^[0-9]+(,\s*\[@?[\w.-]+=[0-9]+\])*$/;
+    return pattern.test(row.value);
+  }) || [];
   editor.hidden = !(profile?.queueConfigEdit && can("queues.configure") && data?.revision && fields.length);
-  field.replaceChildren(...fields.map(row => new Option(row.name + " (" + ranges.get(row.name).join(" … ") + ")", row.name)));
+  field.replaceChildren(...fields.map(({ name }) => {
+    const range = ranges.get(name);
+    return new Option(range ? name + " (" + range.join(" … ") + ")" : name, name);
+  }));
   selectField();
 }
 
 // Highlight the changed default separately from the unchanged override list.
 function showValue(container, value) {
-  const base = value.split(",")[0];
+  const base = value.slice(0, value.length - suffix.length);
   const mark = document.createElement("mark");
   mark.textContent = base;
   container.replaceChildren(mark, value.slice(base.length));
@@ -75,10 +130,10 @@ form.onsubmit = async event => {
   if (submit.disabled || editor.hidden || !editor.open || !can("queues.configure")) return;
   const confirming = !!ticket;
   clearTimeout(timer);
-  const value = String(proposed.valueAsNumber);
+  const value = changeValue();
   const body = new URLSearchParams({action:"configure-queue", queue:config.queue, revision:config.revision, field:field.value, value});
   if (ticket) body.set("confirmation", ticket);
-  proposed.disabled = field.disabled = submit.disabled = cancel.disabled = refresh.disabled = true;
+  resource.disabled = removeThreshold.disabled = proposed.disabled = field.disabled = submit.disabled = cancel.disabled = refresh.disabled = true;
   status.dataset.i18n = "catalogLoading";
   status.textContent = t("catalogLoading");
   const controller = request = new AbortController();
@@ -88,6 +143,7 @@ form.onsubmit = async event => {
     if (controller.signal.aborted) return;
     if (response.status === 401) return location.replace("/login");
     if (!response.ok) {
+      if (response.status === 400 && threshold()) return reset("queueEditInvalid");
       if (response.status === 403) blocked = "accessDenied";
       else if (response.status === 409) {
         const error = await response.json().catch(() => null);
@@ -106,7 +162,8 @@ form.onsubmit = async event => {
     const plan = await response.json();
     if (controller.signal.aborted) return;
     if (!plan.confirmation || plan.queue !== config.queue || plan.revision !== config.revision ||
-        plan.field !== field.value || plan.before !== original || plan.after !== value + original.slice(original.split(",")[0].length)) throw new Error();
+        plan.field !== field.value || plan.before !== original || plan.after !== expectedValue() ||
+        (threshold() && plan.resourceType !== config.thresholdResources[resource.value])) throw new Error();
     ticket = plan.confirmation;
     showValue(before, plan.before);
     showValue(after, plan.after);
@@ -126,6 +183,8 @@ form.onsubmit = async event => {
   }
 };
 
+resource.onchange = selectResource;
+removeThreshold.onchange = () => reset();
 field.onchange = selectField;
 proposed.oninput = updateSubmit;
 cancel.onclick = () => {

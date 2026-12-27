@@ -132,6 +132,13 @@ window.fetch = async (input, options) => {
     case "/api/admin/actions/preview": {
       const action = options.body.get("action");
       if (action === "configure-queue") {
+        if (options.body.get("field") === "load_thresholds") {
+          const value = options.body.get("value");
+          const next = {"np_load_avg=NONE":"NONE","np_load_avg=2":"np_load_avg=2","mem_free=4G":"np_load_avg=1.5,mem_free=4G"}[value];
+          if (!next) return new Response(null,{status:400});
+          const suffix = ",[@gpu=np_load_avg=2,mem_free=4G]";
+          return Response.json({queue:"compute.q",field:"load_thresholds",resourceType:value.startsWith("mem_free") ? "MEMORY" : "DOUBLE",revision:"a".repeat(64),before:"np_load_avg=1.5"+suffix,after:next+suffix,confirmation:"threshold-test"});
+        }
         if (options.body.get("value") === "13") return new Response(null,{status:409});
         if (options.body.get("queue") !== "compute.q" || options.body.get("field") !== "seq_no" ||
             options.body.get("value") !== "12" || options.body.get("revision") !== "a".repeat(64)) return new Response(null,{status:400});
@@ -502,7 +509,7 @@ window.fetch = async (input, options) => {
         }],
       });
     case "/api/queues/config":
-      return Response.json({queue:searchParams.get("queue"), revision:"a".repeat(64), settings:[
+      return Response.json({queue:searchParams.get("queue"), revision:"a".repeat(64), thresholdResources:{np_load_avg:"DOUBLE",mem_free:"MEMORY"}, settings:[
         {name:"seq_no",value:queueSequence+",[@gpu=20]"},
         {name:"priority",value:"-5"},
         {name:"qname",value:"compute.q"}, {name:"slots",value:"8, [@compute=16],[n1.example.org=32]"},
@@ -933,7 +940,24 @@ window.addEventListener("load", async () => {
         const editForm = editor.querySelector("form");
         const editButton = editForm.querySelector('[type="submit"]');
         const proposed = editForm.elements.proposed;
-        assert(editButton.disabled && proposed.value === "10" && editForm.elements.field.options.length === 3, "queue field allowlist");
+        assert(editButton.disabled && proposed.value === "10" && editForm.elements.field.options.length === 4, "queue field allowlist");
+        const {field,resource,removeThreshold} = editForm.elements;
+        field.value = "load_thresholds";
+        field.dispatchEvent(new Event("change"));
+        assert(resource.value === "np_load_avg" && proposed.value === "1.5" && editButton.disabled, "threshold default");
+        for (const [name,value,next] of [["np_load_avg","","NONE"],["np_load_avg","2","np_load_avg=2"],["mem_free","4G","np_load_avg=1.5,mem_free=4G"]]) {
+          resource.value = name;
+          resource.dispatchEvent(new Event("change"));
+          if (!value) removeThreshold.click();
+          else {
+            proposed.value = value;
+            proposed.dispatchEvent(new Event("input"));
+          }
+          editButton.click();
+          await waitFor(() => editButton.dataset.i18n === "queueEditApply", "threshold preview");
+          assert(editor.querySelectorAll("mark")[1].textContent === next && resource.disabled && editor.scrollWidth <= editor.clientWidth + 1, "threshold diff");
+          editForm.querySelector('[type="button"]').click();
+        }
         for (const [name, current, invalid, valid] of [["slots","8","0","65535"], ["priority","-5","21","-20"], ["seq_no","10","-1","12"]]) {
           editForm.elements.field.value = name;
           editForm.elements.field.dispatchEvent(new Event("change"));

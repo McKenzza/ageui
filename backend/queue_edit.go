@@ -21,11 +21,12 @@ import (
 // A ticket binds the complete definition read by the editor and the exact
 // proposed change. Never accept a queue definition or command from the client.
 type queueEdit struct {
-	Queue    string `json:"queue"`
-	Revision string `json:"revision"`
-	Field    string `json:"field"`
-	Before   string `json:"before"`
-	After    string `json:"after"`
+	ResourceType string `json:"resourceType,omitempty"`
+	Queue        string `json:"queue"`
+	Revision     string `json:"revision"`
+	Field        string `json:"field"`
+	Before       string `json:"before"`
+	After        string `json:"after"`
 }
 
 func queueRevision(settings []queueSetting) string {
@@ -49,6 +50,10 @@ func validQueueEdit(form url.Values) bool {
 		return false
 	}
 	raw := form.Get("value")
+	if form.Get("field") == "load_thresholds" {
+		name, value, ok := strings.Cut(raw, "=")
+		return ok && len(name) <= 255 && complexNamePattern.MatchString(name) && len(value) <= 32 && thresholdLiteral.MatchString(value)
+	}
 	n, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil || strconv.FormatInt(n, 10) != raw {
 		return false
@@ -72,6 +77,10 @@ var unsignedSetting = regexp.MustCompile(`^[0-9]+(,\s*\[@?[A-Za-z0-9_.-]+=[0-9]+
 var prioritySetting = regexp.MustCompile(`^-?[0-9]+(,\s*\[@?[A-Za-z0-9_.-]+=-?[0-9]+\])*$`)
 
 func validQueueSetting(field, value string) bool {
+	if field == "load_thresholds" {
+		_, _, ok := thresholdDefaults(value)
+		return ok
+	}
 	if field == "priority" {
 		return prioritySetting.MatchString(value)
 	}
@@ -90,7 +99,14 @@ func queueSettingValue(settings []queueSetting, field string) string {
 func (g *gridEngine) applyQueueEdit(ctx context.Context, edit queueEdit, value string) bool {
 	run, cancel := context.WithTimeout(ctx, gridEngineTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(run, filepath.Join(filepath.Dir(g.qstat), "qconf"), "-mattr", "queue", edit.Field, value, edit.Queue)
+	operation := "-mattr"
+	if edit.Field == "load_thresholds" {
+		// Replace the entire list so removal also works. Only the server
+		// constructs the override suffix, from the just-verified revision.
+		operation = "-rattr"
+		value = strings.Join(strings.Fields(edit.After), "")
+	}
+	cmd := exec.CommandContext(run, filepath.Join(filepath.Dir(g.qstat), "qconf"), operation, "queue", edit.Field, value, edit.Queue)
 	cmd.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
 	if err := g.runCommand(run, cmd.Path, cmd.Run); err != nil {
 		return false
@@ -121,14 +137,20 @@ func (a *application) serveQueueEdit(w http.ResponseWriter, r *http.Request, own
 		return
 	}
 	edit.Before = queueSettingValue(settings, edit.Field)
-	if !validQueueSetting(edit.Field, edit.Before) {
-		conflict()
-		return
-	}
 	value := form.Get("value")
-	base, _, _ := strings.Cut(edit.Before, ",")
-	edit.After = value + edit.Before[len(base):]
-	if edit.After == edit.Before {
+	if edit.Field == "load_thresholds" {
+		if !a.thresholdChange(w, ctx, &edit, value) {
+			return
+		}
+	} else {
+		if !validQueueSetting(edit.Field, edit.Before) {
+			conflict()
+			return
+		}
+		base, _, _ := strings.Cut(edit.Before, ",")
+		edit.After = value + edit.Before[len(base):]
+	}
+	if strings.Join(strings.Fields(edit.After), "") == strings.Join(strings.Fields(edit.Before), "") {
 		conflict()
 		return
 	}

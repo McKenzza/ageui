@@ -3096,6 +3096,9 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 #queue-edit form, #queue-edit label { display: grid; gap: .5rem; min-width: 0; }
 #queue-edit form { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: .75rem; }
 #queue-edit input, #queue-edit select { width: 100%; min-width: 0; box-sizing: border-box; }
+#queue-edit label[hidden] { display: none; }
+#queue-edit .threshold-remove { display: flex; align-items: center; }
+#queue-edit input[type="checkbox"] { width: auto; }
 #queue-edit p, .queue-diff { grid-column: 1 / -1; margin: .25rem 0; }
 #queue-edit p:empty { display: none; }
 #queue-edit button { min-width: 0; white-space: normal; }

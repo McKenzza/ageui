@@ -20,6 +20,9 @@ func TestAdminActionsQueueEdit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	write("catalog", "np_load_avg la DOUBLE >= YES NO 0 0\nmem_free mf MEMORY <= YES NO 0 0\narch a STRING == YES NO NONE 0")
+	const overrides = ",[@gpu=np_load_avg=2,mem_free=4G],[n1.example.org=NONE]"
+	write("load_thresholds", "np_load_avg=1.5"+overrides)
 	write("manager", "bob")
 	write("seq_no", "10")
 	write("slots", "8")
@@ -32,6 +35,7 @@ cat "$FIXTURE/hosts"`)
 	write("qconf", `#!/bin/sh
 set -eu
 case "$1" in
+ -sc) cat "$FIXTURE/catalog";;
  -sm) cat "$FIXTURE/manager";;
  -so) echo alice;;
  -sq)
@@ -41,9 +45,15 @@ case "$1" in
  echo "seq_no $(cat "$FIXTURE/seq_no"),[@gpu=20],[n1.example.org=30]"
  echo "slots $(cat "$FIXTURE/slots"),[@gpu=16]"
  echo "priority $(cat "$FIXTURE/priority"),[n1.example.org=-5]"
+ echo "load_thresholds $(cat "$FIXTURE/load_thresholds")"
  echo "calendar $(cat "$FIXTURE/other")"
  ;;
+ -rattr)
+ [ "$#" = 5 ] && [ "$2" = queue ] && [ "$3" = load_thresholds ] && [ "$5" = compute.q ] || exit 1
+ echo "$4" > "$FIXTURE/load_thresholds"
+ ;;
  -mattr)
+ [ "$3" != load_thresholds ] || exit 1
  echo "$# $*" >> "$FIXTURE/calls"
  [ ! -f "$FIXTURE/ignore" ] || exit 0
  echo "$4" > "$FIXTURE/$3"
@@ -182,5 +192,55 @@ esac`)
 			write("hosts", hosts)
 		}
 		request("bob", adminConfirmPath, previewChange(), 204)
+	}
+
+	var cfg struct{ ThresholdResources map[string]string }
+	if err := json.Unmarshal([]byte(request("bob", "/api/queues/config?queue=compute.q", "", 200)), &cfg); err != nil || len(cfg.ThresholdResources) != 2 || cfg.ThresholdResources["mem_free"] != "MEMORY" {
+		t.Fatal(cfg, err)
+	}
+	prefix := func() string { return strings.Replace(read(), "seq_no", "load_thresholds", 1) }
+	for _, bad := range []string{"arch=1", "unknown=3", "mem_free=2G,x=1", "np_load_avg=2G", "mem_free=-1", "np_load_avg=NaN", "mem_free=1;ls"} {
+		request("bob", adminPreviewPath, prefix()+url.QueryEscape(bad), 400)
+	}
+	request("bob", adminPreviewPath, prefix()+"mem_free=NONE", 409)
+
+	for _, tc := range []struct{ change, after string }{
+		{"mem_free=8G", "np_load_avg=1.5,mem_free=8G"},
+		{"np_load_avg=2", "np_load_avg=2,mem_free=8G"},
+		{"mem_free=NONE", "np_load_avg=2"},
+		{"np_load_avg=NONE", "NONE"},
+		{"mem_free=1G", "mem_free=1G"},
+	} {
+		body := prefix() + url.QueryEscape(tc.change)
+		var plan struct{ After, Confirmation, ResourceType string }
+		data := request("bob", adminPreviewPath, body, 200)
+		if json.Unmarshal([]byte(data), &plan) != nil || plan.After != tc.after+overrides || plan.ResourceType == "" {
+			t.Fatal(data)
+		}
+		request("bob", adminConfirmPath, body+"&confirmation="+url.QueryEscape(plan.Confirmation), 204)
+	}
+	body := prefix() + "mem_free=2"
+	var plan struct{ Confirmation string }
+	if err := json.Unmarshal([]byte(request("bob", adminPreviewPath, body, 200)), &plan); err != nil {
+		t.Fatal(err)
+	}
+	write("catalog", "mem_free mf INT <= YES NO 0 0")
+	request("bob", adminConfirmPath, body+"&confirmation="+url.QueryEscape(plan.Confirmation), 409)
+	write("catalog", "")
+	request("bob", adminPreviewPath, body, 503)
+}
+
+func TestThresholds(t *testing.T) {
+	for _, tc := range []struct{ kind, good, bad string }{
+		{"TIME", "2:00:59", "1:60:00"}, {"INT", "3", "1.2"}, {"DOUBLE", "1.25", "Inf"}, {"MEMORY", "2.5G", "1GB"},
+	} {
+		if !validThreshold(tc.kind, tc.good) || validThreshold(tc.kind, tc.bad) {
+			t.Fatal(tc)
+		}
+	}
+	for _, bad := range []string{"x=1,x=2", "x=1,[host=x=1", "NONE, [@host=]", "x=1,bad", "x=1,x=2,[@h=NONE]"} {
+		if _, _, ok := thresholdDefaults(bad); ok {
+			t.Fatal(bad)
+		}
 	}
 }

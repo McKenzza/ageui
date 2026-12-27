@@ -91,7 +91,8 @@ func (a *application) serveQueueConfig(w http.ResponseWriter, r *http.Request, o
 	ctx, cancel := context.WithTimeout(r.Context(), 2*gridEngineTimeout)
 	defer cancel()
 	r = r.WithContext(ctx)
-	if !a.authorizeAdmin(w, r, owner, token, false, nil) {
+	var ac access
+	if !a.authorizeAdmin(w, r, owner, token, false, &ac) {
 		return
 	}
 	settings, err := a.admin.engine.queueConfig(ctx, name)
@@ -99,12 +100,22 @@ func (a *application) serveQueueConfig(w http.ResponseWriter, r *http.Request, o
 		writeError(w, 503, "queue_config_unavailable", "Конфигурация очереди недоступна.")
 		return
 	}
-	if !a.authorizeAdmin(w, r, owner, token, false, nil) {
+	var resources map[string]string
+	if a.admin.queueChanges && ac.roles&managerMask != 0 && ac.can(queuesConfigure) {
+		if _, _, ok := thresholdDefaults(queueSettingValue(settings, "load_thresholds")); ok {
+			resources, _ = a.admin.engine.thresholdResources(ctx)
+		}
+	}
+	if !a.authorizeAdmin(w, r, owner, token, false, &ac) {
 		return
 	}
+	if ac.roles&managerMask == 0 || !ac.can(queuesConfigure) {
+		resources = nil
+	}
 	writeJSON(w, 200, struct {
-		Queue    string         `json:"queue"`
-		Settings []queueSetting `json:"settings"`
-		Revision string         `json:"revision"`
-	}{name, settings, queueRevision(settings)})
+		Resources map[string]string `json:"thresholdResources,omitempty"`
+		Queue     string            `json:"queue"`
+		Settings  []queueSetting    `json:"settings"`
+		Revision  string            `json:"revision"`
+	}{resources, name, settings, queueRevision(settings)})
 }
