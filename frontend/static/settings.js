@@ -1,4 +1,5 @@
 import { can, refreshPermissions, serviceCategories } from "./permissions.js";
+import { canAdministerQueues } from "./queue-admin.js";
 import { openAdministration, closeAdministration } from "./audit.js";
 import { prepareSessions, clearSessions } from "./active-sessions.js";
 import { prepareLayout, setupLayout, tabKey } from "./profile-layout.js";
@@ -56,7 +57,7 @@ function closePanel(restoreFocus = true) {
   activeButton = undefined;
 }
 
-function openPanel(button, selectedNode) {
+function openPanel(button, selectedNode, selectedQueue) {
   const wasOpen = activeButton === button;
   closePanel(false);
   if (wasOpen) return;
@@ -72,7 +73,7 @@ function openPanel(button, selectedNode) {
     document.querySelector("#permissions-list").scrollTop = 0;
     void refreshPermissions();
   }
-  if (activeButton.dataset.openPanel === "administration") void openAdministration(selectedNode);
+  if (activeButton.dataset.openPanel === "administration") void openAdministration(selectedNode, selectedQueue);
   if (activeButton.dataset.openPanel === "sessions") prepareSessions();
   if (activeButton.dataset.openPanel === "email") startSMTPStatus();
   if (activeButton.dataset.openPanel === "layout") prepareLayout();
@@ -82,7 +83,7 @@ function openPanel(button, selectedNode) {
     search.value = "";
     search.dispatchEvent(new Event("input"));
   }
-  (search ?? activePanel.querySelector("input[type=number]:enabled") ?? activePanel.querySelector('[aria-current="true"]') ?? activePanel.querySelector("[data-back-settings]")).focus();
+  (search ?? activePanel.querySelector('[aria-current="true"]') ?? activePanel.querySelector("input[type=number]:enabled") ?? activePanel.querySelector("[data-back-settings]")).focus();
 }
 
 setupLayout(() => { if (activePanel?.id === "layout-panel") closePanel(); });
@@ -164,6 +165,17 @@ trigger.addEventListener("click", () => {
   trigger.focus();
   settings.showModal();
 });
+const manageQueue = document.querySelector("#manage-queue");
+attachTooltip(manageQueue);
+manageQueue.onclick = () => {
+  const details = document.querySelector("#queue-details");
+  const admin = settings.querySelector('[data-open-panel="administration"]');
+  const name = details.dataset.object;
+  if (!details.open || !name || admin.hidden || !canAdministerQueues()) return;
+  details.close("administration");
+  trigger.click();
+  openPanel(admin, undefined, name);
+};
 document.querySelector("#manage-node").addEventListener("click", () => {
   const details = document.querySelector("#node-details");
   const admin = settings.querySelector('[data-open-panel="administration"]');
@@ -392,6 +404,7 @@ function startSMTPStatus() {
 }
 
 function showRoles() {
+  manageQueue.hidden = !canAdministerQueues();
   if (profile?.role) {
     const badge = settings.querySelector("#profile-role");
     const key = ["manager", "operator", "user"].includes(profile.role) ? profile.role : "unknown";

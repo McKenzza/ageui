@@ -890,9 +890,13 @@ window.addEventListener("load", async () => {
         get('.cluster-nav [aria-controls="queues-view"]').click();
         await waitFor(() => get('[data-queue="compute.q"].queue-usage-name'), "config queue");
         get('[data-queue="compute.q"].queue-usage-name').click();
+        assert(!get("#manage-queue").hidden, "queue administration shortcut missing");
+        get("#manage-queue").click();
+        const queuePicker = get("#admin-queue-name");
+        assert(get("#settings").open && !get("#queue-details").open && queuePicker.value === "compute.q" &&
+          get("#admin-queues").getAttribute("aria-current") === "true", "wrong queue administration page");
         const state = get("#queue-state");
-        assert(!state.hidden, "missing queue controls");
-        state.open = true;
+        assert(!state.hidden && state.open, "missing queue controls");
         const {target, operation} = state.querySelector("form").elements;
         const submitState = state.querySelector('[type="submit"]');
         assert(submitState.disabled && !operation.querySelector('[value="drain"], [value="set-queue-slots"]'), "unsafe queue defaults");
@@ -902,7 +906,13 @@ window.addEventListener("load", async () => {
         submitState.click();
         await waitFor(() => state.querySelectorAll("li").length === 2, "queue-wide preview");
         assert(target.disabled && submitState.textContent.includes("(1)") && state.scrollWidth <= state.clientWidth+1, "queue-wide scope");
-        state.querySelector('[type="button"]').click();
+        queuePicker.value = "compute.q-idle";
+        queuePicker.dispatchEvent(new Event("change"));
+        assert(queuePicker.value && !target.disabled && !target.value && !operation.value &&
+          !state.querySelector("li") && submitState.disabled, "preview survived queue switch");
+        queuePicker.value = "compute.q";
+        queuePicker.dispatchEvent(new Event("change"));
+        operation.value = "enable-queues";
         await waitFor(() => target.querySelector('[value="n1.example.org"]'), "queue host choices");
         target.value = "n1.example.org";
         target.dispatchEvent(new Event("change"));
@@ -951,7 +961,7 @@ window.addEventListener("load", async () => {
         search.dispatchEvent(new Event("input"));
         assert(config.querySelectorAll("dt").length === 1 && config.textContent.includes("32"), "override filter");
         assert(config.scrollWidth <= config.clientWidth + 1, "configuration overflow");
-        get("#queue-details").close();
+        get("#settings").close();
         get('.cluster-nav [aria-controls="nodes-view"]').click();
         await waitFor(() => document.querySelectorAll(".node-card-select").length === 2, "batch nodes");
         const grouping = get("#node-group-by");
@@ -3868,6 +3878,7 @@ window.addEventListener("load", async () => {
     await waitFor(() => !slotHistoryDialog.open && document.activeElement === jobsTrigger, "queue jobs focus lost");
     const queueTrigger = get('.queue-usage-name[data-queue="compute.q"]');
     const queueDialog = get("#queue-details");
+    assert(get("#manage-queue").hidden, "unexpected queue administration shortcut");
     queueTrigger.focus();
     queueTrigger.click();
     assert(queueDialog.open && get("#queue-details-heading").textContent === "compute.q",

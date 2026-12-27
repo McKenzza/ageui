@@ -1,3 +1,4 @@
+import { updateQueueAdmin } from "./queue-admin.js";
 import { allowed } from "./permissions.js";
 import { loginPath } from "./job-share-link.js";
 import { tabKey } from "./profile-layout.js";
@@ -270,7 +271,14 @@ function queueNodeSnapshot() {
   return nodeSnapshot;
 }
 
+document.querySelector("#queue-administration").addEventListener("loadqueues", () => {
+  for (const panel of [queuesPanel, nodesPanel]) void loadCatalog(panel);
+  refreshQueueDetails();
+});
+
 function refreshQueueDetails() {
+  const message = [queuesPanel, nodesPanel].map(panel => catalogs.get(panel)).find(key => key && key !== "catalogLoading");
+  updateQueueAdmin(queueUsage, queueNodeSnapshot(), message ? t(message) : "");
   if (queueDetails.open) updateQueueDetails(queueUsage, queueNodeSnapshot(), catalogs.get(nodesPanel));
 }
 

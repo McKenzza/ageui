@@ -1,7 +1,5 @@
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { rememberView } from "./recent-views.js";
-import { resetQueueState, updateQueueTargets } from "./queue-state.js";
-import { resetQueueConfig } from "./queue-config.js";
 import { dateFormat } from "./time-zone.js";
 import { shortNode } from "./host-name.js";
 import { complexLabel } from "./complex-help.js";
@@ -51,15 +49,13 @@ document.querySelector("#queue-details-open-jobs").addEventListener("click", () 
 dismissOnBackdrop(queueDetails);
 queueDetails.addEventListener("close", () => {
   if (queueDetails.open) return;
-  if (!["jobs", "events"].includes(queueDetails.returnValue)) {
+  if (!["jobs", "events", "administration"].includes(queueDetails.returnValue)) {
     const trigger = document.querySelector(`.queue-usage-name[data-queue="${CSS.escape(selectedQueue)}"]`);
     if (returnTarget) returnTarget.focus({ preventScroll: true });
     else (trigger ?? document.querySelector("#queue-sort-by")).focus();
   }
   hostRequest?.abort();
   hostRequest = undefined;
-  resetQueueConfig();
-  resetQueueState();
   selectedQueue = undefined;
   returnTarget = undefined;
 });
@@ -67,8 +63,6 @@ queueDetails.addEventListener("close", () => {
 export function showQueueDetails(queue, snapshot, nodeMessage, target) {
   returnTarget = target;
   selectedQueue = queue.name;
-  resetQueueConfig(selectedQueue);
-  resetQueueState(selectedQueue);
   queueDetails.dataset.object = queue.name;
   hostMembership = undefined;
   extraParameters.open = false;
@@ -238,7 +232,6 @@ export function updateQueueDetails(queues, snapshot, nodeMessage) {
   }).sort((a, b) => a.rank - b.rank || collator.compare(shortNode(a.node.name), shortNode(b.node.name)));
 
   liveHosts = matches.map(({ node }) => node.name);
-  updateQueueTargets(liveHosts);
   renderQueueHosts();
 
   const status = snapshot?.updated_at

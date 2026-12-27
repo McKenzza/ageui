@@ -1,3 +1,4 @@
+import { canAdministerQueues, showQueueAdmin } from "./queue-admin.js";
 import { showSystem } from "./system.js";
 import { t } from "./i18n.js";
 import { can } from "./permissions.js";
@@ -7,6 +8,7 @@ import { openAdminCheck, closeAdminCheck } from "./admin-actions.js";
 const nav = document.querySelector("#admin-nav");
 const system = document.querySelector("#admin-system");
 const nodes = document.querySelector("#admin-nodes");
+const queues = document.querySelector("#admin-queues");
 const audit = document.querySelector("#admin-audit");
 const view = document.querySelector("#audit");
 const form = view.querySelector("form");
@@ -132,35 +134,39 @@ function labels() {
   render();
 }
 
-function showAudit(active, diagnostics = false, selectedNode) {
-  showSystem(diagnostics);
-  system.setAttribute("aria-current", String(diagnostics));
+const tabs = [nodes, queues, system, audit];
+
+function showTab(tab, selection) {
+  for (const button of tabs) button.setAttribute("aria-current", String(button === tab));
+  showQueueAdmin(tab === queues ? selection ?? "" : undefined);
+  showSystem(tab === system);
   closeAdminCheck();
   request?.abort();
   page = undefined;
   list.replaceChildren();
-  nodes.setAttribute("aria-current", String(!active && !diagnostics));
-  audit.setAttribute("aria-current", String(active));
-  view.hidden = !active;
+  view.hidden = tab !== audit;
   document.querySelector("#admin-check").hidden = true;
   document.querySelector("#admin-inactive").hidden = true;
-  if (active) {
+  if (tab === audit) {
     labels();
     apply();
-  } else if (!diagnostics) void openAdminCheck(selectedNode);
+  } else if (tab === nodes || !tab) void openAdminCheck(selection);
 }
 
-export function openAdministration(selectedNode) {
+export function openAdministration(selectedNode, selectedQueue) {
   audit.hidden = !can("admin.audit.read");
   system.hidden = !can("admin.system.read");
-  nav.hidden = audit.hidden && system.hidden;
+  queues.hidden = !canAdministerQueues();
+  nav.hidden = audit.hidden && system.hidden && queues.hidden;
   nodes.hidden = !profile?.adminActions;
-  nodes.dataset.i18n = profile?.adminQueueActions ? "adminManage" : "auditConfirm";
+  nodes.dataset.i18n = !queues.hidden ? "nodesTab" : profile?.adminQueueActions ? "adminManage" : "auditConfirm";
   nodes.textContent = t(nodes.dataset.i18n);
-  showAudit(!audit.hidden && nodes.hidden && system.hidden, nodes.hidden && !system.hidden, selectedNode);
+  if (selectedQueue && !queues.hidden) showTab(queues, selectedQueue);
+  else showTab(tabs.find(button => !button.hidden), selectedNode);
 }
 
 export function closeAdministration() {
+  showQueueAdmin();
   showSystem(false);
   request?.abort();
   closeAdminCheck();
@@ -170,9 +176,7 @@ export function closeAdministration() {
   form.reset();
 }
 
-system.onclick = () => showAudit(false, true);
-audit.onclick = () => showAudit(true);
-nodes.onclick = () => showAudit(false);
+for (const tab of tabs) tab.onclick = () => showTab(tab);
 form.onsubmit = event => { event.preventDefault(); apply(); };
 form.onreset = () => queueMicrotask(() => { if (!view.hidden) apply(); });
 previous.onclick = () => load(cursors.slice(0, -1));

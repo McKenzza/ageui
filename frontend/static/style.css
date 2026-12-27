@@ -1788,6 +1788,10 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   block-size: clamp(15rem, 52dvh, 34rem);
   margin-block-start: .65rem;
 }
+#manage-queue[hidden] { display: none; }
+#manage-queue { margin-inline-start: auto; }
+#manage-queue:not([hidden]) + .details-events { margin-inline-start: 0; }
+#admin-queue-name { max-width: 100%; }
 .details-events { margin-inline-start: auto; display: flex; align-items: center; gap: .4rem; }
 .job-details-header:has(.details-events) { flex-wrap: wrap; gap: .25rem .6rem; }
 #node-details-heading, #queue-details-heading { overflow-wrap: anywhere; min-inline-size: 0; }

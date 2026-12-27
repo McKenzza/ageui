@@ -982,8 +982,53 @@
       <nav id="admin-nav" hidden>
         <button type="button" class="settings-option" id="admin-system" data-i18n="systemTitle">System status</button>
         <button type="button" class="settings-option" id="admin-nodes" data-i18n="auditConfirm">Verify node</button>
+        <button type="button" class="settings-option" id="admin-queues" data-i18n="queuesTab" hidden>Queues</button>
         <button type="button" class="settings-option" id="admin-audit" data-i18n="auditTitle">Audit log</button>
       </nav>
+      <section id="queue-administration" aria-labelledby="admin-queues" hidden>
+        <label><span data-i18n="queue">Queue</span> <select id="admin-queue-name"></select></label>
+        <p role="status"></p>
+        <details id="queue-state" hidden>
+          <summary data-i18n="queueStateTitle">Manage queue state</summary>
+          <form>
+            <label><span data-i18n="queueStateTarget">Apply to</span>
+              <select name="target" required></select>
+            </label>
+            <label><span data-i18n="auditAction">Action</span>
+              <select name="operation" required></select>
+            </label>
+            <p role="status"></p>
+            <div class="batch-plan"></div>
+            <button type="submit" class="settings-action" data-i18n="adminPreview" disabled>Preview</button>
+            <button type="button" class="settings-action" data-i18n="cancel" hidden>Cancel</button>
+          </form>
+        </details>
+        <details id="queue-config" hidden>
+          <summary data-i18n="queueConfigTitle">Full queue configuration</summary>
+          <div class="queue-config-tools">
+            <input type="search" data-i18n-placeholder="queueConfigSearch" data-i18n-aria="queueConfigSearch" aria-label="Find a parameter or value">
+            <button type="button" class="settings-action" data-i18n="refreshNow">Refresh now</button>
+            <label><input type="checkbox"> <span data-i18n="queueConfigOverrides">Only parameters with overrides</span></label>
+          </div>
+          <p role="status"></p>
+          <details id="queue-edit" hidden>
+            <summary data-i18n="queueEditTitle">Edit queue configuration</summary>
+            <form>
+              <label><span data-i18n="queueEditField">Parameter</span><select name="field" required></select></label>
+              <label><span data-i18n="queueEditValue">New default</span><input name="proposed" type="number" step="1" min="0" max="4294967295" required></label>
+              <p data-i18n="queueEditHint">Change the default sequence number. Host and group overrides are preserved.</p>
+              <div class="queue-diff" hidden>
+                <div><strong data-i18n="auditPrevious">Before</strong><code></code></div>
+                <div><strong data-i18n="auditCurrent">After</strong><code></code></div>
+              </div>
+              <p role="status"></p>
+              <button type="submit" class="settings-action" data-i18n="queueEditPreview" disabled>Preview change</button>
+              <button type="button" class="settings-action" data-i18n="cancel">Cancel</button>
+            </form>
+          </details>
+          <dl></dl>
+        </details>
+      </section>
       <section id="system-status" aria-labelledby="admin-system" hidden>
         <button type="button" class="settings-option" data-i18n="refreshNow">Refresh now</button>
         <p role="status"></p><div id="system-grid"></div>
@@ -1307,6 +1352,9 @@
   <dialog id="queue-details" class="confirmation" aria-labelledby="queue-details-heading">
     <form method="dialog" class="job-details-header">
       <h2 id="queue-details-heading"></h2>
+      <button type="button" class="icon-button" id="manage-queue" hidden data-i18n-aria="administration" aria-label="Administration" aria-haspopup="dialog" aria-controls="settings">
+        <span class="semantic-icon icon-shield" aria-hidden="true"></span>
+      </button>
       <button type="button" class="settings-action details-events" id="queue-details-events">
         <span class="semantic-icon icon-clock" aria-hidden="true"></span>
         <span data-i18n="eventsTab">Events</span>
@@ -1332,46 +1380,6 @@
           <dl class="node-metrics complex-metrics"></dl>
         </details>
       </section>
-      <details id="queue-state" hidden>
-        <summary data-i18n="queueStateTitle">Manage queue state</summary>
-        <form>
-          <label><span data-i18n="queueStateTarget">Apply to</span>
-            <select name="target" required></select>
-          </label>
-          <label><span data-i18n="auditAction">Action</span>
-            <select name="operation" required></select>
-          </label>
-          <p role="status"></p>
-          <div class="batch-plan"></div>
-          <button type="submit" class="settings-action" data-i18n="adminPreview" disabled>Preview</button>
-          <button type="button" class="settings-action" data-i18n="cancel" hidden>Cancel</button>
-        </form>
-      </details>
-      <details id="queue-config" hidden>
-        <summary data-i18n="queueConfigTitle">Full queue configuration</summary>
-        <div class="queue-config-tools">
-          <input type="search" data-i18n-placeholder="queueConfigSearch" data-i18n-aria="queueConfigSearch" aria-label="Find a parameter or value">
-          <button type="button" class="settings-action" data-i18n="refreshNow">Refresh now</button>
-          <label><input type="checkbox"> <span data-i18n="queueConfigOverrides">Only parameters with overrides</span></label>
-        </div>
-        <p role="status"></p>
-        <details id="queue-edit" hidden>
-          <summary data-i18n="queueEditTitle">Edit queue configuration</summary>
-          <form>
-            <label><span data-i18n="queueEditField">Parameter</span><select name="field" required></select></label>
-            <label><span data-i18n="queueEditValue">New default</span><input name="proposed" type="number" step="1" min="0" max="4294967295" required></label>
-            <p data-i18n="queueEditHint">Change the default sequence number. Host and group overrides are preserved.</p>
-            <div class="queue-diff" hidden>
-              <div><strong data-i18n="auditPrevious">Before</strong><code></code></div>
-              <div><strong data-i18n="auditCurrent">After</strong><code></code></div>
-            </div>
-            <p role="status"></p>
-            <button type="submit" class="settings-action" data-i18n="queueEditPreview" disabled>Preview change</button>
-            <button type="button" class="settings-action" data-i18n="cancel">Cancel</button>
-          </form>
-        </details>
-        <dl></dl>
-      </details>
       <section aria-labelledby="queue-details-hosts-heading">
         <h3 id="queue-details-hosts-heading" data-i18n="queueHosts">Queue hosts</h3>
         <p id="queue-details-hosts-status" class="queue-overview-note" role="status"></p>
