@@ -3081,3 +3081,9 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   #queue-config dt { padding-bottom: 0; }
   #queue-config dd { border: 0; }
 }
+
+#queue-state { margin-block: 1rem; overflow-wrap: anywhere; }
+#queue-state summary { font-weight: 600; cursor: pointer; }
+#queue-state label, #queue-state select { display: block; width: 100%; margin-top: .5rem; }
+#queue-state button { white-space: normal; max-width: 100%; }
+#queue-state [hidden] { display: none; }

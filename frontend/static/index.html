@@ -1332,6 +1332,21 @@
           <dl class="node-metrics complex-metrics"></dl>
         </details>
       </section>
+      <details id="queue-state" hidden>
+        <summary data-i18n="queueStateTitle">Manage queue state</summary>
+        <form>
+          <label><span data-i18n="queueStateTarget">Apply to</span>
+            <select name="target" required></select>
+          </label>
+          <label><span data-i18n="auditAction">Action</span>
+            <select name="operation" required></select>
+          </label>
+          <p role="status"></p>
+          <div class="batch-plan"></div>
+          <button type="submit" class="settings-action" data-i18n="adminPreview" disabled>Preview</button>
+          <button type="button" class="settings-action" data-i18n="cancel" hidden>Cancel</button>
+        </form>
+      </details>
       <details id="queue-config" hidden>
         <summary data-i18n="queueConfigTitle">Full queue configuration</summary>
         <div class="queue-config-tools">

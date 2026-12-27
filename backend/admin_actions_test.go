@@ -102,8 +102,8 @@ cat "$FIXTURE/hosts"
 		r.AddCookie(&http.Cookie{Name: cookieName, Value: token})
 		w := httptest.NewRecorder()
 		a.ServeHTTP(w, r)
-		var res struct{ AdminQueueActions, AdminQueueClear, AdminQueueSlots bool }
-		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &res) != nil || res.AdminQueueActions != want || res.AdminQueueClear != want || res.AdminQueueSlots != (want && token == "manager") {
+		var res struct{ AdminQueueActions, AdminQueueClear, AdminQueueSlots, QueueState bool }
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &res) != nil || res.QueueState != want || res.AdminQueueActions != want || res.AdminQueueClear != want || res.AdminQueueSlots != (want && token == "manager") {
 			t.Fatalf("profile status %d, queue access %v, want %v", w.Code, res.AdminQueueActions, want)
 		}
 	}
@@ -179,6 +179,72 @@ cat "$FIXTURE/hosts"
 		t.Fatal(err)
 	}
 	a.shares, a.auditDays = store, 90
+	t.Run("queue card", func(t *testing.T) {
+		defer func() { a.admin.queueChanges = false; write("hosts", report) }()
+		const all = "scope=queue&action=enable-queues&queue=batch.q"
+		const one = "scope=instance&action=enable-queues&queue=batch.q&node=n1.example.org"
+		post(adminPreviewPath, "first", localOrigin, all, 403)
+		a.admin.queueChanges = true
+		post(adminPreviewPath, "admin", localOrigin, all, 403)
+		for _, bad := range []string{all + "&node=n1", all + "&scope=queue", all + "&batch=1", one + "&node=n2", all + "&queue=other", "scope=instance&action=enable-queues&queue=batch.q", "scope=queue&action=set-queue-slots&slots=2&queue=batch.q", "scope=queue&action=drain&reason=x"} {
+			post(adminPreviewPath, "first", localOrigin, bad, 400)
+		}
+		write("qmod", `#!/bin/sh
+echo "$*" >> "$FIXTURE/card-calls"
+`)
+		host := strings.TrimSuffix(strings.TrimPrefix(report, "<qhost>"), "</qhost>")
+		second := strings.Replace(host, "n1.", "n2.", 1)
+		third := strings.Replace(host, "n1.", "n3.", 1)
+		hosts := "<qhost>" + second + host + strings.Replace(third, ">d<", "><", 1) + "</qhost>"
+		write("hosts", hosts)
+		preview := func(body string, n int) string {
+			t.Helper()
+			w := post(adminPreviewPath, "first", localOrigin, body, 200)
+			var res struct {
+				Confirmation string
+				Items        []batchItem
+			}
+			if json.Unmarshal(w.Body.Bytes(), &res) != nil || len(res.Items) != n || res.Confirmation == "" {
+				t.Fatal(w.Body)
+			}
+			return "&confirmation=" + res.Confirmation
+		}
+		post(adminPreviewPath, "first", localOrigin, strings.Replace(all, "batch.q", "absent.q", 1), 404)
+		empty := post(adminPreviewPath, "first", localOrigin, strings.Replace(all, "enable-queues", "clear-queue-errors", 1), 200)
+		var noTargets struct {
+			Confirmation string
+			Items        []batchItem
+		}
+		if json.Unmarshal(empty.Body.Bytes(), &noTargets) != nil || noTargets.Confirmation != "" || len(noTargets.Items) != 3 || noTargets.Items[0].Status != "batchState" {
+			t.Fatal(empty.Body)
+		}
+		confirm(one+preview(all, 3), 409)
+		stale := preview(all, 3)
+		write("hosts", report)
+		confirm(all+stale, 409)
+		write("hosts", hosts)
+		ticket := all + preview(all, 3)
+		confirm(ticket, 204)
+		confirm(ticket, 409)
+		confirm(one+preview(one, 1), 204)
+		if _, err := store.db.Exec("INSERT INTO ageui_drain(cluster_id,node,run_id,owner,reason,started,targets) VALUES($1,'n1.example.org','card','alice','test',1,'[]')", store.cluster); err != nil {
+			t.Fatal(err)
+		}
+		defer store.db.Exec("DELETE FROM ageui_drain WHERE cluster_id=$1 AND run_id='card'", store.cluster)
+		confirm(all+preview(all, 3), 204)
+		var audited int
+		if err := store.db.QueryRow("SELECT count(*) FROM ageui_audit WHERE action='enable-queues.confirm' AND target='batch.q' AND prior='batch.q@n2.example.org' AND result='success'").Scan(&audited); err != nil || audited != 1 {
+			t.Fatal(audited, err)
+		}
+		write("qmod", "#!/bin/sh\nexit 1\n")
+		failed := all + preview(all, 3)
+		confirm(failed, 502)
+		confirm(failed, 409)
+		got, err := os.ReadFile(filepath.Join(dir, "card-calls"))
+		if err != nil || string(got) != "-e batch.q@n1.example.org,batch.q@n2.example.org\n-e batch.q@n1.example.org\n-e batch.q@n2.example.org\n" {
+			t.Fatal(string(got), err)
+		}
+	})
 	t.Run("batch", func(t *testing.T) {
 		defer func() { a.admin.queueChanges = false; write("hosts", report) }()
 		const base = "batch=1&action=enable-queues&queue=batch.q&node=b1.example.org&node=b2.example.org&node=missing"

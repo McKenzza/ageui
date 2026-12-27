@@ -28,6 +28,7 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 		AdminBatch          bool `json:"adminBatch,omitempty"`
 		AdminQueueActions   bool `json:"adminQueueActions,omitempty"`
 		AdminDrain          bool `json:"adminDrain,omitempty"`
+		QueueState          bool `json:"queueState,omitempty"`
 		QueueConfig         bool `json:"queueConfig,omitempty"`
 		AdminActions        bool `json:"adminActions,omitempty"`
 		permissionSummary
@@ -136,6 +137,7 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 	}
 	profile.permissionSummary = summary
 	profile.AdminActions = a.admin != nil && summary.Permissions[adminOpen] && summary.Permissions[nodesRead] && summary.Permissions[queuesRead] && gridMask(summary.Role) != 0
+	profile.QueueState = profile.AdminActions && a.admin.queueChanges && summary.Permissions[queuesManage]
 	profile.QueueConfig = profile.AdminActions
 	profile.AdminQueueActions = profile.AdminActions && a.admin.queueChanges && summary.Permissions[nodesManage]
 	profile.AdminQueueSlots = profile.AdminQueueActions && gridMask(summary.Role) == managerMask

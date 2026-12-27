@@ -74,7 +74,7 @@ var builtinPermissions = map[permission]roleMask{
 	nodesRead:                   userMask,
 	nodesManage:                 managerMask | operatorMask,
 	queuesRead:                  userMask,
-	queuesManage:                0,
+	queuesManage:                managerMask | operatorMask,
 	queuesConfigure:             0,
 	eventsRead:                  userMask,
 	metricsRead:                 userMask,

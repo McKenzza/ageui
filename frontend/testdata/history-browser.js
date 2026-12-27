@@ -130,6 +130,14 @@ window.fetch = async (input, options) => {
         progress:{checked:Date.now()/1000, jobs:2, slots:3, disabled:true}} : null);
     case "/api/admin/actions/preview": {
       const action = options.body.get("action");
+      if (options.body.has("scope")) {
+        const scope = options.body.get("scope");
+        const nodes = scope === "queue" ? ["n1.example.org", "n2.example.org"] : options.body.getAll("node");
+        if (options.body.get("queue") !== "compute.q" || action !== "enable-queues" || (scope === "queue" && options.body.has("node"))) return new Response(null,{status:400});
+        return Response.json({scope, action, queue:"compute.q", nodes, affected:16, capacity:32, confirmation:"queue-" + scope,
+          items:nodes.map(node => ({node, status:node.startsWith("n1") ? "batchReady" : "batchDrainConflict", jobs:0,
+            targets:[{name:"compute.q@"+node,total_slots:16,used_slots:0,state:"d"}]}))});
+      }
       if (options.body.has("batch")) {
         const nodes = options.body.getAll("node");
         if (nodes.join() !== "n1.example.org,n2.example.org" || options.body.get("queue") !== "compute.q") return new Response(null,{status:400});
@@ -161,6 +169,8 @@ window.fetch = async (input, options) => {
       return Response.json({ node: "n1.example.org", confirmation: "example", targets: [{name:"compute.q@n1.example.org", used_slots:3, total_slots:16, state:"d"}] });
     }
     case "/api/admin/actions/confirm":
+      if (options.body.get("confirmation") === "queue-instance" && options.body.get("scope") === "instance" &&
+          options.body.get("node") === "n1.example.org" && options.body.get("queue") === "compute.q") return new Response(null,{status:204});
       if (options.body.get("confirmation") === "batch-test" && options.body.getAll("node").length === 2 &&
           options.body.get("queue") === "compute.q" && options.body.get("batch") === "1") return Response.json(batchReport,{status:202});
       if (options.body.get("confirmation") === "slots-test" && options.body.get("action") === "set-queue-slots" &&
@@ -181,8 +191,8 @@ window.fetch = async (input, options) => {
       if (options.body.get("confirmation") !== "example") return new Response(null, {status:400});
       return new Response(null, {status: ++adminAttempts === 1 ? 409 : 204});
     case "/api/profile":
-      if (adminCheck || auditTest) return Response.json({user:"alice", role:"operator", adminActions:true, queueConfig:adminCheck, adminBatch:adminCheck, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
-        "nodes.manage":adminCheck,
+      if (adminCheck || auditTest) return Response.json({user:"alice", role:"operator", adminActions:true, queueConfig:adminCheck, queueState:adminCheck, adminBatch:adminCheck, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
+        "nodes.manage":adminCheck, "queues.manage":adminCheck,
         "admin.open":true, "admin.system.read":auditTest, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
       if (location.search.endsWith("revocation")) {
@@ -867,6 +877,27 @@ window.addEventListener("load", async () => {
         get('.cluster-nav [aria-controls="queues-view"]').click();
         await waitFor(() => get('[data-queue="compute.q"].queue-usage-name'), "config queue");
         get('[data-queue="compute.q"].queue-usage-name').click();
+        const state = get("#queue-state");
+        assert(!state.hidden, "missing queue controls");
+        state.open = true;
+        const {target, operation} = state.querySelector("form").elements;
+        const submitState = state.querySelector('[type="submit"]');
+        assert(submitState.disabled && !operation.querySelector('[value="drain"], [value="set-queue-slots"]'), "unsafe queue defaults");
+        target.value = "*";
+        operation.value = "enable-queues";
+        operation.dispatchEvent(new Event("change"));
+        submitState.click();
+        await waitFor(() => state.querySelectorAll("li").length === 2, "queue-wide preview");
+        assert(target.disabled && submitState.textContent.includes("(1)") && state.scrollWidth <= state.clientWidth+1, "queue-wide scope");
+        state.querySelector('[type="button"]').click();
+        await waitFor(() => target.querySelector('[value="n1.example.org"]'), "queue host choices");
+        target.value = "n1.example.org";
+        target.dispatchEvent(new Event("change"));
+        submitState.click();
+        await waitFor(() => state.querySelectorAll("li").length === 1 && !submitState.disabled, "instance preview");
+        submitState.click();
+        await waitFor(() => !target.disabled && !operation.value && !state.querySelector("li"), "instance confirmation");
+        state.open = false;
         const config = get("#queue-config");
         assert(!config.hidden, "configuration not available");
         config.open = true;
@@ -1044,7 +1075,8 @@ window.addEventListener("load", async () => {
       await waitFor(() => permissionLoads >= 2 && !get("#permissions-list").hidden, "permissions missing");
       const panel = get("#permissions-panel");
       assert(!panel.hidden && panel.scrollWidth <= panel.clientWidth + 1, "permission panel overflow");
-      assert(panel.querySelectorAll("[data-permission]").length === 32 && panel.querySelectorAll(".icon-clock").length === 7 &&
+      assert(panel.querySelectorAll("[data-permission]").length === 32 && panel.querySelectorAll(".icon-clock").length === 6 &&
+        panel.querySelector('[data-permission="queues.manage"] .icon-times-circle') &&
         panel.querySelector('[data-permission="admin.audit.read"] .icon-times-circle'),
         "incomplete permission groups");
       assert(!panel.textContent.includes("permission.") && can("jobs.read.own") && can("admin.open") &&

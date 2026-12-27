@@ -1,3 +1,4 @@
+import { renderQueuePlan } from "./queue-plan.js";
 import { t } from "./i18n.js";
 import { can } from "./permissions.js";
 import { profile, dateFormat } from "./time-zone.js";
@@ -85,38 +86,15 @@ function showPlan(plan) {
   if ((action.value === "drain" && plan.reason !== reason.value.trim()) || plan.action !== action.value || plan.nodes.join() !== names.join() || plan.items.length !== names.length ||
       plan.items.some((item, i) => item.node !== names[i]) || (!queue.disabled && plan.queue !== queue.value) ||
       (!slots.disabled && plan.slots !== slots.valueAsNumber)) throw new Error();
-  const ready = plan.items.filter(item => item.status === "batchReady");
-  const targets = ready.flatMap(item => item.targets || []);
-  const jobs = ready.reduce((sum, item) => sum + item.jobs, 0);
-  const summary = element("strong", t("batchSummary", { count:ready.length, total:names.length, queues:targets.length, jobs, slots:plan.affected }));
-  if (plan.slots) summary.append(" → " + plan.slots * ready.length);
-  preview.append(summary);
-  if (plan.capacity && plan.affected >= plan.capacity / 4) {
-    preview.append(element("p", t("batchWarning", { percent:Math.round(100 * plan.affected / plan.capacity) })));
-  }
-  const list = document.createElement("ul");
-  for (const item of plan.items) {
-    const row = element("li", item.node + " · " + t(item.status));
-    if (item.status === "batchReady") {
-      row.append(" · " + t("jobsTab") + " " + item.jobs);
-      if (item.reason) row.append(" · " + item.reason);
-      for (const q of item.targets || []) {
-        row.append(element("div", q.name + " · " + t("nodeQueueSlots", {
-          used:q.used_slots, reserved:q.reserved_slots ?? "—", total:q.total_slots,
-        }) + (item.slots ? " → " + item.slots : "") + (q.state ? " · " + q.state : "")));
-      }
-    }
-    list.append(row);
-  }
-  preview.append(list);
+  const count = renderQueuePlan(preview, plan);
   status.textContent = "";
   cancel.hidden = false;
-  if (!ready.length) return;
+  if (!count) return;
   if (!plan.confirmation) throw new Error();
   ticket = plan.confirmation;
   submit.disabled = false;
   submit.removeAttribute("data-i18n");
-  submit.textContent = label(action.value) + " (" + ready.length + ")";
+  submit.textContent = label(action.value) + " (" + count + ")";
   timer = setTimeout(() => { reset(); status.textContent = t("adminChanged"); }, 60000);
 }
 

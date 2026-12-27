@@ -356,6 +356,21 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	change := queueAction || drainAction
 	fields := 2
 	_, bulk := form["batch"]
+	scope := form.Get("scope")
+	if _, ok := form["scope"]; ok {
+		if len(form["scope"]) != 1 || (scope != "queue" && scope != "instance") || bulk || !queueAction || resize || len(form["queue"]) != 1 {
+			invalid()
+			return
+		}
+		fields++
+		if scope == "queue" {
+			if len(form["node"]) != 0 {
+				invalid()
+				return
+			}
+			fields--
+		}
+	}
 	if bulk {
 		fields++
 		if !change || len(form["batch"]) != 1 || form.Get("batch") != "1" || len(form["node"]) < 1 || len(form["node"]) > 64 || queueAction && len(form["queue"]) != 1 {
@@ -404,7 +419,7 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 			}
 		}
 	}
-	if len(form["action"]) != 1 || (!change && action != "check-node") || (!bulk && len(form["node"]) != 1) || len(node) > 255 || !complexNamePattern.MatchString(node) ||
+	if len(form["action"]) != 1 || (!change && action != "check-node") || (scope != "queue" && ((!bulk && len(form["node"]) != 1) || len(node) > 255 || !complexNamePattern.MatchString(node))) ||
 		(!confirm && len(form) != fields) || (confirm && (len(form) != fields+1 || len(form["confirmation"]) != 1 || len(ticket) < 16 || len(ticket) > 128)) {
 		invalid()
 		return
@@ -462,12 +477,19 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	}
 	var ac access
 	authorize := func() bool {
-		if !a.authorizeAdmin(w, r, owner, token, change, &ac) {
+		if !a.authorizeAdmin(w, r, owner, token, change && scope == "", &ac) {
 			return false
+		}
+		if scope != "" {
+			return permissionResult(w, ac.can(queuesManage), nil)
 		}
 		return !resize || permissionResult(w, ac.roles&managerMask != 0, nil)
 	}
 	if !authorize() {
+		return
+	}
+	if scope != "" {
+		a.serveQueueState(w, r, owner, key, prior, batchSpec{Scope: scope, Action: action, Queue: selected[0], Nodes: form["node"]}, authorize)
 		return
 	}
 	plan, err := a.admin.engine.nodePlan(ctx, node)

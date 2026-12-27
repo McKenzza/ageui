@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +22,7 @@ const batchIndex = `CREATE INDEX IF NOT EXISTS ageui_batch_history ON ageui_batc
 const batchTimeout = 5 * time.Minute
 
 type batchSpec struct {
+	Scope  string   `json:"scope,omitempty"`
 	Action string   `json:"action"`
 	Nodes  []string `json:"nodes"`
 	Queue  string   `json:"queue,omitempty"`
@@ -67,9 +69,40 @@ func (a *application) batchPlan(ctx context.Context, s batchSpec, host string) (
 	if err != nil {
 		return p, err
 	}
-	counts := map[string]int{}
+	var draining map[string]bool
+	if s.Scope == "queue" {
+		// Derive the entire membership again at confirmation. Never pass a
+		// queue wildcard to qmod, even if every instance is eligible.
+		seen := map[string]bool{}
+		for _, node := range nodes {
+			for _, q := range node.Queues {
+				if q.Name != s.Queue {
+					continue
+				}
+				if seen[node.Name] || len(node.Name) > 255 || !complexNamePattern.MatchString(node.Name) {
+					return p, errors.New("invalid queue membership")
+				}
+				seen[node.Name] = true
+				p.Nodes = append(p.Nodes, node.Name)
+			}
+		}
+		if len(p.Nodes) == 0 {
+			return p, errNoQueueInstances
+		}
+		if len(p.Nodes) > 1024 {
+			return p, errQueueTooLarge
+		}
+		slices.Sort(p.Nodes)
+		if a.shares != nil {
+			draining, err = a.shares.drainingQueueHosts(ctx, seen)
+			if err != nil {
+				return p, err
+			}
+		}
+	}
+	index := map[string][]nodeStatus{}
 	for _, node := range nodes {
-		counts[node.Name] = node.jobCount
+		index[node.Name] = append(index[node.Name], node)
 		for _, q := range node.Queues {
 			if q.Total != nil {
 				p.Capacity += *q.Total
@@ -78,16 +111,24 @@ func (a *application) batchPlan(ctx context.Context, s batchSpec, host string) (
 	}
 	var all adminPlan
 	byName := map[string]int{}
-	for _, name := range s.Nodes {
-		item := batchItem{Status: "batchReady", Jobs: counts[name]}
-		item.adminPlan, err = planForNode(nodes, name)
+	for _, name := range p.Nodes {
+		item := batchItem{Status: "batchReady"}
+		if matches := index[name]; len(matches) == 1 {
+			item.Jobs = matches[0].jobCount
+		}
+		item.adminPlan, err = planForNode(index[name], name)
 		item.Action = s.Action
 		if err != nil || len(item.Targets) == 0 {
 			item.Status = "batchMissing"
+		} else if draining[name] {
+			item.Status = "batchDrainConflict"
 		} else {
-			d, e := a.shares.drain(ctx, name)
-			if e != nil {
-				return p, e
+			var d *nodeDrain
+			if a.shares != nil && s.Scope != "queue" {
+				d, err = a.shares.drain(ctx, name)
+				if err != nil {
+					return p, err
+				}
 			}
 			if problem := item.selectQueues(d, []string{s.Queue}, s.Reason, s.Slots); problem != "" {
 				item.Status = problem
@@ -103,6 +144,15 @@ func (a *application) batchPlan(ctx context.Context, s batchSpec, host string) (
 			}
 		}
 		p.Items = append(p.Items, item)
+	}
+	if s.Scope != "" {
+		size := 0
+		for _, q := range all.Targets {
+			size += len(q.Name) + 1
+		}
+		if size > 65536 {
+			return p, errQueueTooLarge
+		}
 	}
 	if len(all.Targets) > 1024 {
 		return p, errors.New("batch too large")

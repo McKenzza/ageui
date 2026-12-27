@@ -1,5 +1,6 @@
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { rememberView } from "./recent-views.js";
+import { resetQueueState, updateQueueTargets } from "./queue-state.js";
 import { resetQueueConfig } from "./queue-config.js";
 import { dateFormat } from "./time-zone.js";
 import { shortNode } from "./host-name.js";
@@ -58,6 +59,7 @@ queueDetails.addEventListener("close", () => {
   hostRequest?.abort();
   hostRequest = undefined;
   resetQueueConfig();
+  resetQueueState();
   selectedQueue = undefined;
   returnTarget = undefined;
 });
@@ -66,6 +68,7 @@ export function showQueueDetails(queue, snapshot, nodeMessage, target) {
   returnTarget = target;
   selectedQueue = queue.name;
   resetQueueConfig(selectedQueue);
+  resetQueueState(selectedQueue);
   queueDetails.dataset.object = queue.name;
   hostMembership = undefined;
   extraParameters.open = false;
@@ -235,6 +238,7 @@ export function updateQueueDetails(queues, snapshot, nodeMessage) {
   }).sort((a, b) => a.rank - b.rank || collator.compare(shortNode(a.node.name), shortNode(b.node.name)));
 
   liveHosts = matches.map(({ node }) => node.name);
+  updateQueueTargets(liveHosts);
   renderQueueHosts();
 
   const status = snapshot?.updated_at
