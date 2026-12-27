@@ -3048,3 +3048,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 #queue-controls input { flex: none; }
 #manage-node { align-self: flex-start; margin-block: .5rem; }
 #manage-node[hidden], #queue-controls[hidden], #queue-controls fieldset[hidden] { display: none; }
+
+#drain-reason[hidden], #drain-status[hidden] { display: none; }
+#drain-reason input { display: block; width: 100%; margin-top: .5rem; box-sizing: border-box; }
+#drain-status { overflow-wrap: anywhere; }

@@ -1,6 +1,6 @@
 import { t } from "./i18n.js";
 import { can } from "./permissions.js";
-import { profile } from "./time-zone.js";
+import { dateFormat, profile } from "./time-zone.js";
 
 const form = document.querySelector("#admin-check");
 const node = form.elements.node;
@@ -13,6 +13,69 @@ const operation = form.elements.operation;
 const choices = controls.querySelector("fieldset");
 const options = choices.querySelector("div");
 let request, timer, confirmation, nodes = [];
+const reason = form.elements.reason;
+const progress = form.querySelector("#drain-status");
+let drainRequest, poll, drain;
+const drainLabels = new Map([["drain", "drainStart"], ["cancel-drain", "drainCancel"]]);
+
+function showDrain() {
+  progress.hidden = !drain;
+  if (!drain) return;
+  const format = dateFormat(document.documentElement.lang, { dateStyle: "short", timeStyle: "medium" });
+  const p = drain.progress;
+  const state = drain.cancelling ? "drainCancelling" :
+    !p && Date.now() - drain.started * 1000 < 60000 ? "catalogLoading" :
+    !p || Date.now() - p.checked * 1000 > 60000 ? "nodeSnapshotUnavailable" :
+    !p.disabled ? "drainIncomplete" : p.jobs || p.slots ? "drainWaiting" : "drainReady";
+  const parts = [t(state), drain.owner, format.format(drain.started * 1000), drain.reason];
+  if (p) parts.push(t("drainJobs") + " " + p.jobs, t("slots") + " " + p.slots, format.format(p.checked * 1000));
+  progress.textContent = parts.join(" · ");
+}
+
+function drainOptions(active) {
+  for (const option of operation.options) {
+    if (drainLabels.has(option.value)) {
+      option.hidden = option.disabled = active == null || active !== (option.value === "cancel-drain");
+    } else if (option.value !== "check-node") option.disabled = !!active;
+  }
+}
+
+async function refreshDrain(background = false) {
+  clearTimeout(poll);
+  drainRequest?.abort();
+  if (!background) {
+    drain = null;
+    drainOptions(null);
+    showDrain();
+  }
+  if (!node.value || !profile?.adminDrain || controls.hidden) return;
+  const controller = drainRequest = new AbortController();
+  try {
+    const response = await fetch("/api/admin/drain?" + new URLSearchParams({ node: node.value }),
+      { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]) });
+    if (!response.ok) throw new Error();
+    const result = await response.json();
+    if (controller.signal.aborted) return;
+    if (background && result?.id !== drain?.id && !operation.disabled && operation.value !== "check-node") {
+      operation.value = "check-node";
+      queues();
+      message("adminChanged");
+    }
+    drain = result;
+    drainOptions(!!drain);
+    showDrain();
+  } catch {
+    if (controller.signal.aborted) return;
+    drain = null;
+    drainOptions(null);
+    progress.hidden = false;
+    progress.textContent = t("nodeSnapshotUnavailable");
+  }
+  poll = setTimeout(() => refreshDrain(true), 15000);
+}
+
+document.addEventListener("languagechange", showDrain);
+reason.oninput = updateSubmit;
 
 function selection() {
   return [...options.querySelectorAll("input:checked")].map(input => input.value);
@@ -20,11 +83,12 @@ function selection() {
 
 function updateSubmit() {
   const count = selection().length;
-  submit.disabled = !node.value || (!choices.hidden && (!count || count > 64));
+  submit.disabled = !node.value || (operation.value === "drain" && !reason.value.trim()) || (!choices.hidden && (!count || count > 64));
 }
 
 function queues() {
-  choices.hidden = operation.value === "check-node";
+  reason.parentElement.hidden = reason.disabled = operation.value !== "drain";
+  choices.hidden = operation.value === "check-node" || drainLabels.has(operation.value);
   options.replaceChildren();
   if (!choices.hidden) {
     for (const queue of nodes.find(item => item.name === node.value)?.queues ?? []) {
@@ -38,10 +102,16 @@ function queues() {
     }
   }
   updateSubmit();
-  message(choices.hidden ? "adminCheckHint" : "adminChoose");
+  message(drainLabels.has(operation.value) ? "drainHint" : choices.hidden ? "adminCheckHint" : "adminChoose");
 }
 
-operation.onchange = node.onchange = queues;
+operation.onchange = queues;
+node.onchange = () => {
+  operation.value = "check-node";
+  reason.value = "";
+  queues();
+  refreshDrain();
+};
 choices.onchange = updateSubmit;
 
 function message(key) {
@@ -54,16 +124,19 @@ function reset() {
   confirmation = undefined;
   targets.replaceChildren();
   cancel.hidden = true;
+  reason.disabled = operation.value !== "drain";
   node.disabled = operation.disabled = choices.disabled = false;
   updateSubmit();
   submit.dataset.i18n = "adminPreview";
   submit.textContent = t("adminPreview");
-  message(choices.hidden ? "adminCheckHint" : "adminChoose");
+  message(drainLabels.has(operation.value) ? "drainHint" : choices.hidden ? "adminCheckHint" : "adminChoose");
 }
 
 export function closeAdminCheck() {
   request?.abort();
   node.replaceChildren();
+  reason.value = "";
+  refreshDrain();
   nodes = [];
   operation.value = "check-node";
   queues();
@@ -92,6 +165,7 @@ export async function openAdminCheck(selectedNode) {
       if (!node.value) throw new Error();
     }
     reset();
+    refreshDrain();
   } catch {
     if (!controller.signal.aborted) message("nodeSnapshotUnavailable");
   }
@@ -110,10 +184,12 @@ form.onsubmit = async event => {
   const change = action !== "check-node";
   const selected = selection();
   const body = new URLSearchParams({ action, node: node.value });
-  if (change) for (const name of selected) body.append("queue", name);
+  const drainLabel = drainLabels.get(action);
+  if (action === "drain") body.set("reason", reason.value.trim());
+  if (change && !drainLabel) for (const name of selected) body.append("queue", name);
   if (confirming) body.set("confirmation", confirmation);
   clearTimeout(timer);
-  submit.disabled = node.disabled = operation.disabled = choices.disabled = cancel.hidden = true;
+  reason.disabled = submit.disabled = node.disabled = operation.disabled = choices.disabled = cancel.hidden = true;
   message("catalogLoading");
   const controller = request = new AbortController();
   try {
@@ -128,15 +204,18 @@ form.onsubmit = async event => {
       if (response.status !== 204) throw new Error();
       reset();
       if (change) {
+        reason.value = "";
         operation.value = "check-node";
         queues();
       }
-      message(change ? "adminSubmitted" : "adminVerified");
+      message(drainLabel ? "drainUpdated" : change ? "adminSubmitted" : "adminVerified");
     } else {
       const plan = await response.json();
       if (controller.signal.aborted) return;
-      if (!plan.confirmation || plan.node !== node.value || !plan.targets.length ||
-          (change && (plan.action !== action || plan.targets.length !== selected.length ||
+      if (!plan.confirmation || plan.node !== node.value || !Array.isArray(plan.targets) || (!drainLabel && !plan.targets.length) ||
+          (drainLabel && plan.action !== action) ||
+          (action === "cancel-drain" && (!drain || drain.id !== plan.drainId)) ||
+          (change && !drainLabel && (plan.action !== action || plan.targets.length !== selected.length ||
             !selected.every(name => plan.targets.some(item => item.name === name + "@" + node.value))))) throw new Error();
       confirmation = plan.confirmation;
       targets.replaceChildren(...plan.targets.map(item => {
@@ -144,10 +223,10 @@ form.onsubmit = async event => {
         row.textContent = item.name + " · " + item.used_slots + "/" + item.total_slots + (item.state ? " · " + item.state : "");
         return row;
       }));
-      submit.dataset.i18n = change ? (action === "disable-queues" ? "adminDisable" : "adminEnable") : "adminConfirm";
+      submit.dataset.i18n = drainLabel || (change ? (action === "disable-queues" ? "adminDisable" : "adminEnable") : "adminConfirm");
       submit.textContent = t(submit.dataset.i18n);
       submit.disabled = cancel.hidden = false;
-      message(change ? "adminChangeTargets" : "adminCheckTargets");
+      message(drainLabel && !plan.targets.length ? "drainNoChanges" : change ? "adminChangeTargets" : "adminCheckTargets");
       timer = setTimeout(() => {
         reset();
         message("adminChanged");
@@ -158,5 +237,6 @@ form.onsubmit = async event => {
     reset();
     message(confirming && change ? "adminUncertain" : "adminCheckFailed");
   }
+  if (confirming && change) refreshDrain();
   submit.focus();
 };

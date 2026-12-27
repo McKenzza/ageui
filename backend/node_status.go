@@ -95,6 +95,7 @@ type nodeQueue struct {
 }
 
 type nodeStatus struct {
+	jobCount       int
 	Name           string                  `json:"name"`
 	Architecture   string                  `json:"architecture,omitempty"`
 	Processors     *int                    `json:"processors,omitempty"`
@@ -142,6 +143,7 @@ func parseNodeStatus(output []byte, extraComplexes []string) ([]nodeStatus, erro
 	var report struct {
 		XMLName xml.Name `xml:"qhost"`
 		Hosts   []struct {
+			Jobs      []struct{}   `xml:"job"`
 			Name      string       `xml:"name,attr"`
 			Values    []qhostValue `xml:"hostvalue"`
 			Resources []struct {
@@ -149,6 +151,7 @@ func parseNodeStatus(output []byte, extraComplexes []string) ([]nodeStatus, erro
 				Scope string `xml:"dominance,attr"`
 			} `xml:"resourcevalue"`
 			Queues []struct {
+				Jobs   []struct{}   `xml:"job"`
 				Name   string       `xml:"name,attr"`
 				Values []qhostValue `xml:"queuevalue"`
 			} `xml:"queue"`
@@ -164,6 +167,7 @@ func parseNodeStatus(output []byte, extraComplexes []string) ([]nodeStatus, erro
 			continue
 		}
 		node := nodeStatus{Name: host.Name, Queues: make([]nodeQueue, 0, len(host.Queues))}
+		node.jobCount = len(host.Jobs)
 		for _, field := range host.Values {
 			value := strings.TrimSpace(field.Value)
 			if value == "-" || strings.EqualFold(value, "-NA-") {
@@ -225,6 +229,7 @@ func parseNodeStatus(output []byte, extraComplexes []string) ([]nodeStatus, erro
 			}
 		}
 		for _, entry := range host.Queues {
+			node.jobCount += len(entry.Jobs)
 			if entry.Name == "" {
 				continue
 			}
@@ -342,4 +347,14 @@ func (cache *nodeStatusCache) current(configured []string) nodeStatusSnapshot {
 		snapshot.Nodes = append(snapshot.Nodes, nodeStatus{Name: name, Queues: []nodeQueue{}})
 	}
 	return snapshot
+}
+
+func (g *gridEngine) drainNodes(ctx context.Context) ([]nodeStatus, error) {
+	query := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qhost"), "-xml", "-q", "-j")
+	query.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
+	output, err := g.output(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	return parseNodeStatus(output, nil)
 }

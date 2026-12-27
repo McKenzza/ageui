@@ -114,6 +114,11 @@ func (a *application) openStores(ctx context.Context, cfg backendConfig) error {
 		}
 	}
 	a.auditDays = cfg.auditDays
+	if a.admin != nil && a.admin.queueChanges && a.shares != nil {
+		if err := a.shares.ensureInbox(ctx); err != nil {
+			return err
+		}
+	}
 	if a.shares != nil && a.auditDays > 0 {
 		if err := a.shares.initAudit(ctx); err != nil {
 			return err
@@ -223,6 +228,9 @@ func (a *application) runWorkers(ctx context.Context, cfg backendConfig, engine 
 	if a.shares != nil {
 		run("shares", func() { a.shares.maintain(ctx) })
 		run("inbox", func() { a.watchInbox(ctx) })
+		if a.admin != nil && a.admin.queueChanges {
+			run("drains", func() { a.watchDrains(ctx) })
+		}
 		run("notices", func() { a.watchSystemNotices(ctx) })
 		run("retention", func() { a.shares.maintainNotifications(ctx, cfg.retention) })
 		if a.mailer != nil {

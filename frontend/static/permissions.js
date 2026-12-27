@@ -105,9 +105,9 @@ export function refreshPermissions() {
       if (!response.ok) throw new Error();
       const next = await response.json();
       if (!profile || next.user !== profile.user || next.cluster !== profile.cluster || !next.permissions) throw new Error();
-      const changed = !!profile.adminQueueActions !== !!next.adminQueueActions || !!profile.adminActions !== !!next.adminActions || reloadKeys.some(key => can(key) !== (next.permissions[key] === true));
+      const changed = !!profile.adminDrain !== !!next.adminDrain || !!profile.adminQueueActions !== !!next.adminQueueActions || !!profile.adminActions !== !!next.adminActions || reloadKeys.some(key => can(key) !== (next.permissions[key] === true));
       // Leave unsaved preferences and the current page's time zone alone.
-      for (const key of ["permissions", "permissionsRevision", "ageuiAdmin", "adminActions", "adminQueueActions", "ageuiRoles", "role", "allowClusterJobs", "allowClusterHistory"]) {
+      for (const key of ["permissions", "permissionsRevision", "ageuiAdmin", "adminActions", "adminQueueActions", "adminDrain", "ageuiRoles", "role", "allowClusterJobs", "allowClusterHistory"]) {
         profile[key] = next[key];
       }
       // Rebuild data modules together so late responses from the previous

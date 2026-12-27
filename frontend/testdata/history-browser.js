@@ -7,6 +7,7 @@ if ((adminCheck || auditTest) && !capture && innerWidth < 500) {
   localStorage.setItem("ageui.language", "ru");
   localStorage.setItem("ageui.theme", "dark");
 }
+let drainActive = false;
 let adminAttempts = 0;
 let trendSample = 0;
 const historyRequests = [];
@@ -121,7 +122,15 @@ window.fetch = async (input, options) => {
       if (searchParams.has("cursor")) return Response.json({entries: entries.slice(-1)});
       return Response.json({entries: entries.filter(e => !user || e.user === user), next: user ? undefined : "5"});
     }
+    case "/api/admin/drain":
+      return Response.json(drainActive ? {id:"run1", owner:"alice", reason:"repair", started:1798281000,
+        progress:{checked:Date.now()/1000, jobs:2, slots:3, disabled:true}} : null);
     case "/api/admin/actions/preview":
+      if (options.body.get("action") === "cancel-drain" && drainActive)
+        return Response.json({action:"cancel-drain", drainId:"run1", node:"n1.example.org", confirmation:"cancel-test", targets:[]});
+      if (options.body.get("action") === "drain" && options.body.get("reason") === "repair")
+        return Response.json({action:"drain", node:"n1.example.org", confirmation:"drain-test",
+          targets:[{name:"batch.q@n1.example.org",used_slots:3,total_slots:16}]});
       if (options.body.get("action") === "enable-queues" && options.body.getAll("queue").join() === "compute.q") {
         return Response.json({action:"enable-queues", node:"n1.example.org", confirmation:"enable-test",
           targets:[{name:"compute.q@n1.example.org",used_slots:3,total_slots:16,state:"d"}]});
@@ -129,12 +138,20 @@ window.fetch = async (input, options) => {
       if (options.method !== "POST" || options.body.get("action") !== "check-node" || options.body.get("node") !== "n1.example.org") return new Response(null, {status:400});
       return Response.json({ node: "n1.example.org", confirmation: "example", targets: [{name:"compute.q@n1.example.org", used_slots:3, total_slots:16, state:"d"}] });
     case "/api/admin/actions/confirm":
+      if (options.body.get("confirmation") === "cancel-test") {
+        drainActive = false;
+        return new Response(null, {status:204});
+      }
+      if (options.body.get("confirmation") === "drain-test") {
+        drainActive = true;
+        return new Response(null, {status:204});
+      }
       if (options.body.get("action") === "enable-queues" && options.body.get("confirmation") === "enable-test" &&
           options.body.getAll("queue").join() === "compute.q") return new Response(null, {status:204});
       if (options.body.get("confirmation") !== "example") return new Response(null, {status:400});
       return new Response(null, {status: ++adminAttempts === 1 ? 409 : 204});
     case "/api/profile":
-      if (adminCheck || auditTest) return Response.json({user:"alice", role:"operator", adminActions:true, adminQueueActions:adminCheck, permissions: {
+      if (adminCheck || auditTest) return Response.json({user:"alice", role:"operator", adminActions:true, adminDrain:adminCheck, adminQueueActions:adminCheck, permissions: {
         "nodes.manage":adminCheck,
         "admin.open":true, "admin.system.read":auditTest, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
@@ -853,6 +870,24 @@ window.addEventListener("load", async () => {
       submit.click();
       await waitFor(() => status.dataset.i18n === "adminSubmitted", "queue confirmation");
       assert(action.value === "check-node" && !form.querySelector("li"), "stale queue selection");
+      await waitFor(() => !action.querySelector('[value="drain"]').disabled, "drain available");
+      action.value = "drain";
+      action.dispatchEvent(new Event("change"));
+      assert(submit.disabled, "missing reason");
+      form.elements.reason.value = "repair";
+      form.elements.reason.dispatchEvent(new Event("input"));
+      submit.click();
+      await waitFor(() => submit.dataset.i18n === "drainStart", "drain preview");
+      assert(form.elements.reason.disabled, "reason unlocked");
+      submit.click();
+      await waitFor(() => get("#drain-status").textContent.includes("repair"), "drain progress");
+      assert(!action.querySelector('[value="cancel-drain"]').disabled && form.scrollWidth <= form.clientWidth + 1, "drain layout");
+      action.value = "cancel-drain";
+      action.dispatchEvent(new Event("change"));
+      submit.click();
+      await waitFor(() => status.dataset.i18n === "drainNoChanges", "empty cancellation preview");
+      submit.click();
+      await waitFor(() => !drainActive && get("#drain-status").hidden, "drain cancelled");
       document.body.dataset.browserResult = "passed";
       return;
     }

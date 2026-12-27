@@ -14,6 +14,8 @@ const status = view.querySelector('[role="status"]');
 const list = view.querySelector("#audit-list");
 const [previous, next] = view.querySelectorAll(":scope > button");
 const actions = { hold: "jobHold", resume: "jobResume", cancel: "jobCancel", job: "auditJob",
+  "drain.preview": "drainPreview", "drain.confirm": "drainStart",
+  "cancel-drain.preview": "drainCancelPreview", "cancel-drain.confirm": "drainCancel",
   "disable-queues.preview": "adminDisablePreview", "disable-queues.confirm": "adminDisable",
   "enable-queues.preview": "adminEnablePreview", "enable-queues.confirm": "adminEnable",
   "check-node.preview": "auditPreview", "check-node.confirm": "auditConfirm" };
@@ -57,9 +59,9 @@ function render() {
     cell(summary, e.object);
     cell(summary, t(results[e.result])).className = "audit-" + e.result;
     const dl = document.createElement("dl");
-    const queueAction = e.action.includes("-queues.");
+    const queueAction = e.action.includes("-queues.") || e.action.includes("drain.");
     for (const [label, value] of [["IP", e.ip], [t("auditMethod"), e.method?.toUpperCase()],
-      [t("auditRole"), t("profileRole_" + e.role)], [t("auditReason"), e.reason],
+      [t("auditRole"), t("profileRole_" + e.role)], [t(e.action.includes("drain.") && e.result === "success" ? "drainReason" : "auditReason"), e.reason],
       [t(queueAction ? "queuesTab" : "auditPrevious"), queueAction ? e.before : state(e.before)],
       [t("auditCurrent"), state(e.after)], [t("auditRequest"), e.requestId]]) {
       cell(dl, label, "dt");

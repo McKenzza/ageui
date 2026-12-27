@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -177,6 +179,8 @@ func (a *application) authorizeAdmin(w http.ResponseWriter, r *http.Request, own
 }
 
 type adminPlan struct {
+	Reason  string      `json:"reason,omitempty"`
+	DrainID string      `json:"drainId,omitempty"`
 	Action  string      `json:"action"`
 	Node    string      `json:"node"`
 	Targets []nodeQueue `json:"targets"`
@@ -227,10 +231,20 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	node := form.Get("node")
 	ticket := form.Get("confirmation")
 	action := form.Get("action")
-	change := action == "enable-queues" || action == "disable-queues"
+	queueAction := action == "enable-queues" || action == "disable-queues"
+	drainAction := action == "drain" || action == "cancel-drain"
+	change := queueAction || drainAction
 	fields := 2
+	reason := strings.TrimSpace(form.Get("reason"))
+	if action == "drain" {
+		fields++
+		if len(form["reason"]) != 1 || reason == "" || !utf8.ValidString(reason) || utf8.RuneCountInString(reason) > 256 || strings.IndexFunc(reason, unicode.IsControl) >= 0 {
+			invalid()
+			return
+		}
+	}
 	selected := form["queue"]
-	if change {
+	if queueAction {
 		fields++
 		if len(selected) == 0 || len(selected) > 64 {
 			invalid()
@@ -259,7 +273,7 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 			aw.entry.Before = strings.Join(selected, ", ")
 		}
 	}
-	if change && !a.admin.queueChanges {
+	if change && (!a.admin.queueChanges || drainAction && a.shares == nil) {
 		permissionResult(w, false, nil)
 		return
 	}
@@ -306,15 +320,49 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	}
 	if change {
 		plan.Action = action
-		plan.Targets = slices.DeleteFunc(plan.Targets, func(q nodeQueue) bool { return !slices.Contains(selected, strings.TrimSuffix(q.Name, "@"+node)) })
-		if len(plan.Targets) != len(selected) {
+		var d *nodeDrain
+		if a.shares != nil {
+			d, err = a.shares.drain(ctx, node)
+			if err != nil {
+				haUnavailable(w)
+				return
+			}
+		}
+		if (d != nil) != (action == "cancel-drain") {
 			conflict()
 			return
 		}
-		for _, q := range plan.Targets {
-			if strings.Contains(*q.State, "d") != (action == "enable-queues") {
+		if drainAction {
+			plan.Reason = reason
+			if d != nil {
+				plan.DrainID = d.ID
+				plan.Reason = d.Reason
+			}
+			plan.Targets = slices.DeleteFunc(plan.Targets, func(q nodeQueue) bool {
+				disabled := strings.Contains(*q.State, "d")
+				if d == nil {
+					return disabled
+				}
+				return !disabled || !slices.Contains(d.Targets, q.Name)
+			})
+			for _, q := range plan.Targets {
+				selected = append(selected, strings.TrimSuffix(q.Name, "@"+node))
+			}
+			if aw, ok := w.(*auditWriter); ok {
+				aw.entry.Before = strings.Join(selected, ", ")
+				aw.entry.Reason = plan.Reason
+			}
+		} else {
+			plan.Targets = slices.DeleteFunc(plan.Targets, func(q nodeQueue) bool { return !slices.Contains(selected, strings.TrimSuffix(q.Name, "@"+node)) })
+			if len(plan.Targets) != len(selected) {
 				conflict()
 				return
+			}
+			for _, q := range plan.Targets {
+				if strings.Contains(*q.State, "d") != (action == "enable-queues") {
+					conflict()
+					return
+				}
 			}
 		}
 	}
@@ -336,7 +384,7 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	if confirm {
 		event, result := "admin_preflight", "verified"
 		if change {
-			if err := a.admin.engine.changeNodeQueues(ctx, plan); err != nil {
+			if err := a.applyQueues(ctx, plan, owner); err != nil {
 				a.limits.securityLog(r).WarnContext(ctx, "admin_queue_change", "cluster", a.clusterID, "user", owner, "action", plan.Action, "node", node, "queues", selected, "result", "failed")
 				writeError(w, 502, "admin_queue_change_failed", "Проверьте состояние очередей перед повторной попыткой.")
 				return
@@ -365,9 +413,9 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 func (g *gridEngine) changeNodeQueues(parent context.Context, plan adminPlan) error {
 	var flag string
 	switch plan.Action {
-	case "enable-queues":
+	case "enable-queues", "cancel-drain":
 		flag = "-e"
-	case "disable-queues":
+	case "disable-queues", "drain":
 		flag = "-d"
 	default:
 		return errors.New("unknown queue operation")

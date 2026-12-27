@@ -142,6 +142,9 @@ cat "$FIXTURE/hosts"
 		if err := s.initAppRoles(ctx); err != nil {
 			t.Fatal(err)
 		}
+		if err := s.ensureInbox(ctx); err != nil {
+			t.Fatal(err)
+		}
 		a.permissions = &permissionCache{store: s}
 		a.shares = s
 		defer func() { a.permissions = nil; a.shares = nil }()
@@ -169,6 +172,9 @@ cat "$FIXTURE/hosts"
 	}
 	defer store.db.Close()
 	if err := store.initAudit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ensureInbox(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	a.shares, a.auditDays = store, 90
@@ -235,6 +241,74 @@ echo "$1 $2" >> "$FIXTURE/calls"
 		calls, err := os.ReadFile(filepath.Join(dir, "calls"))
 		if err != nil || string(calls) != "-e batch.q@n1.example.org\n-d batch.q@n1.example.org,long.q@n1.example.org\n-d batch.q@n1.example.org\n" {
 			t.Fatalf("calls=%q err=%v", calls, err)
+		}
+		if err := os.Remove(filepath.Join(dir, "fail")); err != nil {
+			t.Fatal(err)
+		}
+		const start = "action=drain&node=n1.example.org"
+		const stop = "action=cancel-drain&node=n1.example.org"
+		check(start, 400)
+		check(start+"&reason=+", 400)
+		check(stop, 409)
+		write("hosts", strings.Replace(report, "</host>", extra+"</host>", 1))
+		ticket = check(start+"&reason=repair", 200)
+		confirm(strings.Replace(ticket, "repair", "other", 1), 409)
+		confirm(check(start+"&reason=repair", 200), 204)
+		check(enable, 409)
+		check(start+"&reason=repair", 409)
+		ctx := t.Context()
+		disabled := strings.Replace(report, "</host>", strings.Replace(extra, "></queuevalue></queue>", ">d</queuevalue></queue>", 1)+"<job name='42'/></host>", 1)
+		write("hosts", disabled)
+		if err := a.refreshDrains(ctx); err != nil {
+			t.Fatal(err)
+		}
+		d, err := store.drain(ctx, "n1.example.org")
+		if err != nil || d == nil || d.Owner != "alice" || d.Reason != "repair" || d.Progress == nil || d.Progress.Jobs != 1 || d.Progress.Slots != 6 || !d.Progress.Disabled {
+			t.Fatal(d, err)
+		}
+		write("hosts", strings.ReplaceAll(strings.Replace(disabled, "<job name='42'/>", "", 1), ">3<", ">0<"))
+		for range 2 {
+			if err := a.refreshDrains(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := store.db.QueryRow("SELECT count(*) FROM ageui_inbox WHERE owner='alice' AND kind='drain-ready'").Scan(&count); err != nil || count != 1 {
+			t.Fatal(count, err)
+		}
+		status := func(token string, want int) *nodeDrain {
+			t.Helper()
+			req := httptest.NewRequest("GET", "/api/admin/drain?node=n1.example.org", nil)
+			req.AddCookie(&http.Cookie{Name: cookieName, Value: token})
+			w := httptest.NewRecorder()
+			a.ServeHTTP(w, req)
+			var got *nodeDrain
+			if w.Code != want || want == 200 && json.Unmarshal(w.Body.Bytes(), &got) != nil {
+				t.Fatal(w.Code, w.Body)
+			}
+			return got
+		}
+		status("admin", 403)
+		if got := status("first", 200); got == nil || got.Owner != "alice" || got.Progress == nil || got.Progress.Slots != 0 {
+			t.Fatal(got)
+		}
+		write("fail", "1")
+		ticket = check(stop, 200)
+		confirm(ticket, 502)
+		confirm(ticket, 409)
+		if got := status("first", 200); got == nil || !got.Cancelling {
+			t.Fatal(got)
+		}
+		if err := os.Remove(filepath.Join(dir, "fail")); err != nil {
+			t.Fatal(err)
+		}
+		confirm(check(stop, 200), 204)
+		calls, err = os.ReadFile(filepath.Join(dir, "calls"))
+		if err != nil || !strings.HasSuffix(string(calls), "-d long.q@n1.example.org\n-e long.q@n1.example.org\n-e long.q@n1.example.org\n") {
+			t.Fatal(string(calls), err)
+		}
+		check(stop, 409)
+		if got := status("first", 200); got != nil {
+			t.Fatal(got)
 		}
 	})
 
@@ -323,5 +397,51 @@ func TestAdminActionsHA(t *testing.T) {
 	defer unlock()
 	if release, err := b.lockAdminAction(ctx); err != nil || release != nil {
 		t.Fatal("concurrent confirmation", err)
+	}
+}
+
+func TestDrainPersistence(t *testing.T) {
+	for _, driver := range []string{"sqlite", "postgres"} {
+		t.Run(driver, func(t *testing.T) {
+			cfg := metricsConfig{driver: driver, clusterID: fmt.Sprint(time.Now().UnixNano()), sqlitePath: filepath.Join(t.TempDir(), "drains.db"), postgresDSN: os.Getenv("AGEUI_TEST_POSTGRES_DSN")}
+			if driver == "postgres" && cfg.postgresDSN == "" {
+				t.Skip("requires disposable PostgreSQL")
+			}
+			ctx := t.Context()
+			open := func() *jobShareStore {
+				s, err := openJobShares(cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { s.db.Close() })
+				if err := s.ensureInbox(ctx); err != nil {
+					t.Fatal(err)
+				}
+				return s
+			}
+			a := application{shares: open()}
+			// An already disabled host needs tracking without a qmod command.
+			if err := a.applyQueues(ctx, adminPlan{Action: "drain", Node: "n1", Reason: "service"}, "alice"); err != nil {
+				t.Fatal(err)
+			}
+			s := open()
+			d, err := s.drain(ctx, "n1")
+			if err != nil || d == nil || d.Reason != "service" || len(d.Targets) != 0 {
+				t.Fatal(d, err)
+			}
+			for _, id := range []string{"old", d.ID, d.ID} {
+				if err := s.saveProgress(ctx, "n1", id, "alice", drainProgress{Checked: time.Now().Unix(), Disabled: true}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var count int
+			if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM ageui_inbox WHERE cluster_id=$1 AND kind='drain-ready'", cfg.clusterID).Scan(&count); err != nil || count != 1 {
+				t.Fatal(count, err)
+			}
+			cfg.clusterID += "-other"
+			if d, err := open().drain(ctx, "n1"); err != nil || d != nil {
+				t.Fatal(d, err)
+			}
+		})
 	}
 }

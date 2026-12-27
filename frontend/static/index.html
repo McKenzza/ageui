@@ -1009,9 +1009,15 @@
           <label><span data-i18n="auditAction">Action</span>
             <select name="operation">
               <option value="check-node" data-i18n="auditConfirm">Verify node</option>
+              <option value="drain" data-i18n="drainStart" hidden disabled>Drain node</option>
+              <option value="cancel-drain" data-i18n="drainCancel" hidden disabled>Cancel drain</option>
               <option value="disable-queues" data-i18n="adminDisable">Disable queues</option>
               <option value="enable-queues" data-i18n="adminEnable">Enable queues</option>
             </select>
+          </label>
+          <p id="drain-status" hidden></p>
+          <label id="drain-reason" hidden><span data-i18n="drainReason">Maintenance reason</span>
+            <input name="reason" maxlength="256" disabled>
           </label>
           <fieldset hidden><legend data-i18n="queuesTab">Queues</legend><div></div></fieldset>
         </div>

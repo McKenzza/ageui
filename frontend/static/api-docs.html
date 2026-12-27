@@ -36,9 +36,13 @@
           <summary><span class="verb">GET</span> <code>/api/admin/audit</code> <span class="description">Read the cluster audit log</span></summary>
           <div class="operation-body"><p>Requires admin.audit.read. Filter by user, object, action, result (success, denied, failed), from (inclusive) and to (exclusive) in Unix seconds. Returns up to 50 entries with time, user, ip, method, role, action, object, result, reason, before, after and requestId. Pass next as cursor. Errors include 400, 401, 403 and 503.</p></div>
         </details>
+        <details class="operation" data-method="GET">
+          <summary><span class="verb">GET</span> <code>/api/admin/drain</code> <span class="description">Check node maintenance progress</span></summary>
+          <div class="operation-body"><p>Requires adminDrain, session and queue change permissions. Supply node. Returns null or id, owner, reason, started, targets, cancelling and progress (checked, jobs, slots, disabled) with Unix seconds. Progress may be null.</p></div>
+        </details>
         <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/api/admin/actions/preview</code> <span class="description">Preview queue instances on one node</span></summary>
-          <div class="operation-body"><p>Requires adminActions in the profile, a session, matching Origin, admin.open, nodes.read, queues.read and current Grid Engine operator or manager membership. Send form fields action=check-node and node (exact hostname). For changes, require adminQueueActions and nodes.manage. Use action=enable-queues or disable-queues, node and 1–64 unique queue fields without host suffixes. Returns action, node, targets, confirmation and expires (Unix seconds). A new preview replaces the previous one.</p></div>
+          <div class="operation-body"><p>For drain or cancel-drain use queue change permissions, adminDrain and node without queue fields. Include reason (1–256 characters) only for drain. Repeat fields on confirmation. Requires adminActions in the profile, a session, matching Origin, admin.open, nodes.read, queues.read and current Grid Engine operator or manager membership. Send form fields action=check-node and node (exact hostname). For changes, require adminQueueActions and nodes.manage. Use action=enable-queues or disable-queues, node and 1–64 unique queue fields without host suffixes. Returns action, node, targets, confirmation and expires (Unix seconds). A new preview replaces the previous one.</p></div>
         </details>
         <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/api/admin/actions/confirm</code> <span class="description">Recheck access and queue state</span></summary>
