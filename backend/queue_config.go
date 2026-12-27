@@ -101,9 +101,16 @@ func (a *application) serveQueueConfig(w http.ResponseWriter, r *http.Request, o
 		return
 	}
 	var resources map[string]string
+	var lists []string
 	if a.admin.queueChanges && ac.roles&managerMask != 0 && ac.can(queuesConfigure) {
+		// Leave time for the final permission check if optional catalogs stall.
+		catalogCtx, stop := context.WithTimeout(ctx, gridEngineTimeout/2)
+		defer stop()
 		if _, _, ok := thresholdDefaults(queueSettingValue(settings, "load_thresholds")); ok {
-			resources, _ = a.admin.engine.thresholdResources(ctx)
+			resources, _ = a.admin.engine.thresholdResources(catalogCtx)
+		}
+		if hasQueueACLs(settings) {
+			lists, _ = a.admin.engine.queueACLs(catalogCtx)
 		}
 	}
 	if !a.authorizeAdmin(w, r, owner, token, false, &ac) {
@@ -111,11 +118,26 @@ func (a *application) serveQueueConfig(w http.ResponseWriter, r *http.Request, o
 	}
 	if ac.roles&managerMask == 0 || !ac.can(queuesConfigure) {
 		resources = nil
+		lists = nil
 	}
 	writeJSON(w, 200, struct {
-		Resources map[string]string `json:"thresholdResources,omitempty"`
-		Queue     string            `json:"queue"`
-		Settings  []queueSetting    `json:"settings"`
-		Revision  string            `json:"revision"`
-	}{resources, name, settings, queueRevision(settings)})
+		AccessLists []string          `json:"accessLists,omitempty"`
+		Resources   map[string]string `json:"thresholdResources,omitempty"`
+		Queue       string            `json:"queue"`
+		Settings    []queueSetting    `json:"settings"`
+		Revision    string            `json:"revision"`
+	}{lists, resources, name, settings, queueRevision(settings)})
+}
+
+func (g *gridEngine) queueCatalog(ctx context.Context, option string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, gridEngineTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qconf"), option)
+	cmd.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
+	var output configOutput
+	cmd.Stdout = &output
+	if err := g.runCommand(ctx, cmd.Path, cmd.Run); err != nil {
+		return "", err
+	}
+	return output.String(), nil
 }

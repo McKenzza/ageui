@@ -4,7 +4,7 @@ import { profile } from "./time-zone.js";
 
 const editor = document.querySelector("#queue-edit");
 const form = editor.querySelector("form");
-const { field, proposed, resource, removeThreshold } = form.elements;
+const { field, proposed, resource, removeThreshold, aclAction, aclList } = form.elements;
 const submit = form.querySelector('[type="submit"]');
 const cancel = form.querySelector('[type="button"]');
 const status = form.querySelector('[role="status"]');
@@ -13,16 +13,25 @@ const [before, after] = diff.querySelectorAll("code");
 const refresh = document.querySelector("#queue-config .queue-config-tools button");
 let config, reload, ticket, request, timer, original, blocked;
 
+const aclHint = form.querySelector(".queue-acl-hint");
+const isACL = name => name === "user_lists" || name === "xuser_lists";
 const threshold = () => field.value === "load_thresholds";
 const examples = new Map([["DOUBLE","1.5"], ["INT","4"], ["MEMORY","4G"], ["TIME","1:30:00"]]);
 let defaults, suffix;
 
 function changeValue() {
+  if (isACL(field.value)) return aclAction.value + "=" + aclList.value;
   if (!threshold()) return String(proposed.valueAsNumber);
   return resource.value + "=" + (removeThreshold.checked ? "NONE" : proposed.value);
 }
 
 function expectedValue() {
+  if (isACL(field.value)) {
+    const next = new Set(defaults);
+    if (aclAction.value === "add") next.add(aclList.value);
+    else next.delete(aclList.value);
+    return ([...next].join(",") || "NONE") + suffix;
+  }
   if (!threshold()) return changeValue() + suffix;
   const next = new Map(defaults);
   if (removeThreshold.checked) next.delete(resource.value);
@@ -31,7 +40,11 @@ function expectedValue() {
 }
 
 function updateSubmit() {
-  proposed.disabled = !!blocked || removeThreshold.checked;
+  proposed.disabled = !!blocked || removeThreshold.checked || isACL(field.value);
+  if (isACL(field.value)) {
+    submit.disabled = !!blocked || !aclList.value;
+    return;
+  }
   submit.disabled = !!blocked || !original || !proposed.validity.valid ||
     (threshold() ? !resource.value || (!removeThreshold.checked && (proposed.value === "NONE" || proposed.value === defaults.get(resource.value)))
       : String(proposed.valueAsNumber) === original.split(",")[0]);
@@ -52,7 +65,7 @@ function reset(key) {
   diff.hidden = true;
   before.replaceChildren();
   after.replaceChildren();
-  resource.disabled = removeThreshold.disabled = field.disabled = !!blocked;
+  aclAction.disabled = aclList.disabled = resource.disabled = removeThreshold.disabled = field.disabled = !!blocked;
   cancel.disabled = false;
   key = blocked || key;
   status.textContent = key ? t(key) : "";
@@ -69,8 +82,21 @@ const ranges = new Map([
   ["priority", [-20, 20]],
 ]);
 
+function selectACLAction() {
+  const remove = aclAction.value === "remove";
+  const choices = config.accessLists.filter(name => defaults.has(name) === remove);
+  const placeholder = new Option("—", "");
+  placeholder.disabled = true;
+  aclList.replaceChildren(placeholder, ...choices.map(name => new Option(name, name)));
+  aclList.value = "";
+  reset();
+}
+
 function selectField() {
   original = config?.settings.find(row => row.name === field.value)?.value;
+  aclAction.parentElement.hidden = aclList.parentElement.hidden = aclHint.hidden = !isACL(field.value);
+  proposed.parentElement.hidden = isACL(field.value);
+  aclList.replaceChildren();
   resource.replaceChildren();
   defaults = undefined;
   resource.parentElement.hidden = !threshold();
@@ -79,10 +105,19 @@ function selectField() {
   proposed.value = "";
   proposed.type = threshold() ? "text" : "number";
   proposed.placeholder = "";
-  if (threshold()) {
+  if (threshold() || isACL(field.value)) {
     const start = original.search(/,\s*\[/);
     suffix = start < 0 ? "" : original.slice(start);
     const base = start < 0 ? original : original.slice(0,start);
+    if (isACL(field.value)) {
+      defaults = new Set(base === "NONE" ? [] : base.split(",").map(name => name.trim()));
+      aclHint.dataset.i18n = field.value === "user_lists" ? "queueAclAllow" : "queueAclDeny";
+      aclHint.textContent = t(aclHint.dataset.i18n);
+      aclAction.options[0].disabled = config.accessLists.every(name => defaults.has(name));
+      aclAction.options[1].disabled = !config.accessLists.some(name => defaults.has(name));
+      aclAction.value = aclAction.options[0].disabled ? "remove" : "add";
+      return selectACLAction();
+    }
     defaults = new Map(base === "NONE" ? [] : base.split(",").map(entry => entry.trim().split("=")));
     const names = Object.keys(config.thresholdResources).sort();
     const ordered = new Set([...defaults.keys(), ...names]);
@@ -103,6 +138,7 @@ export function setQueueEditor(data, onSaved) {
   editor.open = false;
   refresh.disabled = false;
   const fields = data?.settings.filter(row => {
+    if (isACL(row.name)) return Array.isArray(data.accessLists) && data.accessLists.length > 0;
     if (row.name === "load_thresholds") return Object.keys(data.thresholdResources || {}).length > 0;
     if (!ranges.has(row.name)) return false;
     const pattern = row.name === "priority" ? /^-?[0-9]+(,\s*\[@?[\w.-]+=-?[0-9]+\])*$/ :
@@ -133,7 +169,7 @@ form.onsubmit = async event => {
   const value = changeValue();
   const body = new URLSearchParams({action:"configure-queue", queue:config.queue, revision:config.revision, field:field.value, value});
   if (ticket) body.set("confirmation", ticket);
-  resource.disabled = removeThreshold.disabled = proposed.disabled = field.disabled = submit.disabled = cancel.disabled = refresh.disabled = true;
+  aclAction.disabled = aclList.disabled = resource.disabled = removeThreshold.disabled = proposed.disabled = field.disabled = submit.disabled = cancel.disabled = refresh.disabled = true;
   status.dataset.i18n = "catalogLoading";
   status.textContent = t("catalogLoading");
   const controller = request = new AbortController();
@@ -183,6 +219,8 @@ form.onsubmit = async event => {
   }
 };
 
+aclAction.onchange = selectACLAction;
+aclList.onchange = () => reset();
 resource.onchange = selectResource;
 removeThreshold.onchange = () => reset();
 field.onchange = selectField;
@@ -190,7 +228,7 @@ proposed.oninput = updateSubmit;
 cancel.onclick = () => {
   if (ticket) {
     reset();
-    proposed.focus();
+    (isACL(field.value) ? aclList : proposed).focus();
   } else editor.open = false;
 };
 editor.ontoggle = () => {

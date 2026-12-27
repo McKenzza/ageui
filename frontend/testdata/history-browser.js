@@ -132,6 +132,13 @@ window.fetch = async (input, options) => {
     case "/api/admin/actions/preview": {
       const action = options.body.get("action");
       if (action === "configure-queue") {
+        if (["user_lists","xuser_lists"].includes(options.body.get("field"))) {
+          const field = options.body.get("field");
+          const suffix = ",[@gpu=engineering,research]";
+          const allow = field === "user_lists";
+          const after = {"add=research":"engineering,research"+suffix,"remove=engineering":"NONE"+suffix,"add=guests":"guests"}[options.body.get("value")];
+          return Response.json({queue:"compute.q",field,revision:"a".repeat(64),before:allow ? "engineering"+suffix : "NONE",after,confirmation:"acl-test"});
+        }
         if (options.body.get("field") === "load_thresholds") {
           const value = options.body.get("value");
           const next = {"np_load_avg=NONE":"NONE","np_load_avg=2":"np_load_avg=2","mem_free=4G":"np_load_avg=1.5,mem_free=4G"}[value];
@@ -509,12 +516,12 @@ window.fetch = async (input, options) => {
         }],
       });
     case "/api/queues/config":
-      return Response.json({queue:searchParams.get("queue"), revision:"a".repeat(64), thresholdResources:{np_load_avg:"DOUBLE",mem_free:"MEMORY"}, settings:[
+      return Response.json({queue:searchParams.get("queue"), revision:"a".repeat(64), accessLists:["engineering","guests","research"], thresholdResources:{np_load_avg:"DOUBLE",mem_free:"MEMORY"}, settings:[
         {name:"seq_no",value:queueSequence+",[@gpu=20]"},
         {name:"priority",value:"-5"},
         {name:"qname",value:"compute.q"}, {name:"slots",value:"8, [@compute=16],[n1.example.org=32]"},
         {name:"load_thresholds",value:"np_load_avg=1.5,[@gpu=np_load_avg=2,mem_free=4G]"},
-        {name:"user_lists",value:"engineering"}, {name:"prolog",value:"<b>literal</b>"},
+        {name:"user_lists",value:"engineering,[@gpu=engineering,research]"}, {name:"xuser_lists",value:"NONE"}, {name:"prolog",value:"<b>literal</b>"},
       ]});
     case "/api/queues/hosts":
       if (!queueHostConfigUnavailable && searchParams.get("queue") === "compute.q") {
@@ -932,7 +939,7 @@ window.addEventListener("load", async () => {
         const config = get("#queue-config");
         assert(!config.hidden, "configuration not available");
         config.open = true;
-        await waitFor(() => config.querySelectorAll("dt").length === 7, "configuration rows");
+        await waitFor(() => config.querySelectorAll("dt").length === 8, "configuration rows");
         assert(!config.querySelector("b") && config.textContent.includes("<b>literal</b>"), "unsafe config markup");
         const editor = get("#queue-edit");
         assert(!editor.hidden, "queue editor unavailable");
@@ -940,8 +947,22 @@ window.addEventListener("load", async () => {
         const editForm = editor.querySelector("form");
         const editButton = editForm.querySelector('[type="submit"]');
         const proposed = editForm.elements.proposed;
-        assert(editButton.disabled && proposed.value === "10" && editForm.elements.field.options.length === 4, "queue field allowlist");
+        assert(editButton.disabled && proposed.value === "10" && editForm.elements.field.options.length === 6, "queue field allowlist");
         const {field,resource,removeThreshold} = editForm.elements;
+        const {aclAction,aclList} = editForm.elements;
+        for (const [key,action,name,next] of [["user_lists","add","research","engineering,research"],["user_lists","remove","engineering","NONE"],["xuser_lists","add","guests","guests"]]) {
+          field.value = key;
+          field.dispatchEvent(new Event("change"));
+          aclAction.value = action;
+          aclAction.dispatchEvent(new Event("change"));
+          assert(editButton.disabled && proposed.disabled && !aclList.value && !editor.querySelector(".queue-acl-hint").hidden, "explicit ACL choice");
+          aclList.value = name;
+          aclList.dispatchEvent(new Event("change"));
+          editButton.click();
+          await waitFor(() => editButton.dataset.i18n === "queueEditApply", "ACL preview");
+          assert(editor.querySelectorAll("mark")[1].textContent === next && aclList.disabled && aclAction.disabled && editor.scrollWidth <= editor.clientWidth + 1, "ACL diff");
+          editForm.querySelector('[type="button"]').click();
+        }
         field.value = "load_thresholds";
         field.dispatchEvent(new Event("change"));
         assert(resource.value === "np_load_avg" && proposed.value === "1.5" && editButton.disabled, "threshold default");
@@ -990,7 +1011,7 @@ window.addEventListener("load", async () => {
         get("#queue-config .queue-config-tools button").click();
         await waitFor(() => !editor.hidden && proposed.value === "12" && !proposed.disabled, "editor refresh");
         config.querySelector("input[type=checkbox]").click();
-        assert(config.querySelectorAll("dt").length === 3 && config.textContent.includes("@gpu"), "group overrides");
+        assert(config.querySelectorAll("dt").length === 4 && config.textContent.includes("@gpu"), "group overrides");
         const search = config.querySelector("input[type=search]");
         search.value = "n1.example.org";
         search.dispatchEvent(new Event("input"));

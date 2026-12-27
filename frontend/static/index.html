@@ -1015,6 +1015,14 @@
             <summary data-i18n="queueEditTitle">Edit queue configuration</summary>
             <form>
               <label><span data-i18n="queueEditField">Parameter</span><select name="field" required></select></label>
+              <label hidden><span data-i18n="queueAclAction">Action</span>
+                <select name="aclAction">
+                  <option value="add" data-i18n="queueAclAdd">Add list</option>
+                  <option value="remove" data-i18n="queueAclRemove">Remove list</option>
+                </select>
+              </label>
+              <label hidden><span data-i18n="queueAclList">Access list</span><select name="aclList"></select></label>
+              <p class="queue-acl-hint" hidden></p>
               <label hidden><span data-i18n="queueEditResource">Resource</span><select name="resource"></select></label>
               <label hidden class="threshold-remove"><input name="removeThreshold" type="checkbox"><span data-i18n="queueEditRemove">Remove threshold</span></label>
               <label><span data-i18n="queueEditValue">New default</span><input name="proposed" type="number" step="1" min="0" max="4294967295" required></label>

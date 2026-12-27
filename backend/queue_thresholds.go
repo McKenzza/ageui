@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os/exec"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -36,17 +34,12 @@ func validThreshold(kind, value string) bool {
 }
 
 func (g *gridEngine) thresholdResources(ctx context.Context) (map[string]string, error) {
-	ctx, cancel := context.WithTimeout(ctx, gridEngineTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qconf"), "-sc")
-	cmd.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
-	var output configOutput
-	cmd.Stdout = &output
-	if err := g.runCommand(ctx, cmd.Path, cmd.Run); err != nil {
+	raw, err := g.queueCatalog(ctx, "-sc")
+	if err != nil {
 		return nil, err
 	}
 	resources := map[string]string{}
-	for line := range strings.Lines(output.String()) {
+	for line := range strings.Lines(raw) {
 		fields := strings.Fields(line)
 		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
 			continue

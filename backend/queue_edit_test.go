@@ -20,6 +20,10 @@ func TestAdminActionsQueueEdit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	const aclSuffix = ",[@gpu=research,staff],[n1.example.org=NONE]"
+	write("lists", "staff\nresearch\nguests\n")
+	write("user_lists", "staff"+aclSuffix)
+	write("xuser_lists", "NONE")
 	write("catalog", "np_load_avg la DOUBLE >= YES NO 0 0\nmem_free mf MEMORY <= YES NO 0 0\narch a STRING == YES NO NONE 0")
 	const overrides = ",[@gpu=np_load_avg=2,mem_free=4G],[n1.example.org=NONE]"
 	write("load_thresholds", "np_load_avg=1.5"+overrides)
@@ -35,6 +39,7 @@ cat "$FIXTURE/hosts"`)
 	write("qconf", `#!/bin/sh
 set -eu
 case "$1" in
+ -sul) cat "$FIXTURE/lists";;
  -sc) cat "$FIXTURE/catalog";;
  -sm) cat "$FIXTURE/manager";;
  -so) echo alice;;
@@ -46,14 +51,16 @@ case "$1" in
  echo "slots $(cat "$FIXTURE/slots"),[@gpu=16]"
  echo "priority $(cat "$FIXTURE/priority"),[n1.example.org=-5]"
  echo "load_thresholds $(cat "$FIXTURE/load_thresholds")"
+ echo "user_lists $(cat "$FIXTURE/user_lists")"
+ echo "xuser_lists $(cat "$FIXTURE/xuser_lists")"
  echo "calendar $(cat "$FIXTURE/other")"
  ;;
  -rattr)
- [ "$#" = 5 ] && [ "$2" = queue ] && [ "$3" = load_thresholds ] && [ "$5" = compute.q ] || exit 1
- echo "$4" > "$FIXTURE/load_thresholds"
+ [ "$#" = 5 ] && [ "$2" = queue ] && [ "$5" = compute.q ] || exit 1
+ case "$3" in load_thresholds|user_lists|xuser_lists) echo "$4" > "$FIXTURE/$3";; *) exit 1;; esac
  ;;
  -mattr)
- [ "$3" != load_thresholds ] || exit 1
+ case "$3" in load_thresholds|user_lists|xuser_lists) exit 1;; esac
  echo "$# $*" >> "$FIXTURE/calls"
  [ ! -f "$FIXTURE/ignore" ] || exit 0
  echo "$4" > "$FIXTURE/$3"
@@ -228,6 +235,62 @@ esac`)
 	request("bob", adminConfirmPath, body+"&confirmation="+url.QueryEscape(plan.Confirmation), 409)
 	write("catalog", "")
 	request("bob", adminPreviewPath, body, 503)
+	t.Run("access lists", func(t *testing.T) {
+		get := func(user string) string { return request(user, "/api/queues/config?queue=compute.q", "", 200) }
+		if strings.Contains(get("alice"), "accessLists") || !strings.Contains(get("bob"), `"accessLists":["guests","research","staff"]`) {
+			t.Fatal("ACL catalog permissions")
+		}
+		acl := func(field string) string { return strings.Replace(read(), "seq_no", field, 1) }
+		base := acl("user_lists")
+		request("alice", adminPreviewPath, base+"remove=staff", 403)
+		for _, bad := range []string{"add=NONE", "staff", "add=staff,guests", "add=[host=staff]", "remove=", "replace=staff", "add=-sul"} {
+			request("bob", adminPreviewPath, base+url.QueryEscape(bad), 400)
+		}
+		for _, bad := range []string{"add=staff", "remove=guests", "add=missing"} {
+			request("bob", adminPreviewPath, base+bad, 409)
+		}
+		preview := func(body, after string) string {
+			var plan struct{ After, Confirmation string }
+			data := request("bob", adminPreviewPath, body, 200)
+			if json.Unmarshal([]byte(data), &plan) != nil || plan.After != after || plan.Confirmation == "" {
+				t.Fatal(data)
+			}
+			return body + "&confirmation=" + url.QueryEscape(plan.Confirmation)
+		}
+		ticket := preview(base+"add=research", "staff,research"+aclSuffix)
+		write("lists", "staff\nguests")
+		request("bob", adminConfirmPath, ticket, 409)
+		write("lists", "staff\nguests\nresearch")
+		for _, tc := range []struct{ field, change, after string }{
+			{"user_lists", "add=research", "staff,research" + aclSuffix},
+			{"user_lists", "remove=staff", "research" + aclSuffix},
+			{"user_lists", "remove=research", "NONE" + aclSuffix},
+			{"xuser_lists", "add=guests", "guests"},
+			{"xuser_lists", "remove=guests", "NONE"},
+		} {
+			request("bob", adminConfirmPath, preview(acl(tc.field)+tc.change, tc.after), 204)
+		}
+		if err := store.db.QueryRow("SELECT count(*) FROM ageui_audit WHERE action='configure-queue.confirm' AND result='success' AND prior='xuser_lists=guests' AND subsequent='xuser_lists=NONE'").Scan(&n); err != nil || n != 1 {
+			t.Fatal(n, err)
+		}
+		write("lists", "bad name")
+		if strings.Contains(get("bob"), "accessLists") {
+			t.Fatal("malformed catalog exposed")
+		}
+		request("bob", adminPreviewPath, acl("user_lists")+"add=staff", 503)
+	})
+}
+
+func TestQueueACLDefaults(t *testing.T) {
+	for _, raw := range []string{"", "a,a", "NONE,a", "a,[node=NONE,b]", "a,[host=b],[host=c]", "a,[host=x", "a,[host=x]junk", "a,,b"} {
+		if _, _, ok := aclDefaults(raw); ok {
+			t.Fatal(raw)
+		}
+	}
+	names, suffix, ok := aclDefaults("one, two, [@group=a, b],[n.example.org=NONE]")
+	if !ok || strings.Join(names, ",") != "one,two" || suffix != ", [@group=a, b],[n.example.org=NONE]" {
+		t.Fatal(names, suffix, ok)
+	}
 }
 
 func TestThresholds(t *testing.T) {

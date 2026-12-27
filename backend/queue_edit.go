@@ -50,6 +50,10 @@ func validQueueEdit(form url.Values) bool {
 		return false
 	}
 	raw := form.Get("value")
+	if aclField(form.Get("field")) {
+		op, name, ok := strings.Cut(raw, "=")
+		return ok && (op == "add" || op == "remove") && validACLName(name)
+	}
 	if form.Get("field") == "load_thresholds" {
 		name, value, ok := strings.Cut(raw, "=")
 		return ok && len(name) <= 255 && complexNamePattern.MatchString(name) && len(value) <= 32 && thresholdLiteral.MatchString(value)
@@ -77,6 +81,10 @@ var unsignedSetting = regexp.MustCompile(`^[0-9]+(,\s*\[@?[A-Za-z0-9_.-]+=[0-9]+
 var prioritySetting = regexp.MustCompile(`^-?[0-9]+(,\s*\[@?[A-Za-z0-9_.-]+=-?[0-9]+\])*$`)
 
 func validQueueSetting(field, value string) bool {
+	if aclField(field) {
+		_, _, ok := aclDefaults(value)
+		return ok
+	}
 	if field == "load_thresholds" {
 		_, _, ok := thresholdDefaults(value)
 		return ok
@@ -100,7 +108,7 @@ func (g *gridEngine) applyQueueEdit(ctx context.Context, edit queueEdit, value s
 	run, cancel := context.WithTimeout(ctx, gridEngineTimeout)
 	defer cancel()
 	operation := "-mattr"
-	if edit.Field == "load_thresholds" {
+	if aclField(edit.Field) || edit.Field == "load_thresholds" {
 		// Replace the entire list so removal also works. Only the server
 		// constructs the override suffix, from the just-verified revision.
 		operation = "-rattr"
@@ -138,7 +146,11 @@ func (a *application) serveQueueEdit(w http.ResponseWriter, r *http.Request, own
 	}
 	edit.Before = queueSettingValue(settings, edit.Field)
 	value := form.Get("value")
-	if edit.Field == "load_thresholds" {
+	if aclField(edit.Field) {
+		if !a.aclChange(w, ctx, &edit, value) {
+			return
+		}
+	} else if edit.Field == "load_thresholds" {
 		if !a.thresholdChange(w, ctx, &edit, value) {
 			return
 		}
