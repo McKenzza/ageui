@@ -22,9 +22,10 @@ func profileLocation(name string) (*time.Location, error) {
 
 func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner, token string) {
 	profile := struct {
-		AdminQueueActions bool `json:"adminQueueActions,omitempty"`
-		AdminDrain        bool `json:"adminDrain,omitempty"`
-		AdminActions      bool `json:"adminActions,omitempty"`
+		AdminQueueExecution bool `json:"adminQueueExecution,omitempty"`
+		AdminQueueActions   bool `json:"adminQueueActions,omitempty"`
+		AdminDrain          bool `json:"adminDrain,omitempty"`
+		AdminActions        bool `json:"adminActions,omitempty"`
 		permissionSummary
 		AllowClusterHistory bool                         `json:"allowClusterHistory"`
 		AllowClusterJobs    bool                         `json:"allowClusterJobs,omitempty"`
@@ -132,6 +133,7 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 	profile.permissionSummary = summary
 	profile.AdminActions = a.admin != nil && summary.Permissions[adminOpen] && summary.Permissions[nodesRead] && summary.Permissions[queuesRead] && gridMask(summary.Role) != 0
 	profile.AdminQueueActions = profile.AdminActions && a.admin.queueChanges && summary.Permissions[nodesManage]
+	profile.AdminQueueExecution = profile.AdminQueueActions
 	profile.AdminDrain = profile.AdminQueueActions && a.shares != nil
 	profile.AllowClusterJobs = summary.Permissions[jobsReadAll]
 	profile.AllowClusterHistory = summary.Permissions[historyReadAll]

@@ -245,6 +245,8 @@ echo "$1 $2" >> "$FIXTURE/calls"
 		if err := os.Remove(filepath.Join(dir, "fail")); err != nil {
 			t.Fatal(err)
 		}
+		const suspend = "action=suspend-queues&node=n1.example.org&queue=batch.q"
+		const resume = "action=resume-queues&node=n1.example.org&queue=batch.q"
 		const start = "action=drain&node=n1.example.org"
 		const stop = "action=cancel-drain&node=n1.example.org"
 		check(start, 400)
@@ -255,6 +257,8 @@ echo "$1 $2" >> "$FIXTURE/calls"
 		confirm(strings.Replace(ticket, "repair", "other", 1), 409)
 		confirm(check(start+"&reason=repair", 200), 204)
 		check(enable, 409)
+		check(suspend, 409)
+		check(resume, 409)
 		check(start+"&reason=repair", 409)
 		ctx := t.Context()
 		disabled := strings.Replace(report, "</host>", strings.Replace(extra, "></queuevalue></queue>", ">d</queuevalue></queue>", 1)+"<job name='42'/></host>", 1)
@@ -310,6 +314,57 @@ echo "$1 $2" >> "$FIXTURE/calls"
 		if got := status("first", 200); got != nil {
 			t.Fatal(got)
 		}
+		write("hosts", report)
+		check(resume, 409)
+		check(suspend, 503)
+		write("qstat", `#!/bin/sh
+[ "$*" = "-xml -u * -f -g t -q batch.q@n1.example.org" ] || exit 1
+cat "$FIXTURE/jobs"
+`)
+		write("jobs", "<job_info/>")
+		check(suspend, 503)
+		const jobs = `<job_info><queue_info><Queue-List><name>batch.q@n1.example.org</name>
+ <job_list><JB_job_number>31</JB_job_number><JB_owner>alice</JB_owner><tasks>2</tasks><state>r</state></job_list>
+ <job_list><JB_job_number>42</JB_job_number><JB_owner>bob</JB_owner><state>r</state></job_list>
+ </Queue-List></queue_info></job_info>`
+		write("jobs", jobs)
+		previewImpact := func(want string) {
+			t.Helper()
+			w := post(adminPreviewPath, "first", localOrigin, suspend, 200)
+			var plan adminPlan
+			if err := json.Unmarshal(w.Body.Bytes(), &plan); err != nil {
+				t.Fatal(err)
+			}
+			impact := plan.Impact["batch.q@n1.example.org"]
+			if impact.Count != 2 || strings.Join(impact.Jobs, ",") != want {
+				t.Fatal(impact)
+			}
+		}
+		previewImpact("31.2")
+		a.allowClusterJobs = true
+		previewImpact("31.2,42")
+		a.allowClusterJobs = false
+		ticket = check(suspend, 200)
+		write("jobs", strings.Replace(jobs, ">42<", ">43<", 1))
+		confirm(ticket, 409)
+		confirm(ticket, 409)
+		confirm(check(suspend, 200), 204)
+		for _, state := range []string{"S", "C", "A", "sS", "sC", "sA"} {
+			write("hosts", strings.Replace(report, ">d<", ">"+state+"<", 1))
+			check(suspend, 409)
+			check(resume, 409)
+		}
+		write("hosts", strings.Replace(report, ">d<", ">ds<", 1))
+		check(suspend, 409)
+		confirm(check(resume, 200), 204)
+		calls, err = os.ReadFile(filepath.Join(dir, "calls"))
+		if err != nil || !strings.HasSuffix(string(calls), "-sq batch.q@n1.example.org\n-usq batch.q@n1.example.org\n") {
+			t.Fatal(string(calls), err)
+		}
+		if err := store.db.QueryRow("SELECT count(*) FROM ageui_audit WHERE action IN ('suspend-queues.confirm','resume-queues.confirm') AND result='success' AND prior='batch.q'").Scan(&count); err != nil || count != 2 {
+			t.Fatal(count, err)
+		}
+
 	})
 
 	ticket := preview()

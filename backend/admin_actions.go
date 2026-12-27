@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -12,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -140,7 +142,7 @@ func (g *gridEngine) adminMembers(ctx context.Context, flag string) map[string]b
 
 // Never substitute an AgeUI administrator assignment or cached profile
 // role for explicit, current Grid Engine membership.
-func (a *application) authorizeAdmin(w http.ResponseWriter, r *http.Request, owner, token string, change bool) bool {
+func (a *application) authorizeAdmin(w http.ResponseWriter, r *http.Request, owner, token string, change bool, currentAccess *access) bool {
 	ctx := r.Context()
 	g := a.admin.engine
 	roles := gridRoles{managers: g.adminMembers(ctx, "-sm"), operators: g.adminMembers(ctx, "-so")}
@@ -175,15 +177,103 @@ func (a *application) authorizeAdmin(w http.ResponseWriter, r *http.Request, own
 		writeError(w, 401, "unauthorized", "Войдите в систему.")
 		return false
 	}
+	if currentAccess != nil {
+		*currentAccess = ac
+	}
 	return permissionResult(w, (!change || ac.can(nodesManage)) && ac.can(adminOpen) && ac.can(nodesRead) && ac.can(queuesRead), ctx.Err())
 }
 
+type queueImpact struct {
+	Count int      `json:"count"`
+	Jobs  []string `json:"jobs"`
+}
+
 type adminPlan struct {
-	Reason  string      `json:"reason,omitempty"`
-	DrainID string      `json:"drainId,omitempty"`
-	Action  string      `json:"action"`
-	Node    string      `json:"node"`
-	Targets []nodeQueue `json:"targets"`
+	Impact  map[string]queueImpact `json:"impact,omitempty"`
+	Reason  string                 `json:"reason,omitempty"`
+	DrainID string                 `json:"drainId,omitempty"`
+	Action  string                 `json:"action"`
+	Node    string                 `json:"node"`
+	Targets []nodeQueue            `json:"targets"`
+}
+
+// Keep job identities in the ticket digest even when the caller can only
+// see counts. A replacement job can occupy exactly the same number of slots.
+type queueTask struct {
+	Instance, Owner, Label, Submitted, Status string
+}
+
+func (g *gridEngine) queueTasks(ctx context.Context, plan adminPlan) ([]queueTask, error) {
+	names := make([]string, len(plan.Targets))
+	for i, q := range plan.Targets {
+		names[i] = q.Name
+	}
+	jobs, err := g.queryJobs(ctx, "*", "-f", "-g", "t", "-q", strings.Join(names, ","))
+	if err != nil {
+		return nil, err
+	}
+	unique := map[queueTask]bool{}
+	counts := map[string]int{}
+	var tasks []queueTask
+	for owner, list := range jobs {
+		for _, j := range list {
+			if j.Node == nil || j.Queue == nil || *j.Node != plan.Node {
+				continue
+			}
+			name := *j.Queue + "@" + *j.Node
+			if !slices.Contains(names, name) {
+				continue
+			}
+			label := strconv.Itoa(j.ID)
+			if j.Tasks != "" {
+				label += "." + j.Tasks
+			}
+			task := queueTask{name, owner, label, j.SubmissionTime, j.Status}
+			if !unique[task] {
+				unique[task] = true
+				counts[name]++
+				tasks = append(tasks, task)
+			}
+		}
+	}
+	for _, q := range plan.Targets {
+		if (*q.Used > 0) != (counts[q.Name] > 0) {
+			return nil, errors.New("inconsistent queue jobs")
+		}
+	}
+	slices.SortFunc(tasks, func(a, b queueTask) int {
+		return cmp.Or(cmp.Compare(a.Instance, b.Instance), cmp.Compare(a.Label, b.Label), cmp.Compare(a.Owner, b.Owner), cmp.Compare(a.Submitted, b.Submitted), cmp.Compare(a.Status, b.Status))
+	})
+	return tasks, nil
+}
+
+func (p *adminPlan) showImpact(tasks []queueTask, owner string, ac access) {
+	p.Impact = make(map[string]queueImpact, len(p.Targets))
+	for _, q := range p.Targets {
+		p.Impact[q.Name] = queueImpact{Jobs: []string{}}
+	}
+	for _, task := range tasks {
+		impact := p.Impact[task.Instance]
+		impact.Count++
+		if len(impact.Jobs) < 50 && (ac.can(jobsReadAll) || task.Owner == owner && ac.can(jobsReadOwn)) {
+			impact.Jobs = append(impact.Jobs, task.Label)
+		}
+		p.Impact[task.Instance] = impact
+	}
+}
+
+func queueActionAllowed(action, state string) bool {
+	switch action {
+	case "suspend-queues":
+		return !strings.ContainsAny(state, "sSCA")
+	case "resume-queues":
+		return strings.Contains(state, "s") && !strings.ContainsAny(state, "SCA")
+	case "enable-queues":
+		return strings.Contains(state, "d")
+	case "disable-queues":
+		return !strings.Contains(state, "d")
+	}
+	return false
 }
 
 // Construct selectors only from exact names in a fresh qhost response.
@@ -231,7 +321,8 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	node := form.Get("node")
 	ticket := form.Get("confirmation")
 	action := form.Get("action")
-	queueAction := action == "enable-queues" || action == "disable-queues"
+	execution := action == "suspend-queues" || action == "resume-queues"
+	queueAction := execution || action == "enable-queues" || action == "disable-queues"
 	drainAction := action == "drain" || action == "cancel-drain"
 	change := queueAction || drainAction
 	fields := 2
@@ -306,7 +397,7 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 			return
 		}
 	}
-	if !a.authorizeAdmin(w, r, owner, token, change) {
+	if !a.authorizeAdmin(w, r, owner, token, change, nil) {
 		return
 	}
 	plan, err := a.admin.engine.nodePlan(ctx, node)
@@ -359,14 +450,25 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 				return
 			}
 			for _, q := range plan.Targets {
-				if strings.Contains(*q.State, "d") != (action == "enable-queues") {
+				if !queueActionAllowed(action, *q.State) {
 					conflict()
 					return
 				}
 			}
 		}
 	}
-	data, err := json.Marshal(plan)
+	var tasks []queueTask
+	if execution {
+		tasks, err = a.admin.engine.queueTasks(ctx, plan)
+		if err != nil {
+			writeError(w, 503, "admin_snapshot_unavailable", "Состояние задач недоступно.")
+			return
+		}
+	}
+	data, err := json.Marshal(struct {
+		adminPlan
+		Tasks []queueTask `json:"tasks,omitempty"`
+	}{plan, tasks})
 	if err != nil {
 		haUnavailable(w)
 		return
@@ -378,7 +480,8 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	}
 	// qhost can take several seconds. Check again before returning the
 	// preview or accepting confirmation.
-	if !a.authorizeAdmin(w, r, owner, token, change) {
+	var ac access
+	if !a.authorizeAdmin(w, r, owner, token, change, &ac) {
 		return
 	}
 	if confirm {
@@ -394,6 +497,9 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 		a.limits.securityLog(r).InfoContext(ctx, event, "cluster", a.clusterID, "user", owner, "action", plan.Action, "node", node, "targets", len(plan.Targets), "queues", selected, "result", result)
 		w.WriteHeader(http.StatusNoContent)
 		return
+	}
+	if execution {
+		plan.showImpact(tasks, owner, ac)
 	}
 	ticket = rand.Text()
 	c := adminConfirmation{ticket: sha256.Sum256([]byte(ticket)), snapshot: snapshot, expires: time.Now().Add(adminConfirmationTTL)}
@@ -413,6 +519,10 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 func (g *gridEngine) changeNodeQueues(parent context.Context, plan adminPlan) error {
 	var flag string
 	switch plan.Action {
+	case "suspend-queues":
+		flag = "-sq"
+	case "resume-queues":
+		flag = "-usq"
 	case "enable-queues", "cancel-drain":
 		flag = "-e"
 	case "disable-queues", "drain":

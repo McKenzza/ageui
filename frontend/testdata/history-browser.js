@@ -125,7 +125,14 @@ window.fetch = async (input, options) => {
     case "/api/admin/drain":
       return Response.json(drainActive ? {id:"run1", owner:"alice", reason:"repair", started:1798281000,
         progress:{checked:Date.now()/1000, jobs:2, slots:3, disabled:true}} : null);
-    case "/api/admin/actions/preview":
+    case "/api/admin/actions/preview": {
+      const action = options.body.get("action");
+      if (["suspend-queues", "resume-queues"].includes(action)) {
+        const name = options.body.get("queue") + "@n1.example.org";
+        return Response.json({action, node:"n1.example.org", confirmation:"execution-test",
+          targets:[{name,used_slots:3,total_slots:16,state:action === "resume-queues" ? "ds" : ""}],
+          impact:{[name]:{count:2,jobs:["31.2"]}}});
+      }
       if (options.body.get("action") === "cancel-drain" && drainActive)
         return Response.json({action:"cancel-drain", drainId:"run1", node:"n1.example.org", confirmation:"cancel-test", targets:[]});
       if (options.body.get("action") === "drain" && options.body.get("reason") === "repair")
@@ -137,7 +144,9 @@ window.fetch = async (input, options) => {
       }
       if (options.method !== "POST" || options.body.get("action") !== "check-node" || options.body.get("node") !== "n1.example.org") return new Response(null, {status:400});
       return Response.json({ node: "n1.example.org", confirmation: "example", targets: [{name:"compute.q@n1.example.org", used_slots:3, total_slots:16, state:"d"}] });
+    }
     case "/api/admin/actions/confirm":
+      if (options.body.get("confirmation") === "execution-test") return new Response(null, {status:204});
       if (options.body.get("confirmation") === "cancel-test") {
         drainActive = false;
         return new Response(null, {status:204});
@@ -151,7 +160,7 @@ window.fetch = async (input, options) => {
       if (options.body.get("confirmation") !== "example") return new Response(null, {status:400});
       return new Response(null, {status: ++adminAttempts === 1 ? 409 : 204});
     case "/api/profile":
-      if (adminCheck || auditTest) return Response.json({user:"alice", role:"operator", adminActions:true, adminDrain:adminCheck, adminQueueActions:adminCheck, permissions: {
+      if (adminCheck || auditTest) return Response.json({user:"alice", role:"operator", adminActions:true, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, permissions: {
         "nodes.manage":adminCheck,
         "admin.open":true, "admin.system.read":auditTest, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
@@ -392,7 +401,7 @@ window.fetch = async (input, options) => {
       if (searchParams.get("name") === "node2.example.org") return Response.json({ cpu: "SCTTCTT", in_use: "SCTTCTT" });
       return Response.json({ code: "node_topology_unavailable" }, { status: 404 });
     case "/api/nodes/status":
-      if (adminCheck) return Response.json({nodes:[{name:"n1.example.org",queues:[{name:"compute.q",state:"d"},{name:"batch.q",state:""}]}]});
+      if (adminCheck) return Response.json({nodes:[{name:"n1.example.org",queues:[{name:"compute.q",state:"d"},{name:"batch.q",state:""},{name:"manual.q",state:"ds"},{name:"auto.q",state:"S"}]}]});
       if (location.search.endsWith("grouping")) {
         const node = (name, architecture, version, queues) => ({
           name, architecture, cpu_percent: 60, memory_used: "2G", memory_total: "4G",
@@ -870,6 +879,19 @@ window.addEventListener("load", async () => {
       submit.click();
       await waitFor(() => status.dataset.i18n === "adminSubmitted", "queue confirmation");
       assert(action.value === "check-node" && !form.querySelector("li"), "stale queue selection");
+      for (const [value, name, key] of [["suspend-queues","batch.q","adminSuspend"],["resume-queues","manual.q","adminResume"]]) {
+        action.value = value;
+        action.dispatchEvent(new Event("change"));
+        assert(form.querySelector('input[value="auto.q"]').disabled, "automatic suspension selectable");
+        assert(form.querySelector('input[value="manual.q"]').disabled === (value === "suspend-queues"), "manual state");
+        form.querySelector('input[value="' + name + '"]').click();
+        submit.click();
+        await waitFor(() => submit.dataset.i18n === key, "queue execution preview");
+        assert(status.dataset.i18n === key + "Hint" && form.querySelector("li").textContent.includes("#31.2 …"), "job impact");
+        assert(form.scrollWidth <= form.clientWidth + 1, "execution preview overflow");
+        submit.click();
+        await waitFor(() => status.dataset.i18n === "adminSubmitted", "execution confirmation");
+      }
       await waitFor(() => !action.querySelector('[value="drain"]').disabled, "drain available");
       action.value = "drain";
       action.dispatchEvent(new Event("change"));
@@ -882,6 +904,7 @@ window.addEventListener("load", async () => {
       submit.click();
       await waitFor(() => get("#drain-status").textContent.includes("repair"), "drain progress");
       assert(!action.querySelector('[value="cancel-drain"]').disabled && form.scrollWidth <= form.clientWidth + 1, "drain layout");
+      assert(action.querySelector('[value="resume-queues"]').disabled, "resume during drain");
       action.value = "cancel-drain";
       action.dispatchEvent(new Event("change"));
       submit.click();

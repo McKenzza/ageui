@@ -64,7 +64,7 @@ func (a *application) serveDrain(w http.ResponseWriter, r *http.Request, owner, 
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), gridEngineTimeout)
 	defer cancel()
-	if !a.authorizeAdmin(w, r.WithContext(ctx), owner, token, true) {
+	if !a.authorizeAdmin(w, r.WithContext(ctx), owner, token, true, nil) {
 		return
 	}
 	d, err := a.shares.drain(ctx, node)

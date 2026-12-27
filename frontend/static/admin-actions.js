@@ -18,6 +18,13 @@ const progress = form.querySelector("#drain-status");
 let drainRequest, poll, drain;
 const drainLabels = new Map([["drain", "drainStart"], ["cancel-drain", "drainCancel"]]);
 
+const executionHints = new Map([["suspend-queues", "adminSuspendHint"], ["resume-queues", "adminResumeHint"]]);
+
+function actionHint() {
+  if (drainLabels.has(operation.value)) return "drainHint";
+  return executionHints.get(operation.value) || (choices.hidden ? "adminCheckHint" : "adminChoose");
+}
+
 function showDrain() {
   progress.hidden = !drain;
   if (!drain) return;
@@ -36,6 +43,9 @@ function drainOptions(active) {
   for (const option of operation.options) {
     if (drainLabels.has(option.value)) {
       option.hidden = option.disabled = active == null || active !== (option.value === "cancel-drain");
+    } else if (executionHints.has(option.value)) {
+      option.hidden = !profile?.adminQueueExecution;
+      option.disabled = option.hidden || !!active;
     } else if (option.value !== "check-node") option.disabled = !!active;
   }
 }
@@ -96,13 +106,15 @@ function queues() {
       const input = document.createElement("input");
       input.type = "checkbox";
       input.value = queue.name;
-      input.disabled = queue.state == null || queue.state.includes("d") !== (operation.value === "enable-queues");
+      input.disabled = queue.state == null || (executionHints.has(operation.value)
+        ? /[SCA]/.test(queue.state) || queue.state.includes("s") !== (operation.value === "resume-queues")
+        : queue.state.includes("d") !== (operation.value === "enable-queues"));
       label.append(input, queue.name + (queue.state ? " · " + queue.state : ""));
       options.append(label);
     }
   }
   updateSubmit();
-  message(drainLabels.has(operation.value) ? "drainHint" : choices.hidden ? "adminCheckHint" : "adminChoose");
+  message(actionHint());
 }
 
 operation.onchange = queues;
@@ -129,7 +141,7 @@ function reset() {
   updateSubmit();
   submit.dataset.i18n = "adminPreview";
   submit.textContent = t("adminPreview");
-  message(drainLabels.has(operation.value) ? "drainHint" : choices.hidden ? "adminCheckHint" : "adminChoose");
+  message(actionHint());
 }
 
 export function closeAdminCheck() {
@@ -221,12 +233,20 @@ form.onsubmit = async event => {
       targets.replaceChildren(...plan.targets.map(item => {
         const row = document.createElement("li");
         row.textContent = item.name + " · " + item.used_slots + "/" + item.total_slots + (item.state ? " · " + item.state : "");
+        if (executionHints.has(action)) {
+          const { count, jobs } = plan.impact[item.name];
+          if (!Number.isInteger(count) || count < 0 || !Array.isArray(jobs) || count < jobs.length) throw new Error();
+          const title = document.createElement("span");
+          title.dataset.i18n = "jobsTab";
+          title.textContent = t("jobsTab");
+          row.append(" · ", title, " " + count, ...jobs.map(id => " #" + id), count > jobs.length ? " …" : "");
+        }
         return row;
       }));
-      submit.dataset.i18n = drainLabel || (change ? (action === "disable-queues" ? "adminDisable" : "adminEnable") : "adminConfirm");
+      submit.dataset.i18n = change ? operation.selectedOptions[0].dataset.i18n : "adminConfirm";
       submit.textContent = t(submit.dataset.i18n);
       submit.disabled = cancel.hidden = false;
-      message(drainLabel && !plan.targets.length ? "drainNoChanges" : change ? "adminChangeTargets" : "adminCheckTargets");
+      message(executionHints.get(action) || (drainLabel && !plan.targets.length ? "drainNoChanges" : change ? "adminChangeTargets" : "adminCheckTargets"));
       timer = setTimeout(() => {
         reset();
         message("adminChanged");

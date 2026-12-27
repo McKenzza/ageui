@@ -17,6 +17,8 @@ const actions = { hold: "jobHold", resume: "jobResume", cancel: "jobCancel", job
   "drain.preview": "drainPreview", "drain.confirm": "drainStart",
   "cancel-drain.preview": "drainCancelPreview", "cancel-drain.confirm": "drainCancel",
   "disable-queues.preview": "adminDisablePreview", "disable-queues.confirm": "adminDisable",
+  "suspend-queues.preview": "adminSuspendPreview", "suspend-queues.confirm": "adminSuspend",
+  "resume-queues.preview": "adminResumePreview", "resume-queues.confirm": "adminResume",
   "enable-queues.preview": "adminEnablePreview", "enable-queues.confirm": "adminEnable",
   "check-node.preview": "auditPreview", "check-node.confirm": "auditConfirm" };
 const results = { success: "auditSuccess", denied: "auditDenied", failed: "auditFailure" };

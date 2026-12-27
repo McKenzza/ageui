@@ -42,7 +42,7 @@ LDAP is the default. Choose `AGEUI_AUTH_MODE=oidc` or `both` for SSO. [Keycloak 
 | — | `--accounting-tail-bytes` | No | `33554432` | History block size for older records. Defaults to 32 MiB, range 4–512 MiB. |
 | `AGEUI_AUDIT_DAYS` | `--audit-days` | No | `90` | Audit retention in days (1–36500). |
 | `AGEUI_ADMIN_ACTIONS` | `--admin-actions` | No | `false` | Enable read-only administrative checks. |
-| `AGEUI_ADMIN_QUEUE_ACTIONS` | `--admin-queue-actions` | No | `false` | Allow queue instance changes. Requires `--admin-actions`. |
+| `AGEUI_ADMIN_QUEUE_ACTIONS` | `--admin-queue-actions` | No | `false` | Allow queue instance changes including suspension and resumption. Requires `--admin-actions`. |
 | `SGE_ROOT` | `--sge-root` | Yes | `/path/to/SGE_ROOT` | Absolute path to a Grid Engine installation accessible to the backend. Used to read jobs from Grid Engine. |
 | `SGE_CELL` | `--sge-cell` | No | `default` | Grid Engine cell name. When unset, `qstat` uses the `default` cell. |
 | `AGEUI_NODE_EXTRA_COMPLEXES` | `--node-extra-complexes` | No | `gpu,gpu_model,versionOS` | Comma-separated Grid Engine resource names. No extra resources are requested by default. An empty flag value clears the environment setting. |
@@ -426,6 +426,8 @@ Drain also requires SQLite or PostgreSQL. Upgrade every API before use. In Admin
 Open **Manage queues** in node details or use **Profile → Administration**. In addition to the check permissions, queue changes require `nodes.manage` as a Grid Engine operator or manager. AgeUI administrator membership alone does not grant this permission. Choose an action and queues on one host. Review full names and slots and confirm within one minute. AgeUI rechecks the selection and state with `qhost` before execution.
 
 Disabling (`qmod -d`) stops new dispatches to selected instances. Running jobs continue. Enabling (`qmod -e`) clears the manual disable flag `d`. Other restrictions may still apply. Verify results after the next snapshot. Failures can leave partial changes. AgeUI never retries automatically. Use SQLite or PostgreSQL for persistent audit records.
+
+The same flags also allow suspending selected queue instances (`qmod -sq`) and resuming them (`qmod -usq`). Review the affected jobs in Administration. Suspension can pause running jobs while they retain resources. Resume clears manual suspension (`s`) and preserves manual disablement (`d`). Other restrictions may still prevent execution. AgeUI blocks both actions during Drain and for states containing `S`, `C` or `A`. It rechecks the selected instances and their jobs with `qhost` and `qstat` before execution. Scheduling can still change after the check.
 
 
 ### AgeUI role assignments in PostgreSQL
