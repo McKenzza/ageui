@@ -24,6 +24,8 @@ func TestAdminActionsQueueEdit(t *testing.T) {
 	write("lists", "staff\nresearch\nguests\n")
 	write("user_lists", "staff"+aclSuffix)
 	write("xuser_lists", "NONE")
+	write("members", "@all")
+	write("gpu", "n1.example.org n2.example.org")
 	write("catalog", "np_load_avg la DOUBLE >= YES NO 0 0\nmem_free mf MEMORY <= YES NO 0 0\narch a STRING == YES NO NONE 0")
 	const overrides = ",[@gpu=np_load_avg=2,mem_free=4G],[n1.example.org=NONE]"
 	write("load_thresholds", "np_load_avg=1.5"+overrides)
@@ -39,6 +41,19 @@ cat "$FIXTURE/hosts"`)
 	write("qconf", `#!/bin/sh
 set -eu
 case "$1" in
+ -sel) printf 'global\ntemplate\nn1.example.org\nn2.example.org\nn3.example.org\n';;
+ -shgrpl) printf '@all\n@gpu\n';;
+ -shgrp_resolved)
+ case "$2" in @all) echo n1.example.org;; @gpu) cat "$FIXTURE/gpu";; *) exit 1;; esac;;
+ -aattr|-dattr)
+ [ "$#" = 5 ] && [ "$2" = queue ] && [ "$3" = hostlist ] && [ "$5" = compute.q ] || exit 1
+ case "$1:$4" in
+ -aattr:@gpu) echo "@gpu, @all";;
+ -dattr:@gpu) echo @all;;
+ -dattr:@all) echo NONE;;
+ -aattr:n2.example.org) echo n2.example.org;;
+ *) exit 1;;
+ esac > "$FIXTURE/members";;
  -sul) cat "$FIXTURE/lists";;
  -sc) cat "$FIXTURE/catalog";;
  -sm) cat "$FIXTURE/manager";;
@@ -46,7 +61,7 @@ case "$1" in
  -sq)
  [ "$#" = 2 ] && [ "$2" = compute.q ] || exit 1
  echo "qname compute.q"
- echo "hostlist @all"
+ echo "hostlist $(cat "$FIXTURE/members")"
  echo "seq_no $(cat "$FIXTURE/seq_no"),[@gpu=20],[n1.example.org=30]"
  echo "slots $(cat "$FIXTURE/slots"),[@gpu=16]"
  echo "priority $(cat "$FIXTURE/priority"),[n1.example.org=-5]"
@@ -279,6 +294,66 @@ esac`)
 		}
 		request("bob", adminPreviewPath, acl("user_lists")+"add=staff", 503)
 	})
+	t.Run("hostlist", func(t *testing.T) {
+		get := func(owner string) string { return request(owner, "/api/queues/config?queue=compute.q", "", 200) }
+		if strings.Contains(get("alice"), "hostEntries") || !strings.Contains(get("bob"), `"hostEntries":["@all","@gpu","n1.example.org","n2.example.org","n3.example.org"]`) {
+			t.Fatal("host catalog permissions")
+		}
+		member := func(change string) string {
+			return strings.Replace(read(), "seq_no", "hostlist", 1) + url.QueryEscape(change)
+		}
+		previewHost := func(change, after, host string) string {
+			body := member(change)
+			var plan queueEdit
+			var token struct{ Confirmation string }
+			data := request("bob", adminPreviewPath, body, 200)
+			if json.Unmarshal([]byte(data), &plan) != nil || json.Unmarshal([]byte(data), &token) != nil || token.Confirmation == "" || plan.After != after || strings.Join(plan.AffectedHosts, ",") != host {
+				t.Fatal(data)
+			}
+			return body + "&confirmation=" + url.QueryEscape(token.Confirmation)
+		}
+		request("alice", adminPreviewPath, member("remove=@all"), 403)
+		for _, bad := range []string{"remove=NONE", "add=global", "add=@@bad", "add=*", "add=a,b", "remove=-sel", "set=@all", "add=a b"} {
+			request("bob", adminPreviewPath, member(bad), 400)
+		}
+		for _, bad := range []string{"add=@all", "remove=@gpu", "add=n1", "add=@unknown"} {
+			request("bob", adminPreviewPath, member(bad), 409)
+		}
+		const empty = `<qhost><host name="n1.example.org"/><host name="n2.example.org"/><host name="n3.example.org"/></qhost>`
+		write("hosts", empty)
+		ticket := previewHost("add=@gpu", "@all @gpu", "n2.example.org")
+		write("gpu", "n1.example.org n3.example.org")
+		request("bob", adminConfirmPath, ticket, 409)
+		write("gpu", "n1.example.org n2.example.org")
+		request("bob", adminConfirmPath, previewHost("add=@gpu", "@all @gpu", "n2.example.org"), 204)
+		remove := member("remove=@gpu")
+		request("bob", adminPreviewPath, remove, 409)
+		const idle = `<qhost><host name="n2.example.org"><queue name="compute.q"><queuevalue name="slots_used">0</queuevalue><queuevalue name="slots_resv">0</queuevalue><queuevalue name="state_string"></queuevalue></queue></host></qhost>`
+		write("hosts", idle)
+		ticket = previewHost("remove=@gpu", "@all", "n2.example.org")
+		write("hosts", strings.Replace(idle, ">0<", ">1<", 1))
+		request("bob", adminConfirmPath, ticket, 409)
+		for _, busy := range []string{strings.Replace(idle, `resv">0`, `resv">1`, 1), strings.Replace(idle, "</queue>", "<job/></queue>", 1), strings.Replace(idle, "slots_used", "missing", 1),
+			strings.Replace(idle, "</host>", "<job/></host>", 1),
+			strings.Replace(idle, "slots_resv", "unknown", 1)} {
+			write("hosts", busy)
+			request("bob", adminPreviewPath, remove, 409)
+		}
+		write("hosts", idle)
+		if _, err := store.db.Exec("INSERT INTO ageui_drain(cluster_id,node,run_id,owner,reason,started,targets) VALUES($1,'n2.example.org','host','bob','test',1,'[]')", store.cluster); err != nil {
+			t.Fatal(err)
+		}
+		request("bob", adminPreviewPath, remove, 409)
+		if _, err := store.db.Exec("DELETE FROM ageui_drain WHERE cluster_id=$1", store.cluster); err != nil {
+			t.Fatal(err)
+		}
+		request("bob", adminConfirmPath, previewHost("remove=@gpu", "@all", "n2.example.org"), 204)
+		write("hosts", strings.ReplaceAll(idle, "n2.", "n1."))
+		request("bob", adminConfirmPath, previewHost("remove=@all", "NONE", "n1.example.org"), 204)
+		write("hosts", empty)
+		request("bob", adminConfirmPath, previewHost("add=n2.example.org", "n2.example.org", "n2.example.org"), 204)
+	})
+
 }
 
 func TestQueueACLDefaults(t *testing.T) {
@@ -305,5 +380,16 @@ func TestThresholds(t *testing.T) {
 		if _, _, ok := thresholdDefaults(bad); ok {
 			t.Fatal(bad)
 		}
+	}
+}
+
+func TestQueueHostEntries(t *testing.T) {
+	for _, raw := range []string{"", "a,,b", "n1 n1", "NONE,n1", "@", "@g.*", "global", "n[1]", "n1,"} {
+		if _, ok := hostEntries(raw); ok {
+			t.Fatal(raw)
+		}
+	}
+	if !sameHostEntries("n1.example.org, @all", "@all n1.example.org") || sameHostEntries("n1 n2", "n1n2") || sameHostEntries("@all", "NONE") {
+		t.Fatal("hostlist read-back")
 	}
 }

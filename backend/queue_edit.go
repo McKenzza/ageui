@@ -21,12 +21,13 @@ import (
 // A ticket binds the complete definition read by the editor and the exact
 // proposed change. Never accept a queue definition or command from the client.
 type queueEdit struct {
-	ResourceType string `json:"resourceType,omitempty"`
-	Queue        string `json:"queue"`
-	Revision     string `json:"revision"`
-	Field        string `json:"field"`
-	Before       string `json:"before"`
-	After        string `json:"after"`
+	AffectedHosts []string `json:"affectedHosts,omitempty"`
+	ResourceType  string   `json:"resourceType,omitempty"`
+	Queue         string   `json:"queue"`
+	Revision      string   `json:"revision"`
+	Field         string   `json:"field"`
+	Before        string   `json:"before"`
+	After         string   `json:"after"`
 }
 
 func queueRevision(settings []queueSetting) string {
@@ -50,6 +51,10 @@ func validQueueEdit(form url.Values) bool {
 		return false
 	}
 	raw := form.Get("value")
+	if form.Get("field") == "hostlist" {
+		op, name, ok := strings.Cut(raw, "=")
+		return ok && (op == "add" || op == "remove") && validHostEntry(name)
+	}
 	if aclField(form.Get("field")) {
 		op, name, ok := strings.Cut(raw, "=")
 		return ok && (op == "add" || op == "remove") && validACLName(name)
@@ -108,7 +113,14 @@ func (g *gridEngine) applyQueueEdit(ctx context.Context, edit queueEdit, value s
 	run, cancel := context.WithTimeout(ctx, gridEngineTimeout)
 	defer cancel()
 	operation := "-mattr"
-	if aclField(edit.Field) || edit.Field == "load_thresholds" {
+	if edit.Field == "hostlist" {
+		op, target, _ := strings.Cut(value, "=")
+		operation = "-aattr"
+		if op == "remove" {
+			operation = "-dattr"
+		}
+		value = target
+	} else if aclField(edit.Field) || edit.Field == "load_thresholds" {
 		// Replace the entire list so removal also works. Only the server
 		// constructs the override suffix, from the just-verified revision.
 		operation = "-rattr"
@@ -125,6 +137,9 @@ func (g *gridEngine) applyQueueEdit(ctx context.Context, edit queueEdit, value s
 	}
 	// qconf can wrap the same list at different commas after a length change.
 	actual := queueSettingValue(updated, edit.Field)
+	if edit.Field == "hostlist" {
+		return sameHostEntries(actual, edit.After)
+	}
 	return validQueueSetting(edit.Field, actual) && strings.Join(strings.Fields(actual), "") == strings.Join(strings.Fields(edit.After), "")
 }
 
@@ -146,7 +161,16 @@ func (a *application) serveQueueEdit(w http.ResponseWriter, r *http.Request, own
 	}
 	edit.Before = queueSettingValue(settings, edit.Field)
 	value := form.Get("value")
-	if aclField(edit.Field) {
+	if edit.Field == "hostlist" {
+		if err := a.membershipChange(ctx, &edit, value); err != nil {
+			if errors.Is(err, errHostConflict) {
+				writeError(w, 409, "queue_host_conflict", "Проверьте состав очереди, задачи, резервы и Drain.")
+			} else {
+				writeError(w, 503, "admin_snapshot_unavailable", "Состояние узлов недоступно.")
+			}
+			return
+		}
+	} else if aclField(edit.Field) {
 		if !a.aclChange(w, ctx, &edit, value) {
 			return
 		}

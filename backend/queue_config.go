@@ -101,7 +101,7 @@ func (a *application) serveQueueConfig(w http.ResponseWriter, r *http.Request, o
 		return
 	}
 	var resources map[string]string
-	var lists []string
+	var lists, hosts []string
 	if a.admin.queueChanges && ac.roles&managerMask != 0 && ac.can(queuesConfigure) {
 		// Leave time for the final permission check if optional catalogs stall.
 		catalogCtx, stop := context.WithTimeout(ctx, gridEngineTimeout/2)
@@ -112,6 +112,9 @@ func (a *application) serveQueueConfig(w http.ResponseWriter, r *http.Request, o
 		if hasQueueACLs(settings) {
 			lists, _ = a.admin.engine.queueACLs(catalogCtx)
 		}
+		if _, ok := hostEntries(queueSettingValue(settings, "hostlist")); ok {
+			hosts, _ = a.admin.engine.hostCatalog(catalogCtx)
+		}
 	}
 	if !a.authorizeAdmin(w, r, owner, token, false, &ac) {
 		return
@@ -119,20 +122,22 @@ func (a *application) serveQueueConfig(w http.ResponseWriter, r *http.Request, o
 	if ac.roles&managerMask == 0 || !ac.can(queuesConfigure) {
 		resources = nil
 		lists = nil
+		hosts = nil
 	}
 	writeJSON(w, 200, struct {
+		HostEntries []string          `json:"hostEntries,omitempty"`
 		AccessLists []string          `json:"accessLists,omitempty"`
 		Resources   map[string]string `json:"thresholdResources,omitempty"`
 		Queue       string            `json:"queue"`
 		Settings    []queueSetting    `json:"settings"`
 		Revision    string            `json:"revision"`
-	}{lists, resources, name, settings, queueRevision(settings)})
+	}{hosts, lists, resources, name, settings, queueRevision(settings)})
 }
 
-func (g *gridEngine) queueCatalog(ctx context.Context, option string) (string, error) {
+func (g *gridEngine) queueCatalog(ctx context.Context, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, gridEngineTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qconf"), option)
+	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qconf"), args...)
 	cmd.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
 	var output configOutput
 	cmd.Stdout = &output
