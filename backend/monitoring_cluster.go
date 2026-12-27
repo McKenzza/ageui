@@ -87,7 +87,7 @@ func (g *gridEngine) runCommand(ctx context.Context, path string, run func() err
 	}
 	command := filepath.Base(path)
 	switch command {
-	case "qstat", "qhost", "qconf", "qhold", "qrls", "qdel":
+	case "qstat", "qhost", "qconf", "qhold", "qrls", "qdel", "qmod":
 	default:
 		command = "other"
 	}

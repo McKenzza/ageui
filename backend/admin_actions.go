@@ -9,6 +9,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -24,10 +27,11 @@ const (
 )
 
 type adminActions struct {
-	engine  *gridEngine
-	busy    sync.Mutex
-	mu      sync.Mutex
-	pending map[[32]byte]adminConfirmation
+	queueChanges bool
+	engine       *gridEngine
+	busy         sync.Mutex
+	mu           sync.Mutex
+	pending      map[[32]byte]adminConfirmation
 }
 
 type adminConfirmation struct {
@@ -103,7 +107,7 @@ func (a *application) lockAdminAction(ctx context.Context) (func(), error) {
 		return nil, err
 	}
 	var acquired bool
-	err = tx.QueryRowContext(ctx, "SELECT pg_try_advisory_xact_lock(1741926043,hashtext($1))", a.ha.cluster).Scan(&acquired)
+	err = tx.QueryRowContext(ctx, "SELECT pg_try_advisory_xact_lock(1741926044,hashtext($1))", a.ha.cluster).Scan(&acquired)
 	if err != nil || !acquired {
 		tx.Rollback()
 		return nil, err
@@ -134,7 +138,7 @@ func (g *gridEngine) adminMembers(ctx context.Context, flag string) map[string]b
 
 // Never substitute an AgeUI administrator assignment or cached profile
 // role for explicit, current Grid Engine membership.
-func (a *application) authorizeAdmin(w http.ResponseWriter, r *http.Request, owner, token string) bool {
+func (a *application) authorizeAdmin(w http.ResponseWriter, r *http.Request, owner, token string, change bool) bool {
 	ctx := r.Context()
 	g := a.admin.engine
 	roles := gridRoles{managers: g.adminMembers(ctx, "-sm"), operators: g.adminMembers(ctx, "-so")}
@@ -169,7 +173,7 @@ func (a *application) authorizeAdmin(w http.ResponseWriter, r *http.Request, own
 		writeError(w, 401, "unauthorized", "Войдите в систему.")
 		return false
 	}
-	return permissionResult(w, ac.can(adminOpen) && ac.can(nodesRead) && ac.can(queuesRead), ctx.Err())
+	return permissionResult(w, (!change || ac.can(nodesManage)) && ac.can(adminOpen) && ac.can(nodesRead) && ac.can(queuesRead), ctx.Err())
 }
 
 type adminPlan struct {
@@ -178,8 +182,7 @@ type adminPlan struct {
 	Targets []nodeQueue `json:"targets"`
 }
 
-// Only the read-only node check is registered. No client input is passed
-// as an executable, option, Grid Engine expression or queue selector.
+// Construct selectors only from exact names in a fresh qhost response.
 func (g *gridEngine) nodePlan(ctx context.Context, name string) (adminPlan, error) {
 	nodes, err := g.nodeStatus(ctx, nodeResourceNames, nil)
 	plan := adminPlan{Action: "check-node", Node: name}
@@ -214,7 +217,7 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 		return
 	}
 	confirm := r.URL.Path == adminConfirmPath
-	r.Body = http.MaxBytesReader(w, r.Body, 2048)
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
 	invalid := func() { writeError(w, 400, "invalid_admin_action", "Некорректный запрос.") }
 	if r.URL.RawQuery != "" || r.ParseForm() != nil {
 		invalid()
@@ -223,13 +226,42 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	form := r.PostForm
 	node := form.Get("node")
 	ticket := form.Get("confirmation")
-	if len(form["action"]) != 1 || form.Get("action") != "check-node" || len(form["node"]) != 1 || len(node) > 255 || !complexNamePattern.MatchString(node) ||
-		(!confirm && len(form) != 2) || (confirm && (len(form) != 3 || len(form["confirmation"]) != 1 || len(ticket) < 16 || len(ticket) > 128)) {
+	action := form.Get("action")
+	change := action == "enable-queues" || action == "disable-queues"
+	fields := 2
+	selected := form["queue"]
+	if change {
+		fields++
+		if len(selected) == 0 || len(selected) > 64 {
+			invalid()
+			return
+		}
+		slices.Sort(selected)
+		for i, q := range selected {
+			if len(q) > 255 || !complexNamePattern.MatchString(q) || (i > 0 && selected[i-1] == q) {
+				invalid()
+				return
+			}
+		}
+	}
+	if len(form["action"]) != 1 || (!change && action != "check-node") || len(form["node"]) != 1 || len(node) > 255 || !complexNamePattern.MatchString(node) ||
+		(!confirm && len(form) != fields) || (confirm && (len(form) != fields+1 || len(form["confirmation"]) != 1 || len(ticket) < 16 || len(ticket) > 128)) {
 		invalid()
 		return
 	}
 	if aw, ok := w.(*auditWriter); ok {
 		aw.entry.Object = node
+		if change {
+			aw.entry.Action = action + ".preview"
+			if confirm {
+				aw.entry.Action = action + ".confirm"
+			}
+			aw.entry.Before = strings.Join(selected, ", ")
+		}
+	}
+	if change && !a.admin.queueChanges {
+		permissionResult(w, false, nil)
+		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*gridEngineTimeout)
 	defer cancel()
@@ -260,7 +292,7 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 			return
 		}
 	}
-	if !a.authorizeAdmin(w, r, owner, token) {
+	if !a.authorizeAdmin(w, r, owner, token, change) {
 		return
 	}
 	plan, err := a.admin.engine.nodePlan(ctx, node)
@@ -271,6 +303,20 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	if len(plan.Targets) == 0 {
 		writeError(w, 404, "node_not_found", "Узел не найден.")
 		return
+	}
+	if change {
+		plan.Action = action
+		plan.Targets = slices.DeleteFunc(plan.Targets, func(q nodeQueue) bool { return !slices.Contains(selected, strings.TrimSuffix(q.Name, "@"+node)) })
+		if len(plan.Targets) != len(selected) {
+			conflict()
+			return
+		}
+		for _, q := range plan.Targets {
+			if strings.Contains(*q.State, "d") != (action == "enable-queues") {
+				conflict()
+				return
+			}
+		}
 	}
 	data, err := json.Marshal(plan)
 	if err != nil {
@@ -284,11 +330,20 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	}
 	// qhost can take several seconds. Check again before returning the
 	// preview or accepting confirmation.
-	if !a.authorizeAdmin(w, r, owner, token) {
+	if !a.authorizeAdmin(w, r, owner, token, change) {
 		return
 	}
 	if confirm {
-		a.limits.securityLog(r).InfoContext(ctx, "admin_preflight", "cluster", a.clusterID, "user", owner, "action", plan.Action, "node", node, "targets", len(plan.Targets), "result", "verified")
+		event, result := "admin_preflight", "verified"
+		if change {
+			if err := a.admin.engine.changeNodeQueues(ctx, plan); err != nil {
+				a.limits.securityLog(r).WarnContext(ctx, "admin_queue_change", "cluster", a.clusterID, "user", owner, "action", plan.Action, "node", node, "queues", selected, "result", "failed")
+				writeError(w, 502, "admin_queue_change_failed", "Проверьте состояние очередей перед повторной попыткой.")
+				return
+			}
+			event, result = "admin_queue_change", "submitted"
+		}
+		a.limits.securityLog(r).InfoContext(ctx, event, "cluster", a.clusterID, "user", owner, "action", plan.Action, "node", node, "targets", len(plan.Targets), "queues", selected, "result", result)
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -303,4 +358,27 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 		Confirmation string `json:"confirmation"`
 		Expires      int64  `json:"expires"`
 	}{plan, ticket, c.expires.Unix()})
+}
+
+// A single bounded qmod invocation avoids interleaving requests. A nonzero
+// exit may mean partial application, so never retry the command automatically.
+func (g *gridEngine) changeNodeQueues(parent context.Context, plan adminPlan) error {
+	var flag string
+	switch plan.Action {
+	case "enable-queues":
+		flag = "-e"
+	case "disable-queues":
+		flag = "-d"
+	default:
+		return errors.New("unknown queue operation")
+	}
+	names := make([]string, len(plan.Targets))
+	for i, q := range plan.Targets {
+		names[i] = q.Name
+	}
+	ctx, cancel := context.WithTimeout(parent, gridEngineTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qmod"), flag, strings.Join(names, ","))
+	cmd.Env = g.env
+	return g.runCommand(ctx, cmd.Path, cmd.Run)
 }

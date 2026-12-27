@@ -1,4 +1,13 @@
 export default {
+  "adminManage": "管理队列",
+  "adminEnable": "启用所选队列",
+  "adminDisable": "禁用所选队列",
+  "adminEnablePreview": "预览启用队列",
+  "adminDisablePreview": "预览禁用队列",
+  "adminChoose": "选择此节点上的 1–64 个队列。d 表示手动禁用。",
+  "adminChangeTargets": "请检查队列实例及已用/总槽位数。在 60 秒内确认更改调度。正在运行的作业会继续执行。",
+  "adminSubmitted": "Grid Engine 已接受命令。请在下次快照更新后检查结果。",
+  "adminUncertain": "部分更改可能已生效。请先检查队列状态再重试。",
   "systemRole_standalone": "独立",
   "systemRole_leader": "主节点",
   "systemRole_standby": "备用",

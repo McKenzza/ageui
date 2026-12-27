@@ -1,4 +1,13 @@
 export default {
+  "adminManage": "Manage queues",
+  "adminEnable": "Enable selected queues",
+  "adminDisable": "Disable selected queues",
+  "adminEnablePreview": "Preview enabling queues",
+  "adminDisablePreview": "Preview disabling queues",
+  "adminChoose": "Select 1–64 queues on this node. The d flag means manually disabled.",
+  "adminChangeTargets": "Check the instances and used/total slots. Confirm within 60 seconds to change scheduling. Running jobs continue.",
+  "adminSubmitted": "Grid Engine accepted the command. Wait for the next snapshot to verify the result.",
+  "adminUncertain": "Some changes may have applied. Check queue states before retrying.",
   "systemRole_standalone": "Standalone",
   "systemRole_leader": "Leader",
   "systemRole_standby": "Standby",

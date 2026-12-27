@@ -3040,3 +3040,11 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 #system-grid [data-state="unavailable"]::before { background: #dc4949; }
 #system-status > button { width: auto; }
 #system-grid article > div > span { flex-shrink: 0; max-width: 48%; }
+
+#queue-controls { margin-top: .75rem; }
+#queue-controls fieldset { margin: .75rem 0; min-width: 0; border: 1px solid var(--border); border-radius: .5rem; }
+#queue-controls fieldset div { max-height: 20vh; overflow: auto; }
+#queue-controls fieldset label { display: flex; align-items: center; gap: .5rem; padding: .35rem; overflow-wrap: anywhere; }
+#queue-controls input { flex: none; }
+#manage-node { align-self: flex-start; margin-block: .5rem; }
+#manage-node[hidden], #queue-controls[hidden], #queue-controls fieldset[hidden] { display: none; }

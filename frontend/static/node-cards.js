@@ -1,3 +1,5 @@
+import { can } from "./permissions.js";
+import { profile } from "./time-zone.js";
 import { observeNodeCards } from "./node-sparklines.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { rememberView } from "./recent-views.js";
@@ -288,6 +290,7 @@ function loadDetails(complexes, language, average) {
 
 function renderNodeDetails(node, snapshot) {
   detailsHeading.textContent = shortNode(node.name);
+  document.querySelector("#manage-node").hidden = !(node.queues?.length && profile?.adminQueueActions && can("nodes.manage"));
   const language = document.documentElement.lang;
   const number = new Intl.NumberFormat(language);
   const numberOrDash = value => value == null ? "—" : number.format(value);

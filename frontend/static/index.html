@@ -1005,6 +1005,16 @@
       <p id="admin-inactive" data-i18n="adminInactive">Administrative checks are unavailable.</p>
       <form id="admin-check" hidden>
         <label><span data-i18n="node">Compute node</span><select name="node" required></select></label>
+        <div id="queue-controls" hidden>
+          <label><span data-i18n="auditAction">Action</span>
+            <select name="operation">
+              <option value="check-node" data-i18n="auditConfirm">Verify node</option>
+              <option value="disable-queues" data-i18n="adminDisable">Disable queues</option>
+              <option value="enable-queues" data-i18n="adminEnable">Enable queues</option>
+            </select>
+          </label>
+          <fieldset hidden><legend data-i18n="queuesTab">Queues</legend><div></div></fieldset>
+        </div>
         <p role="status" data-i18n="adminCheckHint">Check queue instances without changing the cluster.</p>
         <ul></ul>
         <button type="submit" class="settings-action" data-i18n="adminPreview" disabled>Preview</button>
@@ -1382,6 +1392,7 @@
       </button>
       <button class="settings-action" type="submit" data-i18n="close" autofocus>Close</button>
     </form>
+    <button id="manage-node" class="settings-action" type="button" data-i18n="adminManage" hidden>Manage queues</button>
     <div class="job-details-content" id="node-details-content"></div>
   </dialog>
   <dialog id="job-cancel-confirmation" class="confirmation" aria-labelledby="job-cancel-heading" aria-describedby="job-cancel-description">

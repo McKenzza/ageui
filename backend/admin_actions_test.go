@@ -18,6 +18,24 @@ import (
 )
 
 func TestAdminActionsConfig(t *testing.T) {
+	t.Setenv("AGEUI_ADMIN_QUEUE_ACTIONS", "")
+	t.Run("queue opt-in", func(t *testing.T) {
+		t.Setenv("AGEUI_ADMIN_ACTIONS", "false")
+		for _, test := range []struct {
+			env, args        string
+			enabled, invalid bool
+		}{
+			{"true", "", false, true}, {"true", "--admin-actions", true, false}, {"invalid", "--admin-actions", false, true},
+			{"invalid", "--admin-actions --admin-queue-actions=false", false, false}, {"", "--admin-actions --admin-queue-actions", true, false},
+		} {
+			t.Setenv("AGEUI_ADMIN_QUEUE_ACTIONS", test.env)
+			cfg, err := parseBackendConfig(flag.NewFlagSet("backend", flag.ContinueOnError), strings.Fields(test.args))
+			if (err != nil) != test.invalid || err == nil && cfg.adminQueueActions != test.enabled {
+				t.Fatal(test, err)
+			}
+		}
+	})
+
 	for _, tc := range []struct {
 		env, flag     string
 		want, invalid bool
@@ -77,6 +95,18 @@ cat "$FIXTURE/hosts"
 	const body = "action=check-node&node=n1.example.org"
 	post(adminPreviewPath, "first", localOrigin, body, 403)
 	a.admin = &adminActions{engine: &gridEngine{qstat: filepath.Join(dir, "qstat"), env: []string{"FIXTURE=" + dir, "PATH=/usr/bin:/bin"}}}
+	queueAccess := func(token string, want bool) {
+		t.Helper()
+		r := httptest.NewRequest("GET", "/api/profile", nil)
+		r.AddCookie(&http.Cookie{Name: cookieName, Value: token})
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		var res struct{ AdminQueueActions bool }
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &res) != nil || res.AdminQueueActions != want {
+			t.Fatalf("profile status %d, queue access %v, want %v", w.Code, res.AdminQueueActions, want)
+		}
+	}
+	queueAccess("first", false)
 	post(adminPreviewPath, "missing", localOrigin, body, 401)
 	post(adminPreviewPath, "first", "https://other.example.org", body, 403)
 	post(adminPreviewPath, "admin", localOrigin, body, 403)
@@ -118,7 +148,15 @@ cat "$FIXTURE/hosts"
 		if err := a.permissions.refresh(ctx); err != nil {
 			t.Fatal(err)
 		}
-		ticket := preview()
+		a.admin.queueChanges = true
+		defer func() { a.admin.queueChanges = false }()
+		const action = "action=enable-queues&node=n1.example.org&queue=batch.q"
+		var previewResult struct{ Confirmation string }
+		w := post(adminPreviewPath, "first", localOrigin, action, 200)
+		if err := json.Unmarshal(w.Body.Bytes(), &previewResult); err != nil {
+			t.Fatal(err)
+		}
+		ticket := action + "&confirmation=" + url.QueryEscape(previewResult.Confirmation)
 		defer s.db.Exec("DELETE FROM ageui_role_permissions WHERE cluster_id=$1", s.cluster)
 		if _, err := s.db.Exec("INSERT INTO ageui_role_permissions VALUES ($1,'operator','queues.read',false)", s.cluster); err != nil {
 			t.Fatal(err)
@@ -134,6 +172,72 @@ cat "$FIXTURE/hosts"
 		t.Fatal(err)
 	}
 	a.shares, a.auditDays = store, 90
+	t.Run("queue changes", func(t *testing.T) {
+		defer func() { a.admin.queueChanges = false; write("hosts", report); write("operators", "alice") }()
+		write("qmod", `#!/bin/sh
+[ "$#" = 2 ] || exit 1
+echo "$1 $2" >> "$FIXTURE/calls"
+[ ! -f "$FIXTURE/fail" ]
+`)
+		const enable = "action=enable-queues&node=n1.example.org&queue=batch.q"
+		const disable = "action=disable-queues&node=n1.example.org&queue=batch.q"
+		check := func(body string, want int) string {
+			t.Helper()
+			w := post(adminPreviewPath, "first", localOrigin, body, want)
+			var res struct{ Confirmation string }
+			if want == 200 && (json.Unmarshal(w.Body.Bytes(), &res) != nil || res.Confirmation == "") {
+				t.Fatal(w.Body)
+			}
+			return body + "&confirmation=" + url.QueryEscape(res.Confirmation)
+		}
+		check(enable, 403)
+		a.admin.queueChanges = true
+		queueAccess("first", true)
+		queueAccess("manager", true)
+		queueAccess("admin", false)
+		post(adminPreviewPath, "admin", localOrigin, enable, 403)
+		for _, bad := range []string{"&queue=batch.q", "&queue=*", "&queue=other@host", "&queue=-help", "&queue=x,y", "&queue=", "&flag=-f"} {
+			check(enable+bad, 400)
+		}
+		check(disable, 409)
+		check(enable+"&queue=missing", 409)
+		ticket := check(enable, 200)
+		confirm(ticket+"&queue=missing", 409)
+		confirm(ticket, 409)
+		ticket = check(enable, 200)
+		write("operators", "bob")
+		confirm(ticket, 403)
+		write("operators", "alice")
+		ticket = check(enable, 200)
+		write("hosts", strings.Replace(report, ">3<", ">4<", 1))
+		confirm(ticket, 409)
+		write("hosts", report)
+		if _, err := os.Stat(filepath.Join(dir, "calls")); !os.IsNotExist(err) {
+			t.Fatal("unexpected qmod")
+		}
+		ticket = check(enable, 200)
+		confirm(ticket, 204)
+		confirm(ticket, 409)
+		var count int
+		if err := store.db.QueryRow("SELECT count(*) FROM ageui_audit WHERE action='enable-queues.confirm' AND target='n1.example.org' AND prior='batch.q' AND result='success'").Scan(&count); err != nil || count != 1 {
+			t.Fatal(count, err)
+		}
+		enabled := strings.Replace(report, ">d<", "><", 1)
+		extra := strings.ReplaceAll(enabled[strings.Index(enabled, "<queue "):strings.Index(enabled, "</host>")], "batch.q", "long.q")
+		write("hosts", strings.Replace(enabled, "</host>", extra+"</host>", 1))
+		ticket = check(disable+"&queue=long.q", 200)
+		confirm(strings.Replace(ticket, "&queue=long.q", "", 1), 409)
+		confirm(check(disable+"&queue=long.q", 200), 204)
+		write("fail", "1")
+		ticket = check(disable, 200)
+		confirm(ticket, 502)
+		confirm(ticket, 409)
+		calls, err := os.ReadFile(filepath.Join(dir, "calls"))
+		if err != nil || string(calls) != "-e batch.q@n1.example.org\n-d batch.q@n1.example.org,long.q@n1.example.org\n-d batch.q@n1.example.org\n" {
+			t.Fatalf("calls=%q err=%v", calls, err)
+		}
+	})
+
 	ticket := preview()
 	post(adminConfirmPath, "second", localOrigin, ticket, 409)
 	confirm(ticket, 204)
@@ -202,6 +306,15 @@ func TestAdminActionsHA(t *testing.T) {
 		if err != nil || (i == 1) != bytes.Equal(got, c.snapshot[:]) {
 			t.Fatal(i, err)
 		}
+	}
+	// A live HA leader holds this lock throughout its term.
+	leader, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer leader.Rollback()
+	if _, err = leader.ExecContext(ctx, "SELECT pg_advisory_xact_lock(1741926043,hashtext($1))", cluster); err != nil {
+		t.Fatal(err)
 	}
 	unlock, err := a.lockAdminAction(ctx)
 	if err != nil || unlock == nil {

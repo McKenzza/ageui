@@ -8,7 +8,41 @@ const submit = form.querySelector('[type="submit"]');
 const cancel = form.querySelector('[type="button"]');
 const targets = form.querySelector("ul");
 const status = form.querySelector('[role="status"]');
-let request, timer, confirmation;
+const controls = form.querySelector("#queue-controls");
+const operation = form.elements.operation;
+const choices = controls.querySelector("fieldset");
+const options = choices.querySelector("div");
+let request, timer, confirmation, nodes = [];
+
+function selection() {
+  return [...options.querySelectorAll("input:checked")].map(input => input.value);
+}
+
+function updateSubmit() {
+  const count = selection().length;
+  submit.disabled = !node.value || (!choices.hidden && (!count || count > 64));
+}
+
+function queues() {
+  choices.hidden = operation.value === "check-node";
+  options.replaceChildren();
+  if (!choices.hidden) {
+    for (const queue of nodes.find(item => item.name === node.value)?.queues ?? []) {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.value = queue.name;
+      input.disabled = queue.state == null || queue.state.includes("d") !== (operation.value === "enable-queues");
+      label.append(input, queue.name + (queue.state ? " · " + queue.state : ""));
+      options.append(label);
+    }
+  }
+  updateSubmit();
+  message(choices.hidden ? "adminCheckHint" : "adminChoose");
+}
+
+operation.onchange = node.onchange = queues;
+choices.onchange = updateSubmit;
 
 function message(key) {
   status.dataset.i18n = key;
@@ -20,21 +54,25 @@ function reset() {
   confirmation = undefined;
   targets.replaceChildren();
   cancel.hidden = true;
-  node.disabled = false;
-  submit.disabled = !node.value;
+  node.disabled = operation.disabled = choices.disabled = false;
+  updateSubmit();
   submit.dataset.i18n = "adminPreview";
   submit.textContent = t("adminPreview");
-  message("adminCheckHint");
+  message(choices.hidden ? "adminCheckHint" : "adminChoose");
 }
 
 export function closeAdminCheck() {
   request?.abort();
   node.replaceChildren();
+  nodes = [];
+  operation.value = "check-node";
+  queues();
   reset();
 }
 
-export async function openAdminCheck() {
+export async function openAdminCheck(selectedNode) {
   closeAdminCheck();
+  controls.hidden = !(profile?.adminQueueActions && can("nodes.manage"));
   form.hidden = !(profile?.adminActions && can("nodes.read") && can("queues.read"));
   document.querySelector("#admin-inactive").hidden = !form.hidden;
   if (form.hidden) return;
@@ -45,9 +83,14 @@ export async function openAdminCheck() {
     if (!response.ok) throw new Error();
     const snapshot = await response.json();
     if (controller.signal.aborted) return;
-    const names = snapshot.nodes.filter(item => item.queues?.length).map(item => item.name);
+    nodes = snapshot.nodes.filter(item => item.queues?.length);
+    const names = nodes.map(item => item.name);
     if (!names.length) throw new Error();
     node.replaceChildren(...names.map(name => new Option(name, name)));
+    if (selectedNode) {
+      node.value = selectedNode;
+      if (!node.value) throw new Error();
+    }
     reset();
   } catch {
     if (!controller.signal.aborted) message("nodeSnapshotUnavailable");
@@ -63,10 +106,14 @@ form.onsubmit = async event => {
   event.preventDefault();
   if (submit.disabled || !node.value) return;
   const confirming = !!confirmation;
-  const body = new URLSearchParams({ action: "check-node", node: node.value });
+  const action = operation.value;
+  const change = action !== "check-node";
+  const selected = selection();
+  const body = new URLSearchParams({ action, node: node.value });
+  if (change) for (const name of selected) body.append("queue", name);
   if (confirming) body.set("confirmation", confirmation);
   clearTimeout(timer);
-  submit.disabled = node.disabled = cancel.hidden = true;
+  submit.disabled = node.disabled = operation.disabled = choices.disabled = cancel.hidden = true;
   message("catalogLoading");
   const controller = request = new AbortController();
   try {
@@ -76,25 +123,31 @@ form.onsubmit = async event => {
     if (controller.signal.aborted) return;
     if (!response.ok) {
       reset();
-      message(response.status === 403 ? "accessDenied" : response.status === 409 ? "adminChanged" : "adminCheckFailed");
+      message(response.status === 403 ? "accessDenied" : response.status === 409 ? "adminChanged" : confirming && change ? "adminUncertain" : "adminCheckFailed");
     } else if (confirming) {
       if (response.status !== 204) throw new Error();
       reset();
-      message("adminVerified");
+      if (change) {
+        operation.value = "check-node";
+        queues();
+      }
+      message(change ? "adminSubmitted" : "adminVerified");
     } else {
       const plan = await response.json();
       if (controller.signal.aborted) return;
-      if (!plan.confirmation || plan.node !== node.value || !plan.targets.length) throw new Error();
+      if (!plan.confirmation || plan.node !== node.value || !plan.targets.length ||
+          (change && (plan.action !== action || plan.targets.length !== selected.length ||
+            !selected.every(name => plan.targets.some(item => item.name === name + "@" + node.value))))) throw new Error();
       confirmation = plan.confirmation;
       targets.replaceChildren(...plan.targets.map(item => {
         const row = document.createElement("li");
         row.textContent = item.name + " · " + item.used_slots + "/" + item.total_slots + (item.state ? " · " + item.state : "");
         return row;
       }));
-      submit.dataset.i18n = "adminConfirm";
-      submit.textContent = t("adminConfirm");
+      submit.dataset.i18n = change ? (action === "disable-queues" ? "adminDisable" : "adminEnable") : "adminConfirm";
+      submit.textContent = t(submit.dataset.i18n);
       submit.disabled = cancel.hidden = false;
-      message("adminCheckTargets");
+      message(change ? "adminChangeTargets" : "adminCheckTargets");
       timer = setTimeout(() => {
         reset();
         message("adminChanged");
@@ -103,7 +156,7 @@ form.onsubmit = async event => {
   } catch {
     if (controller.signal.aborted) return;
     reset();
-    message("adminCheckFailed");
+    message(confirming && change ? "adminUncertain" : "adminCheckFailed");
   }
   submit.focus();
 };

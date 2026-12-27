@@ -637,7 +637,7 @@ func main() {
 		liveJobs: engine.jobsFor, changeJob: engine.changeJob, queues: queues, queueCatalogOK: queueCatalogOK, nodes: nodes,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL, nodeExtraComplexes: cfg.nodeExtraComplexes}
 	if cfg.adminActions {
-		app.admin = &adminActions{engine: engine}
+		app.admin = &adminActions{engine: engine, queueChanges: cfg.adminQueueActions}
 	}
 	app.providers.ldap = directoryProbe
 	if sso != nil {

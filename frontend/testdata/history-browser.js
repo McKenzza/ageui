@@ -3,7 +3,7 @@ if (capture) localStorage.setItem("ageui.language", new URLSearchParams(location
 const systemTest = location.search.endsWith("system");
 const auditTest = systemTest || location.search.endsWith("audit");
 const adminCheck = location.search.endsWith("admin-check");
-if ((adminCheck || (auditTest && !capture)) && innerWidth < 500) {
+if ((adminCheck || auditTest) && !capture && innerWidth < 500) {
   localStorage.setItem("ageui.language", "ru");
   localStorage.setItem("ageui.theme", "dark");
 }
@@ -122,13 +122,20 @@ window.fetch = async (input, options) => {
       return Response.json({entries: entries.filter(e => !user || e.user === user), next: user ? undefined : "5"});
     }
     case "/api/admin/actions/preview":
+      if (options.body.get("action") === "enable-queues" && options.body.getAll("queue").join() === "compute.q") {
+        return Response.json({action:"enable-queues", node:"n1.example.org", confirmation:"enable-test",
+          targets:[{name:"compute.q@n1.example.org",used_slots:3,total_slots:16,state:"d"}]});
+      }
       if (options.method !== "POST" || options.body.get("action") !== "check-node" || options.body.get("node") !== "n1.example.org") return new Response(null, {status:400});
       return Response.json({ node: "n1.example.org", confirmation: "example", targets: [{name:"compute.q@n1.example.org", used_slots:3, total_slots:16, state:"d"}] });
     case "/api/admin/actions/confirm":
+      if (options.body.get("action") === "enable-queues" && options.body.get("confirmation") === "enable-test" &&
+          options.body.getAll("queue").join() === "compute.q") return new Response(null, {status:204});
       if (options.body.get("confirmation") !== "example") return new Response(null, {status:400});
       return new Response(null, {status: ++adminAttempts === 1 ? 409 : 204});
     case "/api/profile":
-      if (adminCheck || auditTest) return Response.json({user:"alice", role:"operator", adminActions:true, permissions: {
+      if (adminCheck || auditTest) return Response.json({user:"alice", role:"operator", adminActions:true, adminQueueActions:adminCheck, permissions: {
+        "nodes.manage":adminCheck,
         "admin.open":true, "admin.system.read":auditTest, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
       if (location.search.endsWith("revocation")) {
@@ -368,7 +375,7 @@ window.fetch = async (input, options) => {
       if (searchParams.get("name") === "node2.example.org") return Response.json({ cpu: "SCTTCTT", in_use: "SCTTCTT" });
       return Response.json({ code: "node_topology_unavailable" }, { status: 404 });
     case "/api/nodes/status":
-      if (adminCheck) return Response.json({nodes:[{name:"n1.example.org",queues:[{name:"compute.q"}]}]});
+      if (adminCheck) return Response.json({nodes:[{name:"n1.example.org",queues:[{name:"compute.q",state:"d"},{name:"batch.q",state:""}]}]});
       if (location.search.endsWith("grouping")) {
         const node = (name, architecture, version, queues) => ({
           name, architecture, cpu_percent: 60, memory_used: "2G", memory_total: "4G",
@@ -784,7 +791,7 @@ window.addEventListener("load", async () => {
       document.body.dataset.browserResult = "passed";
       return;
     }
-    if (capture) {
+    if (capture && !adminCheck) {
       if (capture === "settings" || capture === "permissions") {
         get("#open-settings").click();
         if (capture === "permissions") {
@@ -803,8 +810,16 @@ window.addEventListener("load", async () => {
       return;
     }
     if (adminCheck) {
-      get("#open-settings").click();
-      get('[data-open-panel="administration"]').click();
+      if (innerWidth > 500 && !capture) {
+        get('.cluster-nav [aria-controls="nodes-view"]').click();
+        await waitFor(() => get('.node-card-trigger[data-node-name="n1.example.org"]'), "admin node missing");
+        get('.node-card-trigger[data-node-name="n1.example.org"]').click();
+        assert(!get("#manage-node").hidden, "queue controls missing");
+        get("#manage-node").click();
+      } else {
+        get("#open-settings").click();
+        get('[data-open-panel="administration"]').click();
+      }
       const form = get("#admin-check");
       const submit = form.querySelector('[type="submit"]');
       const status = form.querySelector('[role="status"]');
@@ -824,6 +839,20 @@ window.addEventListener("load", async () => {
         assert(!form.querySelector("li") && !form.elements.node.disabled, "stale preview");
       }
       assert(adminAttempts === 2, "duplicate confirmation");
+      const action = form.elements.operation;
+      action.value = "enable-queues";
+      action.dispatchEvent(new Event("change"));
+      assert(submit.disabled && !get("#queue-controls").hidden, "empty selection");
+      assert(form.querySelector('input[value="batch.q"]').disabled, "already enabled queue selectable");
+      form.querySelector('input[value="compute.q"]').click();
+      submit.click();
+      await waitFor(() => status.dataset.i18n === "adminChangeTargets", "queue preview");
+      assert(action.disabled && form.querySelector("fieldset").disabled && form.querySelectorAll("li").length === 1, "unlocked selection");
+      assert(get("#settings").scrollWidth <= get("#settings").clientWidth + 1, "queue preview overflow");
+      if (capture) { await document.fonts.ready; await realFetch("/capture-ready"); return; }
+      submit.click();
+      await waitFor(() => status.dataset.i18n === "adminSubmitted", "queue confirmation");
+      assert(action.value === "check-node" && !form.querySelector("li"), "stale queue selection");
       document.body.dataset.browserResult = "passed";
       return;
     }
@@ -862,7 +891,7 @@ window.addEventListener("load", async () => {
       await waitFor(() => permissionLoads >= 2 && !get("#permissions-list").hidden, "permissions missing");
       const panel = get("#permissions-panel");
       assert(!panel.hidden && panel.scrollWidth <= panel.clientWidth + 1, "permission panel overflow");
-      assert(panel.querySelectorAll("[data-permission]").length === 32 && panel.querySelectorAll(".icon-clock").length === 8 &&
+      assert(panel.querySelectorAll("[data-permission]").length === 32 && panel.querySelectorAll(".icon-clock").length === 7 &&
         panel.querySelector('[data-permission="admin.audit.read"] .icon-times-circle'),
         "incomplete permission groups");
       assert(!panel.textContent.includes("permission.") && can("jobs.read.own") && can("admin.open") &&

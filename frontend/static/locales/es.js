@@ -1,4 +1,13 @@
 export default {
+  "adminManage": "Gestionar colas",
+  "adminEnable": "Habilitar colas seleccionadas",
+  "adminDisable": "Deshabilitar colas seleccionadas",
+  "adminEnablePreview": "Vista previa de habilitación",
+  "adminDisablePreview": "Vista previa de deshabilitación",
+  "adminChoose": "Seleccione de 1 a 64 colas en este nodo. La marca d indica desactivación manual.",
+  "adminChangeTargets": "Revise las instancias y las ranuras usadas/totales. Confirme el cambio de admisión en 60 segundos. Las tareas en curso continuarán.",
+  "adminSubmitted": "Grid Engine aceptó la orden. Compruebe el resultado en la próxima actualización.",
+  "adminUncertain": "Es posible que se hayan aplicado algunos cambios. Compruebe las colas antes de reintentar.",
   "systemRole_standalone": "Independiente",
   "systemRole_leader": "Líder",
   "systemRole_standby": "En espera",

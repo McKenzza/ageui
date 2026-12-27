@@ -56,7 +56,7 @@ function closePanel(restoreFocus = true) {
   activeButton = undefined;
 }
 
-function openPanel(button) {
+function openPanel(button, selectedNode) {
   const wasOpen = activeButton === button;
   closePanel(false);
   if (wasOpen) return;
@@ -72,7 +72,7 @@ function openPanel(button) {
     document.querySelector("#permissions-list").scrollTop = 0;
     void refreshPermissions();
   }
-  if (activeButton.dataset.openPanel === "administration") void openAdministration();
+  if (activeButton.dataset.openPanel === "administration") void openAdministration(selectedNode);
   if (activeButton.dataset.openPanel === "sessions") prepareSessions();
   if (activeButton.dataset.openPanel === "email") startSMTPStatus();
   if (activeButton.dataset.openPanel === "layout") prepareLayout();
@@ -163,6 +163,14 @@ trigger.addEventListener("click", () => {
   closePanel(false);
   trigger.focus();
   settings.showModal();
+});
+document.querySelector("#manage-node").addEventListener("click", () => {
+  const details = document.querySelector("#node-details");
+  const admin = settings.querySelector('[data-open-panel="administration"]');
+  if (!details.open || !details.dataset.object || admin.hidden || !can("nodes.manage")) return;
+  details.close();
+  trigger.click();
+  openPanel(admin, details.dataset.object);
 });
 closeButton.addEventListener("click", () => settings.close());
 settings.addEventListener("close", () => {

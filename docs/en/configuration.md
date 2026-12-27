@@ -42,6 +42,7 @@ LDAP is the default. Choose `AGEUI_AUTH_MODE=oidc` or `both` for SSO. [Keycloak 
 | — | `--accounting-tail-bytes` | No | `33554432` | History block size for older records. Defaults to 32 MiB, range 4–512 MiB. |
 | `AGEUI_AUDIT_DAYS` | `--audit-days` | No | `90` | Audit retention in days (1–36500). |
 | `AGEUI_ADMIN_ACTIONS` | `--admin-actions` | No | `false` | Enable read-only administrative checks. |
+| `AGEUI_ADMIN_QUEUE_ACTIONS` | `--admin-queue-actions` | No | `false` | Allow queue instance changes. Requires `--admin-actions`. |
 | `SGE_ROOT` | `--sge-root` | Yes | `/path/to/SGE_ROOT` | Absolute path to a Grid Engine installation accessible to the backend. Used to read jobs from Grid Engine. |
 | `SGE_CELL` | `--sge-cell` | No | `default` | Grid Engine cell name. When unset, `qstat` uses the `default` cell. |
 | `AGEUI_NODE_EXTRA_COMPLEXES` | `--node-extra-complexes` | No | `gpu,gpu_model,versionOS` | Comma-separated Grid Engine resource names. No extra resources are requested by default. An empty flag value clears the environment setting. |
@@ -402,19 +403,28 @@ By default, explicit Grid Engine role membership controls access to infrastructu
 
 In **Profile → Administration → Audit log**, AgeUI administrators with `admin.audit.read` can review actions in the current cluster. Grid Engine operator or manager membership alone does not grant access. Date filters include both days in the profile time zone. Expand a row for details.
 
-With `AGEUI_DB_DRIVER=sqlite` or `postgres`, startup creates the `ageui_audit` table and indexes and requires schema creation privileges. With `none`, events are not stored and the audit API returns 503. `AGEUI_ADMIN_ACTIONS` controls node checks only. Configure the same retention on all instances and restart them. The flag takes precedence. Invalid values prevent startup. Expired entries disappear from queries immediately. Cleanup runs at startup and hourly, on the leader in HA.
+With `AGEUI_DB_DRIVER=sqlite` or `postgres`, startup creates the `ageui_audit` table and indexes and requires schema creation privileges. With `none`, events are not stored and the audit API returns 503. Queue changes require both administrative flags. Configure the same retention on all instances and restart them. The flag takes precedence. Invalid values prevent startup. Expired entries disappear from queries immediately. Cleanup runs at startup and hourly, on the leader in HA.
 
-Each instance records the outcome of job control and node check requests after handling them. After a successful job action AgeUI queries the job again with a two-second timeout. Its state may still be unchanged. `absent` means the job was missing from the response. AgeUI does not attribute external changes to a user. A write failure logs `audit_write_failed` and cannot undo a completed command.
+Each instance records the outcome of job control, node check and queue change requests after handling them. After a successful job action AgeUI queries the job again with a two-second timeout. Its state may still be unchanged. `absent` means the job was missing from the response. AgeUI does not attribute external changes to a user. A write failure logs `audit_write_failed` and cannot undo a completed command.
 
 ### Administrative checks
 
-Set `AGEUI_ADMIN_ACTIONS=true` or pass `--admin-actions` on the backend and restart all API instances with the same setting. The flag overrides the environment. The default is off. Invalid boolean values prevent startup. This only enables a read-only check. It leaves personal job controls unchanged and does not enable cluster changes or management of other users’ jobs.
+Set `AGEUI_ADMIN_ACTIONS=true` or pass `--admin-actions` on the backend and restart all API instances with the same setting. The flag overrides the environment. The default is off. Invalid boolean values prevent startup. On its own this enables a read-only check. It leaves personal job controls unchanged and does not enable cluster changes or management of other users’ jobs.
 
 Run the backend as a dedicated unprivileged OS account, for example `ageui`. For this check it needs execution access to the configured Grid Engine clients and permission to read `qconf -sm`, `qconf -so` and `qhost -xml -q -F`. Keep the client binaries and installation directories outside its write access. Do not grant root, sudo or Grid Engine management privileges for this check. Commands run under the backend account. The caller's session login determines authorization.
 
 In **Profile → Administration**, select a node and preview its queue instances. You need `admin.open`, `nodes.read`, `queues.read` and explicit Grid Engine manager or operator membership. AgeUI checks both role lists and the current permissions again before accepting confirmation. Missing lists or incomplete queue data stop the check. The preview expires after 60 seconds. Any change in the target list, state or slot counts requires a new preview.
 
 In HA, startup adds `ageui_admin_confirmation` in PostgreSQL for one-time confirmations across replicas. The table stores digests and expiry times per cluster. Outside HA, restarting the backend invalidates pending previews.
+
+### Queue management on a node
+
+Also set `--admin-queue-actions` or `AGEUI_ADMIN_QUEUE_ACTIONS=true` to allow changes. The default is off. Upgrade the frontend and all APIs and restart them with matching backend settings. The flag takes precedence. Invalid booleans or enabling changes without administrative checks prevent startup. Verify that the dedicated backend account can run `qmod` next to `qstat` with the necessary Grid Engine privileges. Do not run the API as root.
+
+Open **Manage queues** in node details or use **Profile → Administration**. In addition to the check permissions, queue changes require `nodes.manage` as a Grid Engine operator or manager. AgeUI administrator membership alone does not grant this permission. Choose an action and queues on one host. Review full names and slots and confirm within one minute. AgeUI rechecks the selection and state with `qhost` before execution.
+
+Disabling (`qmod -d`) stops new dispatches to selected instances. Running jobs continue. Enabling (`qmod -e`) clears the manual disable flag `d`. Other restrictions may still apply. Verify results after the next snapshot. Failures can leave partial changes. AgeUI never retries automatically. Use SQLite or PostgreSQL for persistent audit records.
+
 
 ### AgeUI role assignments in PostgreSQL
 
