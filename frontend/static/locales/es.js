@@ -389,7 +389,7 @@ export default {
   "queueEditTitle": "Editar configuración de la cola",
   "queueEditField": "Parámetro",
   "queueEditValue": "Nuevo valor predeterminado",
-  "queueEditHint": "Se cambiará el número de secuencia predeterminado. Se conservan los valores específicos de nodos y grupos.",
+  "queueEditHint": "Cambie un valor predeterminado cada vez. Se conservan los valores específicos de nodos y grupos.",
   "queueEditPreview": "Vista previa del cambio",
   "queueEditApply": "Aplicar cambio a la cola",
   "queueEditSaved": "Cambio guardado y verificado.",

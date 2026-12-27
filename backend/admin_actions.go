@@ -284,7 +284,7 @@ func (p *adminPlan) showImpact(tasks []queueTask, owner string, ac access) {
 
 func queueActionAllowed(action, state string) bool {
 	switch action {
-	case "set-queue-slots":
+	case "set-queue-slots", "configure-queue":
 		return true
 	case "clear-queue-errors":
 		return strings.Contains(state, "E")

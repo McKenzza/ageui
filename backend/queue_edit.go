@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -47,11 +48,18 @@ func validQueueEdit(form url.Values) bool {
 	if _, err := hex.DecodeString(revision); err != nil {
 		return false
 	}
+	raw := form.Get("value")
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || strconv.FormatInt(n, 10) != raw {
+		return false
+	}
 	switch form.Get("field") {
 	case "seq_no":
-		raw := form.Get("value")
-		n, err := strconv.ParseUint(raw, 10, 32)
-		return err == nil && strconv.FormatUint(n, 10) == raw
+		return n >= 0 && n <= 4294967295
+	case "slots":
+		return n >= 1 && n <= 65535
+	case "priority":
+		return n >= -20 && n <= 20
 	default:
 		return false
 	}
@@ -59,7 +67,16 @@ func validQueueEdit(form url.Values) bool {
 
 // Reject unrecognized suffixes instead of guessing at inheritance. Only the
 // default is sent to -mattr. Host and group entries remain owned by Grid Engine.
-var sequenceSetting = regexp.MustCompile(`^[0-9]+(,\s*\[@?[A-Za-z0-9_.-]+=[0-9]+\])*$`)
+var unsignedSetting = regexp.MustCompile(`^[0-9]+(,\s*\[@?[A-Za-z0-9_.-]+=[0-9]+\])*$`)
+
+var prioritySetting = regexp.MustCompile(`^-?[0-9]+(,\s*\[@?[A-Za-z0-9_.-]+=-?[0-9]+\])*$`)
+
+func validQueueSetting(field, value string) bool {
+	if field == "priority" {
+		return prioritySetting.MatchString(value)
+	}
+	return unsignedSetting.MatchString(value)
+}
 
 func queueSettingValue(settings []queueSetting, field string) string {
 	for _, setting := range settings {
@@ -84,7 +101,7 @@ func (g *gridEngine) applyQueueEdit(ctx context.Context, edit queueEdit, value s
 	}
 	// qconf can wrap the same list at different commas after a length change.
 	actual := queueSettingValue(updated, edit.Field)
-	return sequenceSetting.MatchString(actual) && strings.Join(strings.Fields(actual), "") == strings.Join(strings.Fields(edit.After), "")
+	return validQueueSetting(edit.Field, actual) && strings.Join(strings.Fields(actual), "") == strings.Join(strings.Fields(edit.After), "")
 }
 
 func (a *application) serveQueueEdit(w http.ResponseWriter, r *http.Request, owner string, key [32]byte, prior []byte, authorize func() bool) {
@@ -104,7 +121,7 @@ func (a *application) serveQueueEdit(w http.ResponseWriter, r *http.Request, own
 		return
 	}
 	edit.Before = queueSettingValue(settings, edit.Field)
-	if !sequenceSetting.MatchString(edit.Before) {
+	if !validQueueSetting(edit.Field, edit.Before) {
 		conflict()
 		return
 	}
@@ -114,6 +131,22 @@ func (a *application) serveQueueEdit(w http.ResponseWriter, r *http.Request, own
 	if edit.After == edit.Before {
 		conflict()
 		return
+	}
+	if edit.Field == "slots" {
+		plan, err := a.batchPlan(ctx, batchSpec{Action: "configure-queue", Scope: "queue", Queue: edit.Queue}, "")
+		if errors.Is(err, errNoQueueInstances) || errors.Is(err, errQueueTooLarge) {
+			conflict()
+			return
+		}
+		if err != nil {
+			writeError(w, 503, "admin_snapshot_unavailable", "Состояние очереди недоступно.")
+			return
+		}
+		limit, _ := strconv.Atoi(value)
+		if !safeQueueSlots(plan, edit.Before, limit) {
+			writeError(w, 409, "admin_slots_conflict", "Проверьте режим Drain, занятые и зарезервированные слоты.")
+			return
+		}
 	}
 	data, _ := json.Marshal(edit)
 	digest := sha256.Sum256(data)
@@ -149,4 +182,29 @@ func (a *application) serveQueueEdit(w http.ResponseWriter, r *http.Request, own
 		Confirmation string `json:"confirmation"`
 		Expires      int64  `json:"expires"`
 	}{edit, ticket, c.expires.Unix()})
+}
+
+func safeQueueSlots(plan batchPreview, setting string, limit int) bool {
+	parts := strings.Split(setting, ",")
+	overrides := map[string]bool{}
+	for _, part := range parts[1:] {
+		_, value, _ := strings.Cut(part, "=")
+		overrides[strings.TrimSuffix(value, "]")] = true
+	}
+	for _, item := range plan.Items {
+		if item.Status != "batchReady" || len(item.Targets) != 1 {
+			return false
+		}
+		q := item.Targets[0]
+		total := strconv.Itoa(*q.Total)
+		// Only skip a distinct override reported by both qconf and qhost.
+		// A group limit equal to the default is ambiguous, so check it too.
+		if total != parts[0] && overrides[total] {
+			continue
+		}
+		if total != parts[0] || q.Reserved == nil || limit < *q.Used || limit-*q.Used < *q.Reserved {
+			return false
+		}
+	}
+	return len(plan.Items) > 0
 }

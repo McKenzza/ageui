@@ -21,7 +21,13 @@ func TestAdminActionsQueueEdit(t *testing.T) {
 		}
 	}
 	write("manager", "bob")
-	write("seq", "10")
+	write("seq_no", "10")
+	write("slots", "8")
+	write("priority", "0")
+	write("qhost", `#!/bin/sh
+cat "$FIXTURE/hosts"`)
+	const hosts = `<qhost><host name="n2.example.org"><queue name="compute.q"><queuevalue name="slots_used">3</queuevalue><queuevalue name="slots_resv">2</queuevalue><queuevalue name="slots">8</queuevalue><queuevalue name="state_string"></queuevalue></queue></host></qhost>`
+	write("hosts", hosts)
 	write("other", "NONE")
 	write("qconf", `#!/bin/sh
 set -eu
@@ -32,13 +38,15 @@ case "$1" in
  [ "$#" = 2 ] && [ "$2" = compute.q ] || exit 1
  echo "qname compute.q"
  echo "hostlist @all"
- echo "seq_no $(cat "$FIXTURE/seq"),[@gpu=20],[n1.example.org=30]"
+ echo "seq_no $(cat "$FIXTURE/seq_no"),[@gpu=20],[n1.example.org=30]"
+ echo "slots $(cat "$FIXTURE/slots"),[@gpu=16]"
+ echo "priority $(cat "$FIXTURE/priority"),[n1.example.org=-5]"
  echo "calendar $(cat "$FIXTURE/other")"
  ;;
  -mattr)
  echo "$# $*" >> "$FIXTURE/calls"
  [ ! -f "$FIXTURE/ignore" ] || exit 0
- echo "$4" > "$FIXTURE/seq"
+ echo "$4" > "$FIXTURE/$3"
  ;;
  *) exit 1;;
 esac`)
@@ -124,7 +132,55 @@ esac`)
 	if err := store.db.QueryRow("SELECT count(*) FROM ageui_audit WHERE action='configure-queue.confirm' AND target='compute.q' AND result='success' AND prior LIKE 'seq_no=10,%' AND subsequent LIKE 'seq_no=12,%'").Scan(&n); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	write("seq", "10")
+	write("seq_no", "10")
 	write("ignore", "")
 	request("bob", adminConfirmPath, base+"12"+preview(), 502)
+
+	if err := store.ensureInbox(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, "ignore")); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		field, value, suffix string
+		bad                  []string
+	}{
+		{"slots", "5", ",[@gpu=16]", []string{"0", "65536", "-1"}},
+		{"priority", "-20", ",[n1.example.org=-5]", []string{"-21", "21", "-0", "1.2"}},
+	} {
+		prefix := strings.Replace(read(), "seq_no", tc.field, 1)
+		for _, bad := range tc.bad {
+			request("bob", adminPreviewPath, prefix+bad, 400)
+		}
+		body := prefix + tc.value
+		var plan struct{ After, Confirmation string }
+		previewChange := func() string {
+			data := request("bob", adminPreviewPath, body, 200)
+			if json.Unmarshal([]byte(data), &plan) != nil || plan.After != tc.value+tc.suffix {
+				t.Fatal(data)
+			}
+			return body + "&confirmation=" + url.QueryEscape(plan.Confirmation)
+		}
+		if tc.field == "slots" {
+			request("bob", adminPreviewPath, prefix+"4", 409)
+			write("hosts", strings.Replace(hosts, ">8<", ">16<", 1))
+			request("bob", adminPreviewPath, prefix+"4", 200)
+			write("hosts", strings.Replace(hosts, ">8<", ">9<", 1))
+			request("bob", adminPreviewPath, body, 409)
+			write("hosts", hosts)
+			if _, err := store.db.Exec("INSERT INTO ageui_drain(cluster_id,node,run_id,owner,reason,started,targets) VALUES($1,'n2.example.org','edit','bob','test',1,'[]')", store.cluster); err != nil {
+				t.Fatal(err)
+			}
+			request("bob", adminPreviewPath, body, 409)
+			if _, err := store.db.Exec("DELETE FROM ageui_drain WHERE cluster_id=$1", store.cluster); err != nil {
+				t.Fatal(err)
+			}
+			confirmation := previewChange()
+			write("hosts", strings.Replace(hosts, ">2<", ">3<", 1))
+			request("bob", adminConfirmPath, confirmation, 409)
+			write("hosts", hosts)
+		}
+		request("bob", adminConfirmPath, previewChange(), 204)
+	}
 }

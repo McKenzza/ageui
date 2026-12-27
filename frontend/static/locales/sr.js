@@ -389,7 +389,7 @@ export default {
   "queueEditTitle": "Izmeni konfiguraciju reda",
   "queueEditField": "Parametar",
   "queueEditValue": "Nova podrazumevana vrednost",
-  "queueEditHint": "Menja se podrazumevani redni broj. Posebne vrednosti za čvorove i grupe ostaju iste.",
+  "queueEditHint": "Menjajte jednu podrazumevanu vrednost odjednom. Posebne vrednosti za čvorove i grupe ostaju iste.",
   "queueEditPreview": "Pregled izmene reda",
   "queueEditApply": "Primeni izmenu reda",
   "queueEditSaved": "Izmena je sačuvana i proverena.",

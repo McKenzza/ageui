@@ -389,7 +389,7 @@ export default {
   "queueEditTitle": "Edit queue configuration",
   "queueEditField": "Parameter",
   "queueEditValue": "New default",
-  "queueEditHint": "Change the default sequence number. Host and group overrides are preserved.",
+  "queueEditHint": "Change one default at a time. Host and group overrides are preserved.",
   "queueEditPreview": "Preview queue change",
   "queueEditApply": "Apply queue change",
   "queueEditSaved": "Change saved and verified.",

@@ -504,6 +504,7 @@ window.fetch = async (input, options) => {
     case "/api/queues/config":
       return Response.json({queue:searchParams.get("queue"), revision:"a".repeat(64), settings:[
         {name:"seq_no",value:queueSequence+",[@gpu=20]"},
+        {name:"priority",value:"-5"},
         {name:"qname",value:"compute.q"}, {name:"slots",value:"8, [@compute=16],[n1.example.org=32]"},
         {name:"load_thresholds",value:"np_load_avg=1.5,[@gpu=np_load_avg=2,mem_free=4G]"},
         {name:"user_lists",value:"engineering"}, {name:"prolog",value:"<b>literal</b>"},
@@ -924,7 +925,7 @@ window.addEventListener("load", async () => {
         const config = get("#queue-config");
         assert(!config.hidden, "configuration not available");
         config.open = true;
-        await waitFor(() => config.querySelectorAll("dt").length === 6, "configuration rows");
+        await waitFor(() => config.querySelectorAll("dt").length === 7, "configuration rows");
         assert(!config.querySelector("b") && config.textContent.includes("<b>literal</b>"), "unsafe config markup");
         const editor = get("#queue-edit");
         assert(!editor.hidden, "queue editor unavailable");
@@ -932,7 +933,17 @@ window.addEventListener("load", async () => {
         const editForm = editor.querySelector("form");
         const editButton = editForm.querySelector('[type="submit"]');
         const proposed = editForm.elements.proposed;
-        assert(editButton.disabled && proposed.value === "10" && editForm.elements.field.options.length === 1, "queue field allowlist");
+        assert(editButton.disabled && proposed.value === "10" && editForm.elements.field.options.length === 3, "queue field allowlist");
+        for (const [name, current, invalid, valid] of [["slots","8","0","65535"], ["priority","-5","21","-20"], ["seq_no","10","-1","12"]]) {
+          editForm.elements.field.value = name;
+          editForm.elements.field.dispatchEvent(new Event("change"));
+          assert(proposed.value === current && editButton.disabled, name + " default");
+          for (const value of [invalid,valid]) {
+            proposed.value = value;
+            proposed.dispatchEvent(new Event("input"));
+            assert(editButton.disabled === (value === invalid), name + " bounds");
+          }
+        }
         proposed.value = "12";
         proposed.dispatchEvent(new Event("input"));
         for (const apply of [false,true]) {

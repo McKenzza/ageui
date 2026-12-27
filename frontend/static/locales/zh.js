@@ -389,7 +389,7 @@ export default {
   "queueEditTitle": "编辑队列配置",
   "queueEditField": "参数",
   "queueEditValue": "新默认值",
-  "queueEditHint": "仅更改默认序号。节点和组的覆盖值将保留。",
+  "queueEditHint": "每次更改一个默认值。节点和组的覆盖值将保留。",
   "queueEditPreview": "预览队列更改",
   "queueEditApply": "应用队列更改",
   "queueEditSaved": "更改已保存并验证。",

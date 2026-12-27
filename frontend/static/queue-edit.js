@@ -35,7 +35,14 @@ function reset(key) {
   updateSubmit();
 }
 
+const ranges = new Map([
+  ["seq_no", [0, 4294967295]],
+  ["slots", [1, 65535]],
+  ["priority", [-20, 20]],
+]);
+
 function selectField() {
+  [proposed.min, proposed.max] = ranges.get(field.value) || ["", ""];
   original = config?.settings.find(row => row.name === field.value)?.value;
   proposed.value = original?.split(",")[0] || "";
   reset();
@@ -47,10 +54,11 @@ export function setQueueEditor(data, onSaved) {
   reload = onSaved;
   editor.open = false;
   refresh.disabled = false;
-  const fields = data?.settings.filter(row => row.name === "seq_no" &&
-    /^[0-9]+(,\s*\[@?[\w.-]+=[0-9]+\])*$/.test(row.value)) || [];
+  const fields = data?.settings.filter(row => ranges.has(row.name) &&
+    (row.name === "priority" ? /^-?[0-9]+(,\s*\[@?[\w.-]+=-?[0-9]+\])*$/.test(row.value) :
+    /^[0-9]+(,\s*\[@?[\w.-]+=[0-9]+\])*$/.test(row.value))) || [];
   editor.hidden = !(profile?.queueConfigEdit && can("queues.configure") && data?.revision && fields.length);
-  field.replaceChildren(...fields.map(row => new Option(row.name, row.name)));
+  field.replaceChildren(...fields.map(row => new Option(row.name + " (" + ranges.get(row.name).join(" … ") + ")", row.name)));
   selectField();
 }
 
@@ -81,8 +89,12 @@ form.onsubmit = async event => {
     if (response.status === 401) return location.replace("/login");
     if (!response.ok) {
       if (response.status === 403) blocked = "accessDenied";
-      else if (response.status === 409) blocked = "queueEditStale";
-      else if (confirming) blocked = "adminUncertain";
+      else if (response.status === 409) {
+        const error = await response.json().catch(() => null);
+        if (controller.signal.aborted) return;
+        if (error?.code === "admin_slots_conflict") return reset("adminSlotsConflict");
+        blocked = "queueEditStale";
+      } else if (confirming) blocked = "adminUncertain";
       reset("queueConfigFailed");
       return;
     }
