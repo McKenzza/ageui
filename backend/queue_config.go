@@ -105,5 +105,6 @@ func (a *application) serveQueueConfig(w http.ResponseWriter, r *http.Request, o
 	writeJSON(w, 200, struct {
 		Queue    string         `json:"queue"`
 		Settings []queueSetting `json:"settings"`
-	}{name, settings})
+		Revision string         `json:"revision"`
+	}{name, settings, queueRevision(settings)})
 }

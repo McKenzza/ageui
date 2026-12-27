@@ -1355,6 +1355,21 @@
           <label><input type="checkbox"> <span data-i18n="queueConfigOverrides">Only parameters with overrides</span></label>
         </div>
         <p role="status"></p>
+        <details id="queue-edit" hidden>
+          <summary data-i18n="queueEditTitle">Edit queue configuration</summary>
+          <form>
+            <label><span data-i18n="queueEditField">Parameter</span><select name="field" required></select></label>
+            <label><span data-i18n="queueEditValue">New default</span><input name="proposed" type="number" step="1" min="0" max="4294967295" required></label>
+            <p data-i18n="queueEditHint">Change the default sequence number. Host and group overrides are preserved.</p>
+            <div class="queue-diff" hidden>
+              <div><strong data-i18n="auditPrevious">Before</strong><code></code></div>
+              <div><strong data-i18n="auditCurrent">After</strong><code></code></div>
+            </div>
+            <p role="status"></p>
+            <button type="submit" class="settings-action" data-i18n="queueEditPreview" disabled>Preview change</button>
+            <button type="button" class="settings-action" data-i18n="cancel">Cancel</button>
+          </form>
+        </details>
         <dl></dl>
       </details>
       <section aria-labelledby="queue-details-hosts-heading">

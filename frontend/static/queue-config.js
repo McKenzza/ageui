@@ -1,3 +1,4 @@
+import { setQueueEditor } from "./queue-edit.js";
 import { t } from "./i18n.js";
 import { can } from "./permissions.js";
 import { profile } from "./time-zone.js";
@@ -11,6 +12,7 @@ const list = panel.querySelector("dl");
 let queue, request, settings, message;
 
 export function resetQueueConfig(name) {
+  setQueueEditor();
   request?.abort();
   request = settings = message = undefined;
   queue = name;
@@ -61,9 +63,10 @@ function render() {
   status.hidden = !status.textContent;
 }
 
-async function load() {
+async function load(saved = false) {
   if (!queue || panel.hidden || !panel.open) return;
   request?.abort();
+  setQueueEditor();
   const controller = request = new AbortController();
   settings = undefined;
   message = "catalogLoading";
@@ -82,7 +85,8 @@ async function load() {
       if (data.queue !== queue || !Array.isArray(data.settings) || !data.settings.length ||
           data.settings.some(row => typeof row.name !== "string" || typeof row.value !== "string")) throw new Error();
       settings = data.settings;
-      message = undefined;
+      message = saved === true ? "queueEditSaved" : undefined;
+      setQueueEditor(data, () => load(true));
     }
   } catch {
     if (controller.signal.aborted) return;
@@ -94,9 +98,9 @@ async function load() {
 
 panel.ontoggle = () => {
   if (panel.open) void load();
-  else request?.abort();
+  else { request?.abort(); setQueueEditor(); }
 };
-refresh.onclick = load;
+refresh.onclick = () => load();
 search.oninput = overrides.onchange = render;
 document.addEventListener("languagechange", render);
 document.addEventListener("permissionschange", () => resetQueueConfig(queue));

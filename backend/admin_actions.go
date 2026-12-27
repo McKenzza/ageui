@@ -353,10 +353,18 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	resize := action == "set-queue-slots"
 	queueAction := resize || execution || action == "clear-queue-errors" || action == "enable-queues" || action == "disable-queues"
 	drainAction := action == "drain" || action == "cancel-drain"
-	change := queueAction || drainAction
+	configEdit := action == "configure-queue"
+	change := queueAction || drainAction || configEdit
 	fields := 2
 	_, bulk := form["batch"]
 	scope := form.Get("scope")
+	if configEdit {
+		fields = 5
+		if bulk || !validQueueEdit(form) {
+			invalid()
+			return
+		}
+	}
 	if _, ok := form["scope"]; ok {
 		if len(form["scope"]) != 1 || (scope != "queue" && scope != "instance") || bulk || !queueAction || resize || len(form["queue"]) != 1 {
 			invalid()
@@ -419,19 +427,24 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 			}
 		}
 	}
-	if len(form["action"]) != 1 || (!change && action != "check-node") || (scope != "queue" && ((!bulk && len(form["node"]) != 1) || len(node) > 255 || !complexNamePattern.MatchString(node))) ||
+	if len(form["action"]) != 1 || (!change && action != "check-node") || (!configEdit && scope != "queue" && ((!bulk && len(form["node"]) != 1) || len(node) > 255 || !complexNamePattern.MatchString(node))) ||
 		(!confirm && len(form) != fields) || (confirm && (len(form) != fields+1 || len(form["confirmation"]) != 1 || len(ticket) < 16 || len(ticket) > 128)) {
 		invalid()
 		return
 	}
 	if aw, ok := w.(*auditWriter); ok {
 		aw.entry.Object = node
+		if configEdit {
+			aw.entry.Object = selected[0]
+		}
 		if change {
 			aw.entry.Action = action + ".preview"
 			if confirm {
 				aw.entry.Action = action + ".confirm"
 			}
-			aw.entry.Before = strings.Join(selected, ", ")
+			if !configEdit {
+				aw.entry.Before = strings.Join(selected, ", ")
+			}
 		}
 	}
 	if change && (!a.admin.queueChanges || drainAction && a.shares == nil) {
@@ -477,8 +490,11 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	}
 	var ac access
 	authorize := func() bool {
-		if !a.authorizeAdmin(w, r, owner, token, change && scope == "", &ac) {
+		if !a.authorizeAdmin(w, r, owner, token, change && !configEdit && scope == "", &ac) {
 			return false
+		}
+		if configEdit {
+			return permissionResult(w, ac.roles&managerMask != 0 && ac.can(queuesConfigure), nil)
 		}
 		if scope != "" {
 			return permissionResult(w, ac.can(queuesManage), nil)
@@ -486,6 +502,10 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 		return !resize || permissionResult(w, ac.roles&managerMask != 0, nil)
 	}
 	if !authorize() {
+		return
+	}
+	if configEdit {
+		a.serveQueueEdit(w, r, owner, key, prior, authorize)
 		return
 	}
 	if scope != "" {

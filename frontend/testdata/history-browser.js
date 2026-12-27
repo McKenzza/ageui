@@ -9,6 +9,7 @@ if ((adminCheck || auditTest) && !capture && innerWidth < 500) {
 }
 let drainActive = false;
 let adminAttempts = 0;
+let queueSequence = "10";
 const batchReport = { id:"example", action:"enable-queues", queue:"compute.q", started:1798281000,
   results:{"n1.example.org":"auditSuccess","n2.example.org":"adminUncertain"}, finished:true };
 let trendSample = 0;
@@ -130,6 +131,12 @@ window.fetch = async (input, options) => {
         progress:{checked:Date.now()/1000, jobs:2, slots:3, disabled:true}} : null);
     case "/api/admin/actions/preview": {
       const action = options.body.get("action");
+      if (action === "configure-queue") {
+        if (options.body.get("value") === "13") return new Response(null,{status:409});
+        if (options.body.get("queue") !== "compute.q" || options.body.get("field") !== "seq_no" ||
+            options.body.get("value") !== "12" || options.body.get("revision") !== "a".repeat(64)) return new Response(null,{status:400});
+        return Response.json({queue:"compute.q",field:"seq_no",revision:"a".repeat(64),before:"10,[@gpu=20]",after:"12,[@gpu=20]",confirmation:"edit-test"});
+      }
       if (options.body.has("scope")) {
         const scope = options.body.get("scope");
         const nodes = scope === "queue" ? ["n1.example.org", "n2.example.org"] : options.body.getAll("node");
@@ -169,6 +176,11 @@ window.fetch = async (input, options) => {
       return Response.json({ node: "n1.example.org", confirmation: "example", targets: [{name:"compute.q@n1.example.org", used_slots:3, total_slots:16, state:"d"}] });
     }
     case "/api/admin/actions/confirm":
+      if (options.body.get("action") === "configure-queue" && options.body.get("confirmation") === "edit-test" &&
+          options.body.get("field") === "seq_no" && options.body.get("value") === "12" && options.body.get("revision") === "a".repeat(64)) {
+        queueSequence = "12";
+        return new Response(null,{status:204});
+      }
       if (options.body.get("confirmation") === "queue-instance" && options.body.get("scope") === "instance" &&
           options.body.get("node") === "n1.example.org" && options.body.get("queue") === "compute.q") return new Response(null,{status:204});
       if (options.body.get("confirmation") === "batch-test" && options.body.getAll("node").length === 2 &&
@@ -191,8 +203,8 @@ window.fetch = async (input, options) => {
       if (options.body.get("confirmation") !== "example") return new Response(null, {status:400});
       return new Response(null, {status: ++adminAttempts === 1 ? 409 : 204});
     case "/api/profile":
-      if (adminCheck || auditTest) return Response.json({user:"alice", role:"operator", adminActions:true, queueConfig:adminCheck, queueState:adminCheck, adminBatch:adminCheck, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
-        "nodes.manage":adminCheck, "queues.manage":adminCheck,
+      if (adminCheck || auditTest) return Response.json({user:"alice", role:adminCheck ? "manager" : "operator", adminActions:true, queueConfigEdit:adminCheck, queueConfig:adminCheck, queueState:adminCheck, adminBatch:adminCheck, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
+        "nodes.manage":adminCheck, "queues.manage":adminCheck, "queues.configure":adminCheck,
         "admin.open":true, "admin.system.read":auditTest, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
       if (location.search.endsWith("revocation")) {
@@ -490,7 +502,8 @@ window.fetch = async (input, options) => {
         }],
       });
     case "/api/queues/config":
-      return Response.json({queue:searchParams.get("queue"), settings:[
+      return Response.json({queue:searchParams.get("queue"), revision:"a".repeat(64), settings:[
+        {name:"seq_no",value:queueSequence+",[@gpu=20]"},
         {name:"qname",value:"compute.q"}, {name:"slots",value:"8, [@compute=16],[n1.example.org=32]"},
         {name:"load_thresholds",value:"np_load_avg=1.5,[@gpu=np_load_avg=2,mem_free=4G]"},
         {name:"user_lists",value:"engineering"}, {name:"prolog",value:"<b>literal</b>"},
@@ -901,10 +914,38 @@ window.addEventListener("load", async () => {
         const config = get("#queue-config");
         assert(!config.hidden, "configuration not available");
         config.open = true;
-        await waitFor(() => config.querySelectorAll("dt").length === 5, "configuration rows");
+        await waitFor(() => config.querySelectorAll("dt").length === 6, "configuration rows");
         assert(!config.querySelector("b") && config.textContent.includes("<b>literal</b>"), "unsafe config markup");
+        const editor = get("#queue-edit");
+        assert(!editor.hidden, "queue editor unavailable");
+        editor.open = true;
+        const editForm = editor.querySelector("form");
+        const editButton = editForm.querySelector('[type="submit"]');
+        const proposed = editForm.elements.proposed;
+        assert(editButton.disabled && proposed.value === "10" && editForm.elements.field.options.length === 1, "queue field allowlist");
+        proposed.value = "12";
+        proposed.dispatchEvent(new Event("input"));
+        for (const apply of [false,true]) {
+          editButton.click();
+          await waitFor(() => editButton.dataset.i18n === "queueEditApply", "config diff");
+          assert(proposed.disabled && [...editor.querySelectorAll("code")].map(el => el.textContent).join("|") === "10,[@gpu=20]|12,[@gpu=20]", "overrides lost");
+          assert(editor.scrollWidth <= editor.clientWidth + 1, "edit overflow");
+          if (!apply) {
+            editForm.querySelector('[type="button"]').click();
+            assert(!proposed.disabled && queueSequence === "10", "edit cancellation");
+          } else editButton.click();
+        }
+        await waitFor(() => queueSequence === "12" && proposed.value === "12" && !editor.open, "configuration reload");
+        editor.open = true;
+        proposed.value = "13";
+        proposed.dispatchEvent(new Event("input"));
+        editButton.click();
+        await waitFor(() => editor.querySelector('[role="status"]').dataset.i18n === "queueEditStale", "stale queue edit");
+        assert(proposed.disabled && editButton.disabled && !get("#queue-config .queue-config-tools button").disabled, "stale edit unlocked");
+        get("#queue-config .queue-config-tools button").click();
+        await waitFor(() => !editor.hidden && proposed.value === "12" && !proposed.disabled, "editor refresh");
         config.querySelector("input[type=checkbox]").click();
-        assert(config.querySelectorAll("dt").length === 2 && config.textContent.includes("@gpu"), "group overrides");
+        assert(config.querySelectorAll("dt").length === 3 && config.textContent.includes("@gpu"), "group overrides");
         const search = config.querySelector("input[type=search]");
         search.value = "n1.example.org";
         search.dispatchEvent(new Event("input"));
@@ -1075,7 +1116,8 @@ window.addEventListener("load", async () => {
       await waitFor(() => permissionLoads >= 2 && !get("#permissions-list").hidden, "permissions missing");
       const panel = get("#permissions-panel");
       assert(!panel.hidden && panel.scrollWidth <= panel.clientWidth + 1, "permission panel overflow");
-      assert(panel.querySelectorAll("[data-permission]").length === 32 && panel.querySelectorAll(".icon-clock").length === 6 &&
+      assert(panel.querySelectorAll("[data-permission]").length === 32 && panel.querySelectorAll(".icon-clock").length === 5 &&
+        panel.querySelector('[data-permission="queues.configure"] .icon-times-circle') &&
         panel.querySelector('[data-permission="queues.manage"] .icon-times-circle') &&
         panel.querySelector('[data-permission="admin.audit.read"] .icon-times-circle'),
         "incomplete permission groups");

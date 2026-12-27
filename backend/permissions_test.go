@@ -13,7 +13,7 @@ func TestBuiltinPermissions(t *testing.T) {
 	base := []permission{jobsReadOwn, jobsManageOwn, jobsShareOwn, jobsResolveShare, jobsWatchOwn,
 		historyReadOwn, reportsReadOwn, nodesRead, queuesRead, eventsRead, metricsRead, searchRead,
 		profileOwn, sessionsOwn, notificationsOwn}
-	reserved := []permission{jobsManageAll, reportsReadAll, queuesConfigure,
+	reserved := []permission{jobsManageAll, reportsReadAll,
 		adminUsersManage, adminRolesManage, adminSessionsManage}
 	for _, p := range append(slices.Clone(base), reserved...) {
 		if _, ok := builtinPermissions[p]; !ok {
@@ -28,8 +28,8 @@ func TestBuiltinPermissions(t *testing.T) {
 	}{
 		{"", nil}, {"user", nil}, {"admin", []permission{adminOpen, adminAuditRead, adminSystemRead}},
 		{"operator", []permission{adminOpen, nodesManage, queuesManage, notificationsSystem, notificationsData, notificationsInfrastructure}},
-		{"manager", []permission{adminOpen, nodesManage, queuesManage, notificationsSystem, notificationsData, notificationsInfrastructure, notificationsCertificates}},
-		{"both", []permission{adminOpen, adminAuditRead, adminSystemRead, nodesManage, queuesManage, notificationsSystem, notificationsData, notificationsInfrastructure, notificationsCertificates}},
+		{"manager", []permission{adminOpen, nodesManage, queuesManage, queuesConfigure, notificationsSystem, notificationsData, notificationsInfrastructure, notificationsCertificates}},
+		{"both", []permission{adminOpen, adminAuditRead, adminSystemRead, nodesManage, queuesManage, queuesConfigure, notificationsSystem, notificationsData, notificationsInfrastructure, notificationsCertificates}},
 	} {
 		for _, all := range []bool{false, true} {
 			a.allowClusterJobs = all

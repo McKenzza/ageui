@@ -4,9 +4,9 @@ import { profile } from "./time-zone.js";
 const groups = [
   ["jobsTab", ["jobs.read.own", "jobs.read.all", "jobs.manage.own", "jobs.share.own", "jobs.share.resolve", "jobs.watch.own"]],
   ["permissionHistory", ["history.read.own", "history.read.all", "reports.read.own", "search.read"]],
-  ["permissionCluster", ["nodes.read", "nodes.manage", "queues.read", "queues.manage", "events.read", "metrics.read"]],
+  ["permissionCluster", ["nodes.read", "nodes.manage", "queues.read", "queues.manage", "queues.configure", "events.read", "metrics.read"]],
   ["permissionAccount", ["profile.own", "sessions.own", "notifications.own", "notifications.data", "notifications.infrastructure", "notifications.system", "notifications.certificates", "admin.open", "admin.audit.read", "admin.system.read"]],
-  ["permissionPlanned", ["jobs.manage.all", "reports.read.all", "queues.configure",
+  ["permissionPlanned", ["jobs.manage.all", "reports.read.all",
     "admin.users.manage", "admin.roles.manage", "admin.sessions.manage"]],
 ];
 const known = new Set(groups.flatMap(([, keys]) => keys));
@@ -105,9 +105,9 @@ export function refreshPermissions() {
       if (!response.ok) throw new Error();
       const next = await response.json();
       if (!profile || next.user !== profile.user || next.cluster !== profile.cluster || !next.permissions) throw new Error();
-      const changed = !!profile.queueState !== !!next.queueState || !!profile.queueConfig !== !!next.queueConfig || !!profile.adminBatch !== !!next.adminBatch || !!profile.adminQueueSlots !== !!next.adminQueueSlots || !!profile.adminQueueClear !== !!next.adminQueueClear || !!profile.adminQueueExecution !== !!next.adminQueueExecution || !!profile.adminDrain !== !!next.adminDrain || !!profile.adminQueueActions !== !!next.adminQueueActions || !!profile.adminActions !== !!next.adminActions || reloadKeys.some(key => can(key) !== (next.permissions[key] === true));
+      const changed = !!profile.queueConfigEdit !== !!next.queueConfigEdit || !!profile.queueState !== !!next.queueState || !!profile.queueConfig !== !!next.queueConfig || !!profile.adminBatch !== !!next.adminBatch || !!profile.adminQueueSlots !== !!next.adminQueueSlots || !!profile.adminQueueClear !== !!next.adminQueueClear || !!profile.adminQueueExecution !== !!next.adminQueueExecution || !!profile.adminDrain !== !!next.adminDrain || !!profile.adminQueueActions !== !!next.adminQueueActions || !!profile.adminActions !== !!next.adminActions || reloadKeys.some(key => can(key) !== (next.permissions[key] === true));
       // Leave unsaved preferences and the current page's time zone alone.
-      for (const key of ["permissions", "permissionsRevision", "ageuiAdmin", "adminActions", "queueState", "queueConfig", "adminQueueActions", "adminBatch", "adminQueueSlots", "adminQueueClear", "adminQueueExecution", "adminDrain", "ageuiRoles", "role", "allowClusterJobs", "allowClusterHistory"]) {
+      for (const key of ["permissions", "permissionsRevision", "ageuiAdmin", "adminActions", "queueConfigEdit", "queueState", "queueConfig", "adminQueueActions", "adminBatch", "adminQueueSlots", "adminQueueClear", "adminQueueExecution", "adminDrain", "ageuiRoles", "role", "allowClusterJobs", "allowClusterHistory"]) {
         profile[key] = next[key];
       }
       // Rebuild data modules together so late responses from the previous

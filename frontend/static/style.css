@@ -3087,3 +3087,18 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 #queue-state label, #queue-state select { display: block; width: 100%; margin-top: .5rem; }
 #queue-state button { white-space: normal; max-width: 100%; }
 #queue-state [hidden] { display: none; }
+
+#queue-edit { margin-block: .85rem; padding: .8rem; border: 1px solid var(--border); border-radius: .55rem; }
+#queue-edit form, #queue-edit label { display: grid; gap: .5rem; min-width: 0; }
+#queue-edit form { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: .75rem; }
+#queue-edit input, #queue-edit select { width: 100%; min-width: 0; box-sizing: border-box; }
+#queue-edit p, .queue-diff { grid-column: 1 / -1; margin: .25rem 0; }
+#queue-edit p:empty { display: none; }
+#queue-edit button { min-width: 0; white-space: normal; }
+.queue-diff div { padding: .55rem; background: var(--page); }
+.queue-diff code { display: block; margin-top: .35rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.queue-diff mark { background: var(--surface); color: var(--error-text); font-weight: 700; }
+.queue-diff div + div mark { color: var(--job-tab-active); }
+@media (max-width: 540px) {
+  #queue-edit form { grid-template-columns: minmax(0, 1fr); }
+}
