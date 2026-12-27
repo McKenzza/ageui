@@ -183,6 +183,13 @@
           </div>
         </details>
         <details class="operation" data-method="GET">
+          <summary><span class="verb">GET</span> <code>/api/queues/config</code> <span class="description">Read the full queue configuration</span></summary>
+          <div class="operation-body">
+            <code class="request">GET /api/queues/config?queue=compute.q</code>
+            <p>Requires queueConfig in the profile, administrative checks, a current Grid Engine operator or manager role, admin.open, queues.read and nodes.read. Returns queue and ordered settings with name and value, including overrides. Invalid input returns 400, missing session 401, denied access 403 and unavailable configuration 503.</p>
+          </div>
+        </details>
+        <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/queues/hosts</code> <span class="description">List hosts in a queue</span></summary>
           <div class="operation-body">
             <code class="request">GET /api/queues/hosts?queue=&lt;name&gt;</code>

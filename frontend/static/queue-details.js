@@ -1,5 +1,6 @@
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { rememberView } from "./recent-views.js";
+import { resetQueueConfig } from "./queue-config.js";
 import { dateFormat } from "./time-zone.js";
 import { shortNode } from "./host-name.js";
 import { complexLabel } from "./complex-help.js";
@@ -56,6 +57,7 @@ queueDetails.addEventListener("close", () => {
   }
   hostRequest?.abort();
   hostRequest = undefined;
+  resetQueueConfig();
   selectedQueue = undefined;
   returnTarget = undefined;
 });
@@ -63,6 +65,7 @@ queueDetails.addEventListener("close", () => {
 export function showQueueDetails(queue, snapshot, nodeMessage, target) {
   returnTarget = target;
   selectedQueue = queue.name;
+  resetQueueConfig(selectedQueue);
   queueDetails.dataset.object = queue.name;
   hostMembership = undefined;
   extraParameters.open = false;

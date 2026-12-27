@@ -181,7 +181,7 @@ window.fetch = async (input, options) => {
       if (options.body.get("confirmation") !== "example") return new Response(null, {status:400});
       return new Response(null, {status: ++adminAttempts === 1 ? 409 : 204});
     case "/api/profile":
-      if (adminCheck || auditTest) return Response.json({user:"alice", role:"operator", adminActions:true, adminBatch:adminCheck, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
+      if (adminCheck || auditTest) return Response.json({user:"alice", role:"operator", adminActions:true, queueConfig:adminCheck, adminBatch:adminCheck, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
         "nodes.manage":adminCheck,
         "admin.open":true, "admin.system.read":auditTest, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
@@ -479,6 +479,12 @@ window.fetch = async (input, options) => {
           name: "node3.example.org", queues: [],
         }],
       });
+    case "/api/queues/config":
+      return Response.json({queue:searchParams.get("queue"), settings:[
+        {name:"qname",value:"compute.q"}, {name:"slots",value:"8, [@compute=16],[n1.example.org=32]"},
+        {name:"load_thresholds",value:"np_load_avg=1.5,[@gpu=np_load_avg=2,mem_free=4G]"},
+        {name:"user_lists",value:"engineering"}, {name:"prolog",value:"<b>literal</b>"},
+      ]});
     case "/api/queues/hosts":
       if (!queueHostConfigUnavailable && searchParams.get("queue") === "compute.q") {
         return Response.json({
@@ -858,6 +864,22 @@ window.addEventListener("load", async () => {
     }
     if (adminCheck) {
       if (!capture) {
+        get('.cluster-nav [aria-controls="queues-view"]').click();
+        await waitFor(() => get('[data-queue="compute.q"].queue-usage-name'), "config queue");
+        get('[data-queue="compute.q"].queue-usage-name').click();
+        const config = get("#queue-config");
+        assert(!config.hidden, "configuration not available");
+        config.open = true;
+        await waitFor(() => config.querySelectorAll("dt").length === 5, "configuration rows");
+        assert(!config.querySelector("b") && config.textContent.includes("<b>literal</b>"), "unsafe config markup");
+        config.querySelector("input[type=checkbox]").click();
+        assert(config.querySelectorAll("dt").length === 2 && config.textContent.includes("@gpu"), "group overrides");
+        const search = config.querySelector("input[type=search]");
+        search.value = "n1.example.org";
+        search.dispatchEvent(new Event("input"));
+        assert(config.querySelectorAll("dt").length === 1 && config.textContent.includes("32"), "override filter");
+        assert(config.scrollWidth <= config.clientWidth + 1, "configuration overflow");
+        get("#queue-details").close();
         get('.cluster-nav [aria-controls="nodes-view"]').click();
         await waitFor(() => document.querySelectorAll(".node-card-select").length === 2, "batch nodes");
         const grouping = get("#node-group-by");

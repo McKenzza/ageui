@@ -3065,3 +3065,19 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 .batch-plan li, .batch-reports details div { margin-block: .4rem; }
 .batch-plan p { color: var(--error-text); font-weight: 600; }
 .node-group-heading input + button { display: inline-flex; width: calc(100% - 2rem); }
+
+#queue-config { margin-block: 1rem; border-block: 1px solid var(--border); padding-block: .75rem; }
+#queue-config summary { font-weight: 600; cursor: pointer; }
+.queue-config-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-block-start: .8rem; }
+.queue-config-tools input[type=search] { flex: 1 1 15rem; min-width: 0; }
+.queue-config-tools label { flex-basis: 100%; }
+#queue-config dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); margin-bottom: 0; overflow-wrap: anywhere; }
+#queue-config dt, #queue-config dd { margin: 0; padding-block: .45rem; border-top: 1px solid var(--border); }
+#queue-config dt { color: var(--muted); padding-inline-end: .6rem; }
+#queue-config dd { white-space: pre-wrap; }
+#queue-config dd div + div { margin-block-start: .3rem; }
+@media (max-width: 540px) {
+  #queue-config dl { grid-template-columns: minmax(0, 1fr); }
+  #queue-config dt { padding-bottom: 0; }
+  #queue-config dd { border: 0; }
+}

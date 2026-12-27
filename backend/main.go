@@ -171,6 +171,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	events := r.Method == http.MethodGet && r.URL.Path == "/api/events"
 	queueList := r.Method == http.MethodGet && r.URL.Path == "/api/queues"
 	queueUsage := r.Method == http.MethodGet && r.URL.Path == "/api/queues/usage"
+	queueConfig := r.Method == http.MethodGet && r.URL.Path == "/api/queues/config"
 	queueHosts := r.Method == http.MethodGet && r.URL.Path == "/api/queues/hosts"
 	nodeStatus := r.Method == http.MethodGet && r.URL.Path == "/api/nodes/status"
 	nodeTopology := r.Method == http.MethodGet && r.URL.Path == "/api/nodes/topology"
@@ -202,7 +203,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		required = reportsReadOwn
 	case historyImport || jobHistory || jobHistoryDetails:
 		required = historyReadOwn
-	case queueList || queueUsage || queueHosts:
+	case queueList || queueUsage || queueHosts || queueConfig:
 		required = queuesRead
 	case nodeList || nodeStatus || nodeTopology:
 		required = nodesRead
@@ -351,6 +352,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if queueList {
 			writeJSON(w, http.StatusOK, a.queues)
+			return
+		}
+		if queueConfig {
+			a.serveQueueConfig(w, r, owner, token)
 			return
 		}
 		if queueHosts {
