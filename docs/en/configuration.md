@@ -495,6 +495,14 @@ Each API process reads up to 60 rows from the primary in one query every 2 secon
 
 If a refresh fails or the snapshot is over 6 seconds old, affected requests return `503 permissions_unavailable` until a successful refresh. Denied requests return `403 forbidden`. Look for `permissions_refresh_failed` and `permissions_refresh_restored` in the logs.
 
+## System status
+
+Open **Profile → Administration → System status** with `admin.system.read` (AgeUI administrators). The page reads the latest sample every 15 seconds. Manual refresh reads the snapshot without launching commands. Collection runs even when Prometheus export is disabled. Rebuild and restart both services to upgrade. No new settings are required.
+
+The page identifies the API serving the request. Pools, cache, running workers and counters describe that process. The HA leader runs background tasks and samples the mail queue. PostgreSQL table and index sizes include all clusters sharing the schema. WAL Δ measures received bytes awaiting replay. Grid Engine status reflects snapshot freshness. Ø indicates the mean since startup. HTTP p95 and p99 are upper histogram bucket bounds since startup. TLS warnings begin 30 days before expiry.
+
+HA startup automatically creates `ageui_ha_instance`. Each upgraded API reports every five seconds. Entries become stale after 15 seconds and expire after one day. Leadership is checked against the current election term. Older APIs are absent during a rolling upgrade.
+
 ## Prometheus
 
 [Grafana dashboard and alerts](monitoring.md)

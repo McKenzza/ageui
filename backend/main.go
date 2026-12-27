@@ -34,6 +34,7 @@ const (
 )
 
 type application struct {
+	workers          sync.Map // worker name -> start time
 	roles            atomic.Pointer[gridRoles]
 	permissions      *permissionCache
 	tlsExpiry        time.Time
@@ -185,6 +186,8 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// More specific history routes also match the generic detail prefix.
 	var required permission
 	switch {
+	case r.Method == http.MethodGet && r.URL.Path == "/api/admin/system":
+		required = adminSystemRead
 	case r.Method == http.MethodGet && r.URL.Path == "/api/admin/audit":
 		required = adminAuditRead
 	case adminAction:
@@ -251,6 +254,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 				defer release()
 			}
+		}
+		if required == adminSystemRead {
+			a.serveSystem(w, r)
+			return
 		}
 		if required == adminAuditRead {
 			a.serveAudit(w, r)
@@ -659,17 +666,18 @@ func main() {
 			app.tlsExpiry = leaf.NotAfter
 		}
 	}
-	var observer logging.Observer
+	m := app.initMonitoring(cfg)
+	engine.monitor = m
+	m.ObserveTLS(certificate)
 	if cfg.prometheus.Enabled {
-		m := app.initMonitoring(cfg)
-		engine.monitor = m
-		m.ObserveTLS(certificate)
 		if err := m.Start(cfg.prometheus.Listen, logger); err != nil {
 			logger.Error("prometheus_start_failed", "error", err)
 			os.Exit(1)
 		}
-		observer = m.Metrics
-		go app.sampleMonitoring(ctx)
+	}
+	go app.sampleMonitoring(ctx)
+	if app.ha != nil {
+		go app.watchInstances(ctx)
 	}
 	if app.historyArchive != nil {
 		app.historyArchive.startStandbyRecovery(ctx, cfg.api.replicaRetry)
@@ -687,7 +695,7 @@ func main() {
 		go app.coordinate(ctx, cfg, engine)
 	}
 	server := &http.Server{
-		Addr: cfg.listen, Handler: logging.AccessObserved(logger, app, true, observer),
+		Addr: cfg.listen, Handler: logging.AccessObserved(logger, app, true, m.Metrics),
 		ErrorLog:    slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second,
 	}

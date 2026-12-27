@@ -14,7 +14,7 @@ func TestBuiltinPermissions(t *testing.T) {
 		historyReadOwn, reportsReadOwn, nodesRead, queuesRead, eventsRead, metricsRead, searchRead,
 		profileOwn, sessionsOwn, notificationsOwn}
 	reserved := []permission{jobsManageAll, reportsReadAll, nodesManage, queuesManage, queuesConfigure,
-		adminSystemRead, adminUsersManage, adminRolesManage, adminSessionsManage}
+		adminUsersManage, adminRolesManage, adminSessionsManage}
 	for _, p := range append(slices.Clone(base), reserved...) {
 		if _, ok := builtinPermissions[p]; !ok {
 			t.Errorf("missing permission %s", p)
@@ -26,10 +26,10 @@ func TestBuiltinPermissions(t *testing.T) {
 		owner string
 		extra []permission
 	}{
-		{"", nil}, {"user", nil}, {"admin", []permission{adminOpen, adminAuditRead}},
+		{"", nil}, {"user", nil}, {"admin", []permission{adminOpen, adminAuditRead, adminSystemRead}},
 		{"operator", []permission{adminOpen, notificationsSystem, notificationsData, notificationsInfrastructure}},
 		{"manager", []permission{adminOpen, notificationsSystem, notificationsData, notificationsInfrastructure, notificationsCertificates}},
-		{"both", []permission{adminOpen, adminAuditRead, notificationsSystem, notificationsData, notificationsInfrastructure, notificationsCertificates}},
+		{"both", []permission{adminOpen, adminAuditRead, adminSystemRead, notificationsSystem, notificationsData, notificationsInfrastructure, notificationsCertificates}},
 	} {
 		for _, all := range []bool{false, true} {
 			a.allowClusterJobs = all

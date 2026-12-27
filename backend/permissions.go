@@ -87,7 +87,7 @@ var builtinPermissions = map[permission]roleMask{
 	notificationsSystem:         operatorMask | managerMask,
 	notificationsCertificates:   managerMask,
 	adminOpen:                   operatorMask | managerMask | administratorMask,
-	adminSystemRead:             0,
+	adminSystemRead:             administratorMask,
 	adminUsersManage:            0,
 	adminRolesManage:            0,
 	adminSessionsManage:         0,

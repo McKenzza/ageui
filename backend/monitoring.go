@@ -21,6 +21,7 @@ type historyReadMetrics struct {
 }
 
 type backendMetrics struct {
+	latest    atomic.Pointer[diagnosticSample]
 	historyPG *historyPGMetrics
 	email     *emailMetrics
 	notices   *noticeMetrics
@@ -244,6 +245,13 @@ func (a *application) sampleMonitoring(ctx context.Context) {
 	defer ticker.Stop()
 	for {
 		a.sampleState(ctx)
+		if values := a.monitor.diagnosticSample(ctx); values != nil {
+			now := time.Now()
+			if last := a.monitor.latest.Load(); last != nil {
+				values.rates(last, now)
+			}
+			a.monitor.latest.Store(&diagnosticSample{now, values})
+		}
 		select {
 		case <-ctx.Done():
 			return

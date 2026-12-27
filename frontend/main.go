@@ -84,6 +84,9 @@ func main() {
 	}
 	proxy.ErrorLog = slog.NewLogLogger(logger.Handler(), slog.LevelError)
 	proxy.ModifyResponse = func(response *http.Response) error {
+		if response.Request.URL.Path == "/api/admin/system" && response.StatusCode == http.StatusOK {
+			response.Header.Set("X-AgeUI-Frontend", buildinfo.ID(""))
+		}
 		// The frontend already sets the same ID on the client response.
 		response.Header.Del(logging.RequestIDHeader)
 		reportUploadSize(response.Header, response.Request.ContentLength)

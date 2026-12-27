@@ -1,9 +1,11 @@
+import { showSystem } from "./system.js";
 import { t } from "./i18n.js";
 import { can } from "./permissions.js";
 import { dateFormat, dayStart, profile } from "./time-zone.js";
 import { openAdminCheck, closeAdminCheck } from "./admin-actions.js";
 
 const nav = document.querySelector("#admin-nav");
+const system = document.querySelector("#admin-system");
 const nodes = document.querySelector("#admin-nodes");
 const audit = document.querySelector("#admin-audit");
 const view = document.querySelector("#audit");
@@ -118,12 +120,14 @@ function labels() {
   render();
 }
 
-function showAudit(active) {
+function showAudit(active, diagnostics = false) {
+  showSystem(diagnostics);
+  system.setAttribute("aria-current", String(diagnostics));
   closeAdminCheck();
   request?.abort();
   page = undefined;
   list.replaceChildren();
-  nodes.setAttribute("aria-current", String(!active));
+  nodes.setAttribute("aria-current", String(!active && !diagnostics));
   audit.setAttribute("aria-current", String(active));
   view.hidden = !active;
   document.querySelector("#admin-check").hidden = true;
@@ -131,16 +135,19 @@ function showAudit(active) {
   if (active) {
     labels();
     apply();
-  } else void openAdminCheck();
+  } else if (!diagnostics) void openAdminCheck();
 }
 
 export function openAdministration() {
-  nav.hidden = !can("admin.audit.read");
+  audit.hidden = !can("admin.audit.read");
+  system.hidden = !can("admin.system.read");
+  nav.hidden = audit.hidden && system.hidden;
   nodes.hidden = !profile?.adminActions;
-  showAudit(!nav.hidden && nodes.hidden);
+  showAudit(!audit.hidden && nodes.hidden && system.hidden, nodes.hidden && !system.hidden);
 }
 
 export function closeAdministration() {
+  showSystem(false);
   request?.abort();
   closeAdminCheck();
   page = undefined;
@@ -149,6 +156,7 @@ export function closeAdministration() {
   form.reset();
 }
 
+system.onclick = () => showAudit(false, true);
 audit.onclick = () => showAudit(true);
 nodes.onclick = () => showAudit(false);
 form.onsubmit = event => { event.preventDefault(); apply(); };

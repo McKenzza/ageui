@@ -3029,3 +3029,14 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   #audit-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #audit-filters button { white-space: normal; }
 }
+
+#system-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: .85rem; }
+#system-grid article { min-width: 0; border: 1px solid var(--border); border-radius: .6rem; padding: 1rem; overflow-wrap: anywhere; }
+#system-grid h3 { margin: 0 0 .65rem; font-size: 1rem; }
+#system-grid article > div { display: flex; justify-content: space-between; gap: .7rem; padding-block: .32rem; border-top: 1px solid var(--border); }
+#system-grid strong { text-align: end; font-weight: 500; }
+#system-grid [data-state]::before { content: ""; display: inline-block; width: .62rem; height: .62rem; border-radius: 50%; margin-inline-end: .4rem; background: #d49020; }
+#system-grid [data-state="available"]::before { background: #209469; }
+#system-grid [data-state="unavailable"]::before { background: #dc4949; }
+#system-status > button { width: auto; }
+#system-grid article > div > span { flex-shrink: 0; max-width: 48%; }

@@ -304,6 +304,12 @@ func TestHistoryPoolReplicaLag(t *testing.T) {
 		}
 	}()
 	add(3)
+	for metrics.diagnosticSample(ctx)["replay_lag_bytes"]["history_replica"] <= 0 {
+		if ctx.Err() != nil {
+			t.Fatal("system status did not detect pending WAL on paused standby")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 	if conn, err := a.checkedStandby(ctx, a.reportDB(), a.pools.reportReplica.db); err == nil {
 		conn.Close()
 		t.Fatal("stale standby accepted")

@@ -144,6 +144,10 @@ exec "$0.orig" "$@"
 	if !leader(a) || leader(b) {
 		t.Fatal("expected exactly one leader")
 	}
+	wait("two diagnostic heartbeats and one current leader", func() bool {
+		var n, leaders int
+		return db.QueryRow("SELECT count(*), count(*) FILTER(WHERE term=epoch AND term>0) FROM "+schema+".ageui_ha_instance JOIN "+schema+".ageui_ha_cluster USING(cluster) WHERE cluster=$1", schema).Scan(&n, &leaders) == nil && n == 2 && leaders == 1
+	})
 	checkMetrics(t, metrics[a], `ageui_ha_leader{cluster="`+schema+`"} 1`, "ageui_ha_snapshot_bytes", "ageui_ha_sync_duration_seconds_count")
 	checkMetrics(t, metrics[b], `ageui_ha_leader{cluster="`+schema+`"} 0`, "ageui_ha_snapshot_revision", "ageui_ha_last_sync_timestamp_seconds")
 	call(a, "POST", "/api/login", 204)

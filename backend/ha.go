@@ -20,6 +20,7 @@ type haCluster struct {
 	actions  *sql.DB
 	cluster  string
 	leader   atomic.Bool
+	term     atomic.Int64
 	synced   atomic.Pointer[time.Time]
 	revision int64 // owned by the coordinator
 }
@@ -66,6 +67,7 @@ func (a *application) openStores(ctx context.Context, cfg backendConfig) error {
 		}
 		for _, stmt := range []string{
 			adminConfirmationSchema,
+			instanceSchema,
 			`CREATE TABLE IF NOT EXISTS ageui_ha_cluster(cluster TEXT PRIMARY KEY,epoch BIGINT NOT NULL DEFAULT 0,archive TEXT NOT NULL)`,
 			`CREATE TABLE IF NOT EXISTS ageui_ha_snapshot(cluster TEXT PRIMARY KEY,revision BIGINT NOT NULL,payload BYTEA NOT NULL,updated TIMESTAMPTZ NOT NULL)`,
 			`CREATE TABLE IF NOT EXISTS ageui_ha_limit(cluster TEXT NOT NULL,scope TEXT NOT NULL,digest BYTEA NOT NULL,used BIGINT NOT NULL,expires TIMESTAMPTZ NOT NULL,PRIMARY KEY(cluster,scope,digest))`,
@@ -188,58 +190,63 @@ func (a *application) openStores(ctx context.Context, cfg backendConfig) error {
 
 func (a *application) runWorkers(ctx context.Context, cfg backendConfig, engine *gridEngine) {
 	var group sync.WaitGroup
-	run := func(fn func()) {
+	run := func(name string, fn func()) {
 		group.Add(1)
-		go func() { defer group.Done(); fn() }()
+		go func() {
+			defer group.Done()
+			a.workers.Store(name, time.Now())
+			defer a.workers.Delete(name)
+			fn()
+		}()
 	}
 	if a.mailer != nil {
-		run(func() { a.watchSMTP(ctx) })
+		run("smtp", func() { a.watchSMTP(ctx) })
 	}
 	if a.shares != nil && a.auditDays > 0 {
-		run(func() { a.shares.cleanupAudit(ctx, a.auditDays) })
+		run("audit", func() { a.shares.cleanupAudit(ctx, a.auditDays) })
 	}
 	for name, probe := range a.providers.probes() {
-		run(func() { a.watchProvider(ctx, name, probe) })
+		run(name, func() { a.watchProvider(ctx, name, probe) })
 	}
 	if a.ha != nil {
-		run(func() { a.publishSnapshots(ctx) })
-		run(func() { a.ha.expireSessions(ctx) })
+		run("snapshots", func() { a.publishSnapshots(ctx) })
+		run("sessions", func() { a.ha.expireSessions(ctx) })
 	} else {
-		run(func() { a.sessions.cleanup(ctx) })
+		run("sessions", func() { a.sessions.cleanup(ctx) })
 	}
-	run(func() {
+	run("jobs", func() {
 		if a.ha != nil {
 			a.jobs.waitForRefresh(ctx)
 		}
 		a.jobs.refreshInBackground(ctx)
 	})
 	if a.shares != nil {
-		run(func() { a.shares.maintain(ctx) })
-		run(func() { a.watchInbox(ctx) })
-		run(func() { a.watchSystemNotices(ctx) })
-		run(func() { a.shares.maintainNotifications(ctx, cfg.retention) })
+		run("shares", func() { a.shares.maintain(ctx) })
+		run("inbox", func() { a.watchInbox(ctx) })
+		run("notices", func() { a.watchSystemNotices(ctx) })
+		run("retention", func() { a.shares.maintainNotifications(ctx, cfg.retention) })
 		if a.mailer != nil {
-			run(func() { a.watchJobNotifications(ctx) })
-			run(func() { a.deliverNotifications(ctx) })
+			run("notifications", func() { a.watchJobNotifications(ctx) })
+			run("delivery", func() { a.deliverNotifications(ctx) })
 		}
 	}
 	var queues func(context.Context, time.Time, map[string]queueSlots)
 	var nodes func(context.Context, time.Time, []nodeStatus)
 	if a.metrics.canWrite() {
 		queues, nodes = a.collectQueueMetrics, a.collectNodeMetrics
-		run(func() { a.metrics.maintain(ctx) })
+		run("metrics", func() { a.metrics.maintain(ctx) })
 	}
 	if a.historyArchive != nil {
-		run(func() { a.historyArchive.maintain(ctx, a.accountingFile, &a.accounting, &a.events) })
-		run(func() { a.historyArchive.maintainActive(ctx, a.jobs) })
+		run("accounting", func() { a.historyArchive.maintain(ctx, a.accountingFile, &a.accounting, &a.events) })
+		run("active", func() { a.historyArchive.maintainActive(ctx, a.jobs) })
 		if a.historyArchive.postgres {
-			run(func() { a.historyArchive.maintainRollups(ctx) })
-			run(func() { a.historyArchive.maintainPostgres(ctx) })
+			run("rollups", func() { a.historyArchive.maintainRollups(ctx) })
+			run("postgres", func() { a.historyArchive.maintainPostgres(ctx) })
 		}
 	}
-	run(func() { a.queueUsage.refresh(ctx, engine, queues, &a.events) })
-	run(func() { a.queueHosts.refresh(ctx, cfg.sgeRoot, cfg.sgeCell) })
-	run(func() { a.nodeStatus.refresh(ctx, engine, cfg.nodeExtraComplexes, nodes, &a.events) })
+	run("queues", func() { a.queueUsage.refresh(ctx, engine, queues, &a.events) })
+	run("hosts", func() { a.queueHosts.refresh(ctx, cfg.sgeRoot, cfg.sgeCell) })
+	run("nodes", func() { a.nodeStatus.refresh(ctx, engine, cfg.nodeExtraComplexes, nodes, &a.events) })
 	group.Wait()
 }
 
@@ -350,6 +357,7 @@ func (a *application) elect(parent context.Context, db *sql.DB, cfg backendConfi
 		h.monitor.epoch.Set(float64(t.epoch))
 		h.monitor.changes.Inc()
 	}
+	h.term.Store(t.epoch)
 	h.leader.Store(true)
 	slog.Info("ha_leader_acquired", "cluster", t.cluster, "epoch", t.epoch)
 	go func() { defer close(done); a.runWorkers(work, cfg, engine) }()
@@ -358,6 +366,7 @@ func (a *application) elect(parent context.Context, db *sql.DB, cfg backendConfi
 			h.monitor.changes.Inc()
 		}
 		h.leader.Store(false)
+		h.term.Store(0)
 		stop()
 		<-done
 		h.revision = 0

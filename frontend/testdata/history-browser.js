@@ -1,6 +1,7 @@
 const capture = new URLSearchParams(location.search).get("capture");
 if (capture) localStorage.setItem("ageui.language", new URLSearchParams(location.search).get("lang"));
-const auditTest = location.search.endsWith("audit");
+const systemTest = location.search.endsWith("system");
+const auditTest = systemTest || location.search.endsWith("audit");
 const adminCheck = location.search.endsWith("admin-check");
 if ((adminCheck || (auditTest && !capture)) && innerWidth < 500) {
   localStorage.setItem("ageui.language", "ru");
@@ -94,6 +95,15 @@ window.fetch = async (input, options) => {
       return Response.json({ status: "available", checked_at: "2026-03-01T10:00:00Z", latency_ms: 24 });
     case "/api/profile/email/test":
       return new Response(null, { status: options.method === "POST" && String(options.body) === "user=alice" ? 204 : 400 });
+    case "/api/admin/system":
+      return Response.json({instance:"api-01", instances:["leader","standby"].map((role,i) => ({
+        id:"api-0"+(i+1), role, seen:"2026-03-01T10:00:00Z", ready:true, build:"v1.0"
+      })), providers:{ldap:{status:"available", checked_at:"2026-03-01T10:00:00Z", latency_ms:18},
+        smtp:{status:"unavailable"}}, sample:{at:"2026-03-01T10:00:00Z", metrics:{
+        db_up:{history:1}, db_connections_in_use:{history:3}, db_connections_max:{history:20},
+        grid_engine_snapshot_stale:{jobs:0,nodes:1}, grid_engine_command_duration_seconds:{qstat:.124},
+        auth_sessions_active:{"":12}, http_rate:{"":5}, history_import_ready:{"":1}, history_import_progress_percent:{"":100}
+      }}});
     case "/api/admin/audit": {
       const user = searchParams.get("user");
       if (user === "error") return new Response(null, {status:503});
@@ -119,7 +129,7 @@ window.fetch = async (input, options) => {
       return new Response(null, {status: ++adminAttempts === 1 ? 409 : 204});
     case "/api/profile":
       if (adminCheck || auditTest) return Response.json({user:"alice", role:"operator", adminActions:true, permissions: {
-        "admin.open":true, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
+        "admin.open":true, "admin.system.read":auditTest, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
       if (location.search.endsWith("revocation")) {
         const revoked = !!sessionStorage.getItem("revoked");
@@ -734,6 +744,14 @@ window.addEventListener("load", async () => {
     if (auditTest) {
       get("#open-settings").click();
       get('[data-open-panel="administration"]').click();
+      if (systemTest) {
+        get("#admin-system").click();
+        await waitFor(() => get("#system-grid").textContent.includes("qstat"), "system status missing");
+        await document.fonts.ready;
+        assert(get("#system-grid [data-state=unavailable]") && get("#system-grid [data-state=stale]"), "missing alerts");
+        assert(get("#settings").scrollWidth <= get("#settings").clientWidth + 1, "system overflow");
+        if (capture) { await realFetch("/capture-ready"); return; }
+      }
       get("#admin-audit").click();
       await waitFor(() => get("#audit-list summary"), "audit missing");
       get("#audit-list summary").click();
@@ -844,7 +862,7 @@ window.addEventListener("load", async () => {
       await waitFor(() => permissionLoads >= 2 && !get("#permissions-list").hidden, "permissions missing");
       const panel = get("#permissions-panel");
       assert(!panel.hidden && panel.scrollWidth <= panel.clientWidth + 1, "permission panel overflow");
-      assert(panel.querySelectorAll("[data-permission]").length === 32 && panel.querySelectorAll(".icon-clock").length === 9 &&
+      assert(panel.querySelectorAll("[data-permission]").length === 32 && panel.querySelectorAll(".icon-clock").length === 8 &&
         panel.querySelector('[data-permission="admin.audit.read"] .icon-times-circle'),
         "incomplete permission groups");
       assert(!panel.textContent.includes("permission.") && can("jobs.read.own") && can("admin.open") &&

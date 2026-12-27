@@ -81,6 +81,9 @@ func TestAudit(t *testing.T) {
 				return w.Body.String()
 			}
 			const path = "/api/admin/audit"
+			request("", "/api/admin/system", "", 401)
+			request("alice", "/api/admin/system", "", 403)
+			request("root", "/api/admin/system", "", 200)
 			const body = `{"action":"hold","name":"private"}`
 			request("alice", "/api/jobs/42/actions", body, 204)
 			a.changeJob = func(context.Context, string, int) error { return errors.New("private") }
