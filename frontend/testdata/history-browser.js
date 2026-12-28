@@ -142,7 +142,7 @@ window.fetch = async (input, options) => {
       if (searchParams.has("cursor")) return Response.json({entries: entries.slice(-1)});
       return Response.json({entries: entries.filter(e => !user || e.user === user), next: user ? undefined : "5"});
     }
-    case "/api/admin/batches": return Response.json(searchParams.get("scope") === "jobs" ? [jobBatchReport] : [batchReport]);
+    case "/api/admin/batches": return Response.json(searchParams.get("scope") === "jobs" ? [jobBatchReport, {...jobBatchReport, id:"older"}] : [batchReport]);
     case "/api/admin/drain":
       return Response.json(drainActive ? {id:"run1", owner:"alice", reason:"repair", started:1798281000,
         progress:{checked:Date.now()/1000, jobs:2, slots:3, disabled:true}} : null);
@@ -269,8 +269,8 @@ window.fetch = async (input, options) => {
       return new Response(null, {status: ++adminAttempts === 1 ? 409 : 204});
     case "/api/profile":
       if (operatorJobs) return Response.json({user:"alice",role:"operator",adminJobCancel:true,adminJobBatch:true,allowClusterJobs:true,permissions:{"jobs.read.own":true,"jobs.read.all":true,"jobs.manage.all":true,"jobs.manage.own":true}});
-      if (adminCheck || auditTest) return Response.json({user:"alice", announcements:auditTest && !capture,timezone:"America/New_York",role:adminCheck ? "manager" : "operator", adminActions:true, queueConfigEdit:adminCheck, queueConfig:adminCheck, queueState:adminCheck, adminBatch:adminCheck, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
-        "nodes.manage":adminCheck, "queues.manage":adminCheck, "queues.configure":adminCheck,
+      if (adminCheck || auditTest) return Response.json({user:"alice", announcements:auditTest && !capture,timezone:"America/New_York",role:adminCheck ? "manager" : "operator", adminActions:true, queueConfigEdit:adminCheck, queueConfig:adminCheck, queueState:adminCheck, adminBatch:adminCheck || (auditTest && !capture), adminJobBatch:auditTest && !capture, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
+        "jobs.manage.all":auditTest && !capture, "nodes.manage":adminCheck || (auditTest && !capture), "queues.manage":adminCheck, "queues.configure":adminCheck,
         "admin.open":true, "admin.system.read":auditTest, "admin.announcements.manage":auditTest && !capture, "notifications.own":auditTest && !capture, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
       if (location.search.endsWith("revocation")) {
@@ -935,6 +935,14 @@ window.addEventListener("load", async () => {
         await realFetch("/capture-ready");
         return;
       }
+      for (const [trigger, dialog, count] of [["job-batch-history", "job-batch", 2], ["batch-history", "node-batch", 1]]) {
+        const button = get("#audit #" + trigger);
+        assert(button.offsetWidth, "missing audit report button");
+        button.click();
+        const modal = get("#" + dialog);
+        await waitFor(() => modal.open && modal.querySelectorAll(".batch-reports details").length === count, "batch history in audit");
+        modal.querySelector('button[type="button"]').click();
+      }
       const form = get("#audit-filters");
       const calendar = get("#audit-calendar");
       const toggle = get("#audit-calendar-toggle");
@@ -1408,9 +1416,15 @@ window.addEventListener("load", async () => {
       const selector = '#jobs [data-action="set-job-priority"]';
       await waitFor(() => get(selector), "priority menu");
       assert(document.querySelectorAll(selector).length === 1, "priority scope");
-      assert(!get("#job-batch-bar").hidden && get("#job-batch-open").disabled, "empty job selection");
+      assert(get("#job-batch-bar").hidden && get("#job-batch-open").disabled, "empty job selection");
       get('[data-batch-id="92"]').click();
-      get('[data-batch-id="93"]').click();
+      assert(!get("#job-batch-bar").offsetWidth && get("#job-batch-open").disabled, "single job selection");
+      const second = get('[data-batch-id="93"]');
+      second.click();
+      assert(get("#job-batch-open").offsetWidth && !get("#job-batch-open").disabled, "multiple job selection");
+      second.click();
+      assert(get("#job-batch-bar").hidden && get("#job-batch-open").disabled, "back to one job");
+      second.click();
       get("#job-batch-open").click();
       const bulk = get("#job-batch");
       const send = bulk.querySelector('[type="submit"]');
@@ -1425,11 +1439,9 @@ window.addEventListener("load", async () => {
       assert(!jobBatchApplied && bulk.textContent.includes("92.1-3") && bulk.scrollWidth <= bulk.clientWidth + 1, "bulk targets");
       send.click();
       await waitFor(() => jobBatchApplied && bulk.querySelector("summary")?.textContent.includes("2/2"), "bulk job results");
-      assert(bulk.textContent.includes("#93") && get("#job-batch-open").disabled, "bulk skipped result");
+      assert(bulk.textContent.includes("#93") && bulk.querySelectorAll("details").length === 1 && get("#job-batch-open").disabled, "bulk skipped result");
       bulk.querySelector('[type="button"]').click();
-      get("#job-batch-history").click();
-      await waitFor(() => bulk.querySelector("summary")?.textContent.includes("2/2"), "saved job reports");
-      bulk.querySelector('[type="button"]').click();
+      assert(!get("#jobs-screen #job-batch-history") && !get("#report-older"), "history outside audit");
       for (const spec of ["1-3:2","all"]) {
         const hold = get('#jobs [data-job-id="92"][data-action="hold-job"]');
         hold.closest(".job-actions").querySelector("button").click();

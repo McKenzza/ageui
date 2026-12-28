@@ -30,13 +30,12 @@ export function createJobBatch(refresh) {
   const close = form.querySelector('[type="button"]');
   const submit = form.querySelector('[type="submit"]');
   const selected = new Map();
-  let jobs, ticket, controller, timer, activeID;
+  let jobs, ticket, controller, timer, activeID, selectable;
   const allowed = () => profile?.adminJobBatch && can("jobs.manage.all");
 
   function sync() {
     open.textContent = t("batchTitle") + " (" + selected.size + "/64)";
-    open.disabled = !selected.size;
-    clear.hidden = !selected.size;
+    bar.hidden = open.disabled = selected.size < 2;
     for (const box of document.querySelectorAll("#jobs input[data-batch-id]")) {
       const current = selected.get(Number(box.dataset.batchId));
       box.checked = !!current && target(current) === box.value;
@@ -45,8 +44,8 @@ export function createJobBatch(refresh) {
   }
 
   function update(filtered) {
-    bar.hidden = !filtered || !allowed();
-    if (bar.hidden) selected.clear();
+    selectable = !!filtered && allowed();
+    if (!selectable) selected.clear();
     if (selected.size) {
       const visible = new Set(filtered.filter(j => selected.has(j.id)).map(identity));
       for (const [id, job] of selected) if (!visible.has(identity(job))) selected.delete(id);
@@ -55,7 +54,7 @@ export function createJobBatch(refresh) {
   }
 
   function addCheckbox(group, job) {
-    if (bar.hidden || (job.tasks && !/^[1-9]\d*(?:-[1-9]\d*(?::[1-9]\d*)?)?$/.test(job.tasks))) return;
+    if (!selectable || (job.tasks && !/^[1-9]\d*(?:-[1-9]\d*(?::[1-9]\d*)?)?$/.test(job.tasks))) return;
     const box = document.createElement("input");
     box.type = "checkbox";
     box.dataset.batchId = job.id;
@@ -89,11 +88,11 @@ export function createJobBatch(refresh) {
 
   function showHistory(data) {
     fields.hidden = submit.hidden = true;
-    dialog.querySelector("h2").textContent = t("batchHistory");
+    dialog.querySelector("h2").textContent = t(activeID ? "batchTitle" : "batchHistory");
     plan.replaceChildren();
     const format = dateFormat(document.documentElement.lang, {dateStyle:"short", timeStyle:"medium"});
     const expanded = new Set([...reports.querySelectorAll("details[open]")].map(el => el.id));
-    reports.replaceChildren(element("h3", t("batchHistory") + " (" + data.length + ")"));
+    reports.replaceChildren();
     for (const report of data) {
       const row = document.createElement("details");
       row.id = "report-" + report.id;
@@ -106,7 +105,6 @@ export function createJobBatch(refresh) {
       }
       reports.append(row);
       if (report.id === activeID && report.finished) {
-        activeID = undefined;
         void refresh();
       }
     }
@@ -118,7 +116,9 @@ export function createJobBatch(refresh) {
       const res = await fetch("/api/admin/batches?scope=jobs", {signal:AbortSignal.any([current.signal, AbortSignal.timeout(15000)])});
       if (res.status === 401) return location.replace("/login");
       if (!res.ok) throw new Error();
-      const data = await res.json();
+      const all = await res.json();
+      const data = activeID ? all.filter(item => item.id === activeID) : all;
+      if (activeID && !data.length) throw new Error();
       if (current.signal.aborted || !dialog.open) return;
       status.textContent = "";
       showHistory(data);
@@ -129,7 +129,7 @@ export function createJobBatch(refresh) {
   }
 
   function start(readOnly) {
-    if (!allowed()) return;
+    if (!allowed() || (readOnly ? !can("admin.audit.read") : selected.size < 2)) return;
     jobs = [...selected.values()];
     operation.replaceChildren(...actions.map(action => new Option(label(action), action)));
     reason.value = "";
@@ -171,7 +171,7 @@ export function createJobBatch(refresh) {
 
   form.onsubmit = async event => {
     event.preventDefault();
-    if (submit.disabled || !allowed() || !jobs.length) return;
+    if (submit.disabled || !allowed() || jobs.length < 2 || fields.hidden) return;
     const confirming = !!ticket;
     const body = new URLSearchParams({batch:"jobs", action:operation.value});
     for (const job of jobs) body.append("job", target(job));
@@ -202,7 +202,7 @@ export function createJobBatch(refresh) {
         sync();
         status.textContent = "";
         showHistory([data]);
-        timer = setTimeout(loadHistory, 1000);
+        if (!data.finished) timer = setTimeout(loadHistory, 1000);
       } else preview(data);
     } catch {
       if (!current.signal.aborted) status.textContent = t(confirming ? "jobBatchUncertain" : "jobActionChanged");
@@ -227,7 +227,11 @@ export function createJobBatch(refresh) {
   document.addEventListener("languagechange", () => {
     sync();
     if (dialog.open && !close.disabled) {
-      if (fields.hidden) start(true);
+      if (fields.hidden) {
+        clearTimeout(timer);
+        controller?.abort();
+        void loadHistory();
+      }
       else {
         for (const option of operation.options) option.textContent = label(option.value);
         reset();

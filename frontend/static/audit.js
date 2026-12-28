@@ -16,7 +16,7 @@ const view = document.querySelector("#audit");
 const form = view.querySelector("form");
 const status = view.querySelector("#audit-status");
 const list = view.querySelector("#audit-list");
-const [previous, next] = view.querySelectorAll("#audit-results > button");
+const [previous, next] = view.querySelectorAll("#audit-pages > button");
 const actions = { announcements: "announcements", "announcements.save": "announcements", "announcements.remind": "annRemind",
   "announcements.finish": "annFinish", hold: "jobHold", resume: "jobResume", cancel: "jobCancel", job: "auditJob",
   "suspend-job.preview": "jobOperatorSuspend", "suspend-job.confirm": "jobOperatorSuspend",
@@ -171,6 +171,11 @@ function showTab(tab, selection) {
   document.querySelector("#admin-check").hidden = true;
   document.querySelector("#admin-inactive").hidden = true;
   if (tab === audit) {
+    const jobHistory = document.querySelector("#job-batch-history");
+    const nodeHistory = document.querySelector("#batch-history");
+    jobHistory.hidden = !profile.adminJobBatch || !can("jobs.manage.all");
+    nodeHistory.hidden = !profile.adminBatch || !can("nodes.manage") || !can("nodes.read") || !can("queues.read");
+    document.querySelector("#audit-batches").hidden = jobHistory.hidden && nodeHistory.hidden;
     labels();
     apply();
   } else if (tab === nodes || !tab) void openAdminCheck(selection);

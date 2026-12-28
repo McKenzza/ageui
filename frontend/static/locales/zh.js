@@ -52,7 +52,7 @@ export default {
   "adminSlotsPreview": "预览槽位更改",
   "adminSlotsConflict": "请检查 Drain 状态和预留数据。新限制须与当前限制不同，且不能低于已使用和已预留槽位之和。",
   "jobBatchSelect": "选择作业 #{id}",
-  "jobBatchHint": "最多选择 64 个作业，每个作业编号只能选一行。仅处理就绪的作业。",
+  "jobBatchHint": "选择 2–64 个作业，每个作业编号只能选一行。仅处理就绪的作业。",
   "jobBatchSkipped": "已跳过：作业不可用或不符合条件",
   "jobBatchUncertain": "结果未知。重试前请检查报告和作业状态。",
   "jobBatchSummary": "已就绪：{count}/{total} 个作业",

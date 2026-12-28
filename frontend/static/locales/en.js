@@ -52,7 +52,7 @@ export default {
   "adminSlotsPreview": "Preview slot change",
   "adminSlotsConflict": "Check Drain and reservation data. Choose a different limit that covers used and reserved slots.",
   "jobBatchSelect": "Select job #{id}",
-  "jobBatchHint": "Select up to 64 jobs, one row per job ID. Only ready jobs will be processed.",
+  "jobBatchHint": "Select 2–64 jobs, one row per job ID. Only ready jobs will be processed.",
   "jobBatchSkipped": "Skipped: unavailable or ineligible",
   "jobBatchUncertain": "Outcome unknown. Check the report and job state before retrying.",
   "jobBatchSummary": "Ready: {count} of {total} jobs",

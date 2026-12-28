@@ -24,7 +24,7 @@ function permitted() {
 
 export function updateBatch(nodes) {
   selection = nodes;
-  history.hidden = open.hidden = !permitted();
+  open.hidden = !permitted();
   open.disabled = !nodes.length;
 }
 
@@ -98,10 +98,11 @@ function showPlan(plan) {
   timer = setTimeout(() => { reset(); status.textContent = t("adminChanged"); }, 60000);
 }
 
-function renderHistory(data) {
+function renderHistory(data, activeID) {
   const expanded = new Set([...reports.querySelectorAll("details[open]")].map(row => row.id));
   const format = dateFormat(document.documentElement.lang, { dateStyle:"short", timeStyle:"medium" });
-  reports.replaceChildren(element("h3", t("batchHistory") + " (" + data.length + ")"));
+  reports.replaceChildren();
+  if (!activeID) reports.append(element("h3", t("batchHistory") + " (" + data.length + ")"));
   for (const report of data) {
     const row = document.createElement("details");
     row.id = "batch-" + report.id;
@@ -128,16 +129,18 @@ function renderHistory(data) {
   }
 }
 
-async function loadHistory() {
+async function loadHistory(activeID) {
   const controller = request = new AbortController();
   try {
     const res = await fetch("/api/admin/batches", { signal:AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
     if (!res.ok) throw new Error();
-    const data = await res.json();
+    const all = await res.json();
     if (controller.signal.aborted) return;
-    renderHistory(data);
+    const data = activeID ? all.filter(item => item.id === activeID) : all;
+    if (activeID && !data.length) throw new Error();
+    renderHistory(data, activeID);
     status.textContent = "";
-    if (data.some(item => !item.finished)) poll = setTimeout(loadHistory, 3000);
+    if (data.some(item => !item.finished)) poll = setTimeout(loadHistory, 3000, activeID);
   } catch {
     if (!controller.signal.aborted) status.textContent = t("adminCheckFailed");
   }
@@ -173,8 +176,8 @@ form.onsubmit = async event => {
     if (!confirming) showPlan(data);
     else {
       form.hidden = true;
-      renderHistory([data]);
-      void loadHistory();
+      renderHistory([data], data.id);
+      if (!data.finished) void loadHistory(data.id);
     }
   } catch {
     if (controller.signal.aborted) return;
@@ -189,7 +192,7 @@ open.onclick = () => {
   prepare(selection);
 };
 history.onclick = () => {
-  if (!permitted()) return;
+  if (!permitted() || !can("admin.audit.read")) return;
   form.hidden = true;
   reports.replaceChildren();
   status.textContent = t("catalogLoading");

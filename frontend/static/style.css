@@ -865,7 +865,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   flex-wrap: wrap;
   align-items: center;
   gap: .5rem;
-  padding: .65rem;
+  padding: .8rem 1rem;
 }
 .history-pagination {
   display: grid;
@@ -2155,11 +2155,11 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   box-shadow: inset 0 0 0 1px var(--utilization-history-line);
 }
 #node-selection { margin-block: .8rem; }
-.node-selection-actions, #node-chips { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .7rem; font-size: .875rem; }
+.node-selection-actions:not([hidden]), #node-chips { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .7rem; font-size: .875rem; }
 #node-chips { margin-block-start: .55rem; max-height: 6rem; overflow: auto; }
-#node-selection button, #events-node-selection { background: var(--selected); color: var(--text); padding: .3rem .6rem; overflow-wrap: anywhere; }
-#node-selection button:hover, #events-node-selection:hover { border-color: var(--field-border); }
-#node-selection button:disabled { opacity: .55; cursor: default; }
+:is(#node-selection, #job-batch-bar, #audit-batches, #audit-pages, .history-pagination) button, #events-node-selection { background: var(--selected); color: var(--text); padding: .3rem .6rem; overflow-wrap: anywhere; }
+:is(#node-selection, #job-batch-bar, #audit-batches, #audit-pages, .history-pagination) button:hover, #events-node-selection:hover { border-color: var(--field-border); }
+:is(#node-selection, #job-batch-bar, #audit-batches, #audit-pages, .history-pagination) button:disabled { opacity: .55; cursor: default; }
 
 .queue-favorite-heading { display: flex; align-items: center; gap: .45rem; min-width: 0; }
 .favorite-button {
@@ -3167,15 +3167,12 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   overflow-wrap: anywhere;
 }
 
-#job-batch-bar:not([hidden]) {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: .5rem;
-  margin-bottom: .75rem;
-}
-#job-batch-bar button { white-space: normal; }
-#job-batch-history { margin-inline-start: auto; }
+#job-batch-bar { padding: 1rem 1rem 0; }
+#audit-batches { margin-block-start: .75rem; }
+#audit-batches, #audit-pages { padding: .5rem .75rem; }
+#audit-pages:not(:has(button:not([hidden]))) { display: none; }
+:is(#job-batch-bar, #audit-batches, #audit-pages) button { white-space: normal; }
+:is(#audit-batches, #audit-pages) button[hidden] { display: none; }
 #job-batch :is(input, select) { box-sizing: border-box; padding: .5rem; border: 1px solid var(--field-border); border-radius: .4rem; color: var(--text); background: var(--surface); }
 #jobs .job-actions input[type="checkbox"] { width: 1.1rem; height: 1.1rem; align-self: center; cursor: pointer; }
 

@@ -52,7 +52,7 @@ export default {
   "adminSlotsPreview": "Vista previa del cambio de ranuras",
   "adminSlotsConflict": "Compruebe el modo Drain y las reservas. Elija un límite distinto que cubra las ranuras usadas y reservadas.",
   "jobBatchSelect": "Seleccionar trabajo n.º {id}",
-  "jobBatchHint": "Seleccione hasta 64 trabajos, una fila por ID. Solo se procesarán los trabajos listos.",
+  "jobBatchHint": "Seleccione de 2 a 64 trabajos, una fila por ID. Solo se procesarán los trabajos listos.",
   "jobBatchSkipped": "Omitido: no disponible o no apto",
   "jobBatchUncertain": "Resultado desconocido. Compruebe el informe y el estado del trabajo antes de repetir.",
   "jobBatchSummary": "Trabajos listos: {count} de {total}",

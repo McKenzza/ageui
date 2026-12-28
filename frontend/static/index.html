@@ -234,10 +234,9 @@
           <p id="request-error" class="login-error" role="alert"></p>
           <p id="job-action-status" class="job-action-status" role="status"></p>
           <section id="jobs-screen" class="panel" aria-label="Job list" data-i18n-aria="jobList" hidden>
-            <div id="job-batch-bar" hidden>
-              <button type="button" class="settings-action" id="job-batch-open" disabled></button>
-              <button type="button" class="settings-action" id="job-batch-clear" data-i18n="clearNodes">Clear selection</button>
-              <button type="button" class="settings-action" id="job-batch-history" data-i18n="batchHistory">Batch history</button>
+            <div id="job-batch-bar" class="node-selection-actions" hidden>
+              <button type="button" id="job-batch-open" disabled></button>
+              <button type="button" id="job-batch-clear" data-i18n="clearNodes">Clear selection</button>
             </div>
             <div class="toolbar mobile-filter-grid">
               <div class="job-filter">
@@ -637,7 +636,6 @@
             </button>
           </div>
         </div>
-        <button id="batch-history" type="button" class="settings-action" data-i18n="batchHistory" hidden>Batch history</button>
         <div id="node-selection" hidden>
           <div class="node-selection-actions">
             <strong id="node-selection-count" role="status"></strong>
@@ -1067,10 +1065,17 @@
             <button type="submit" class="settings-action" data-i18n="thresholdApply">Apply</button>
             <button type="reset" class="settings-action" data-i18n="resetFilters">Reset filters</button>
           </form>
+          <div id="audit-batches" class="node-selection-actions" hidden>
+            <strong data-i18n="batchHistory">Batch history</strong>
+            <button type="button" id="job-batch-history" data-i18n="jobsTab" hidden>Jobs</button>
+            <button type="button" id="batch-history" data-i18n="nodesTab" hidden>Nodes</button>
+          </div>
           <p id="audit-status" role="status"></p>
           <div id="audit-list"></div>
-          <button type="button" class="settings-action" data-i18n="historyPrevious" hidden>Previous</button>
-          <button type="button" class="settings-action" data-i18n="historyNext" hidden>Next</button>
+          <div id="audit-pages" class="node-selection-actions">
+            <button type="button" data-i18n="historyPrevious" hidden>Previous</button>
+            <button type="button" data-i18n="historyNext" hidden>Next</button>
+          </div>
         </div>
       </section>
       <p id="admin-inactive" data-i18n="adminInactive">Administrative checks are unavailable.</p>
