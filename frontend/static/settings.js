@@ -485,6 +485,7 @@ function setupDeliveryChannels() {
     ["favoriteQueueState", "notifyState"], ["favoriteQueueSlots", "notifySlots"],
     ["favoriteQueueMembers", "notifyMembers"],
   ];
+  if (profile.announcements) events.push([null, "announcements"], ["announcements", "notifyTitle"]);
   const services = serviceCategories.filter(([, , , permission]) => can(permission));
   if (profile.permissions?.["notifications.data"] !== undefined && services.length) {
     events.push([null, "permission.notifications.system"]);
@@ -519,6 +520,7 @@ function setupDeliveryChannels() {
     }
     for (const { key, heading } of channels) {
       const cell = row.insertCell();
+      if (name === "announcements" && key === "inboxNotifications") { cell.textContent = "✓"; continue; }
       const toggle = document.createElement("input");
       toggle.type = "checkbox";
       toggle.name = name;

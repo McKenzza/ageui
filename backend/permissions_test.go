@@ -26,10 +26,10 @@ func TestBuiltinPermissions(t *testing.T) {
 		owner string
 		extra []permission
 	}{
-		{"", nil}, {"user", nil}, {"admin", []permission{adminOpen, adminAuditRead, adminSystemRead}},
+		{"", nil}, {"user", nil}, {"admin", []permission{adminOpen, adminAuditRead, adminAnnouncements, adminSystemRead}},
 		{"operator", []permission{adminOpen, nodesManage, queuesManage, notificationsSystem, notificationsData, notificationsInfrastructure}},
 		{"manager", []permission{adminOpen, nodesManage, queuesManage, queuesConfigure, notificationsSystem, notificationsData, notificationsInfrastructure, notificationsCertificates}},
-		{"both", []permission{adminOpen, adminAuditRead, adminSystemRead, nodesManage, queuesManage, queuesConfigure, notificationsSystem, notificationsData, notificationsInfrastructure, notificationsCertificates}},
+		{"both", []permission{adminOpen, adminAuditRead, adminAnnouncements, adminSystemRead, nodesManage, queuesManage, queuesConfigure, notificationsSystem, notificationsData, notificationsInfrastructure, notificationsCertificates}},
 	} {
 		for _, all := range []bool{false, true} {
 			a.allowClusterJobs = all

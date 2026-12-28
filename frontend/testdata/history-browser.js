@@ -7,6 +7,7 @@ if ((adminCheck || auditTest) && !capture && innerWidth < 500) {
   localStorage.setItem("ageui.language", "ru");
   localStorage.setItem("ageui.theme", "dark");
 }
+let announcementSeen = false, announcementSaved;
 let auditQuery;
 if (auditTest && !capture) localStorage.setItem("ageui.timezone.alice", "America/New_York");
 let drainActive = false;
@@ -85,6 +86,12 @@ window.fetch = async (input, options) => {
       if (options?.method === "POST") jobWatch = { inbox: options.body.get("inbox") === "1", email: options.body.get("email") === "1" };
       return Response.json(jobWatch);
     }
+    case "/api/announcements":
+      if (options?.method === "POST") announcementSeen = JSON.parse(options.body).action === "ack";
+      return Response.json([{title:"Cluster maintenance",body:"<b>Check</b>",revision:"one",starts:1,ends:4102444800,level:"error",require:true,banner:true,acknowledged:announcementSeen ? 10 : 0}]);
+    case "/api/admin/announcements":
+      if (options?.method === "POST") announcementSaved = JSON.parse(options.body);
+      return Response.json([]);
     case "/api/notifications": {
       if (options?.method === "POST") {
         for (const item of inboxItems) {
@@ -262,9 +269,9 @@ window.fetch = async (input, options) => {
       return new Response(null, {status: ++adminAttempts === 1 ? 409 : 204});
     case "/api/profile":
       if (operatorJobs) return Response.json({user:"alice",role:"operator",adminJobCancel:true,adminJobBatch:true,allowClusterJobs:true,permissions:{"jobs.read.own":true,"jobs.read.all":true,"jobs.manage.all":true,"jobs.manage.own":true}});
-      if (adminCheck || auditTest) return Response.json({user:"alice", role:adminCheck ? "manager" : "operator", adminActions:true, queueConfigEdit:adminCheck, queueConfig:adminCheck, queueState:adminCheck, adminBatch:adminCheck, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
+      if (adminCheck || auditTest) return Response.json({user:"alice", announcements:auditTest && !capture,timezone:"America/New_York",role:adminCheck ? "manager" : "operator", adminActions:true, queueConfigEdit:adminCheck, queueConfig:adminCheck, queueState:adminCheck, adminBatch:adminCheck, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
         "nodes.manage":adminCheck, "queues.manage":adminCheck, "queues.configure":adminCheck,
-        "admin.open":true, "admin.system.read":auditTest, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
+        "admin.open":true, "admin.system.read":auditTest, "admin.announcements.manage":auditTest && !capture, "notifications.own":auditTest && !capture, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
       if (location.search.endsWith("revocation")) {
         const revoked = !!sessionStorage.getItem("revoked");
@@ -890,6 +897,12 @@ window.addEventListener("load", async () => {
   try {
     await waitFor(() => !get("#open-settings").hidden, "jobs did not finish loading");
     if (auditTest) {
+      if (!capture) {
+        await waitFor(() => get("#announcement-banner button"), "announcement missing");
+        assert(!get("#announcement-banner b"), "announcement HTML rendered");
+        get("#announcement-banner button").click();
+        await waitFor(() => announcementSeen && get("#announcement-banner").hidden, "announcement still visible");
+      }
       get("#open-settings").click();
       get('[data-open-panel="administration"]').click();
       if (systemTest) {
@@ -899,6 +912,18 @@ window.addEventListener("load", async () => {
         assert(get("#system-grid [data-state=unavailable]") && get("#system-grid [data-state=stale]"), "missing alerts");
         assert(get("#settings").scrollWidth <= get("#settings").clientWidth + 1, "system overflow");
         if (capture) { await realFetch("/capture-ready"); return; }
+      }
+      if (!capture) {
+        get("#admin-announcements").click();
+        get("#announcement-admin button").click();
+        const form = get(".ann-form");
+        form.querySelector("input").value = "Notice";
+        form.querySelector("textarea").value = "Hello";
+        form.querySelector(":scope > div:last-child > button:first-child").click();
+        assert(form.querySelector(".ann-card").textContent.includes("Hello"), "announcement preview");
+        assert(get("#settings").scrollWidth <= get("#settings").clientWidth + 1, "announcement overflow");
+        form.querySelector(":scope > div:last-child > button:last-child").click();
+        await waitFor(() => announcementSaved?.title === "Notice", "announcement save");
       }
       get("#admin-audit").click();
       await waitFor(() => get("#audit-list summary"), "audit missing");
@@ -1284,7 +1309,7 @@ window.addEventListener("load", async () => {
       await waitFor(() => permissionLoads >= 2 && !get("#permissions-list").hidden, "permissions missing");
       const panel = get("#permissions-panel");
       assert(!panel.hidden && panel.scrollWidth <= panel.clientWidth + 1, "permission panel overflow");
-      assert(panel.querySelectorAll("[data-permission]").length === 32 && panel.querySelectorAll(".icon-clock").length === 4 &&
+      assert(panel.querySelectorAll("[data-permission]").length === 33 && panel.querySelectorAll(".icon-clock").length === 4 &&
         panel.querySelector('[data-permission="jobs.manage.all"] .icon-times-circle') &&
         panel.querySelector('[data-permission="queues.configure"] .icon-times-circle') &&
         panel.querySelector('[data-permission="queues.manage"] .icon-times-circle') &&

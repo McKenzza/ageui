@@ -3178,3 +3178,31 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 #job-batch-history { margin-inline-start: auto; }
 #job-batch :is(input, select) { box-sizing: border-box; padding: .5rem; border: 1px solid var(--field-border); border-radius: .4rem; color: var(--text); background: var(--surface); }
 #jobs .job-actions input[type="checkbox"] { width: 1.1rem; height: 1.1rem; align-self: center; cursor: pointer; }
+
+.ann-card {
+  background: var(--selected);
+  border-inline-start: .25rem solid var(--job-tab-active);
+  border-radius: .55rem;
+  padding: .85rem 1rem;
+  margin-block: .75rem;
+  overflow-wrap: anywhere;
+}
+.ann-warning { background: var(--pending-bg); border-color: #ce870f; }
+.ann-error { background: var(--error-bg); border-color: #c53350; }
+.ann-card strong, .ann-card small { display: block; margin-block: .25rem; }
+.ann-card p { margin: .4rem 0; white-space: pre-wrap; }
+.ann-card button, #announcement-admin button { margin: .25rem .4rem .25rem 0; }
+#announcement-inbox { margin: .5rem 1rem; max-height: 45dvh; overflow: auto; flex-shrink: 0; }
+.ann-card summary { cursor: pointer; }
+#announcement-inbox summary, .ann-form summary { cursor: pointer; font-weight: 600; }
+.ann-form { display: grid; gap: .75rem; grid-template-columns: minmax(0, 1fr); }
+.ann-form label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.ann-form label > span:first-child { min-width: 9rem; }
+.ann-form :is(textarea, select, input:not([type=checkbox])) {
+  flex: 1 1 14rem; min-width: 0; max-width: 100%; padding: .5rem; border-radius: .4rem;
+  background: var(--surface); color: var(--text); border: 1px solid var(--field-border); font: inherit;
+}
+.ann-targets { display: flex; flex-wrap: wrap; gap: .75rem; }
+.ann-targets, .ann-rows { max-height: 15rem; overflow: auto; overflow-wrap: anywhere; }
+.ann-form .events-calendar { max-width: 24rem; }
+.ann-rows > div { padding: .4rem; border-bottom: 1px solid var(--field-border); }

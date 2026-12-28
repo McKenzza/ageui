@@ -72,6 +72,7 @@
     </div>
   </header>
   <main>
+    <aside id="announcement-banner" aria-live="polite" hidden></aside>
     <p id="access-denied" role="alert" data-i18n="accessDenied" hidden>Access denied.</p>
     <section id="overview-view" class="cluster-view" aria-labelledby="overview-heading" hidden>
       <div class="overview-header">
@@ -988,8 +989,10 @@
         <button type="button" class="settings-option" id="admin-system" data-i18n="systemTitle">System status</button>
         <button type="button" class="settings-option" id="admin-nodes" data-i18n="auditConfirm">Verify node</button>
         <button type="button" class="settings-option" id="admin-queues" data-i18n="queuesTab" hidden>Queues</button>
+        <button type="button" class="settings-option" id="admin-announcements" data-i18n="announcements" hidden>Announcements</button>
         <button type="button" class="settings-option" id="admin-audit" data-i18n="auditTitle">Audit log</button>
       </nav>
+      <section id="announcement-admin" aria-labelledby="admin-announcements" hidden></section>
       <section id="queue-administration" aria-labelledby="admin-queues" hidden>
         <label><span data-i18n="queue">Queue</span> <select id="admin-queue-name"></select></label>
         <p role="status"></p>
@@ -1204,6 +1207,7 @@
         <span class="semantic-icon icon-close" aria-hidden="true"></span>
       </button>
     </div>
+    <details id="announcement-inbox" hidden><summary></summary><div></div></details>
     <form id="inbox-filters"></form>
     <div id="inbox-list" aria-live="polite"></div>
     <div class="inbox-footer">

@@ -53,7 +53,11 @@ for (const [name, title, choices] of [
   filters.append(label);
 }
 
+let inboxUnread = 0, announcementUnread = 0;
+document.addEventListener("announcementcount", event => { announcementUnread = event.detail; count(inboxUnread); });
 function count(n) {
+  inboxUnread = n;
+  n += announcementUnread;
   badge.hidden = !n;
   badge.textContent = n > 99 ? "99+" : String(n);
   trigger.setAttribute("aria-label", t("inboxTitle") + (n ? " · " + t("inboxUnread") + " " + n : ""));

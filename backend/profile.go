@@ -53,8 +53,9 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 		StartTab            string                       `json:"startTab"`
 		Compact             bool                         `json:"compact"`
 		Persistent          bool                         `json:"persistent"`
+		Announcements       bool                         `json:"announcements"`
 	}{
-		StartTab: "last", Cluster: a.clusterID, User: owner, Persistent: a.shares != nil,
+		StartTab: "last", Cluster: a.clusterID, User: owner, Persistent: a.shares != nil, Announcements: a.shares != nil,
 	}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 104<<10)

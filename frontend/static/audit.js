@@ -1,3 +1,4 @@
+import { showAnnouncements } from "./announcements.js";
 import { canAdministerQueues, showQueueAdmin } from "./queue-admin.js";
 import { showSystem } from "./system.js";
 import { t } from "./i18n.js";
@@ -16,7 +17,8 @@ const form = view.querySelector("form");
 const status = view.querySelector("#audit-status");
 const list = view.querySelector("#audit-list");
 const [previous, next] = view.querySelectorAll("#audit-results > button");
-const actions = { hold: "jobHold", resume: "jobResume", cancel: "jobCancel", job: "auditJob",
+const actions = { announcements: "announcements", "announcements.save": "announcements", "announcements.remind": "annRemind",
+  "announcements.finish": "annFinish", hold: "jobHold", resume: "jobResume", cancel: "jobCancel", job: "auditJob",
   "suspend-job.preview": "jobOperatorSuspend", "suspend-job.confirm": "jobOperatorSuspend",
   "cancel-job.preview": "jobCancel", "cancel-job.confirm": "jobCancel",
   "job-priority.preview": "jobAssignedPriority",
@@ -81,7 +83,7 @@ function render() {
     row.append(summary);
     cell(summary, format.format(e.time * 1000));
     cell(summary, e.user);
-    cell(summary, t(actions[e.action]));
+    cell(summary, actions[e.action] ? t(actions[e.action]) : e.action);
     cell(summary, e.object);
     cell(summary, t(results[e.result])).className = "audit-" + e.result;
     const dl = document.createElement("dl");
@@ -153,12 +155,14 @@ function labels() {
   render();
 }
 
-const tabs = [nodes, queues, system, audit];
+const notices = document.querySelector("#admin-announcements");
+const tabs = [nodes, queues, system, notices, audit];
 
 function showTab(tab, selection) {
   for (const button of tabs) button.setAttribute("aria-current", String(button === tab));
   showQueueAdmin(tab === queues ? selection ?? "" : undefined);
   showSystem(tab === system);
+  showAnnouncements(tab === notices);
   closeAdminCheck();
   request?.abort();
   page = undefined;
@@ -173,10 +177,11 @@ function showTab(tab, selection) {
 }
 
 export function openAdministration(selectedNode, selectedQueue) {
+  notices.hidden = !profile?.announcements || !can("admin.announcements.manage");
   audit.hidden = !can("admin.audit.read");
   system.hidden = !can("admin.system.read");
   queues.hidden = !canAdministerQueues();
-  nav.hidden = audit.hidden && system.hidden && queues.hidden;
+  nav.hidden = notices.hidden && audit.hidden && system.hidden && queues.hidden;
   nodes.hidden = !profile?.adminActions;
   nodes.dataset.i18n = !queues.hidden ? "nodesTab" : profile?.adminQueueActions ? "adminManage" : "auditConfirm";
   nodes.textContent = t(nodes.dataset.i18n);
@@ -187,6 +192,7 @@ export function openAdministration(selectedNode, selectedQueue) {
 export function closeAdministration() {
   showQueueAdmin();
   showSystem(false);
+  showAnnouncements(false);
   request?.abort();
   closeAdminCheck();
   page = undefined;

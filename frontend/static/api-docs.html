@@ -33,6 +33,22 @@
           <div class="operation-body"><p>Requires admin.system.read. Returns instance, instances, workers, providers and sample (at and metrics). The sample may be null during startup. Errors include 401, 403, 429 and 503.</p></div>
         </details>
         <details class="operation" data-method="GET">
+          <summary><span class="verb">GET</span> <code>/api/admin/announcements</code> <span class="description">List announcements, preview recipients by audience and target, or view receipts by revision</span></summary>
+          <div class="operation-body"><p>Requires admin.announcements.manage and persistent storage. POST accepts JSON and checks Origin. A stale revision returns 409.</p></div>
+        </details>
+        <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/api/admin/announcements</code> <span class="description">Save a draft or schedule, finish publication or remind recipients. Include id and revision for updates</span></summary>
+          <div class="operation-body"><p>Requires admin.announcements.manage and persistent storage. POST accepts JSON and checks Origin. A stale revision returns 409.</p></div>
+        </details>
+        <details class="operation" data-method="GET">
+          <summary><span class="verb">GET</span> <code>/api/announcements</code> <span class="description">List active announcements for this session</span></summary>
+          <div class="operation-body"><p>Requires notifications.own and persistent storage. POST accepts JSON and checks Origin. A stale revision returns 409.</p></div>
+        </details>
+        <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/api/announcements</code> <span class="description">Mark a revision as read or acknowledge it with action read or ack</span></summary>
+          <div class="operation-body"><p>Requires notifications.own and persistent storage. POST accepts JSON and checks Origin. A stale revision returns 409.</p></div>
+        </details>
+        <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/admin/audit</code> <span class="description">Read the cluster audit log</span></summary>
           <div class="operation-body"><p>Requires admin.audit.read. Filter by user, object, action, result (success, denied, failed), from (inclusive) and to (exclusive) in Unix seconds. Returns up to 50 entries with time, user, ip, method, role, action, object, result, reason, before, after and requestId. Pass next as cursor. Errors include 400, 401, 403 and 503.</p></div>
         </details>

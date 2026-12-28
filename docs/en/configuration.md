@@ -418,6 +418,10 @@ By default, explicit Grid Engine role membership controls access to infrastructu
 
 ### Audit log
 
+In **Profile → Administration → Announcements**, an AgeUI administrator can save a draft, schedule publication in the profile time zone and preview recipients. SQLite or PostgreSQL is required. The leader checks the schedule every 15 seconds. Publication selects notification center users by Grid Engine role (user, operator or manager) or ownership of jobs assigned to selected queues. Publication waits for unavailable source snapshots. Global announcements also reach new users until expiry.
+
+Critical announcements stay above page content until acknowledged or expired. All active announcements appear in the notification center. Administrators can review read and acknowledgement timestamps, export CSV and remind outstanding recipients. Editing creates a new revision with fresh recipients and receipts. Emails and reminders require SMTP and a user subscription in notification settings.
+
 In **Profile → Administration → Audit log**, AgeUI administrators with `admin.audit.read` can review actions in the current cluster. Grid Engine operator or manager membership alone does not grant access. Date filters include both days in the profile time zone. Expand a row for details.
 
 With `AGEUI_DB_DRIVER=sqlite` or `postgres`, startup creates the `ageui_audit` table and indexes and requires schema creation privileges. With `none`, events are not stored and the audit API returns 503. Queue changes require both administrative flags. Configure the same retention on all instances and restart them. The flag takes precedence. Invalid values prevent startup. Expired entries disappear from queries immediately. Cleanup runs at startup and hourly, on the leader in HA.

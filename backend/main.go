@@ -188,7 +188,12 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	shareResolve := r.URL.Path == "/api/job-shares/resolve" && r.Method == http.MethodPost
 	// More specific history routes also match the generic detail prefix.
 	var required permission
+	announcements := (r.Method == "GET" || r.Method == "POST") && (r.URL.Path == "/api/announcements" || r.URL.Path == "/api/admin/announcements")
 	switch {
+	case announcements && r.URL.Path == "/api/admin/announcements":
+		required = adminAnnouncements
+	case announcements:
+		required = notificationsOwn
 	case r.Method == http.MethodGet && r.URL.Path == "/api/admin/system":
 		required = adminSystemRead
 	case r.Method == http.MethodGet && r.URL.Path == "/api/admin/audit":
@@ -228,7 +233,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case required != "":
-		if (adminAction || jobActionRoute) && a.shares != nil && a.auditDays > 0 {
+		if (adminAction || jobActionRoute || required == adminAnnouncements && r.Method == "POST") && a.shares != nil && a.auditDays > 0 {
 			aw := a.startAudit(w, r, owner, token, jobActionID)
 			defer a.shares.recordAudit(r.Context(), aw)
 			w = aw
@@ -257,6 +262,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 				defer release()
 			}
+		}
+		if announcements {
+			a.serveAnnouncements(w, r, owner, required == adminAnnouncements)
+			return
 		}
 		if required == adminSystemRead {
 			a.serveSystem(w, r)

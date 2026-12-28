@@ -45,6 +45,7 @@ const (
 	adminUsersManage            permission = "admin.users.manage"
 	adminRolesManage            permission = "admin.roles.manage"
 	adminSessionsManage         permission = "admin.sessions.manage"
+	adminAnnouncements          permission = "admin.announcements.manage"
 	adminAuditRead              permission = "admin.audit.read"
 )
 
@@ -91,6 +92,7 @@ var builtinPermissions = map[permission]roleMask{
 	adminUsersManage:            0,
 	adminRolesManage:            0,
 	adminSessionsManage:         0,
+	adminAnnouncements:          administratorMask,
 	adminAuditRead:              administratorMask,
 }
 

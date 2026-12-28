@@ -40,6 +40,7 @@ func (n servicePreferences) subscribed(p permission, inbox bool) bool {
 }
 
 type jobNotifications struct {
+	Announcements bool `json:"announcements,omitempty"`
 	servicePreferences
 	favoriteNotifications
 	Held        bool   `json:"held"`

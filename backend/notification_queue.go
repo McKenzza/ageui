@@ -341,6 +341,17 @@ func (a *application) deliverNotification(ctx context.Context, now time.Time) (b
 	if err != nil {
 		return false, err
 	}
+	if ticket, ok := strings.CutPrefix(d.fingerprint, "announcement:"); ok {
+		_, hash, _ := strings.Cut(ticket, ":")
+		valid, err := a.validAnnouncementMail(ctx, d, now.Unix())
+		if err != nil {
+			return false, err
+		}
+		if !valid || !sub.Announcements || hash != sub.fingerprint() {
+			return true, s.finishDelivery(ctx, d, time.Time{})
+		}
+		sub.watchTicket = d.fingerprint
+	}
 	if ticket, service := strings.CutPrefix(d.fingerprint, "service:"); service {
 		category, hash, ok := strings.Cut(ticket, ":")
 		p := servicePermissions[category]

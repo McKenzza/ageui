@@ -27,6 +27,11 @@ func (s *jobShareStore) inboxPreferences(ctx context.Context, owner string) (job
 	if errors.Is(err, sql.ErrNoRows) {
 		_, err = s.db.ExecContext(ctx, `INSERT INTO ageui_inbox_preferences(cluster_id,owner,preferences,updated) VALUES($1,$2,'{"failed":true}',$3) ON CONFLICT(cluster_id,owner) DO NOTHING`, s.cluster, owner, time.Now().Unix())
 		if err == nil {
+			_, err = s.db.ExecContext(ctx, `INSERT INTO ageui_receipts(cluster_id,revision,owner,pending)
+ SELECT cluster_id,revision,$2,FALSE FROM ageui_announcements WHERE cluster_id=$1 AND published AND everyone AND NOT finished AND ends>$3
+ ON CONFLICT(cluster_id,revision,owner) DO NOTHING`, s.cluster, owner, time.Now().Unix())
+		}
+		if err == nil {
 			err = read()
 		}
 	}

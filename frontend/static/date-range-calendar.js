@@ -162,6 +162,7 @@ export function mountDateRangeCalendar(container, calendarStatus, headingKey, on
   document.addEventListener("languagechange", renderCalendar);
   setYears();
   return {
+    destroy: () => document.removeEventListener("languagechange", renderCalendar),
     setYears,
     get from() { return rangeStart; },
     get to() { return rangeEnd ?? rangeStart; },

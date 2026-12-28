@@ -402,6 +402,11 @@ func (a *application) watchSystemNotices(ctx context.Context) {
 			}
 		}
 		run, cancel := context.WithTimeout(ctx, 5*time.Second)
+		if err := a.publishAnnouncements(run, x.snapshot, x.now.Unix()); err != nil && ctx.Err() == nil {
+			slog.Error("announcement_publish_failed")
+		}
+		cancel()
+		run, cancel = context.WithTimeout(ctx, 5*time.Second)
 		err := a.publishSystem(run, x, a.roles.Load())
 		cancel()
 		if err == nil {
