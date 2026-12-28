@@ -1,4 +1,12 @@
 export default {
+  "adminUsers": "उपयोगकर्ता और भूमिकाएँ",
+  "usersHint": "डेटाबेस में केवल पंजीकृत AgeUI उपयोगकर्ताओं को भूमिका दी जा सकती है। कॉन्फ़िगरेशन और Grid Engine की भूमिकाएँ केवल देखी जा सकती हैं।",
+  "userGrant": "AgeUI प्रशासक का स्थायी अधिकार दें",
+  "userRevoke": "AgeUI प्रशासक का अधिकार वापस लें",
+  "userGrantedBy": "अधिकार देने वाले उपयोगकर्ता {name}",
+  "usersMore": "पहले 100 परिणाम दिखाए गए हैं। खोज को सीमित करें।",
+  "userUpdated": "भूमिका अपडेट हुई।",
+  "usersError": "अनुरोध पूरा नहीं हुआ। वर्तमान भूमिका जाँचने के लिए फिर खोजें।",
   "announcements": "घोषणाएँ",
   "permission.admin.announcements.manage": "घोषणाएँ प्रबंधित करें",
   "annCritical": "गंभीर",

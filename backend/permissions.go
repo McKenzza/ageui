@@ -89,7 +89,7 @@ var builtinPermissions = map[permission]roleMask{
 	notificationsCertificates:   managerMask,
 	adminOpen:                   operatorMask | managerMask | administratorMask,
 	adminSystemRead:             administratorMask,
-	adminUsersManage:            0,
+	adminUsersManage:            administratorMask,
 	adminRolesManage:            0,
 	adminSessionsManage:         0,
 	adminAnnouncements:          administratorMask,
@@ -101,6 +101,7 @@ type access struct {
 	clusterLists bool
 	jobChanges   bool
 	gridUnknown  bool
+	manageUsers  bool
 	rules        permissionMatrix
 }
 
@@ -124,11 +125,18 @@ func (a *application) gridAccess(owner, role string) access {
 	if owner == "" {
 		return access{}
 	}
-	return access{roles: userMask | gridMask(role), clusterLists: a.allowClusterJobs, jobChanges: a.admin != nil && a.admin.engine != nil && a.admin.engine.adminJobActions, gridUnknown: role == "unknown"}
+	return access{
+		// A database grant, including a temporary one, cannot delegate administrator access.
+		manageUsers: a.adminUsers[owner] && a.shares != nil && a.shares.postgres,
+		roles:       userMask | gridMask(role), clusterLists: a.allowClusterJobs,
+		jobChanges: a.admin != nil && a.admin.engine != nil && a.admin.engine.adminJobActions, gridUnknown: role == "unknown",
+	}
 }
 
 func (ac access) can(p permission) bool {
 	switch p {
+	case adminUsersManage:
+		return ac.manageUsers && ac.roles&administratorMask != 0
 	case notificationsSystem:
 		// Legacy clients associate this grant with both categories.
 		return ac.can(notificationsData) && ac.can(notificationsInfrastructure)

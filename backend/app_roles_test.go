@@ -3,9 +3,11 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -109,12 +111,79 @@ func TestAppRolesPostgres(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil || w.Code != 200 || !p.AgeUIAdmin || p.Role != "unknown" || !slices.Equal(p.AgeUIRoles, []string{"administrator", "user"}) {
 		t.Fatalf("profile: %s", w.Body.String())
 	}
-	if _, err := db.ExecContext(ctx, "DELETE FROM ageui_user_roles WHERE cluster_id=$1 AND role='administrator'", cluster); err != nil {
+	if _, err := db.ExecContext(ctx, "DELETE FROM ageui_user_roles WHERE cluster_id=$1 AND username='alice' AND role='administrator'", cluster); err != nil {
 		t.Fatal(err)
 	}
 	checkAdmin(false)
 	check(b, "alice", "user")
 	check(a, "alice", "administrator", "user")
+	t.Run("admin users", func(t *testing.T) {
+		a.origin = localOrigin
+		a.auditDays = 90
+		if err := a.shares.initAudit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.shares.inboxPreferences(ctx, "bob"); err != nil {
+			t.Fatal(err)
+		}
+		request := func(owner, body string, want int) string {
+			t.Helper()
+			method := "GET"
+			if body != "" {
+				method = "POST"
+			}
+			r := httptest.NewRequest(method, "/api/admin/users", strings.NewReader(body))
+			r.Header.Set("Origin", localOrigin)
+			r.Header.Set("Content-Type", "application/json")
+			token := "ldap.test-" + owner
+			a.sessions.start(token, owner, time.Now().Add(time.Hour))
+			r.AddCookie(&http.Cookie{Name: cookieName, Value: token})
+			w := httptest.NewRecorder()
+			a.ServeHTTP(w, r)
+			if w.Code != want {
+				t.Fatalf("%s: %d %s", owner, w.Code, w.Body)
+			}
+			return w.Body.String()
+		}
+		const give = `{"name":"bob","action":"grant"}`
+		request("bob", give, 403)
+		request("alice", `{"name":"alice","action":"revoke"}`, 403)
+		request("alice", `{"name":"unknown","action":"grant"}`, 409)
+		request("alice", give, 204)
+		check(b, "bob", "administrator")
+		request("bob", "", 403)
+		request("alice", give, 409)
+		var page struct{ Users []adminUser }
+		if err := json.Unmarshal([]byte(request("alice", "", 200)), &page); err != nil {
+			t.Fatal(err)
+		}
+		var rev string
+		for _, u := range page.Users {
+			if u.Name == "bob" && u.Active && u.GrantedBy == "alice" {
+				rev = u.Revision
+			}
+		}
+		if rev == "" {
+			t.Fatal(page)
+		}
+		request("alice", `{"name":"bob","action":"revoke","revision":"old"}`, 409)
+		request("alice", fmt.Sprintf(`{"name":"bob","action":"revoke","revision":%q}`, rev), 204)
+		check(b, "bob")
+		var count int
+		if err := db.QueryRowContext(ctx, `SELECT count(DISTINCT action) FROM ageui_audit
+ WHERE cluster_id=$1 AND username='alice' AND target='bob' AND result='success' AND action IN ('users.grant','users.revoke')`, cluster).Scan(&count); err != nil || count != 2 {
+			t.Fatal(count, err)
+		}
+		if _, err := a.shares.inboxPreferences(ctx, "expired"); err != nil {
+			t.Fatal(err)
+		}
+		var revision string
+		if err := db.QueryRowContext(ctx, "SELECT xmin::text FROM ageui_user_roles WHERE cluster_id=$1 AND username='expired'", cluster).Scan(&revision); err != nil {
+			t.Fatal(err)
+		}
+		request("alice", fmt.Sprintf(`{"name":"expired","action":"grant","revision":%q}`, revision), 204)
+		check(b, "expired", "administrator")
+	})
 	b.adminUsers = a.adminUsers
 	b.shares.db.Close()
 	w = httptest.NewRecorder()

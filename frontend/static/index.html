@@ -769,9 +769,19 @@
         <button type="button" id="admin-system" data-i18n="systemTitle">System status</button>
         <button type="button" id="admin-nodes" data-i18n="auditConfirm">Verify node</button>
         <button type="button" id="admin-queues" data-i18n="queuesTab" hidden>Queues</button>
+        <button type="button" id="admin-users" data-i18n="adminUsers" hidden>Users and roles</button>
         <button type="button" id="admin-announcements" data-i18n="announcements" hidden>Announcements</button>
         <button type="button" id="admin-audit" data-i18n="auditTitle">Audit log</button>
       </nav>
+      <section id="user-admin" class="panel" aria-labelledby="admin-users" hidden>
+        <form>
+          <label><span data-i18n="username">Username</span> <input type="search" maxlength="255"></label>
+          <button type="submit" class="settings-action" data-i18n="globalSearch">Search</button>
+        </form>
+        <p data-i18n="usersHint">Only registered AgeUI users can receive a database grant. Configuration and Grid Engine roles are read-only.</p>
+        <p role="status"></p>
+        <div class="user-list"></div>
+      </section>
       <section id="announcement-admin" class="panel" aria-labelledby="admin-announcements" hidden></section>
       <section id="queue-administration" class="panel" aria-labelledby="admin-queues" hidden>
         <label><span data-i18n="queue">Queue</span> <select id="admin-queue-name"></select></label>

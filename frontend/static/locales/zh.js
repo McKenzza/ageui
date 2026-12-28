@@ -1,4 +1,12 @@
 export default {
+  "adminUsers": "用户和角色",
+  "usersHint": "只能为已注册的 AgeUI 用户授予数据库角色。配置和 Grid Engine 中的角色为只读。",
+  "userGrant": "永久授予 AgeUI 管理员权限",
+  "userRevoke": "撤销 AgeUI 管理员权限",
+  "userGrantedBy": "授权人 {name}",
+  "usersMore": "仅显示前 100 个结果，请缩小搜索范围。",
+  "userUpdated": "授权已更新。",
+  "usersError": "请求未能完成。请重新搜索以检查当前授权。",
   "announcements": "公告",
   "permission.admin.announcements.manage": "管理公告",
   "annCritical": "紧急",

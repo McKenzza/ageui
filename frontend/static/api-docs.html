@@ -29,6 +29,14 @@
       <section class="api-group" aria-labelledby="group-admin">
         <h2 id="group-admin">admin <span>Audit, node checks and queue changes</span></h2>
         <details class="operation" data-method="GET">
+          <summary><span class="verb">GET</span> <code>/api/admin/users</code> <span class="description">Search users and roles</span></summary>
+          <div class="operation-body"><p>Requires admin.users.manage (configured administrator and PostgreSQL). Optional q filters logins. Returns users with assignment metadata and revision, plus more when over 100 match.</p></div>
+        </details>
+        <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/api/admin/users</code> <span class="description">Grant or revoke AgeUI administrator access</span></summary>
+          <div class="operation-body"><p>Requires admin.users.manage (configured administrator and PostgreSQL). Send name, action (grant or revoke) and revision as JSON with a valid Origin. Returns 204 or 409 for stale or unregistered targets.</p></div>
+        </details>
+        <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/admin/system</code> <span class="description">Read system status</span></summary>
           <div class="operation-body"><p>Requires admin.system.read. Returns instance, instances, workers, providers and sample (at and metrics). The sample may be null during startup. Errors include 401, 403, 429 and 503.</p></div>
         </details>

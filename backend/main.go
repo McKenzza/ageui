@@ -190,6 +190,8 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var required permission
 	announcements := (r.Method == "GET" || r.Method == "POST") && (r.URL.Path == "/api/announcements" || r.URL.Path == "/api/admin/announcements")
 	switch {
+	case (r.Method == "GET" || r.Method == "POST") && r.URL.Path == "/api/admin/users":
+		required = adminUsersManage
 	case announcements && r.URL.Path == "/api/admin/announcements":
 		required = adminAnnouncements
 	case announcements:
@@ -233,7 +235,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case required != "":
-		if (adminAction || jobActionRoute || required == adminAnnouncements && r.Method == "POST") && a.shares != nil && a.auditDays > 0 {
+		if (adminAction || jobActionRoute || (required == adminAnnouncements || required == adminUsersManage) && r.Method == "POST") && a.shares != nil && a.auditDays > 0 {
 			aw := a.startAudit(w, r, owner, token, jobActionID)
 			defer a.shares.recordAudit(r.Context(), aw)
 			w = aw
@@ -262,6 +264,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 				defer release()
 			}
+		}
+		if required == adminUsersManage {
+			a.serveAdminUsers(w, r, owner)
+			return
 		}
 		if announcements {
 			a.serveAnnouncements(w, r, owner, required == adminAnnouncements)

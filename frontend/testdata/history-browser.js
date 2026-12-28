@@ -8,7 +8,7 @@ if ((adminCheck || auditTest) && !capture && innerWidth < 500) {
   localStorage.setItem("ageui.theme", "dark");
 }
 let announcementSeen = false, announcementSaved;
-let auditQuery;
+let auditQuery, userChange;
 if (auditTest && !capture) localStorage.setItem("ageui.timezone.alice", "America/New_York");
 let drainActive = false;
 let adminAttempts = 0;
@@ -95,6 +95,15 @@ window.fetch = async (input, options) => {
     case "/api/announcements":
       if (options?.method === "POST") announcementSeen = JSON.parse(options.body).action === "ack";
       return Response.json([{title:"Cluster maintenance",body:"<b>Check</b>",revision:"one",starts:1,ends:4102444800,level:"error",require:true,banner:true,acknowledged:announcementSeen ? 10 : 0}]);
+    case "/api/admin/users":
+      if (options?.method === "POST") {
+        userChange = JSON.parse(options.body);
+        return new Response(null, {status:204});
+      }
+      return Response.json({users: [
+        {name:"alice", grid:"operator", configured:true},
+        {name:"bob", grid:"manager", registered:true, active:userChange?.action === "grant", revision:"42"}
+      ].filter(user => user.name.includes(searchParams.get("q")))});
     case "/api/admin/announcements":
       if (options?.method === "POST") announcementSaved = JSON.parse(options.body);
       return Response.json([]);
@@ -278,7 +287,7 @@ window.fetch = async (input, options) => {
       if (operatorJobs) return Response.json({user:"alice",role:"operator",adminJobCancel:true,adminJobBatch:true,allowClusterJobs:true,permissions:{"jobs.read.own":true,"jobs.read.all":true,"jobs.manage.all":true,"jobs.manage.own":true}});
       if (adminCheck || auditTest) return Response.json({user:"alice", announcements:auditTest,timezone:"America/New_York",role:adminCheck ? "manager" : "operator", adminActions:true, queueConfigEdit:adminCheck, queueConfig:adminCheck || auditTest, queueState:adminCheck, adminBatch:adminCheck || (auditTest && !capture), adminJobBatch:auditTest && !capture, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
         "jobs.manage.all":auditTest && !capture, "nodes.manage":adminCheck || (auditTest && !capture), "queues.manage":adminCheck, "queues.configure":adminCheck,
-        "admin.open":true, "admin.system.read":auditTest, "admin.announcements.manage":auditTest, "notifications.own":auditTest && !capture, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
+        "admin.open":true, "admin.users.manage":auditTest, "admin.system.read":auditTest, "admin.announcements.manage":auditTest, "notifications.own":auditTest && !capture, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
       if (location.search.endsWith("revocation")) {
         const revoked = !!sessionStorage.getItem("revoked");
@@ -934,6 +943,22 @@ window.addEventListener("load", async () => {
         if (capture) { await realFetch("/capture-ready"); return; }
       }
       if (!capture) {
+        get("#admin-users").click();
+        await waitFor(() => get("#user-admin details"), "user registry");
+        assert(!get("#user-admin details").querySelector("button"), "protected administrator");
+        get("#user-admin input").value = "bob";
+        get("#user-admin form").requestSubmit();
+        await waitFor(() => get("#user-admin details strong")?.textContent === "bob", "user search");
+        get("#user-admin summary").click();
+        assert(page.scrollWidth <= page.clientWidth + 1, "users overflow");
+        const confirmUser = window.confirm;
+        window.confirm = () => true;
+        get("#user-admin details button").click();
+        await waitFor(() => userChange?.action === "grant" && get("#user-admin details button"), "grant admin");
+        get("#user-admin summary").click();
+        get("#user-admin details button").click();
+        await waitFor(() => userChange?.action === "revoke" && userChange.revision === "42", "revoke admin");
+        window.confirm = confirmUser;
         get("#admin-announcements").click();
         get("#announcement-admin button").click();
         const form = get(".ann-form");
@@ -1355,7 +1380,8 @@ window.addEventListener("load", async () => {
       await waitFor(() => permissionLoads >= 2 && !get("#permissions-list").hidden, "permissions missing");
       const panel = get("#permissions-panel");
       assert(!panel.hidden && panel.scrollWidth <= panel.clientWidth + 1, "permission panel overflow");
-      assert(panel.querySelectorAll("[data-permission]").length === 33 && panel.querySelectorAll(".icon-clock").length === 4 &&
+      assert(panel.querySelectorAll("[data-permission]").length === 33 && panel.querySelectorAll(".icon-clock").length === 3 &&
+        panel.querySelector('[data-permission="admin.users.manage"] .icon-times-circle') &&
         panel.querySelector('[data-permission="jobs.manage.all"] .icon-times-circle') &&
         panel.querySelector('[data-permission="queues.configure"] .icon-times-circle') &&
         panel.querySelector('[data-permission="queues.manage"] .icon-times-circle') &&

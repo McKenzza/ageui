@@ -1,4 +1,12 @@
 export default {
+  "adminUsers": "Usuarios y roles",
+  "usersHint": "Solo los usuarios registrados en AgeUI pueden recibir un rol en la base de datos. Los roles de configuración y Grid Engine son de solo lectura.",
+  "userGrant": "Conceder acceso permanente de administrador de AgeUI",
+  "userRevoke": "Revocar acceso de administrador de AgeUI",
+  "userGrantedBy": "Asignado por {name}",
+  "usersMore": "Se muestran los primeros 100 resultados. Acote la búsqueda.",
+  "userUpdated": "Asignación actualizada.",
+  "usersError": "No se pudo completar la solicitud. Repita la búsqueda para comprobar la asignación.",
   "announcements": "Anuncios",
   "permission.admin.announcements.manage": "Gestionar anuncios",
   "annCritical": "Crítico",

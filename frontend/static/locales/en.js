@@ -1,4 +1,12 @@
 export default {
+  "adminUsers": "Users and roles",
+  "usersHint": "Only registered AgeUI users can receive a database grant. Configuration and Grid Engine roles are read-only.",
+  "userGrant": "Grant permanent AgeUI administrator access",
+  "userRevoke": "Revoke AgeUI administrator access",
+  "userGrantedBy": "Granted by {name}",
+  "usersMore": "Showing the first 100 matches. Refine your search.",
+  "userUpdated": "Assignment updated.",
+  "usersError": "Could not complete the request. Search again to check the current assignment.",
   "announcements": "Announcements",
   "permission.admin.announcements.manage": "Manage announcements",
   "annCritical": "Critical",

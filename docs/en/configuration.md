@@ -477,6 +477,8 @@ The accepting API processes nodes sequentially under the cluster action lock for
 
 With `AGEUI_DB_DRIVER=postgres`, the backend creates the `ageui_roles` catalog and `ageui_user_roles` assignment table on the primary at startup. Initialization preserves existing grants. SQLite and deployments without a database use only the configured administrator list.
 
+With PostgreSQL, **Administration → Users and roles** is available only to administrators listed in `--admin-users` or `AGEUI_ADMIN_USERS`. Keep that configuration consistent across API instances. Search by login across users with inbox preferences (created on profile load), cluster assignments, configured administrators and Grid Engine managers and operators. Expand a row and confirm a permanent AgeUI administrator grant or revocation. Grants require a registered profile. Configured accounts and Grid Engine roles are read-only. Database-only administrators cannot delegate access. Changes appear in the audit log when auditing is enabled.
+
 PostgreSQL assignments support only `user` and `administrator`. Signed-in users have basic access without an explicit `user` row. The `administrator` role adds a profile badge and access to the Administration section. Grid Engine alone determines `manager` and `operator` membership. Neither grants the AgeUI administrator role.
 
 The table lists current features. The `administrator` column assumes a regular Grid Engine account. Users who hold both roles retain the capabilities of each.
