@@ -85,7 +85,7 @@ const body = document.querySelector("#jobs");
 const sorting = jobSort(body, restartList);
 const count = document.querySelector("#count");
 const empty = document.querySelector("#empty");
-const jobActions = createJobActions(refreshAfterJobAction);
+const jobActions = createJobActions(refreshAfterJobAction, openPriority);
 
 const jobDetails = document.querySelector("#job-details");
 const jobDetailsStatus = document.querySelector("#job-details-status");
@@ -197,7 +197,48 @@ function renderWaiting(job, fields) {
   waitingOutput.textContent = output;
 }
 
-export async function showJobDetails(job, trigger, endpoint) {
+const priorityForm = document.querySelector("#job-priority");
+document.addEventListener("permissionschange", () => {
+  if (!priorityForm.hidden && !can("jobs.manage.all")) jobDetails.close();
+});
+
+async function openPriority(job, trigger, preview) {
+  if (!can("jobs.manage.all")) return;
+  const { signal } = openJobCard(job, trigger);
+  const input = priorityForm.querySelector("input");
+  const button = priorityForm.querySelector("button");
+  priorityForm.hidden = false;
+  input.value = "";
+  input.disabled = button.disabled = true;
+  try {
+    const body = new URLSearchParams({action:"job-priority", id:job.id, name:job.name, owner:job.owner, submission_time:job.submission_time});
+    const response = await fetch("/api/admin/actions/preview", {method:"POST", body, signal:AbortSignal.any([signal, AbortSignal.timeout(23000)])});
+    if (signal.aborted) return;
+    if (response.status === 401) return location.replace("/login");
+    if (!response.ok) {
+      jobDetailsStatus.textContent = t(response.status === 403 ? "accessDenied" : response.status === 409 ? "jobActionChanged" : "jobDetailsFailed", {id:job.id});
+      return;
+    }
+    const { priority } = await response.json();
+    if (signal.aborted || !jobDetails.open) return;
+    if (!Number.isInteger(priority) || priority < -1023 || priority > 1024) throw new Error();
+    jobDetailsStatus.textContent = "";
+    input.value = priority;
+    input.disabled = false;
+    input.oninput = () => { button.disabled = !input.validity.valid || input.valueAsNumber === priority; };
+    priorityForm.onsubmit = event => {
+      event.preventDefault();
+      if (!button.disabled && !signal.aborted) preview(priority, input.valueAsNumber);
+    };
+    input.focus();
+    input.select();
+  } catch {
+    if (!signal.aborted) jobDetailsStatus.textContent = t("jobDetailsFailed");
+  }
+}
+
+function openJobCard(job, trigger) {
+  priorityForm.hidden = true;
   jobDetailsRequest?.abort();
   setShareTarget();
   resetJobWatch();
@@ -211,11 +252,16 @@ export async function showJobDetails(job, trigger, endpoint) {
     section.open = section.hasAttribute("data-open-by-default");
   }
   jobReport.replaceChildren();
-  renderJobContext(job, [], currentUser.textContent);
+  renderJobContext(job, [], job.owner || currentUser.textContent);
   renderWaiting(job);
   renderExecutions([]);
   jobDetailsStatus.textContent = t("jobDetailsLoading");
   jobDetails.showModal();
+  return request;
+}
+
+export async function showJobDetails(job, trigger, endpoint) {
+  const request = openJobCard(job, trigger);
 
   try {
     const result = await fetchJobDetails(endpoint, request.signal, jobDetailsStatus);
@@ -258,6 +304,7 @@ jobDetails.addEventListener("close", () => {
   resetJobWatch();
   resetJobBinding();
   const target = jobDetailsTrigger?.isConnected ? jobDetailsTrigger : jobDetailsRegion;
+  priorityForm.hidden = true;
   jobDetailsRequest = undefined;
   jobDetailsTrigger = undefined;
   jobDetailsRegion = undefined;

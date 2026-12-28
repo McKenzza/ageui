@@ -3,6 +3,7 @@ import { can } from "./permissions.js";
 import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 
 const controls = {
+  "set-job-priority": ["jobSetPriority", "icon-adjust", "jobPriorityHint"],
   "suspend-job": ["jobOperatorSuspend", "icon-pause", "jobOperatorSuspendHint"],
   "reschedule-job": ["jobOperatorReschedule", "icon-sync", "jobOperatorRescheduleHint"],
   "resume-job": ["jobOperatorResume", "icon-play", "jobOperatorResumeHint"],
@@ -13,7 +14,7 @@ const controls = {
   cancel: ["jobCancel", "icon-stop-circle"],
 };
 
-export function createJobActions(refresh) {
+export function createJobActions(refresh, openPriority) {
   const rows = document.querySelector("#jobs");
   const status = document.querySelector("#job-action-status");
   const dialog = document.querySelector("#job-cancel-confirmation");
@@ -118,7 +119,7 @@ export function createJobActions(refresh) {
     apply.disabled = true;
   }
   dismiss.onclick = () => operator.close();
-  operator.onclose = clearPreview;
+  operator.onclose = () => { if (!operator.open) clearPreview(); };
   operator.oncancel = event => { if (dismiss.disabled) event.preventDefault(); };
   document.addEventListener("permissionschange", () => {
     if (!can("jobs.manage.all") && !dismiss.disabled) operator.close();
@@ -138,6 +139,7 @@ export function createJobActions(refresh) {
       hint.dataset.i18n = controls[action][2] || "jobOperatorHint";
       hint.textContent = t(hint.dataset.i18n);
       const target = ["#" + job.id, job.owner, job.name];
+      if (action === "set-job-priority") target.push(job.before + " → " + job.after);
       if (execution) target.push(job.queue + "@" + job.node, job.start_time);
       operator.querySelector(".job-operator-target").textContent = target.join(" · ");
       operator.showModal();
@@ -150,6 +152,10 @@ export function createJobActions(refresh) {
     const body = new URLSearchParams({action, id:job.id, owner:job.owner, name:job.name});
     if (execution) body.set("start_time", job.start_time);
     else body.set("submission_time", job.submission_time);
+    if (action === "set-job-priority") {
+      body.set("before", job.before);
+      body.set("after", job.after);
+    }
     if (confirming) body.set("confirmation", current.ticket);
     try {
       const signal = AbortSignal.any([current.controller.signal, AbortSignal.timeout(23000)]);
@@ -165,6 +171,7 @@ export function createJobActions(refresh) {
       if (confirming) {
         if (response.status !== 204) throw new Error();
         operator.close();
+        if (action === "set-job-priority") document.querySelector("#job-details").close();
         feedback = {key:"jobActionAccepted", id:job.id};
         showFeedback();
         await refresh();
@@ -176,6 +183,7 @@ export function createJobActions(refresh) {
           plan.owner !== job.owner || plan.status !== job.status) throw new Error();
       if (execution ? plan.start_time !== job.start_time || plan.queue !== job.queue || plan.node !== job.node :
           plan.submission_time !== job.submission_time) throw new Error();
+      if (action === "set-job-priority" && (plan.before !== job.before || plan.after !== job.after)) throw new Error();
       current.ticket = plan.confirmation;
       delete message.dataset.i18n;
       message.textContent = "";
@@ -209,8 +217,9 @@ export function createJobActions(refresh) {
       actions.push("cancel");
     } else {
       if (!job.name || job.tasks || !job.owner) return "";
-      if (job.submission_time && (job.status === "pending" || (job.status === "held" && typeof job.operator_hold === "boolean"))) {
-        actions.push(job.operator_hold ? "release-job" : "hold-job");
+      if (job.submission_time && ["pending", "held"].includes(job.status)) {
+        if (job.status === "pending" || typeof job.operator_hold === "boolean") actions.push(job.operator_hold ? "release-job" : "hold-job");
+        actions.push("set-job-priority");
       } else if (job.start_time && job.queue && job.node &&
           ((job.status === "running" && job.execution_action === "suspend-job") ||
            (job.status === "suspended" && job.execution_action === "resume-job"))) {
@@ -259,6 +268,10 @@ export function createJobActions(refresh) {
         event.stopPropagation();
         menu.hidePopover();
         trigger.focus({preventScroll:true});
+        if (action === "set-job-priority") {
+          void openPriority(job, trigger, (before, after) => operatorRequest({...job, before, after}, action));
+          return;
+        }
         if (!own) {
           void operatorRequest(job, action);
           return;

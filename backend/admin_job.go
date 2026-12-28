@@ -22,6 +22,8 @@ type adminJobPlan struct {
 	Started   string `json:"start_time,omitempty"`
 	Queue     string `json:"queue,omitempty"`
 	Node      string `json:"node,omitempty"`
+	Before    *int   `json:"before,omitempty"`
+	After     *int   `json:"after,omitempty"`
 	Status    string `json:"status"`
 }
 
@@ -47,6 +49,9 @@ func (p *adminJobPlan) matches(j *job) bool {
 		}
 		return (p.Action == "suspend-job" && j.Status == "running") || (p.Action == "resume-job" && j.Status == "suspended")
 	}
+	if p.Action == "job-priority" || p.Action == "set-job-priority" {
+		return j.waiting() && j.SubmissionTime == p.Submitted
+	}
 	if !j.waiting() || j.SubmissionTime != p.Submitted || (j.Status == "held" && j.OperatorHold == nil) {
 		return false
 	}
@@ -62,6 +67,15 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 		stamp = "start_time"
 	}
 	keys := []string{"action", "id", "owner", "name", stamp}
+	readPriority := form.Get("action") == "job-priority"
+	setPriority := form.Get("action") == "set-job-priority"
+	if readPriority && confirm {
+		invalid()
+		return
+	}
+	if setPriority {
+		keys = append(keys, "before", "after")
+	}
 	if confirm {
 		keys = append(keys, "confirmation")
 	}
@@ -80,6 +94,15 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 	if err != nil || id <= 0 || strconv.Itoa(id) != form.Get("id") || !jobActionOwner.MatchString(plan.Owner) || actor == plan.Owner || len(plan.Owner) > 255 || len(form.Get(stamp)) > 128 {
 		invalid()
 		return
+	}
+	if setPriority {
+		before, ok := parsePriority(form.Get("before"))
+		after, valid := parsePriority(form.Get("after"))
+		if !ok || !valid || before == after {
+			invalid()
+			return
+		}
+		plan.Before, plan.After = &before, &after
 	}
 	aw, _ := w.(*auditWriter)
 	if aw != nil {
@@ -144,6 +167,24 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 		conflict()
 		return
 	}
+	if readPriority || setPriority {
+		value, err := a.admin.engine.assignedPriority(ctx, plan)
+		if err != nil {
+			writeError(w, 502, "job_action_unavailable", "Приоритет недоступен.")
+			return
+		}
+		if readPriority {
+			if !authorized() {
+				return
+			}
+			writeJSON(w, 200, map[string]int{"priority": value})
+			return
+		}
+		if value != *plan.Before {
+			conflict()
+			return
+		}
+	}
 	data, _ := json.Marshal(plan)
 	digest := sha256.Sum256(data)
 	if !authorized() {
@@ -151,6 +192,10 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 	}
 	if aw != nil {
 		aw.entry.Before = plan.Owner + " · " + plan.Status
+		if setPriority {
+			aw.entry.Before += " · " + strconv.Itoa(*plan.Before)
+			aw.entry.After = strconv.Itoa(*plan.After)
+		}
 		if plan.Started != "" {
 			aw.entry.Before += " · " + plan.Queue + "@" + plan.Node + " · " + plan.Started
 		}
@@ -173,7 +218,11 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 		conflict()
 		return
 	}
-	err = a.changeJob(ctx, plan.Action, id)
+	if setPriority {
+		err = a.admin.engine.runJobCommand(ctx, id, "qalter", "-p", strconv.Itoa(*plan.After))
+	} else {
+		err = a.changeJob(ctx, plan.Action, id)
+	}
 	a.limits.securityLog(r).InfoContext(ctx, "admin_job_action", "cluster", a.clusterID, "user", actor, "owner", plan.Owner, "job_id", id, "action", plan.Action, "success", err == nil)
 	if err != nil {
 		writeError(w, 502, "job_action_failed", "Grid Engine не подтвердил действие над задачей.")

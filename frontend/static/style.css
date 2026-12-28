@@ -3113,3 +3113,12 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 @media (max-width: 540px) {
   #queue-edit form { grid-template-columns: minmax(0, 1fr); }
 }
+
+#job-priority:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+}
+#job-priority input { width: 7em; color: inherit; background: transparent; padding: .35rem; }
+#job-priority p { margin: 0; color: var(--muted); }

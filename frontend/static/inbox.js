@@ -64,6 +64,7 @@ const eventLabels = {
   load_alarm: "notifyAlarm", load_recovered: "notifyRecovered",
   started: "notifyStarted", succeeded: "notifySucceeded", failed: "notifyFailed", errorState: "notifyErrorState",
   held: "held", suspended: "suspended", resumed: "notifyResumed", waitMinutes: "notifyWait", runMinutes: "notifyRun",
+  "set-job-priority": "jobSetPriority",
   "reschedule-job": "jobOperatorReschedule",
   "suspend-job": "jobOperatorSuspend", "resume-job": "jobOperatorResume",
   hold: "jobHold", resume: "jobResume", cancel: "jobCancel",

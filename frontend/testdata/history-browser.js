@@ -133,6 +133,9 @@ window.fetch = async (input, options) => {
         progress:{checked:Date.now()/1000, jobs:2, slots:3, disabled:true}} : null);
     case "/api/admin/actions/preview": {
       const action = options.body.get("action");
+      if (operatorJobs && action === "job-priority") return Response.json({priority:0});
+      if (operatorJobs && action === "set-job-priority" && options.body.get("before")==="0" && options.body.get("after")==="-5")
+        return Response.json({...Object.fromEntries(options.body),id:91,status:"pending",before:0,after:-5,confirmation:"job-ticket"});
       if (operatorJobs && options.body.get("id") === "93") {
         if (!options.body.get("start_time") || options.body.has("submission_time")) return new Response(null,{status:400});
         return Response.json({...Object.fromEntries(options.body),id:93,queue:"compute.q",node:"n1.example.org",status:operatorSuspended ? "suspended" : "running",confirmation:"job-ticket"});
@@ -1304,6 +1307,21 @@ window.addEventListener("load", async () => {
     }
     if (operatorJobs) {
       get('[data-job-scope="all"]').click();
+      const selector = '#jobs [data-action="set-job-priority"]';
+      await waitFor(() => get(selector), "priority menu");
+      assert(document.querySelectorAll(selector).length === 1, "priority scope");
+      get(selector).closest(".job-actions").querySelector("button").click();
+      get(selector).click();
+      await waitFor(() => get("#job-priority input").value === "0", "read assigned priority");
+      const field = get("#job-priority input");
+      assert(get("#job-details").open && get("#job-priority button").disabled, "unchanged priority");
+      field.value = "-5";
+      field.dispatchEvent(new Event("input"));
+      get("#job-priority button").click();
+      await waitFor(() => get('#job-operator-confirmation[open] [type="submit"]:enabled'), "preview priority");
+      assert(get(".job-operator-target").textContent.includes("0 → -5"), "priority diff");
+      get('#job-operator-confirmation [type="submit"]').click();
+      await waitFor(() => !get("#job-details").open, "priority confirmation");
       for (const action of ["hold-job","release-job","suspend-job","resume-job","reschedule-job"]) {
         const execution = action === "suspend-job" || action === "resume-job" || action === "reschedule-job";
         await waitFor(() => get('#jobs [data-action="'+action+'"]'), "operator job action "+action);
@@ -1317,7 +1335,7 @@ window.addEventListener("load", async () => {
         button.click();
         const dialog = get("#job-operator-confirmation");
         const apply = dialog.querySelector('[type="submit"]');
-        await waitFor(() => dialog.open && !apply.disabled, "preview for operator");
+        await waitFor(() => dialog.open && !apply.disabled, "preview for operator " + action);
         assert(dialog.textContent.includes("bob") && dialog.textContent.includes(execution ? "compute.q@n1.example.org" : "91") && dialog.scrollWidth <= dialog.clientWidth + 1, "operator target");
         if (action === "reschedule-job") assert(!rescheduled && dialog.querySelector('.job-operator-hint[data-i18n="jobOperatorRescheduleHint"]').textContent, "reschedule warning before confirmation");
         apply.click();

@@ -67,6 +67,10 @@ func (g *gridEngine) changeJob(ctx context.Context, action string, id int) error
 	default:
 		return fmt.Errorf("invalid job action")
 	}
+	return g.runJobCommand(ctx, id, name, args...)
+}
+
+func (g *gridEngine) runJobCommand(ctx context.Context, id int, name string, args ...string) error {
 	// A user selector can broaden a mutation to other jobs owned by that
 	// account. The caller has verified the target owner and supplies one ID only.
 	args = append(args, strconv.Itoa(id))

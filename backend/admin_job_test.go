@@ -110,6 +110,44 @@ esac`)
 	j.Tasks = "1-9"
 	request(adminPreviewPath, hold, 409)
 	j.Tasks = ""
+	read := strings.Replace(hold, "hold-job", "job-priority", 1)
+	set := strings.Replace(hold, "hold-job", "set-job-priority", 1) + "&before=0&after=-12"
+	write("qstat", `#!/bin/sh
+[ "$*" = "-xml -j 42" ] || exit 1
+cat "$FIXTURE/detail"`)
+	write("qalter", `#!/bin/sh
+echo "$*" >> "$FIXTURE/changes"`)
+	detail := `<detailed_job_info><djob_info><element><JB_job_number>42</JB_job_number><JB_job_name>test</JB_job_name><JB_owner>bob</JB_owner><JB_submission_time>2026-12-10T12:00:00</JB_submission_time><JB_priority>1024</JB_priority><JB_cwd>secret</JB_cwd><JAT_prio>0.42</JAT_prio></element></djob_info></detailed_job_info>`
+	write("detail", detail)
+	a.allowClusterJobs = false
+	request(adminPreviewPath, read, 403)
+	a.allowClusterJobs = true
+	if got := strings.TrimSpace(request(adminPreviewPath, read, 200)); got != `{"priority":0}` {
+		t.Fatal(got)
+	}
+	request(adminPreviewPath, strings.Replace(set, "after=-12", "after=1025", 1), 400)
+	request(adminPreviewPath, strings.Replace(set, "after=-12", "after=0", 1), 400)
+	j.Tasks = "1-9"
+	request(adminPreviewPath, read, 409)
+	j.Tasks = ""
+	j.Status = "running"
+	request(adminPreviewPath, set, 409)
+	j.Status = "held"
+	request(adminPreviewPath, read, 200)
+	j.Status = "pending"
+	request(adminConfirmPath, strings.Replace(preview(set), "after=-12", "after=12", 1), 409)
+	stale := preview(set)
+	write("detail", strings.Replace(detail, "1024", "1025", 1))
+	request(adminConfirmPath, stale, 409)
+	write("detail", strings.Replace(detail, "bob", "eve", 1))
+	request(adminPreviewPath, read, 502)
+	write("detail", detail)
+	change := preview(set)
+	request(adminConfirmPath, change, 204)
+	request(adminConfirmPath, change, 409)
+	if got, err := os.ReadFile(filepath.Join(dir, "changes")); err != nil || string(got) != "-p -12 42\n" {
+		t.Fatal(string(got), err)
+	}
 	ticket := preview(hold)
 	a.jobActions.Store(42, struct{}{})
 	request(adminConfirmPath, ticket, 409)

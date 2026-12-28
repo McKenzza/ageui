@@ -1278,6 +1278,13 @@
         <span role="status"></span>
       </form>
       <p id="job-details-status" role="status"></p>
+      <form id="job-priority" hidden>
+        <label><span data-i18n="jobAssignedPriority">Assigned priority</span>
+          <input type="number" min="-1023" max="1024" required disabled>
+        </label>
+        <button class="settings-action" type="submit" disabled data-i18n="adminPreview">Preview</button>
+        <p data-i18n="jobPriorityHint">The scheduler computes the final priority separately.</p>
+      </form>
       <dl id="job-details-fields" class="job-details-fields"></dl>
       <section id="job-waiting" class="job-waiting" aria-labelledby="job-waiting-heading" hidden>
         <h3 id="job-waiting-heading" data-i18n="jobWaitingTitle">Possible reasons for waiting</h3>
