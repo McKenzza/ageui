@@ -134,8 +134,8 @@ func TestAppRolesPostgres(t *testing.T) {
 				method = "POST"
 			}
 			url := "/api/admin/users" + path
-			if path == "/permissions" {
-				url = "/api/admin/permissions"
+			if strings.HasPrefix(path, "/permissions") || strings.HasPrefix(path, "/roles") {
+				url = "/api/admin" + path
 			}
 			r := httptest.NewRequest(method, url, strings.NewReader(body))
 			r.Header.Set("Origin", localOrigin)
@@ -271,7 +271,7 @@ func TestAppRolesPostgres(t *testing.T) {
 			call("alice", path, `{"role":"user","permission":"nodes.read","previous":"deny","value":"allow"}`, 204)
 			call("alice", path, `{"role":"user","permission":"nodes.read","previous":"allow","value":"default"}`, 204)
 			rules, err := a.shares.readPermissions(ctx)
-			if err != nil || rules[nodesRead] != (permissionRule{}) {
+			if err != nil || rules[nodesRead].allow != 0 || rules[nodesRead].deny != 0 || len(rules[nodesRead].custom) != 0 {
 				t.Fatal(rules, err)
 			}
 			var count int
@@ -293,6 +293,89 @@ func TestAppRolesPostgres(t *testing.T) {
 		}
 		request("alice", fmt.Sprintf(`{"name":"expired","action":"grant","revision":%q}`, revision), 204)
 		check(b, "expired", "administrator")
+		t.Run("custom roles", func(t *testing.T) {
+			const path = "/roles"
+			const previewPath = "/roles?name=bob&role=reviewer"
+			const create = `{"action":"create","role":"reviewer"}`
+			call("bob", path, create, 403)
+			call("bob", previewPath, "", 403)
+			for _, role := range []string{"administrator", "manager", "operator", "user", "bad role", "unknown"} {
+				call("alice", path, strings.Replace(create, "reviewer", role, 1), 400)
+			}
+			call("alice", path, create, 204)
+			call("alice", path, create, 409)
+			call("alice", "/roles?name=missing&role=reviewer", "", 409)
+			preview := func(action string) (string, map[permission]bool) {
+				t.Helper()
+				var info rolePreview
+				if err := json.Unmarshal([]byte(call("alice", previewPath, "", 200)), &info); err != nil || info.Action != action || info.Revision == "" {
+					t.Fatal(info, err)
+				}
+				raw, err := json.Marshal(info.roleChange)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(raw), info.Changes
+			}
+			stale, changes := preview("assign")
+			if len(changes) != 0 {
+				t.Fatal(changes)
+			}
+			const deny = `{"role":"reviewer","permission":"history.read.own","previous":"default","value":"deny"}`
+			call("alice", "/permissions", strings.Replace(deny, "history.read.own", "admin.open", 1), 400)
+			call("alice", "/permissions", deny, 204)
+			call("alice", "/permissions", deny, 409)
+			call("alice", path, stale, 409)
+			body, changes := preview("assign")
+			if v, ok := changes[searchRead]; !ok || v || changes[historyReadOwn] {
+				t.Fatal(changes)
+			}
+			call("alice", path, body, 204)
+			call("alice", path, body, 409)
+			if err := b.shares.initAppRoles(ctx); err != nil {
+				t.Fatal(err)
+			}
+			var impact ruleImpact
+			if err := json.Unmarshal([]byte(call("alice", "/permissions?role=reviewer&permission=history.read.own&value=default", "", 200)), &impact); err != nil || impact.Members != 1 || impact.Affected != 1 || impact.Gains[searchRead] != 1 || impact.Gains[historyReadOwn] != 1 || len(impact.Losses) != 0 {
+				t.Fatal(impact, err)
+			}
+			check(b, "bob", "reviewer")
+			check(open(cluster+"-other"), "bob")
+			for _, api := range []*application{a, b} {
+				api.permissions = &permissionCache{store: api.shares}
+				if err := api.permissions.refresh(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			defer func() { a.permissions = nil; b.permissions = nil }()
+			if info := inspect("bob"); info.Permissions[historyReadOwn] || info.Permissions[searchRead] || info.Reasons[historyReadOwn] != "denied" {
+				t.Fatal(info)
+			}
+			if ok, err := b.permitted(ctx, "bob", searchRead); err != nil || ok {
+				t.Fatal(ok, err)
+			}
+			if ok, err := b.permitted(ctx, "alice", searchRead); err != nil || !ok {
+				t.Fatal(ok, err)
+			}
+			before, err := b.permissionSummary(ctx, "bob")
+			if err != nil || before.AgeUIAdmin || before.Permissions[adminOpen] {
+				t.Fatal(before, err)
+			}
+			body, changes = preview("remove")
+			if !changes[searchRead] || !changes[historyReadOwn] {
+				t.Fatal(changes)
+			}
+			call("alice", path, body, 204)
+			check(b, "bob")
+			after, err := b.permissionSummary(ctx, "bob")
+			if err != nil || !after.Permissions[searchRead] || after.PermissionsRevision == before.PermissionsRevision {
+				t.Fatal(after, err)
+			}
+			var count int
+			if err := db.QueryRowContext(ctx, `SELECT count(DISTINCT action) FROM ageui_audit WHERE cluster_id=$1 AND username='alice' AND result='success' AND action IN ('roles.create','roles.assign','roles.remove')`, cluster).Scan(&count); err != nil || count != 3 {
+				t.Fatal(count, err)
+			}
+		})
 		t.Run("admin sessions", func(t *testing.T) { checkAdminSessions(t, a, a) })
 	})
 	b.adminUsers = a.adminUsers

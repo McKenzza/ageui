@@ -8,18 +8,21 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 type adminUser struct {
-	Name       string     `json:"name"`
-	Grid       string     `json:"grid"`
-	Configured bool       `json:"configured"`
-	Registered bool       `json:"registered"`
-	Active     bool       `json:"active"`
-	GrantedBy  string     `json:"grantedBy"`
-	GrantedAt  *time.Time `json:"grantedAt"`
-	Expires    *time.Time `json:"expires"`
-	Revision   string     `json:"revision"`
+	CustomRoles pq.StringArray `json:"customRoles"`
+	Name        string         `json:"name"`
+	Grid        string         `json:"grid"`
+	Configured  bool           `json:"configured"`
+	Registered  bool           `json:"registered"`
+	Active      bool           `json:"active"`
+	GrantedBy   string         `json:"grantedBy"`
+	GrantedAt   *time.Time     `json:"grantedAt"`
+	Expires     *time.Time     `json:"expires"`
+	Revision    string         `json:"revision"`
 }
 
 func (a *application) listAdminUsers(ctx context.Context, query string) ([]adminUser, error) {
@@ -61,9 +64,11 @@ func (a *application) listAdminUsers(ctx context.Context, query string) ([]admin
 	rows, err := s.db.QueryContext(ctx, `WITH users(name) AS (
  SELECT owner FROM ageui_inbox_preferences WHERE cluster_id=$1
  UNION SELECT username FROM ageui_user_roles WHERE cluster_id=$1
+ UNION SELECT username FROM ageui_custom_members WHERE cluster_id=$1
  UNION SELECT jsonb_array_elements_text($2::jsonb)`+sessionUsers+`)
  SELECT u.name, p.owner IS NOT NULL, r.username IS NOT NULL AND (r.expires_at IS NULL OR r.expires_at>now()),
- coalesce(r.granted_by,''),r.granted_at,r.expires_at,coalesce(r.xmin::text,'')
+ coalesce(r.granted_by,''),r.granted_at,r.expires_at,coalesce(r.xmin::text,''),
+ ARRAY(SELECT role FROM ageui_custom_members WHERE cluster_id=$1 AND username=u.name ORDER BY role)
  FROM users u LEFT JOIN ageui_user_roles r ON r.cluster_id=$1 AND r.username=u.name AND r.role='administrator'
  LEFT JOIN ageui_inbox_preferences p ON p.cluster_id=$1 AND p.owner=u.name
  WHERE strpos(lower(u.name),lower($3))>0 ORDER BY (u.name=$3) DESC,u.name LIMIT 101`, s.cluster, string(names), query)
@@ -74,7 +79,7 @@ func (a *application) listAdminUsers(ctx context.Context, query string) ([]admin
 	users := []adminUser{}
 	for rows.Next() {
 		var u adminUser
-		if err := rows.Scan(&u.Name, &u.Registered, &u.Active, &u.GrantedBy, &u.GrantedAt, &u.Expires, &u.Revision); err != nil {
+		if err := rows.Scan(&u.Name, &u.Registered, &u.Active, &u.GrantedBy, &u.GrantedAt, &u.Expires, &u.Revision, &u.CustomRoles); err != nil {
 			return nil, err
 		}
 		u.Grid = grid.role(u.Name)
@@ -97,6 +102,7 @@ type userPermissions struct {
 
 func (a *application) describeUser(u adminUser) (userPermissions, error) {
 	ac := a.gridAccess(u.Name, u.Grid)
+	ac.customRoles = u.CustomRoles
 	if u.Active || u.Configured {
 		ac.roles |= administratorMask
 	}
@@ -171,7 +177,12 @@ func (a *application) serveAdminUsers(w http.ResponseWriter, r *http.Request, ow
 			writeJSON(w, 200, result)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"users": users[:min(100, len(users))], "more": len(users) > 100})
+		roles, err := s.customRoleNames(ctx)
+		if err != nil {
+			failure()
+			return
+		}
+		writeJSON(w, 200, map[string]any{"customRoles": roles, "users": users[:min(100, len(users))], "more": len(users) > 100})
 		return
 	}
 	var in struct {

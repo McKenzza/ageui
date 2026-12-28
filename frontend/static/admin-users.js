@@ -17,6 +17,7 @@ function node(tag, text) {
   return item;
 }
 
+const rolesURL = "/api/admin/roles";
 const preview = document.querySelector("#user-preview");
 
 async function permissionsFor(user) {
@@ -78,11 +79,23 @@ function permissionPanel(user) {
   return section;
 }
 
+async function previewRole(change) {
+  const { name, role } = change;
+  const response = await fetch(rolesURL + "?" + new URLSearchParams({ name, role }),
+    { cache: "no-store", signal: AbortSignal.timeout(6000) });
+  if (response.status === 409) return null;
+  if (!response.ok) throw new Error();
+  const data = await response.json();
+  if (data.name !== name || data.role !== role || data.action !== change.action || !data.revision) return null;
+  change.revision = data.revision;
+  return data;
+}
+
 async function previewChange(user, change, title, description = "") {
   const id = ++version;
   status.textContent = t("permissionsLoading");
   try {
-    const data = await permissionsFor(user);
+    const data = change.role ? await previewRole(change) : await permissionsFor(user);
     if (id !== version) return;
     if (!data) {
       status.textContent = t("userStale");
@@ -168,11 +181,34 @@ function termForm(user) {
   return editor;
 }
 
-function card(user) {
+function roleForm(user, roles) {
+  const editor = node("form", "");
+  editor.className = "custom-role";
+  const label = node("label", t("roleCustom"));
+  const select = node("select", "");
+  for (const role of roles) select.add(new Option(role, role));
+  label.append(select);
+  const submit = node("button", "");
+  submit.className = "settings-action";
+  const assigned = () => user.customRoles?.includes(select.value);
+  select.onchange = () => {
+    submit.textContent = t(assigned() ? "roleRemove" : "roleAssign");
+  };
+  select.onchange();
+  editor.append(label, submit);
+  editor.onsubmit = event => {
+    event.preventDefault();
+    const change = { name: user.name, role: select.value, action: assigned() ? "remove" : "assign" };
+    previewChange(user, change, submit.textContent, select.value);
+  };
+  return editor;
+}
+
+function card(user, roles) {
   const details = document.createElement("details");
   const summary = document.createElement("summary");
   const role = t(user.configured || user.active ? "profileAdministrator" : "profileRole_user");
-  summary.append(node("strong", user.name), node("span", "AgeUI · " + role),
+  summary.append(node("strong", user.name), node("span", "AgeUI · " + [role, ...(user.customRoles || [])].join(", ")),
     node("span", "Grid Engine · " + t("profileRole_" + user.grid)));
   details.append(summary);
   if (user.configured) details.append(node("p", "AGEUI_ADMIN_USERS / --admin-users"));
@@ -197,6 +233,8 @@ function card(user) {
   } else if (!user.configured && !user.grantedAt) {
     details.append(node("p", t("usersHint")));
   }
+  const choices = user.registered ? roles : user.customRoles;
+  if (choices?.length && can("admin.roles.manage")) details.append(roleForm(user, choices));
   details.append(permissionPanel(user));
   if (can("admin.sessions.manage")) details.append(adminSessionPanel(user.name));
   details.ontoggle = () => {
@@ -213,7 +251,7 @@ async function load(change) {
   form.querySelector("button").disabled = !!change;
   try {
     if (change) {
-      const result = await fetch("/api/admin/users", {
+      const result = await fetch(change.role ? rolesURL : "/api/admin/users", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change)
       });
       if (id !== version) return;
@@ -227,7 +265,7 @@ async function load(change) {
     if (!response.ok) throw new Error();
     const page = await response.json();
     if (id !== version) return;
-    list.replaceChildren(...page.users.map(card));
+    list.replaceChildren(...page.users.map(user => card(user, page.customRoles)));
     status.textContent = page.more ? t("usersMore") : !page.users.length ? t("searchEmpty") : change ? t("userUpdated") : "";
   } catch {
     if (id === version) status.textContent = t("usersError");
@@ -258,7 +296,48 @@ document.addEventListener("languagechange", () => {
 
 const matrix = document.querySelector("#role-matrix");
 const matrixURL = "/api/admin/permissions";
-const roleTitle = role => t(role === "administrator" ? "profileAdministrator" : "profileRole_" + role);
+const builtins = ["user", "operator", "manager", "administrator"];
+const roleTitle = role => builtins.includes(role)
+  ? t(role === "administrator" ? "profileAdministrator" : "profileRole_" + role) : role;
+
+function createRoleForm(body, toggle) {
+  const editor = node("form", "");
+  editor.className = "create-role";
+  const label = node("label", t("roleCustom"));
+  const name = node("input", "");
+  name.required = true;
+  name.maxLength = 48;
+  name.pattern = "[a-z][a-z0-9_\\-]{0,47}";
+  name.placeholder = "reviewer";
+  name.title = t("roleHint");
+  name.oninput = () => name.setCustomValidity("");
+  label.append(name);
+  const submit = node("button", t("roleCreate"));
+  submit.className = "settings-action";
+  editor.append(label, submit, node("small", t("roleHint")));
+  editor.onsubmit = async event => {
+    event.preventDefault();
+    const role = name.value;
+    submit.disabled = name.disabled = true;
+    try {
+      const result = await fetch(rolesURL, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "create", role }), signal: AbortSignal.timeout(10000) });
+      if (!editor.isConnected) return;
+      if (!result.ok) {
+        name.setCustomValidity(t(result.status === 400 || result.status === 409 ? "roleInvalid" : "usersError"));
+        return;
+      }
+      load();
+      await loadMatrix(body, toggle, role, t("matrixSaved"));
+    } catch {
+      name.setCustomValidity(t("usersError"));
+    } finally {
+      submit.disabled = name.disabled = false;
+      if (editor.isConnected) name.reportValidity();
+    }
+  };
+  return editor;
+}
 
 function resetMatrix(open) {
   matrix.hidden = !open || !can("admin.roles.manage");
@@ -290,12 +369,13 @@ async function loadMatrix(body, toggle, role = "user", message = "") {
     if (!Object.keys(rows).length) throw new Error();
     const roles = node("select", "");
     roles.setAttribute("aria-label", t("matrixTitle"));
-    for (const key of ["user", "operator", "manager", "administrator"]) {
+    const custom = Object.keys(Object.values(rows)[0]).filter(key => !builtins.includes(key)).sort();
+    for (const key of [...builtins, ...custom]) {
       roles.add(new Option(roleTitle(key), key));
     }
     roles.value = role;
     const rules = node("div", "");
-    body.append(node("p", t("matrixHint")), roles, rules);
+    body.append(createRoleForm(body, toggle), node("p", t("matrixHint")), roles, rules);
     const render = () => {
       let resetPending;
       rules.replaceChildren();
@@ -323,11 +403,29 @@ async function loadMatrix(body, toggle, role = "user", message = "") {
         save.onclick = async () => {
           const value = select.value;
           const role = roles.value;
-          if (!confirm([roleTitle(role), title, t("matrix_" + previous) + " → " + t("matrix_" + value)].join("\n"))) return;
+          const lines = [roleTitle(role), title, t("matrix_" + previous) + " → " + t("matrix_" + value)];
           toggle.disabled = true;
-          status.textContent = t("catalogLoading");
-          body.replaceChildren(status);
           try {
+            if (!builtins.includes(role)) {
+              body.inert = true;
+              status.textContent = t("permissionsLoading");
+              const params = new URLSearchParams({ role, permission, value });
+              const response = await fetch(matrixURL + "?" + params, { cache: "no-store", signal: AbortSignal.timeout(6000) });
+              if (!response.ok) throw new Error();
+              const impact = await response.json();
+              if (!save.isConnected) return;
+              lines.push(t("roleImpact", impact));
+              for (const [label, totals] of [["userAdded", impact.gains], ["userRemoved", impact.losses]]) {
+                if (Object.keys(totals).length) lines.push(t(label));
+                for (const [key, count] of Object.entries(totals)) lines.push(t("permission." + key) + " · " + count);
+              }
+            }
+            if (!confirm(lines.join("\n"))) {
+              status.textContent = "";
+              return;
+            }
+            status.textContent = t("catalogLoading");
+            body.replaceChildren(status);
             const result = await fetch(matrixURL, { method: "POST", headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ role, permission, previous, value }) });
             if (!body.isConnected) return;
@@ -336,7 +434,10 @@ async function loadMatrix(body, toggle, role = "user", message = "") {
             await loadMatrix(body, toggle, role, t(result.ok ? "matrixSaved" : "matrixStale"));
           } catch {
             status.textContent = t("permissionsUnavailable");
+          } finally {
+            body.inert = false;
             toggle.disabled = false;
+            if (save.isConnected) save.focus();
           }
         };
         row.append(label, save);

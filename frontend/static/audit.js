@@ -19,6 +19,7 @@ const status = view.querySelector("#audit-status");
 const list = view.querySelector("#audit-list");
 const [previous, next] = view.querySelectorAll("#audit-pages > button");
 const actions = {
+  roles: "roleCustom", "roles.create": "roleCreate", "roles.assign": "roleAssign", "roles.remove": "roleRemove",
   sessions: "activeSessions", "sessions.end": "endSession", "sessions.others": "endOthers", "sessions.all": "endAllSessions",
   users: "adminUsers", "users.grant": "userGrant", "users.extend": "userExtend", "users.revoke": "userRevoke", announcements: "announcements", "announcements.save": "announcements", "announcements.remind": "annRemind",
   "announcements.finish": "annFinish", hold: "jobHold", resume: "jobResume", cancel: "jobCancel", job: "auditJob",

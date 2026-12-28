@@ -1,4 +1,5 @@
 let matrixValue = "default";
+let customValue, assignedRole = false;
 const capture = new URLSearchParams(location.search).get("capture");
 if (capture) localStorage.setItem("ageui.language", new URLSearchParams(location.search).get("lang"));
 const systemTest = location.search.endsWith("system");
@@ -106,14 +107,36 @@ window.fetch = async (input, options) => {
       }
       if (searchParams.get("name") !== "bob") return new Response(null, {status:400});
       return Response.json({current:"current", sessions:adminSessions});
+    case "/api/admin/roles":
+      if (options?.method === "POST") {
+        const input = JSON.parse(options.body);
+        if (input.role !== "reviewer") return new Response(null, {status:400});
+        if (input.action === "create") customValue = "default";
+        else {
+          if (input.name !== "bob" || input.revision !== "preview" || input.action !== (assignedRole ? "remove" : "assign")) {
+            return new Response(null, {status:409});
+          }
+          assignedRole = !assignedRole;
+        }
+        return new Response(null, {status:204});
+      }
+      return Response.json({ name:searchParams.get("name"), role:searchParams.get("role"),
+        action:assignedRole ? "remove" : "assign", revision:"preview", changes:{"nodes.read":assignedRole} });
     case "/api/admin/permissions":
+      if (searchParams.get("role") === "reviewer") {
+        return Response.json({members:12, affected:7, gains:{}, losses:{"nodes.read":7}});
+      }
       if (options?.method === "POST") {
         const rule = JSON.parse(options.body);
+        if (rule.role === "reviewer" && rule.previous === customValue && rule.permission === "nodes.read") {
+          customValue = rule.value;
+          return new Response(null, {status:204});
+        }
         if (rule.previous !== matrixValue || rule.permission !== "nodes.read" || rule.role !== "user") return new Response(null, {status:409});
         matrixValue = rule.value;
         return new Response(null, {status:204});
       }
-      return Response.json({"nodes.read": {user:matrixValue, manager:"allow", operator:"default", administrator:"deny"}});
+      return Response.json({"nodes.read": {user:matrixValue, manager:"allow", operator:"default", administrator:"deny", reviewer:customValue}});
     case "/api/admin/users":
       if (options?.method === "POST") {
         userChange = JSON.parse(options.body);
@@ -127,9 +150,9 @@ window.fetch = async (input, options) => {
           changes: { "admin.audit.read": !active, "history.read.own": active }
         });
       }
-      return Response.json({users: [
+      return Response.json({customRoles:customValue ? ["reviewer"] : [], users: [
         {name:"alice", grid:"operator", configured:true},
-        {name:"bob", grid:"manager", registered:true, active:!!userChange && userChange.action !== "revoke",
+        {name:"bob", grid:"manager", registered:true, customRoles:assignedRole ? ["reviewer"] : [], active:!!userChange && userChange.action !== "revoke",
           grantedAt:userChange ? "2026-01-01T00:00:00Z" : null, grantedBy:"alice",
           expires:userChange?.action === "grant" ? "2098-01-01T00:00:00Z" : userChange?.term,
           revision:userChange?.action === "extend" ? "43" : "42"}
@@ -997,6 +1020,17 @@ window.addEventListener("load", async () => {
         await waitFor(() => get(".matrix-rule select")?.value === "allow" &&
           get('#role-matrix [role="status"]').textContent, "matrix conflict");
         assert(matrixValue === "allow", "stale rule overwritten");
+        get(".create-role input").value = "reviewer";
+        get(".create-role button").click();
+        await waitFor(() => get("#role-matrix select")?.value === "reviewer", "create custom role");
+        const custom = get(".matrix-rule select");
+        assert(custom.value === "default", "custom override default");
+        custom.value = "deny";
+        custom.dispatchEvent(new Event("change"));
+        window.confirm = text => text.includes("12") && text.includes("7");
+        get(".matrix-rule button").click();
+        await waitFor(() => customValue === "deny" && get(".matrix-rule select")?.value === "deny", "custom override");
+        window.confirm = originalConfirm;
         get("#role-matrix button").click();
         get("#user-admin input").value = "bob";
         get("#user-admin form").requestSubmit();
@@ -1031,6 +1065,16 @@ window.addEventListener("load", async () => {
           await waitFor(() => preview.open, "user preview");
           assert(preview.querySelectorAll("li").length === count && preview.scrollWidth <= preview.clientWidth + 1, "permission changes");
           preview.querySelector(cancel ? "button" : "button:last-child").click();
+        }
+        for (const assigned of [true, false]) {
+          get(".custom-role button").click();
+          await previewUser(1, true);
+          assert(assignedRole !== assigned, "role changed on cancel");
+          get(".custom-role button").click();
+          await previewUser(1);
+          await waitFor(() => assignedRole === assigned && get(".custom-role button"), "custom role assignment");
+          assert(get("#user-admin summary").textContent.includes("reviewer") === assigned, "custom role badge");
+          get("#user-admin summary").click();
         }
         const term = get(".user-term select");
         assert(term.value === "1h" && term.options.length === 6, "grant duration options");

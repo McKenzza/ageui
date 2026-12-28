@@ -192,7 +192,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case (r.Method == "GET" || r.Method == "POST") && r.URL.Path == "/api/admin/sessions":
 		required = adminSessionsManage
-	case (r.Method == "GET" || r.Method == "POST") && r.URL.Path == "/api/admin/permissions":
+	case (r.Method == "GET" || r.Method == "POST") && (r.URL.Path == "/api/admin/permissions" || r.URL.Path == "/api/admin/roles"):
 		required = adminRolesManage
 	case (r.Method == "GET" || r.Method == "POST") && r.URL.Path == "/api/admin/users":
 		required = adminUsersManage
@@ -272,7 +272,11 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if required == adminRolesManage {
-			a.servePermissionMatrix(w, r, owner)
+			if r.URL.Path == "/api/admin/roles" {
+				a.serveAdminRoles(w, r, owner)
+			} else {
+				a.servePermissionMatrix(w, r, owner)
+			}
 			return
 		}
 		if required == adminUsersManage {

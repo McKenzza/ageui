@@ -11,6 +11,8 @@ import (
 	"maps"
 	"slices"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 // Write the transition and its recipients atomically. A new leader continues
@@ -159,7 +161,7 @@ func (a *application) noticeAccess(ctx context.Context, owner string, fresh bool
 	admin := ac
 	admin.roles |= administratorMask
 	for _, p := range []permission{notificationsOwn, notificationsData, notificationsInfrastructure, notificationsCertificates} {
-		if ac.can(p) != admin.can(p) {
+		if len(ac.rules[p].custom) > 0 || ac.can(p) != admin.can(p) {
 			roles, err := a.appRoles(ctx, owner)
 			return ac.withAppRoles(roles), err
 		}
@@ -179,11 +181,13 @@ func (a *application) serviceAudiences(ctx context.Context, tx *sql.Tx, roles *g
 	var rules permissionMatrix
 	var err error
 	admin := "FALSE"
+	custom := "'{}'"
 	if s.postgres {
 		rules, err = s.permissionRules(ctx, tx)
 		if err != nil {
 			return nil, err
 		}
+		custom = `ARRAY(SELECT role FROM ageui_custom_members c WHERE c.cluster_id=i.cluster_id AND c.username=i.owner)`
 		admin = `EXISTS (SELECT 1 FROM ageui_user_roles r WHERE r.cluster_id=i.cluster_id
    AND r.username=i.owner AND r.role='administrator' AND (r.expires_at IS NULL OR r.expires_at>now()))`
 	}
@@ -192,7 +196,7 @@ func (a *application) serviceAudiences(ctx context.Context, tx *sql.Tx, roles *g
 		fields = `COALESCE(m.address,''),COALESCE(m.source,''),COALESCE(m.preferences,''),COALESCE(m.updated,0)`
 		join = ` LEFT JOIN ageui_notification_preferences m ON m.cluster_id=i.cluster_id AND m.owner=i.owner`
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT i.owner,i.preferences,"+admin+","+fields+" FROM ageui_inbox_preferences i"+join+" WHERE i.cluster_id=$1", s.cluster)
+	rows, err := tx.QueryContext(ctx, "SELECT i.owner,i.preferences,"+admin+","+custom+","+fields+" FROM ageui_inbox_preferences i"+join+" WHERE i.cluster_id=$1", s.cluster)
 	if err != nil {
 		return nil, err
 	}
@@ -204,12 +208,14 @@ func (a *application) serviceAudiences(ctx context.Context, tx *sql.Tx, roles *g
 	for rows.Next() {
 		var owner, raw, email string
 		var assigned bool
+		var members pq.StringArray
 		var sub subscription
-		if err := rows.Scan(&owner, &raw, &assigned, &sub.Address, &sub.Source, &email, &sub.updated); err != nil {
+		if err := rows.Scan(&owner, &raw, &assigned, &members, &sub.Address, &sub.Source, &email, &sub.updated); err != nil {
 			return nil, err
 		}
 		ac := a.gridAccess(owner, roles.role(owner))
 		ac.rules = rules
+		ac.customRoles = members
 		if assigned || a.adminUsers[owner] {
 			ac.roles |= administratorMask
 		}

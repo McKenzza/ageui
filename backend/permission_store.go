@@ -33,11 +33,12 @@ func configurable(p permission) bool {
 
 type permissionRule struct {
 	allow, deny roleMask
+	custom      map[string]bool
 }
 
 type permissionMatrix map[permission]permissionRule
 
-// Read all overrides in one statement (at most 72 rows per cluster).
+// Read all overrides in one statement.
 // An empty result means that the last override has been removed.
 func (s *jobShareStore) readPermissions(parent context.Context) (permissionMatrix, error) {
 	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
@@ -49,7 +50,8 @@ func (s *jobShareStore) permissionRules(ctx context.Context, db interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }) (permissionMatrix, error) {
 	rows, err := db.QueryContext(ctx, `SELECT role,permission,allowed
-		FROM ageui_role_permissions WHERE cluster_id=$1`, s.cluster)
+		FROM ageui_role_permissions WHERE cluster_id=$1
+ UNION ALL SELECT role,permission,allowed FROM ageui_custom_permissions WHERE cluster_id=$1`, s.cluster)
 	if err != nil {
 		return nil, err
 	}
@@ -62,18 +64,17 @@ func (s *jobShareStore) permissionRules(ctx context.Context, db interface {
 		if err := rows.Scan(&role, &p, &allowed); err != nil {
 			return nil, err
 		}
-		mask := gridMask(role)
-		switch role {
-		case "user":
-			mask = userMask
-		case administratorRole:
-			mask = administratorMask
-		}
-		if mask == 0 || !configurable(p) {
+		mask := matrixRoles[role]
+		if !configurable(p) || mask == 0 && !validCustomRole(role) {
 			return nil, errors.New("invalid AgeUI permission override")
 		}
 		rule := rules[p]
-		if allowed {
+		if mask == 0 {
+			if rule.custom == nil {
+				rule.custom = map[string]bool{}
+			}
+			rule.custom[role] = allowed
+		} else if allowed {
 			rule.allow |= mask
 		} else {
 			rule.deny |= mask

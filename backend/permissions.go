@@ -103,6 +103,7 @@ type access struct {
 	gridUnknown  bool
 	manageUsers  bool
 	rules        permissionMatrix
+	customRoles  []string
 }
 
 func gridMask(role string) roleMask {
@@ -186,7 +187,16 @@ func (ac access) decision(p permission) (bool, string) {
 	if (ac.roles&^userMask)&rule.deny != 0 {
 		return false, "denied"
 	}
-	if ac.roles&rule.allow != 0 {
+	customAllow := false
+	for _, role := range ac.customRoles {
+		if allowed, ok := rule.custom[role]; ok {
+			if !allowed {
+				return false, "denied"
+			}
+			customAllow = true
+		}
+	}
+	if customAllow || ac.roles&rule.allow != 0 {
 		return true, "override"
 	}
 	mask := ac.roles & (builtinPermissions[p] &^ rule.deny)
@@ -218,8 +228,17 @@ func (a *application) permitted(ctx context.Context, owner string, p permission)
 	return a.checkPermission(ctx, owner, p, false)
 }
 
-// Avoid querying individual assignments unless the administrator role
-// changes the outcome. Never cache user grants or their expiry times.
+// A custom rule may affect a prerequisite, e.g. history.read.own for search.
+// Never cache individual assignments or their expiry times.
+func (rules permissionMatrix) hasCustomRules() bool {
+	for _, rule := range rules {
+		if len(rule.custom) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *application) checkPermission(ctx context.Context, owner string, p permission, fresh bool) (bool, error) {
 	ac := a.sessionAccess(owner)
 	if ac.roles == 0 || builtinPermissions[p] == 0 {
@@ -239,7 +258,7 @@ func (a *application) checkPermission(ctx context.Context, owner string, p permi
 	ok := ac.can(p)
 	admin := ac
 	admin.roles |= administratorMask
-	if ok == admin.can(p) {
+	if ok == admin.can(p) && !ac.rules.hasCustomRules() {
 		return ok, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -253,8 +272,13 @@ func (a *application) checkPermission(ctx context.Context, owner string, p permi
 
 func (ac access) withAppRoles(roles []string) access {
 	for _, role := range roles {
-		if role == administratorRole && ac.roles != 0 {
+		if ac.roles == 0 {
+			break
+		}
+		if role == administratorRole {
 			ac.roles |= administratorMask
+		} else if role != "user" {
+			ac.customRoles = append(ac.customRoles, role)
 		}
 	}
 	return ac

@@ -220,11 +220,17 @@ func TestPermissionServiceDelivery(t *testing.T) {
 				defer s.db.Exec("DELETE FROM ageui_user_roles WHERE cluster_id=$1", s.cluster)
 				exec(`INSERT INTO ageui_role_permissions VALUES ($1,'operator','notifications.infrastructure',false),($1,'administrator','notifications.certificates',true)`)
 				exec(`INSERT INTO ageui_user_roles(cluster_id,username,role,granted_by) VALUES ($1,'bob','administrator','test')`)
+				defer s.db.Exec("DELETE FROM ageui_custom_roles WHERE cluster_id=$1", s.cluster)
+				defer s.db.Exec("DELETE FROM ageui_custom_permissions WHERE cluster_id=$1", s.cluster)
+				defer s.db.Exec("DELETE FROM ageui_custom_members WHERE cluster_id=$1", s.cluster)
+				exec(`INSERT INTO ageui_custom_roles VALUES ($1,'reviewer')`)
+				exec(`INSERT INTO ageui_custom_permissions VALUES ($1,'reviewer','notifications.certificates',true)`)
+				exec(`INSERT INTO ageui_custom_members(cluster_id,username,role,granted_by) VALUES ($1,'carol','reviewer','test')`)
 				a.permissions = &permissionCache{store: s}
 				must(a.permissions.refresh(ctx))
 			}
 			must(s.initNotifications(ctx))
-			for _, owner := range []string{"alice", "bob"} {
+			for _, owner := range []string{"alice", "bob", "carol"} {
 				_, err := s.inboxPreferences(ctx, owner)
 				must(err)
 			}
@@ -251,6 +257,9 @@ func TestPermissionServiceDelivery(t *testing.T) {
 			if s.postgres {
 				check("alice", 1, "manager")
 				check("bob", 1, "manager")
+				check("carol", 1, "manager")
+				exec(`DELETE FROM ageui_custom_members WHERE cluster_id=$1`)
+				check("carol", 0, "")
 				exec("DELETE FROM ageui_user_roles WHERE cluster_id=$1")
 				check("bob", 0, "")
 				exec(`INSERT INTO ageui_role_permissions VALUES ($1,'operator','notifications.data',false)`)

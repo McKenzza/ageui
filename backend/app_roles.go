@@ -25,6 +25,22 @@ func (s *jobShareStore) initAppRoles(parent context.Context) error {
 	}
 	for _, stmt := range []string{
 		permissionSchema,
+		`CREATE TABLE IF NOT EXISTS ageui_custom_roles (
+            cluster_id TEXT NOT NULL, role TEXT NOT NULL CHECK (role ~ '^[a-z][a-z0-9_-]{0,47}$'
+              AND role NOT IN ('user','administrator','manager','operator','unknown')),
+            PRIMARY KEY(cluster_id, role)
+        )`,
+		`CREATE TABLE IF NOT EXISTS ageui_custom_permissions (
+            cluster_id TEXT NOT NULL, role TEXT NOT NULL, permission TEXT NOT NULL ` + permissionCheck + `,
+            allowed BOOLEAN NOT NULL, PRIMARY KEY(cluster_id,role,permission),
+            FOREIGN KEY(cluster_id,role) REFERENCES ageui_custom_roles(cluster_id,role)
+        )`,
+		`CREATE TABLE IF NOT EXISTS ageui_custom_members (
+            cluster_id TEXT NOT NULL, username TEXT NOT NULL CHECK(username<>''), role TEXT NOT NULL,
+            granted_by TEXT NOT NULL, granted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            PRIMARY KEY(cluster_id,username,role),
+            FOREIGN KEY(cluster_id,role) REFERENCES ageui_custom_roles(cluster_id,role)
+        )`,
 		`CREATE TABLE IF NOT EXISTS ageui_roles (
 			name TEXT PRIMARY KEY CHECK (name IN ('user','administrator'))
 		)`,
@@ -68,6 +84,7 @@ func (a *application) appRoles(ctx context.Context, owner string) ([]string, err
 		rows, err := s.db.QueryContext(ctx, `SELECT role FROM ageui_user_roles
 			WHERE cluster_id=$1 AND username=$2 AND role IN ('user','administrator')
 			AND (expires_at IS NULL OR expires_at > now())
+			UNION ALL SELECT role FROM ageui_custom_members WHERE cluster_id=$1 AND username=$2
 			ORDER BY role`, s.cluster, owner)
 		if err != nil {
 			return nil, err

@@ -485,7 +485,7 @@ Expand **Permissions** in the user card to see effective permissions and the rea
 
 The UI defaults to one hour. Select 1, 7 or 30 days (24 hours each), a date and time in the profile time zone, or permanent access. Confirm the grant. Extensions add time to the current expiry or set a later end date. You can revoke access early. The server ignores expired roles during authorization. Expired roles can be granted again. Update all API instances before the frontend.
 
-PostgreSQL assignments support only `user` and `administrator`. Signed-in users have basic access without an explicit `user` row. The `administrator` role adds a profile badge and access to the Administration section. Grid Engine alone determines `manager` and `operator` membership. Neither grants the AgeUI administrator role.
+The built-in table `ageui_user_roles` supports only `user` and `administrator`. Signed-in users have basic access without an explicit `user` row. The `administrator` role adds a profile badge and access to the Administration section. Grid Engine alone determines `manager` and `operator` membership. Neither grants the AgeUI administrator role.
 
 The table lists current features. The `administrator` column assumes a regular Grid Engine account. Users who hold both roles retain the capabilities of each.
 
@@ -523,6 +523,12 @@ The built-in matrix above applies by default. On startup the backend creates `ag
 
 Configured administrators can open **Administration → Users and roles → Permission matrix**. Select a role, change one override and confirm the old and new values. **Default** removes the override. Changes affect all members of that role in the current cluster. If someone changed the rule first, review the reloaded value before saving again. When audit is enabled it records the role, permission and both values.
 
+**Custom roles.** Create a role such as `reviewer` in the matrix. Use 1–48 lowercase ASCII letters, digits, hyphens or underscores, starting with a letter. Built-in role names and `unknown` are reserved. A new role starts with no overrides. Select it to change rules. The preview counts affected members and shows gains and losses, including dependent permissions. Counts reflect the preview time. Saving checks the previous cell value.
+
+In a registered user’s card select the role and review changes before assigning or removing it. Membership lasts until removed. Several roles can coexist. An explicit denial on any custom role takes precedence over grants. An explicit grant can restore access removed from the user baseline. Server prerequisites, Grid Engine membership and administrative privileges remain separate. The profile includes custom names in `ageuiRoles`. When audit is enabled it records creation, rule changes and assignments.
+
+On startup the API adds `ageui_custom_roles`, `ageui_custom_permissions` and `ageui_custom_members` on the PostgreSQL primary, preserving existing data. Upgrade and restart all API instances before enabling custom rules, then deploy the rebuilt frontend. Older instances ignore these rules, including denials.
+
 - `user` sets the baseline for all signed-in users, including administrators. Set it to `false` to remove the baseline grant.
 - For `operator`, `manager` and `administrator`, `true` grants an exception and `false` overrides any other applicable grant. Grid Engine supplies one role, with manager taking precedence. If the Grid Engine role is unknown, an explicit operator or manager denial blocks the operation until membership is known.
 - Deleting a row removes its override. Role assignments remain independent of permission changes. The matrix cannot change job ownership or Grid Engine privileges.
@@ -558,7 +564,7 @@ WHERE cluster_id = 'production-ge' AND permission = 'reports.read.own'
   AND role IN ('user', 'manager', 'administrator');
 ```
 
-Each API process reads up to 60 rows from the primary in one query every 2 seconds and atomically replaces its in-memory snapshot. This requires no extra persistent connection. Changes apply after the next synchronization, including in existing sessions. Reload the page to update list selectors. The backend queries individual administrator assignments on the primary when they affect a decision. It rechecks rules on the primary immediately before a job command or share creation.
+Each API process reads the cluster’s built-in and custom overrides from the primary in one query every 2 seconds and atomically replaces its in-memory snapshot. This requires no extra persistent connection. Changes apply after the next synchronization, including in existing sessions. Reload the page to update list selectors. The backend queries individual administrator and custom role assignments on the primary when they affect a decision. It rechecks rules on the primary immediately before a job command or share creation.
 
 If a refresh fails or the snapshot is over 6 seconds old, affected requests return `503 permissions_unavailable` until a successful refresh. Denied requests return `403 forbidden`. Look for `permissions_refresh_failed` and `permissions_refresh_restored` in the logs.
 

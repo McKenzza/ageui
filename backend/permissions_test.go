@@ -178,3 +178,20 @@ func TestPermissionPreviewOverrides(t *testing.T) {
 		t.Fatal(info, err)
 	}
 }
+
+func TestPermissionCustomRoles(t *testing.T) {
+	ac := (&application{}).gridAccess("alice", "operator")
+	ac.rules = permissionMatrix{nodesRead: {deny: userMask, custom: map[string]bool{"reader": true, "restricted": false}}}
+	if ac.can(nodesRead) || !ac.withAppRoles([]string{"reader"}).can(nodesRead) {
+		t.Fatal("custom grant should restore the baseline")
+	}
+	for _, roles := range [][]string{{"reader", "restricted"}, {"restricted", "reader"}} {
+		if ac.withAppRoles(roles).can(nodesRead) {
+			t.Fatal("custom denial lost", roles)
+		}
+	}
+	ac.rules[nodesRead] = permissionRule{deny: operatorMask, custom: map[string]bool{"reader": true}}
+	if ac.withAppRoles([]string{"reader"}).can(nodesRead) {
+		t.Fatal("operator denial lost")
+	}
+}
