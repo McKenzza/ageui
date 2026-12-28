@@ -18,7 +18,9 @@ const form = view.querySelector("form");
 const status = view.querySelector("#audit-status");
 const list = view.querySelector("#audit-list");
 const [previous, next] = view.querySelectorAll("#audit-pages > button");
-const actions = { users: "adminUsers", "users.grant": "userGrant", "users.extend": "userExtend", "users.revoke": "userRevoke", announcements: "announcements", "announcements.save": "announcements", "announcements.remind": "annRemind",
+const actions = {
+  sessions: "activeSessions", "sessions.end": "endSession", "sessions.others": "endOthers", "sessions.all": "endAllSessions",
+  users: "adminUsers", "users.grant": "userGrant", "users.extend": "userExtend", "users.revoke": "userRevoke", announcements: "announcements", "announcements.save": "announcements", "announcements.remind": "annRemind",
   "announcements.finish": "annFinish", hold: "jobHold", resume: "jobResume", cancel: "jobCancel", job: "auditJob",
   "suspend-job.preview": "jobOperatorSuspend", "suspend-job.confirm": "jobOperatorSuspend",
   "cancel-job.preview": "jobCancel", "cancel-job.confirm": "jobCancel",
@@ -97,7 +99,7 @@ function render() {
     for (const [label, value] of [["IP", e.ip], [t("auditMethod"), e.method?.toUpperCase()],
       [t("auditRole"), t("profileRole_" + e.role)], [t(e.result === "success" && e.action.startsWith("cancel-job.") ? "jobCancelReason" : e.action.includes("drain.") && e.result === "success" ? "drainReason" : "auditReason"), e.reason],
       [t(queueAction ? "queuesTab" : "auditPrevious"), queueAction ? e.before : assignment(e.before)],
-      [t("auditCurrent"), assignment(e.after)], [t("auditRequest"), e.requestId]]) {
+      [t(e.action.startsWith("sessions.") ? "sessionsRevokedCount" : "auditCurrent"), assignment(e.after)], [t("auditRequest"), e.requestId]]) {
       cell(dl, label, "dt");
       cell(dl, value, "dd");
     }

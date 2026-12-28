@@ -553,6 +553,15 @@ func TestOIDCLogin(t *testing.T) {
 			t.Fatal("HA logout replay", err)
 		}
 		checkActiveSessions(t, a, b)
+		b.shares = &jobShareStore{db: db, postgres: true, cluster: b.ha.cluster}
+		b.adminUsers = map[string]bool{"alice": true}
+		b.auditDays = 90
+		for _, init := range []func(context.Context) error{b.shares.initAppRoles, b.shares.ensureInbox, b.shares.initAudit} {
+			if err := init(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		checkAdminSessions(t, a, b)
 	})
 	cfg.mode = "both"
 	cfg.issuer = issuer + "/offline"

@@ -21,25 +21,27 @@ function action(label, callback) {
   return button;
 }
 
-function showAction(container, current, target) {
-  const all = target === "others";
-  const button = action(all ? "endOthers" : "endSession", () => {
+function showAction(container, target, revoke, name, own) {
+  const bulk = target === "others";
+  const label = bulk ? (own ? "endOthers" : "endAllSessions") : "endSession";
+  const prompt = bulk ? (own ? "confirmEndOthers" : "confirmEndAllSessions") : "confirmEndSession";
+  const button = action(label, () => {
     const cancel = action("cancel", () => {
       container.replaceChildren(button);
       button.focus();
     });
-    const confirm = action("endSession", () => loadSessions(new URLSearchParams({ current, target })));
+    const confirm = action(label, () => revoke(target));
     confirm.classList.add("end-session");
-    container.replaceChildren(element("span", t(all ? "confirmEndOthers" : "confirmEndSession")), cancel, confirm);
+    const question = name ? name + " · " + t(prompt) : t(prompt);
+    container.replaceChildren(element("span", question), cancel, confirm);
     cancel.focus();
   });
   button.classList.add("end-session");
   container.append(button);
 }
 
-function render(items) {
-  const current = items.find(item => item.current)?.id;
-  if (!current) throw new Error("Missing current session");
+function render(list, items, revoke, name) {
+  const own = items.some(item => item.current);
   const format = dateFormat(document.documentElement.lang, { dateStyle: "medium", timeStyle: "short" });
   for (const item of items) {
     const card = element("li", "", "session-card");
@@ -56,14 +58,14 @@ function render(items) {
     card.append(dates);
     if (!item.current) {
       const row = element("div", "", "session-actions");
-      showAction(row, current, item.id);
+      showAction(row, item.id, revoke, name, own);
       card.append(row);
     }
     list.append(card);
   }
-  if (items.length > 1) {
+  if (items.length > (own ? 1 : 0)) {
     const row = element("li", "", "session-actions");
-    showAction(row, current, "others");
+    showAction(row, "others", revoke, name, own);
     list.append(row);
   }
 }
@@ -83,7 +85,9 @@ async function loadSessions(body) {
     if (!response.ok) throw new Error("Cannot read sessions");
     const items = await response.json();
     if (request !== revision) return;
-    render(items);
+    const current = items.find(item => item.current)?.id;
+    if (!current) throw new Error("Missing current session");
+    render(list, items, target => loadSessions(new URLSearchParams({ current, target })));
     status.textContent = body ? t("sessionsEnded") : "";
   } catch {
     if (request !== revision) return;
@@ -105,3 +109,58 @@ export function clearSessions() {
 }
 
 reload.addEventListener("click", prepareSessions);
+
+export function adminSessionPanel(name) {
+  const section = element("details", "", "user-sessions");
+  const message = element("p");
+  message.setAttribute("role", "status");
+  const cards = element("ul");
+  const refresh = action("refreshNow", () => load());
+  const url = "/api/admin/sessions";
+  let request = 0;
+
+  async function load(body) {
+    const id = ++request;
+    const active = () => id === request && section.isConnected && section.open;
+    refresh.disabled = true;
+    message.textContent = t("sessionsLoading");
+    cards.replaceChildren();
+    try {
+      if (body) {
+        const response = await fetch(url, { method: "POST", body, signal: AbortSignal.timeout(10000) });
+        if (!response.ok) throw new Error();
+        if (!active()) return;
+      }
+      const response = await fetch(url + "?" + new URLSearchParams({ name }),
+        { cache: "no-store", signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error();
+      const { current, sessions } = await response.json();
+      if (!active()) return;
+      if (!current || !Array.isArray(sessions)) throw new Error();
+      render(cards, sessions, target => load(new URLSearchParams({ name, current, target })), name);
+      message.textContent = !sessions.length ? t("noActiveSessions") : body ? t("sessionsEnded") : "";
+    } catch {
+      if (active()) {
+        cards.replaceChildren();
+        message.textContent = t("sessionsFailed");
+      }
+    } finally {
+      if (active()) refresh.disabled = false;
+    }
+  }
+
+  section.append(element("summary", t("activeSessions")));
+  section.ontoggle = () => {
+    if (section.open) {
+      section.append(refresh, message, cards);
+      load();
+    } else {
+      request++;
+      cards.replaceChildren();
+      refresh.remove();
+      message.remove();
+      cards.remove();
+    }
+  };
+  return section;
+}

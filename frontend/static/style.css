@@ -440,7 +440,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 :is(#permissions-list, .user-permissions > div) [data-permission] + [data-permission] { border-top: 1px solid var(--divider); }
 :is(#permissions-list, .user-permissions > div) .semantic-icon { flex: none; color: var(--muted); }
 :is(#permissions-list, .user-permissions > div) .icon-check-circle { color: #16a34a; }
-#session-list { margin: 0; padding: 0; list-style: none; }
+#session-list, .user-sessions ul { margin: 0; padding: 0; list-style: none; }
 #reload-sessions { margin-inline-start: auto; }
 .settings-menu .settings-option[hidden] { display: none; }
 #delivery-channels { table-layout: fixed; }
@@ -3261,7 +3261,9 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   .user-list summary span { display: block; margin: .25rem 0 0 1.25rem; }
 }
 
-.user-permissions { margin-top: .75rem; }
+.user-sessions > button { margin-top: .65rem; }
+.user-sessions ul { overflow-wrap: anywhere; }
+.user-sessions, .user-permissions { margin-top: .75rem; }
 .user-permissions small { display: block; margin-top: .2rem; color: var(--muted); }
 #user-preview {
   box-sizing: border-box; width: min(32rem, 94vw); max-height: 88dvh; overflow: auto;

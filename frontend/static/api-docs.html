@@ -29,6 +29,14 @@
       <section class="api-group" aria-labelledby="group-admin">
         <h2 id="group-admin">admin <span>Audit, node checks and queue changes</span></h2>
         <details class="operation" data-method="GET">
+          <summary><span class="verb">GET</span> <code>/api/admin/sessions</code> <span class="description">List a user’s active sessions</span></summary>
+          <div class="operation-body"><p>Requires admin.sessions.manage (configured administrator and PostgreSQL). Specify the exact login in name. Returns current (the caller’s public session ID) and sessions with the same fields as GET /api/profile/sessions.</p></div>
+        </details>
+        <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/api/admin/sessions</code> <span class="description">End a user’s sessions</span></summary>
+          <div class="operation-body"><p>Requires admin.sessions.manage and a matching Origin. Send URL-encoded name, current and target (public ID or others for all sessions of this login except the caller’s current session). Returns 204 even if none match, 400 for invalid parameters or a changed current session, 401 without a session, 403 for denied access or 503 on storage failure.</p></div>
+        </details>
+        <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/admin/permissions</code> <span class="description">Read the permission matrix</span></summary>
           <div class="operation-body"><p>Requires admin.roles.manage (configured administrator and PostgreSQL). Returns cluster overrides by permission and role, each set to default, allow or deny.</p></div>
         </details>

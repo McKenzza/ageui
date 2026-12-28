@@ -293,6 +293,7 @@ func TestAppRolesPostgres(t *testing.T) {
 		}
 		request("alice", fmt.Sprintf(`{"name":"expired","action":"grant","revision":%q}`, revision), 204)
 		check(b, "expired", "administrator")
+		t.Run("admin sessions", func(t *testing.T) { checkAdminSessions(t, a, a) })
 	})
 	b.adminUsers = a.adminUsers
 	b.shares.db.Close()

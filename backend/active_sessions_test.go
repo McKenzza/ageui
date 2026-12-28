@@ -89,3 +89,92 @@ func checkActiveSessions(t *testing.T, first, second *application) {
 		t.Fatal("foreign session lost")
 	}
 }
+
+func checkAdminSessions(t *testing.T, first, second *application) {
+	t.Helper()
+	ctx := t.Context()
+	const admin = "ldap.matrix-admin"
+	const name = "session-user"
+	start := func(token, user string) {
+		t.Helper()
+		if err := first.rotateSession(ctx, "", token, session{username: user, expiresAt: time.Now().Add(time.Hour), info: &sessionInfo{method: "ldap", started: time.Now()}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start(admin, "alice")
+	start("ldap.first", name)
+	start("ldap.second", name)
+	start("ldap.other", "alice")
+	id := func(token string) string { digest := sha256.Sum256([]byte(token)); return publicSessionID(digest[:]) }
+	call := func(token, origin, user, current, target string, want int) []activeSession {
+		t.Helper()
+		method := "GET"
+		path := "/api/admin/sessions"
+		params := url.Values{"name": {user}}
+		if target == "" {
+			path += "?" + params.Encode()
+		} else {
+			method = "POST"
+			params.Set("current", current)
+			params.Set("target", target)
+		}
+		r := httptest.NewRequest(method, path, strings.NewReader(params.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Origin", origin)
+		r.AddCookie(&http.Cookie{Name: cookieName, Value: token})
+		w := httptest.NewRecorder()
+		second.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("admin sessions: got %d want %d", w.Code, want)
+		}
+		if want != 200 {
+			return nil
+		}
+		var result struct {
+			Current  string
+			Sessions []activeSession
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || result.Current != id(token) || strings.Contains(w.Body.String(), token) || strings.Contains(w.Body.String(), "ldap.first") {
+			t.Fatal("invalid session data", err)
+		}
+		return result.Sessions
+	}
+	origin := second.origin
+	call("ldap.first", origin, "alice", "", "", 403)
+	call("ldap.first", origin, "alice", id("ldap.first"), "others", 403)
+	call(admin, origin, "", "", "", 400)
+	if users, err := second.listAdminUsers(ctx, name); err != nil || len(users) != 1 || users[0].Name != name {
+		t.Fatal("missing session owner", err)
+	}
+	if got := call(admin, origin, name, "", "", 200); len(got) != 2 || got[0].Current || got[1].Current {
+		t.Fatal(got)
+	}
+	call(admin, "https://other.invalid", name, id(admin), "others", 403)
+	call(admin, origin, name, id("ldap.other"), "others", 400)
+	call(admin, origin, "alice", id(admin), id(admin), 400)
+	call(admin, origin, name, id(admin), id("ldap.other"), 204)
+	call(admin, origin, name, id(admin), id("ldap.first"), 204)
+	if got := call(admin, origin, name, "", "", 200); len(got) != 1 || got[0].ID != id("ldap.second") {
+		t.Fatal(got)
+	}
+	call(admin, origin, name, id(admin), "others", 204)
+	if got := call(admin, origin, name, "", "", 200); len(got) != 0 {
+		t.Fatal(got)
+	}
+	if got := call(admin, origin, "alice", "", "", 200); len(got) < 2 || !got[0].Current {
+		t.Fatal(got)
+	}
+	call(admin, origin, "alice", id(admin), "others", 204)
+	if got := call(admin, origin, "alice", "", "", 200); len(got) != 1 || !got[0].Current {
+		t.Fatal(got)
+	}
+	for _, token := range []string{"ldap.first", "ldap.second", "ldap.other"} {
+		if _, ok, err := first.lookupSession(ctx, token); err != nil || ok {
+			t.Fatal("session survived revocation", err)
+		}
+	}
+	var count int
+	if err := second.shares.db.QueryRowContext(ctx, `SELECT count(*) FROM ageui_audit WHERE cluster_id=$1 AND username='alice' AND target=$2 AND result='success' AND action IN ('sessions.end','sessions.all')`, second.shares.cluster, name).Scan(&count); err != nil || count != 3 {
+		t.Fatal(count, err)
+	}
+}

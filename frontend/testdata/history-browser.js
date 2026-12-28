@@ -60,6 +60,7 @@ let sessions = ["current", "second", "third"].map((id, i) => ({
   ip: "192.0.2." + (10+i), method: i === 1 ? "ldap" : "oidc",
   started: "2026-03-01T08:00:00Z", last: "2026-03-01T10:00:00Z", expires: "2026-03-02T08:00:00Z",
 }));
+let adminSessions = sessions.map(item => ({ ...item, id: "bob-" + item.id, current: false }));
 const inboxItems = [
   { id: 9, category: "jobs", severity: "info", job: 41, kind: "cancel-job", created: 1700100000, read: true, details: { name: "test", reason: "<b>maintenance</b>" } },
   { id: 8, category: "manager", severity: "warning", kind: "tls", created: 1700100000, read: true, details: { expiry: 1700200000 } },
@@ -96,6 +97,15 @@ window.fetch = async (input, options) => {
     case "/api/announcements":
       if (options?.method === "POST") announcementSeen = JSON.parse(options.body).action === "ack";
       return Response.json([{title:"Cluster maintenance",body:"<b>Check</b>",revision:"one",starts:1,ends:4102444800,level:"error",require:true,banner:true,acknowledged:announcementSeen ? 10 : 0}]);
+    case "/api/admin/sessions":
+      if (options?.method === "POST") {
+        const target = options.body.get("target");
+        if (options.body.get("name") !== "bob" || options.body.get("current") !== "current") return new Response(null, {status:400});
+        adminSessions = adminSessions.filter(item => target !== "others" && target !== item.id);
+        return new Response(null, {status:204});
+      }
+      if (searchParams.get("name") !== "bob") return new Response(null, {status:400});
+      return Response.json({current:"current", sessions:adminSessions});
     case "/api/admin/permissions":
       if (options?.method === "POST") {
         const rule = JSON.parse(options.body);
@@ -307,7 +317,7 @@ window.fetch = async (input, options) => {
       if (operatorJobs) return Response.json({user:"alice",role:"operator",adminJobCancel:true,adminJobBatch:true,allowClusterJobs:true,permissions:{"jobs.read.own":true,"jobs.read.all":true,"jobs.manage.all":true,"jobs.manage.own":true}});
       if (adminCheck || auditTest) return Response.json({user:"alice", announcements:auditTest,timezone:"America/New_York",role:adminCheck ? "manager" : "operator", adminActions:true, queueConfigEdit:adminCheck, queueConfig:adminCheck || auditTest, queueState:adminCheck, adminBatch:adminCheck || (auditTest && !capture), adminJobBatch:auditTest && !capture, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
         "jobs.manage.all":auditTest && !capture, "nodes.manage":adminCheck || (auditTest && !capture), "queues.manage":adminCheck, "queues.configure":adminCheck,
-        "admin.open":true, "admin.roles.manage":auditTest, "admin.users.manage":auditTest, "admin.system.read":auditTest, "admin.announcements.manage":auditTest, "notifications.own":auditTest && !capture, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
+        "admin.open":true, "admin.sessions.manage":auditTest, "admin.roles.manage":auditTest, "admin.users.manage":auditTest, "admin.system.read":auditTest, "admin.announcements.manage":auditTest, "notifications.own":auditTest && !capture, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
       if (location.search.endsWith("revocation")) {
         const revoked = !!sessionStorage.getItem("revoked");
@@ -993,6 +1003,24 @@ window.addEventListener("load", async () => {
         await waitFor(() => get("#user-admin details strong")?.textContent === "bob", "user search");
         get("#user-admin summary").click();
         assert(page.scrollWidth <= page.clientWidth + 1, "users overflow");
+        get(".user-sessions summary").click();
+        const activeCards = () => document.querySelectorAll(".user-sessions .session-card");
+        await waitFor(() => activeCards().length === 3, "missing admin sessions");
+        assert(activeCards()[0].textContent.includes("Chrome") && activeCards()[0].textContent.includes("192.0.2.10") &&
+          page.scrollWidth <= page.clientWidth + 1, "admin session layout");
+        const actions = activeCards()[0].querySelector(".session-actions");
+        actions.querySelector("button").click();
+        assert(actions.textContent.includes("bob"), "session confirmation missing login");
+        actions.querySelector("button").click();
+        assert(adminSessions.length === 3, "cancel revoked session");
+        actions.querySelector("button").click();
+        actions.querySelector(".end-session").click();
+        await waitFor(() => activeCards().length === 2 && adminSessions[0].id === "bob-second", "single revoke");
+        get(".user-sessions ul > .session-actions button").click();
+        get(".user-sessions ul > .session-actions .end-session").click();
+        await waitFor(() => !adminSessions.length && get('.user-sessions [role="status"]').textContent ===
+          (document.documentElement.lang === "ru" ? "Нет активных сессий." : "No active sessions."), "bulk revoke");
+        get(".user-sessions summary").click();
         get(".user-permissions summary").click();
         await waitFor(() => get('.user-permissions [data-permission="nodes.manage"] .icon-check-circle'), "effective permissions");
         assert(get('.user-permissions [data-permission="nodes.manage"] small').textContent.includes("Grid Engine") &&
@@ -1462,7 +1490,7 @@ window.addEventListener("load", async () => {
       await waitFor(() => permissionLoads >= 2 && !get("#permissions-list").hidden, "permissions missing");
       const panel = get("#permissions-panel");
       assert(!panel.hidden && panel.scrollWidth <= panel.clientWidth + 1, "permission panel overflow");
-      assert(panel.querySelectorAll("[data-permission]").length === 33 && panel.querySelectorAll(".icon-clock").length === 2 &&
+      assert(panel.querySelectorAll("[data-permission]").length === 33 && panel.querySelectorAll(".icon-clock").length === 1 &&
         panel.querySelector('[data-permission="admin.users.manage"] .icon-times-circle') &&
         panel.querySelector('[data-permission="jobs.manage.all"] .icon-times-circle') &&
         panel.querySelector('[data-permission="queues.configure"] .icon-times-circle') &&

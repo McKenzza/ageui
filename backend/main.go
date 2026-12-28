@@ -190,6 +190,8 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var required permission
 	announcements := (r.Method == "GET" || r.Method == "POST") && (r.URL.Path == "/api/announcements" || r.URL.Path == "/api/admin/announcements")
 	switch {
+	case (r.Method == "GET" || r.Method == "POST") && r.URL.Path == "/api/admin/sessions":
+		required = adminSessionsManage
 	case (r.Method == "GET" || r.Method == "POST") && r.URL.Path == "/api/admin/permissions":
 		required = adminRolesManage
 	case (r.Method == "GET" || r.Method == "POST") && r.URL.Path == "/api/admin/users":
@@ -237,7 +239,9 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case required != "":
-		if (adminAction || jobActionRoute || (required == adminAnnouncements || required == adminUsersManage || required == adminRolesManage) && r.Method == "POST") && a.shares != nil && a.auditDays > 0 {
+		adminWrite := r.Method == "POST" && (required == adminAnnouncements || required == adminUsersManage ||
+			required == adminRolesManage || required == adminSessionsManage)
+		if (adminAction || jobActionRoute || adminWrite) && a.shares != nil && a.auditDays > 0 {
 			aw := a.startAudit(w, r, owner, token, jobActionID)
 			defer a.shares.recordAudit(r.Context(), aw)
 			w = aw
@@ -319,8 +323,8 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.serveInbox(w, r, owner)
 			return
 		}
-		if sessions {
-			a.serveSessions(w, r, owner, token)
+		if sessions || required == adminSessionsManage {
+			a.serveSessions(w, r, owner, token, required == adminSessionsManage)
 			return
 		}
 		if profile {

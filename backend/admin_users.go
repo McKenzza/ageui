@@ -38,6 +38,22 @@ func (a *application) listAdminUsers(ctx context.Context, query string) ([]admin
 		add(grid.managers)
 		add(grid.operators)
 	}
+	// A login can precede the first profile request that registers inbox preferences.
+	sessionUsers := ""
+	if a.ha != nil {
+		sessionUsers = ` UNION SELECT username FROM ageui_ha_session WHERE cluster=$1 AND expires>now()`
+	} else {
+		now := time.Now()
+		active := map[string]bool{}
+		a.sessions.entries.Range(func(_, value any) bool {
+			entry := value.(session)
+			if now.Before(entry.expiresAt) {
+				active[entry.username] = true
+			}
+			return true
+		})
+		add(active)
+	}
 	names, err := json.Marshal(external)
 	if err != nil {
 		return nil, err
@@ -45,7 +61,7 @@ func (a *application) listAdminUsers(ctx context.Context, query string) ([]admin
 	rows, err := s.db.QueryContext(ctx, `WITH users(name) AS (
  SELECT owner FROM ageui_inbox_preferences WHERE cluster_id=$1
  UNION SELECT username FROM ageui_user_roles WHERE cluster_id=$1
- UNION SELECT jsonb_array_elements_text($2::jsonb))
+ UNION SELECT jsonb_array_elements_text($2::jsonb)`+sessionUsers+`)
  SELECT u.name, p.owner IS NOT NULL, r.username IS NOT NULL AND (r.expires_at IS NULL OR r.expires_at>now()),
  coalesce(r.granted_by,''),r.granted_at,r.expires_at,coalesce(r.xmin::text,'')
  FROM users u LEFT JOIN ageui_user_roles r ON r.cluster_id=$1 AND r.username=u.name AND r.role='administrator'

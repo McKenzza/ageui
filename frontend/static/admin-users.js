@@ -1,3 +1,4 @@
+import { adminSessionPanel } from "./active-sessions.js";
 import { can, renderPermissionGroups } from "./permissions.js";
 import { t } from "./i18n.js";
 import { dateFormat, timeZone, wallSeconds } from "./time-zone.js";
@@ -197,6 +198,10 @@ function card(user) {
     details.append(node("p", t("usersHint")));
   }
   details.append(permissionPanel(user));
+  if (can("admin.sessions.manage")) details.append(adminSessionPanel(user.name));
+  details.ontoggle = () => {
+    if (!details.open) details.querySelectorAll("details[open]").forEach(item => { item.open = false; });
+  };
   return details;
 }
 

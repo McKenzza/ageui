@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -123,12 +124,12 @@ func (a *application) listSessions(ctx context.Context, owner, current string) (
 	return list, nil
 }
 
-func (a *application) endSessions(ctx context.Context, owner, token, target string) (int64, error) {
+func (a *application) endSessions(ctx context.Context, actor, owner, token, target string) (int64, error) {
 	if h := a.ha; h != nil {
 		digest := sha256.Sum256([]byte(token))
 		res, err := h.db.ExecContext(ctx, `DELETE FROM ageui_ha_session WHERE cluster=$1 AND username=$2 AND digest<>$3 AND expires>now()
  AND ($4='others' OR encode(sha256(digest),'hex')=$4)
- AND EXISTS(SELECT 1 FROM ageui_ha_session WHERE cluster=$1 AND username=$2 AND digest=$3 AND expires>now())`, h.cluster, owner, digest[:], target)
+ AND EXISTS(SELECT 1 FROM ageui_ha_session WHERE cluster=$1 AND username=$5 AND digest=$3 AND expires>now())`, h.cluster, owner, digest[:], target, actor)
 		if err != nil {
 			return 0, err
 		}
@@ -153,7 +154,7 @@ func (a *application) endSessions(ctx context.Context, owner, token, target stri
 	return count, nil
 }
 
-func (a *application) serveSessions(w http.ResponseWriter, r *http.Request, owner, token string) {
+func (a *application) serveSessions(w http.ResponseWriter, r *http.Request, actor, token string, admin bool) {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
 	digest := sha256.Sum256([]byte(token))
@@ -164,15 +165,47 @@ func (a *application) serveSessions(w http.ResponseWriter, r *http.Request, owne
 			writeError(w, 400, "invalid_session", "Некорректный запрос.")
 			return
 		}
+	}
+	owner := actor
+	if admin {
+		params := r.URL.Query()
+		if r.Method == http.MethodPost {
+			params = r.PostForm
+		}
+		owner = params.Get("name")
+		if len(params["name"]) != 1 || owner == "" || len(owner) > 255 || strings.ContainsAny(owner, "\x00\r\n") {
+			writeError(w, 400, "invalid_user", "Укажите логин пользователя.")
+			return
+		}
+	}
+	if r.Method == http.MethodPost {
 		target := r.PostForm.Get("target")
 		if id, err := hex.DecodeString(target); target == current || target != "others" && (err != nil || len(id) != sha256.Size) {
 			writeError(w, 400, "invalid_session", "Некорректный сеанс.")
 			return
 		}
-		n, err := a.endSessions(ctx, owner, token, target)
+		if admin {
+			if aw, ok := w.(*auditWriter); ok {
+				aw.entry.Object = owner
+				aw.entry.Action = "sessions.end"
+				if target == "others" {
+					aw.entry.Action = "sessions.others"
+					if owner != actor {
+						aw.entry.Action = "sessions.all"
+					}
+				}
+			}
+			if !a.confirmPermission(w, r, actor, adminSessionsManage) || !a.sessionValid(w, r, token) {
+				return
+			}
+		}
+		n, err := a.endSessions(ctx, actor, owner, token, target)
 		if err != nil {
 			haUnavailable(w)
 			return
+		}
+		if aw, ok := w.(*auditWriter); ok && admin {
+			aw.entry.After = strconv.FormatInt(n, 10)
 		}
 		if n > 0 {
 			a.notifyInbox(ctx, owner, inboxItem{Category: "sessions", Severity: "info", Kind: "revoked"})
@@ -184,6 +217,10 @@ func (a *application) serveSessions(w http.ResponseWriter, r *http.Request, owne
 	list, err := a.listSessions(ctx, owner, current)
 	if err != nil {
 		haUnavailable(w)
+		return
+	}
+	if admin {
+		writeJSON(w, 200, map[string]any{"current": current, "sessions": list})
 		return
 	}
 	writeJSON(w, 200, list)
