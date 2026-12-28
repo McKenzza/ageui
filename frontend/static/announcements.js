@@ -209,6 +209,7 @@ export async function showAnnouncements(open) {
   const id = ++version;
   editorCalendar?.destroy();
   editorCalendar = undefined;
+  panel.classList.add("panel");
   panel.hidden = !open;
   panel.replaceChildren();
   if (!open) return;
@@ -232,7 +233,8 @@ export async function showAnnouncements(open) {
 
 function edit(n) {
   version++;
-  const form = element("form", "", "ann-form");
+  panel.classList.remove("panel");
+  const form = element("form", "", "ann-form panel");
   panel.replaceChildren(form);
   function field(key, control, type, value) {
     const label = element("label");
@@ -281,20 +283,28 @@ function edit(n) {
   audience.onchange();
   const starts = field("annStart", element("input"), "datetime-local", wallTime(n.starts ? n.starts * 1000 : Date.now()).slice(0, 16));
   const ends = field("annEnd", element("input"), "datetime-local", wallTime(n.ends ? n.ends * 1000 : Date.now() + 86400000).slice(0, 16));
-  const dates = element("details"), calendar = element("div"), hint = element("small");
-  dates.append(element("summary", t("eventsDate") + " · " + timeZone), calendar, hint);
-  form.append(dates);
+  const dates = element("div", "", "ann-period"), calendar = element("div"), hint = element("small");
+  const toggle = element("button", t("eventsDate"), "settings-action");
+  calendar.id = "ann-calendar";
+  toggle.type = "button";
+  toggle.setAttribute("aria-controls", calendar.id);
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.onclick = () => toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true"));
+  dates.append(toggle, calendar, element("div", timeZone), hint);
+  panel.prepend(dates);
+  function selectedDates() {
+    const from = wallSeconds(starts.value), to = wallSeconds(ends.value);
+    return from && to && from <= to ? { from: calendarDate(from * 1000), to: calendarDate(to * 1000) } : {};
+  }
   const range = mountDateRangeCalendar(calendar, hint, "eventsDate", ({ from, to }) => {
     if (!from) return;
     for (const [input, day] of [[starts, from], [ends, to]]) {
       const key = String(dateKey(day));
       input.value = key.slice(0, 4) + "-" + key.slice(4, 6) + "-" + key.slice(6) + input.value.slice(10);
     }
-  });
+  }, selectedDates());
   editorCalendar = range;
-  dates.ontoggle = () => {
-    if (dates.open && wallSeconds(starts.value) && wallSeconds(ends.value)) range.setRange({ from: calendarDate(wallSeconds(starts.value) * 1000), to: calendarDate(wallSeconds(ends.value) * 1000) });
-  };
+  starts.onchange = ends.onchange = () => range.setRange(selectedDates());
   const display = field("annBanner", element("input"), "checkbox", n.banner ?? true);
   const require = field("annRequire", element("input"), "checkbox", n.require);
   const email = field("notifyTitle", element("input"), "checkbox", n.email);

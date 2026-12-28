@@ -937,6 +937,19 @@ window.addEventListener("load", async () => {
         get("#admin-announcements").click();
         get("#announcement-admin button").click();
         const form = get(".ann-form");
+        const dates = get("#ann-calendar");
+        if (matchMedia("(min-width: 72rem)").matches) {
+          assert(dates.offsetWidth && dates.getBoundingClientRect().right <= get("#admin-nav").getBoundingClientRect().left, "announcement calendar sidebar");
+        } else {
+          assert(!dates.offsetWidth, "announcement dates collapsed");
+          get('[aria-controls="ann-calendar"]').click();
+        }
+        const times = form.querySelectorAll("input[type=datetime-local]");
+        const end = times[1].value;
+        dates.querySelector('[data-calendar-preset="today"]').click();
+        assert(dates.offsetWidth && times[0].value.slice(0, 10) === times[1].value.slice(0, 10), "announcement dates");
+        times[1].value = end;
+        times[1].dispatchEvent(new Event("change"));
         form.querySelector("input").value = "Notice";
         form.querySelector("textarea").value = "Hello";
         form.querySelector(":scope > div:last-child > button:first-child").click();
@@ -966,6 +979,9 @@ window.addEventListener("load", async () => {
       const form = get("#audit-filters");
       const calendar = get("#audit-calendar");
       const toggle = get("#audit-calendar-toggle");
+      if (matchMedia("(min-width: 72rem)").matches) {
+        assert(calendar.getBoundingClientRect().right <= get("#admin-nav").getBoundingClientRect().left, "audit calendar sidebar");
+      }
       if (toggle.offsetWidth) {
         assert(!calendar.offsetWidth, "mobile calendar starts collapsed");
         toggle.click();

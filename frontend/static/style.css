@@ -3042,27 +3042,39 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   min-block-size: 2.5rem;
   font-weight: normal;
 }
-#audit:not([hidden]) {
-  display: grid;
-  grid-template-columns: minmax(16rem, 19rem) minmax(0, 1fr);
-  gap: 1.25rem;
-  align-items: start;
-}
-#audit-calendar-toggle { display: none; }
+.ann-period > button, #audit-calendar-toggle { display: none; }
 #audit-period, #audit-results, #audit-filters label { min-width: 0; }
-#audit-calendar .events-calendar { margin: 0; padding: 0; border: 0; }
-#audit-calendar .events-calendar-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-#audit-calendar .events-calendar-presets button { white-space: normal; overflow-wrap: anywhere; }
+@media (min-width: 72rem) {
+  #administration-panel:has(> #audit:not([hidden]), > #announcement-admin:not([hidden]) .ann-period) {
+    display: grid;
+    max-width: none;
+    row-gap: 0;
+    & #administration-heading { font-size: 1.35rem; }
+  }
+  #admin-nav { grid-column: 2; }
+  #audit:not([hidden]), #announcement-admin:has(.ann-period):not([hidden]) {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: start;
+  }
+  #administration-panel #audit-period {
+    padding: 0; border: 0; background: transparent; box-shadow: none;
+  }
+  #administration-panel .events-calendar { margin-block-start: 0; }
+}
 #audit-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; align-items: end; }
 #audit-filters button { align-self: stretch; min-height: 2.5rem; white-space: normal; }
-@media (max-width: 62rem) {
-  #audit:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
-  #audit-calendar-toggle { display: block; width: 100%; text-align: start; font-weight: 600; }
-  #audit-calendar-toggle::before { content: "▸ "; }
-  #audit-calendar-toggle[aria-expanded="true"]::before { content: "▾ "; }
+@media (width < 72rem) {
+  #audit:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+  .ann-period > button, #audit-calendar-toggle { display: block; width: 100%; text-align: start; font-weight: 600; }
+  .ann-period > button::before, #audit-calendar-toggle::before { content: "▸ "; }
+  .ann-period > button[aria-expanded="true"]::before, #audit-calendar-toggle[aria-expanded="true"]::before { content: "▾ "; }
+  .ann-period > button[aria-expanded="false"] ~ *,
   #audit-calendar-toggle[aria-expanded="false"] + #audit-calendar,
   #audit-period:has([data-calendar-reset]:disabled) #audit-calendar-toggle[aria-expanded="false"] ~ #audit-calendar-status { display: none; }
-  #audit-calendar { max-width: 24rem; margin-inline: auto; }
+  .ann-period { margin-bottom: 1rem; }
+  #ann-calendar, #audit-calendar { max-width: 24rem; margin-inline: auto; }
 }
 #audit-filters :is(input, select) { display: block; min-width: 0; width: 100%; margin-top: .35rem; min-height: 2.5rem; }
 #audit-filters [type=submit] { background: var(--selected); }
