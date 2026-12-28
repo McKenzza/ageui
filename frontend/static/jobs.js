@@ -104,9 +104,9 @@ const executionSection = document.querySelector("#job-executions");
 const executionList = document.querySelector("#job-execution-list");
 const executionStatus = document.querySelector("#job-executions-status");
 
-async function fetchJobDetails(endpoint, signal, status) {
+async function fetchJobDetails(endpoint, signal, status, dialog = jobDetails) {
   const response = await fetch(endpoint, { signal });
-  if (signal.aborted || !jobDetails.open) return;
+  if (signal.aborted || !dialog.open) return;
   if (response.status === 401) {
     location.replace(loginPath());
     return;
@@ -116,7 +116,7 @@ async function fetchJobDetails(endpoint, signal, status) {
     return;
   }
   const data = await response.json();
-  if (signal.aborted || !jobDetails.open) return;
+  if (signal.aborted || !dialog.open) return;
   return { data, sharing: response.headers.get("X-AgeUI-Job-Sharing") === "true" };
 }
 
@@ -242,8 +242,7 @@ async function openPriority(job, trigger, preview) {
 function openJobCard(job, trigger) {
   priorityForm.hidden = true;
   jobDetailsRequest?.abort();
-  setShareTarget();
-  resetJobWatch();
+  resetJobTools();
   resetJobBinding();
   const request = new AbortController();
   jobDetailsRequest = request;
@@ -262,7 +261,7 @@ function openJobCard(job, trigger) {
   return request;
 }
 
-export async function showJobDetails(job, trigger, endpoint, shortcut) {
+export async function showJobDetails(job, trigger, endpoint) {
   const request = openJobCard(job, trigger);
 
   try {
@@ -282,12 +281,7 @@ export async function showJobDetails(job, trigger, endpoint, shortcut) {
         ...job, accounting: details, cpu_seconds: cpu ? Number(cpu) : null,
       }, request.signal));
     } else {
-      if (allowed("jobs.watch.own")) {
-        const watch = loadJobWatch(job, details, request.signal, shortcut === "watch");
-        if (shortcut === "watch") void watch.then(loaded => {
-          if (!loaded && !request.signal.aborted) jobDetailsStatus.textContent = t("inboxUnavailable");
-        });
-      }
+      if (allowed("jobs.watch.own")) void loadJobWatch(job, details, request.signal);
       renderWaiting(job, details);
       if (allowed("nodes.read") && (job.status === "running" || job.status === "suspended")) renderJobBinding(details, job.node);
     }
@@ -296,15 +290,6 @@ export async function showJobDetails(job, trigger, endpoint, shortcut) {
       if (submitted) setShareTarget({ id: job.id, submission_time: String(submitted) });
     }
     jobDetailsStatus.textContent = "";
-    if (shortcut === "share") {
-      const share = document.querySelector("#job-share-trigger");
-      if (share.hidden) jobDetailsStatus.textContent = t("jobShareFailed");
-      else {
-        document.querySelector("#job-share").addEventListener("close", () => jobDetails.close(),
-          { once: true, signal: request.signal });
-        share.click();
-      }
-    }
   } catch {
     if (!request.signal.aborted && jobDetails.open) {
       jobDetailsStatus.textContent = t("jobDetailsFailed");
@@ -316,8 +301,7 @@ dismissOnBackdrop(jobDetails);
 jobDetails.addEventListener("close", () => {
   if (jobDetails.open) return;
   jobDetailsRequest?.abort();
-  setShareTarget();
-  resetJobWatch();
+  if (!shortcutRequest) resetJobTools();
   resetJobBinding();
   const target = jobDetailsTrigger?.isConnected ? jobDetailsTrigger : jobDetailsRegion;
   priorityForm.hidden = true;
@@ -326,7 +310,7 @@ jobDetails.addEventListener("close", () => {
   jobDetailsRegion = undefined;
   jobReport.replaceChildren();
   renderExecutions([]);
-  target?.focus({ preventScroll: true });
+  if (!shortcutRequest) target?.focus({ preventScroll: true });
 });
 
 export function setJobName(element, job) {
@@ -373,6 +357,58 @@ function updateJobDuration(value, now) {
   }
 }
 
+const watchDialog = document.querySelector("#job-watch-dialog");
+const shareDialog = document.querySelector("#job-share");
+dismissOnBackdrop(watchDialog);
+dismissOnBackdrop(shareDialog);
+
+let shortcutRequest;
+
+function resetJobTools() {
+  shortcutRequest?.abort();
+  shortcutRequest = undefined;
+  setShareTarget();
+  resetJobWatch();
+}
+
+async function openJobShortcut(job, button, watch) {
+  const dialog = watch ? watchDialog : shareDialog;
+  const name = dialog.querySelector(".job-shortcut-name");
+  const status = dialog.querySelector(".job-shortcut-status");
+  resetJobTools();
+  shortcutRequest = new AbortController();
+  const { signal } = shortcutRequest;
+  name.textContent = ["#" + job.id, job.name].filter(Boolean).join(" · ");
+  status.textContent = t("jobDetailsLoading");
+  button.focus({ preventScroll: true });
+  dialog.showModal();
+  signal.addEventListener("abort", () => {
+    name.textContent = status.textContent = "";
+  }, { once: true });
+  dialog.addEventListener("close", () => {
+    if (!dialog.open) resetJobTools();
+  }, { signal });
+
+  try {
+    const result = await fetchJobDetails("/api/jobs/" + encodeURIComponent(job.id), signal, status, dialog);
+    if (!result || signal.aborted) return;
+    if (watch) {
+      const loaded = await loadJobWatch(job, result.data, signal, dialog);
+      if (!signal.aborted) status.textContent = loaded ? "" : t("inboxUnavailable");
+    } else {
+      const submitted = result.data.find(field => field.name === "submission_time")?.value ?? job.submission_time;
+      if (!result.sharing || !submitted) {
+        status.textContent = t("jobShareFailed");
+        return;
+      }
+      status.textContent = "";
+      setShareTarget({ id: job.id, submission_time: String(submitted) }, true);
+    }
+  } catch {
+    if (!signal.aborted) status.textContent = t("jobDetailsFailed");
+  }
+}
+
 function jobShortcut(job, kind) {
   const watch = kind === "watch";
   const button = document.createElement("button");
@@ -390,7 +426,7 @@ function jobShortcut(job, kind) {
   attachTooltip(button);
   button.onclick = event => {
     event.stopPropagation();
-    showJobDetails(job, button, "/api/jobs/" + encodeURIComponent(job.id), kind);
+    void openJobShortcut(job, button, watch);
   };
   return button;
 }

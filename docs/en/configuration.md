@@ -705,7 +705,7 @@ Messages include available job, queue, node and slot details. Completed jobs inc
 
 ### One-time job completion subscriptions
 
-The **Actions** column shows a single available command directly or a **⋮** menu for multiple commands. With persistent storage and the corresponding permissions, use the bell to manage a subscription or the share icon to open the sharing dialog for your own jobs. A link is created only after confirmation in the dialog.
+The **Actions** column shows a single available command directly or a **⋮** menu for multiple commands. With persistent storage and the corresponding permissions, use the bell to manage a subscription or the share icon to open the sharing dialog for your own jobs. Both dialogs open over the table without opening the job card. A link is created only after confirmation in the dialog.
 
 Open one of your active jobs and select the bell next to the sharing button. Select In app, Email or both and choose Save. A filled bell indicates an active subscription. Select it again to edit the channels or unsubscribe.
 

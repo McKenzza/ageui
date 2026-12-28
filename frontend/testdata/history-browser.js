@@ -1397,12 +1397,19 @@ window.addEventListener("load", async () => {
     if (location.search.endsWith("watch")) {
       const bell = get("#job-watch-trigger");
       const form = get("#job-watch");
+      const watchDialog = get("#job-watch-dialog");
       const rowBell = () => get('#jobs [data-watch-id="36"]');
       const open = async (shortcut = false) => {
         const row = rowBell().closest("tr");
         assert(row.querySelector(".job-direct-action[data-action=cancel]") && !row.querySelector(".job-actions-trigger"), "single action should be direct");
         assert(get('#jobs [data-job-id="33"].job-actions-trigger'), "multiple commands require menu");
         (shortcut ? rowBell() : row.querySelector(".job-details-trigger")).click();
+        if (shortcut) {
+          await waitFor(() => watchDialog.open && !form.hidden, "watch dialog missing");
+          assert(!get("#job-details").open && watchDialog.contains(form), "watch opened job card");
+          assert(watchDialog.textContent.includes("#36") && form.scrollWidth <= form.clientWidth, "watch dialog layout");
+          return;
+        }
         await waitFor(() => !bell.hidden, "watch missing");
         const centerY = element => {
           const rect = element.getBoundingClientRect();
@@ -1411,15 +1418,17 @@ window.addEventListener("load", async () => {
         const close = bell.parentElement.querySelector('[type="submit"]');
         const icon = bell.querySelector(bell.dataset.active === "true" ? "span" : "svg");
         assert(Math.abs(centerY(icon) - centerY(close)) <= 1, "watch icon is off center");
-        if (!shortcut) bell.click();
+        bell.click();
         assert(!form.hidden && form.scrollWidth <= form.clientWidth, "watch panel overflow");
       };
+      rowBell().click();
+      watchDialog.querySelector(".job-details-header button").click();
+      await waitFor(() => !watchDialog.open && document.activeElement === rowBell(), "watch dismissal");
       await open(true);
       assert(form.elements.inbox.checked && !form.elements.email.checked, "default channel");
       form.elements.email.click();
       form.querySelector('[type="submit"]').click();
-      await waitFor(() => form.hidden && bell.dataset.active === "true", "subscribe");
-      get("#job-details").close();
+      await waitFor(() => !watchDialog.open && rowBell().dataset.active === "true", "subscribe");
       assert(!get("#job-details").open && rowBell().dataset.active === "true", "row watch not activated");
       const size = get("#jobs-limit");
       size.value = "10";
@@ -1433,9 +1442,10 @@ window.addEventListener("load", async () => {
       get("#job-details").close();
       rowBell().closest("tr").querySelector(".job-row-share").click();
       await waitFor(() => get("#job-share").open && !get("#job-share-create").disabled, "share shortcut");
+      assert(!get("#job-details").open && get("#job-share").textContent.includes("#36"), "share should open directly");
       assert(!shareExpires, "share shortcut created a link without confirmation");
       get("#job-share .job-details-header button").click();
-      await waitFor(() => !get("#job-details").open, "share did not return to table");
+      await waitFor(() => !get("#job-share").open && document.activeElement.matches(".job-row-share"), "share did not return to table");
       assert(get('#jobs [data-watch-id="35"]').dataset.active === "false", "subscription from a previous submission");
       document.body.dataset.browserResult = "passed";
       return;

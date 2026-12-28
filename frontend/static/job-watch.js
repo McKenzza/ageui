@@ -4,6 +4,7 @@ import { attachTooltip } from "./tooltip.js";
 
 const trigger = document.querySelector("#job-watch-trigger");
 const form = document.querySelector("#job-watch");
+const home = form.parentElement;
 const inbox = form.elements.inbox;
 const email = form.elements.email;
 const save = form.querySelector("button[type=submit]");
@@ -71,13 +72,14 @@ function expand(open) {
 }
 
 export function resetJobWatch() {
+  if (form.parentElement !== home) home.prepend(form);
   current = undefined;
   trigger.disabled = form.querySelector("fieldset").disabled = false;
   trigger.hidden = true;
   expand(false);
 }
 
-export async function loadJobWatch(job, fields, signal, open = false) {
+export async function loadJobWatch(job, fields, signal, dialog) {
   if (!profile?.persistent || job.tasks || (job.owner && job.owner !== profile.user)) return;
   const submitted = fields.find(f => f.name === "submission_time")?.timestamp || job.submitted_at;
   if (!submitted || signal.aborted) return;
@@ -87,11 +89,12 @@ export async function loadJobWatch(job, fields, signal, open = false) {
     if (!response.ok) return;
     const state = await response.json();
     if (signal.aborted) return;
-    current = { url, signal, id: job.id, submitted, ...state };
+    current = { url, signal, dialog, id: job.id, submitted, ...state };
     render();
-    trigger.hidden = false;
+    trigger.hidden = Boolean(dialog);
     syncRowWatch();
-    if (open) {
+    if (dialog) {
+      dialog.querySelector(".job-details-content").append(form);
       expand(true);
       inbox.focus();
     }
@@ -129,12 +132,13 @@ async function update(cancel) {
     syncRowWatch();
     render();
     expand(false);
+    target.dialog?.close();
   } catch {
     if (target === current) note.textContent = t("notifyError");
   } finally {
     if (target === current) {
       trigger.disabled = controls.disabled = false;
-      if (form.hidden) trigger.focus();
+      if (form.hidden && !target.dialog) trigger.focus();
     }
   }
 }

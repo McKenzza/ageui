@@ -594,13 +594,13 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   overflow-wrap: anywhere;
   cursor: pointer;
 }
-:is(#job-details, #node-details, #queue-details, #utilization-history, #job-share) {
+:is(#job-details, #node-details, #queue-details, #utilization-history, #job-watch-dialog, #job-share) {
   inline-size: min(var(--details-width, 64rem), calc(100% - 2rem));
   max-block-size: calc(100dvh - 2rem);
   padding: 0;
   overflow: hidden;
 }
-:is(#job-details, #node-details, #queue-details, #utilization-history, #job-share)[open] { display: flex; flex-direction: column; }
+:is(#job-details, #node-details, #queue-details, #utilization-history, #job-watch-dialog, #job-share)[open] { display: flex; flex-direction: column; }
 .job-details-header {
   display: flex;
   flex: none;
@@ -619,11 +619,12 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   padding: 1rem;
 }
 @media (max-width: 40rem) {
+  html:has(> body.jobs-page #job-watch-dialog[open]),
   html:has(> body.jobs-page #job-share[open]) {
     overflow: hidden;
     scrollbar-gutter: auto;
   }
-  :is(#job-details, #node-details, #queue-details, #utilization-history, #job-share) {
+  :is(#job-details, #node-details, #queue-details, #utilization-history, #job-watch-dialog, #job-share) {
     position: fixed;
     inset: 0;
     inline-size: 100%;
@@ -1846,7 +1847,10 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 #queue-details-nodes .queue-instance-state[data-rank="1"] { color: var(--pending-text); }
 .queue-instance-slots, .queue-instance-metrics { grid-column: 1 / -1; font-size: .875rem; }
 
-#job-share { --details-width: 38rem; }
+.job-shortcut-name { display: block; overflow-wrap: anywhere; margin-bottom: .75rem; }
+.job-shortcut-name:empty, .job-shortcut-status:empty, #job-watch-dialog legend { display: none; }
+#job-watch-dialog #job-watch fieldset { margin: 0; border: 0; padding: 0; }
+#job-watch-dialog, #job-share { --details-width: 38rem; }
 .job-details-header-actions { display: flex; align-items: center; gap: .5rem; }
 .job-details-header-actions button:not([hidden]) { display: grid; place-items: center; }
 #job-share-trigger, #job-watch-trigger { inline-size: 2.75rem; }

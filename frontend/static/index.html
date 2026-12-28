@@ -1365,12 +1365,24 @@
       </details>
     </div>
   </dialog>
+  <dialog id="job-watch-dialog" class="confirmation" aria-labelledby="job-watch-heading">
+    <form method="dialog" class="job-details-header">
+      <h2 id="job-watch-heading" data-i18n="watchTitle">Notify me when the job finishes</h2>
+      <button class="settings-action" type="submit" data-i18n="close" autofocus>Close</button>
+    </form>
+    <div class="job-details-content">
+      <strong class="job-shortcut-name"></strong>
+      <p class="job-shortcut-status" role="status"></p>
+    </div>
+  </dialog>
   <dialog id="job-share" class="confirmation" aria-labelledby="job-share-heading">
     <form method="dialog" class="job-details-header">
       <h2 id="job-share-heading" data-i18n="jobShare">Share job</h2>
       <button class="settings-action" type="submit" data-i18n="close" autofocus>Close</button>
     </form>
     <div class="job-details-content">
+      <strong class="job-shortcut-name"></strong>
+      <p class="job-shortcut-status" role="status"></p>
       <p data-i18n="jobShareInfo">Anyone signed in with the link can view this job, including its submission command, for 24 hours.</p>
       <p id="job-share-expiry" role="status" hidden></p>
       <p id="job-share-replace-note" data-i18n="jobShareReplaceNote" hidden>Replace the link to get an address you can copy here.</p>

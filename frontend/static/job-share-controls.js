@@ -53,14 +53,14 @@ function render() {
   replaceNote.hidden = !expires || Boolean(input.value) || Boolean(request);
   create.dataset.i18n = expires ? "jobShareReplace" : "jobShareCreate";
   create.textContent = t(create.dataset.i18n);
-  create.disabled = revoke.disabled = Boolean(request);
+  create.disabled = revoke.disabled = !target || Boolean(request);
   const creating = request?.method === "POST";
   create.toggleAttribute("data-loading", creating);
   create.setAttribute("aria-busy", String(creating));
   message.textContent = t(messageKey);
 }
 
-export function setShareTarget(job) {
+export function setShareTarget(job, standalone = false) {
   request?.controller.abort();
   request = undefined;
   target = job;
@@ -68,9 +68,10 @@ export function setShareTarget(job) {
   linkID = "";
   input.value = "";
   messageKey = "";
-  if (dialog.open) dialog.close();
-  trigger.hidden = !job;
+  if (dialog.open && !standalone) dialog.close();
+  trigger.hidden = !job || standalone;
   render();
+  if (standalone && job) void update("GET");
 }
 
 async function update(method) {
