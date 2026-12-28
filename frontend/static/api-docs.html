@@ -275,7 +275,7 @@
         </details>
         <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/job-watches</code> <span class="description">Read a one-time job completion subscription</span></summary>
-          <div class="operation-body"><p>Pass <code>id</code> and <code>submitted</code> (Unix seconds) as query parameters. Returns the signed-in user's active channels, e.g. <code>{"inbox":true,"email":false}</code>. Requires persistent storage.</p></div>
+          <div class="operation-body"><p>Pass <code>ids=36,42</code> for up to 50 positive IDs to list active <code>[id, submitted]</code> pairs for this user and cluster. Requires <code>jobs.watch.own</code>. For one job pass <code>id</code> and <code>submitted</code> (Unix seconds) as query parameters. Returns the signed-in user's active channels, e.g. <code>{"inbox":true,"email":false}</code>. Requires persistent storage.</p></div>
         </details>
         <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/api/job-watches</code> <span class="description">Set or cancel a one-time completion subscription</span></summary>

@@ -109,6 +109,13 @@ Job ownership comes only from the server-side session established after LDAP pas
 
 Each job has a cluster queue name in `queue` and an execution host in `node`, parsed from its `queue@host` instance. When Grid Engine has not assigned or reported a host, `node` is `null`.
 
+## Job subscriptions
+
+The `/api/job-watches` endpoint requires a session, `jobs.watch.own` and SQLite or PostgreSQL. Results are scoped to the current user and cluster.
+
+- `GET /api/job-watches?ids=36,42` accepts 1–50 comma-separated positive job IDs. Returns active subscriptions as `[id, submitted]` pairs, for example `[[36,1700000000]]`. Submission times are Unix seconds. Invalid parameters return 400.
+- `GET /api/job-watches?id=36&submitted=1700000000` returns the `inbox` and `email` flags. POST to the same URL with form fields `inbox`, `email` (0 or 1) and `language` to update channels. Set both flags to zero to unsubscribe.
+
 ## Job sharing
 
 Successful responses for active and completed job details include `X-AgeUI-Job-Sharing: true` when sharing is configured.

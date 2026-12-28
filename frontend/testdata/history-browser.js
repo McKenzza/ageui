@@ -71,7 +71,7 @@ const inboxItems = [
   { id: 2, category: "jobs", severity: "error", job: 42, submitted: 1700000000, kind: "hold", created: 1700100000 },
   { id: 1, category: "sessions", severity: "info", kind: "revoked", created: 1700000000 },
 ];
-let jobWatch = { inbox: false, email: false };
+let jobWatch = { inbox: capture === "jobs", email: false };
 let permissionRevision = "first";
 let permissionLoads = 0;
 const realFetch = window.fetch.bind(window);
@@ -82,6 +82,12 @@ window.fetch = async (input, options) => {
     case "/api/auth/status":
       return Response.json({ ldap: { status: "available", checked_at: "2026-03-01T10:00:00Z", latency_ms: 21 }, oidc: { status: "slow" } });
     case "/api/job-watches": {
+      if (searchParams.has("ids")) {
+        const ids = searchParams.get("ids").split(",");
+        const subscriptions = ids.includes("36") && (jobWatch.inbox || jobWatch.email) ? [[36,1700000000]] : [];
+        if (ids.includes("35")) subscriptions.push([35, 100]); // Previous submission with a reused ID.
+        return Response.json(subscriptions);
+      }
       if (searchParams.get("id") !== "36" || searchParams.get("submitted") !== "1700000000") return new Response(null, {status:404});
       if (options?.method === "POST") jobWatch = { inbox: options.body.get("inbox") === "1", email: options.body.get("email") === "1" };
       return Response.json(jobWatch);
@@ -503,7 +509,7 @@ window.fetch = async (input, options) => {
         { name: "binding", value: "set linear:2" },
         { name: "exec_binding_list 1", value: "node2.example.org=NSCTtCTT" },
         { name: "binding 1", value: "node1=0,1:1,0" },
-      ]);
+      ], {headers: {"X-AgeUI-Job-Sharing": "true"}});
     case "/api/queues":
       return Response.json(["compute.q"]);
     case "/api/nodes/topology":
@@ -1027,7 +1033,9 @@ window.addEventListener("load", async () => {
       } else if (capture === "history") {
         get("#show-job-history").click();
         await waitFor(() => get("#history-rows").children.length > 0, "history missing");
-      } else if (capture !== "jobs") {
+      } else if (capture === "jobs") {
+        await waitFor(() => get('#jobs [data-watch-id="36"][data-active="true"]'), "subscription missing");
+      } else {
         get('.cluster-nav [aria-controls="' + capture + '-view"]').click();
         await waitFor(() => !get("#" + capture + "-view").hidden, "view missing");
       }
@@ -1319,7 +1327,7 @@ window.addEventListener("load", async () => {
         assert(!document.querySelector('[data-start-tab="' + id + '"]'), "restricted startup " + id);
       }
       assert(get("#open-search").hidden && get("#show-job-history").hidden && get("#job-scope").hidden, "restricted job controls");
-      assert(!document.querySelector("#jobs .job-action-button"), "manage actions without permission");
+      assert(!document.querySelector("#jobs .job-action-button, #jobs .job-row-watch, #jobs .job-row-share"), "job controls without permission");
       get('[aria-controls="overview-view"]').click();
       assert(!get("#overview-day").getClientRects().length && !get(".overview-cluster-jobs").getClientRects().length, "restricted overview counters");
       assert(get("#overview-queues").hidden && get("#overview-today").hidden, "restricted overview");
@@ -1389,9 +1397,12 @@ window.addEventListener("load", async () => {
     if (location.search.endsWith("watch")) {
       const bell = get("#job-watch-trigger");
       const form = get("#job-watch");
-      const open = async () => {
-        const row = [...get("#jobs").rows].find(row => row.textContent.includes("running in compute"));
-        row.querySelector(".job-details-trigger").click();
+      const rowBell = () => get('#jobs [data-watch-id="36"]');
+      const open = async (shortcut = false) => {
+        const row = rowBell().closest("tr");
+        assert(row.querySelector(".job-direct-action[data-action=cancel]") && !row.querySelector(".job-actions-trigger"), "single action should be direct");
+        assert(get('#jobs [data-job-id="33"].job-actions-trigger'), "multiple commands require menu");
+        (shortcut ? rowBell() : row.querySelector(".job-details-trigger")).click();
         await waitFor(() => !bell.hidden, "watch missing");
         const centerY = element => {
           const rect = element.getBoundingClientRect();
@@ -1400,21 +1411,32 @@ window.addEventListener("load", async () => {
         const close = bell.parentElement.querySelector('[type="submit"]');
         const icon = bell.querySelector(bell.dataset.active === "true" ? "span" : "svg");
         assert(Math.abs(centerY(icon) - centerY(close)) <= 1, "watch icon is off center");
-        bell.click();
+        if (!shortcut) bell.click();
         assert(!form.hidden && form.scrollWidth <= form.clientWidth, "watch panel overflow");
       };
-      await open();
+      await open(true);
       assert(form.elements.inbox.checked && !form.elements.email.checked, "default channel");
       form.elements.email.click();
       form.querySelector('[type="submit"]').click();
       await waitFor(() => form.hidden && bell.dataset.active === "true", "subscribe");
       get("#job-details").close();
-      assert(!get("#job-details").open, "watch dialog close");
+      assert(!get("#job-details").open && rowBell().dataset.active === "true", "row watch not activated");
+      const size = get("#jobs-limit");
+      size.value = "10";
+      size.dispatchEvent(new Event("change"));
+      await waitFor(() => rowBell()?.dataset.active === "true", "row subscription not restored");
       await open();
       assert(form.elements.inbox.checked && form.elements.email.checked, "watch not restored");
       form.querySelector('[type="button"]').click();
       await waitFor(() => form.hidden && bell.dataset.active === "false", "cancel");
-      assert(!jobWatch.inbox && !jobWatch.email, "channels not cleared");
+      assert(!jobWatch.inbox && !jobWatch.email && rowBell().dataset.active === "false", "channels not cleared");
+      get("#job-details").close();
+      rowBell().closest("tr").querySelector(".job-row-share").click();
+      await waitFor(() => get("#job-share").open && !get("#job-share-create").disabled, "share shortcut");
+      assert(!shareExpires, "share shortcut created a link without confirmation");
+      get("#job-share .job-details-header button").click();
+      await waitFor(() => !get("#job-details").open, "share did not return to table");
+      assert(get('#jobs [data-watch-id="35"]').dataset.active === "false", "subscription from a previous submission");
       document.body.dataset.browserResult = "passed";
       return;
     }

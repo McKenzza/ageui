@@ -11,6 +11,46 @@ const remove = form.querySelector("button[type=button]");
 const note = form.querySelector("[role=status]");
 const refreshTooltip = attachTooltip(trigger);
 let current;
+let pageRequest;
+const verified = new WeakSet();
+
+function markWatch(button, active) {
+  button.dataset.active = String(active);
+  button.setAttribute("aria-label", t(active ? "watchEdit" : "watchTitle") + " · #" + button.dataset.watchId);
+}
+
+export async function refreshRowWatches(rows) {
+  pageRequest?.abort();
+  const buttons = [...rows.querySelectorAll("[data-watch-id]")];
+  if (!buttons.length) return;
+  const controller = pageRequest = new AbortController();
+  const ids = buttons.map(button => button.dataset.watchId).join(",");
+  try {
+    const response = await fetch("/api/job-watches?ids=" + ids, {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]),
+    });
+    if (!response.ok) return;
+    const watches = await response.json();
+    if (controller.signal.aborted) return;
+    for (const button of buttons) {
+      if (verified.has(button)) continue;
+      const { watchId, submitted } = button.dataset;
+      markWatch(button, watches.some(([id, stamp]) => id === Number(watchId) && (!submitted || stamp === Number(submitted))));
+    }
+  } catch {
+    // The card still loads the authoritative channels for the selected job.
+  }
+}
+
+function syncRowWatch() {
+  const { id, submitted, inbox, email } = current;
+  for (const button of document.querySelectorAll("#jobs [data-watch-id]")) {
+    if (Number(button.dataset.watchId) === id && (!button.dataset.submitted || Number(button.dataset.submitted) === submitted)) {
+      verified.add(button);
+      markWatch(button, inbox || email);
+    }
+  }
+}
 
 function render() {
   const active = current.inbox || current.email;
@@ -37,7 +77,7 @@ export function resetJobWatch() {
   expand(false);
 }
 
-export async function loadJobWatch(job, fields, signal) {
+export async function loadJobWatch(job, fields, signal, open = false) {
   if (!profile?.persistent || job.tasks || (job.owner && job.owner !== profile.user)) return;
   const submitted = fields.find(f => f.name === "submission_time")?.timestamp || job.submitted_at;
   if (!submitted || signal.aborted) return;
@@ -47,9 +87,15 @@ export async function loadJobWatch(job, fields, signal) {
     if (!response.ok) return;
     const state = await response.json();
     if (signal.aborted) return;
-    current = { url, signal, ...state };
+    current = { url, signal, id: job.id, submitted, ...state };
     render();
     trigger.hidden = false;
+    syncRowWatch();
+    if (open) {
+      expand(true);
+      inbox.focus();
+    }
+    return true;
   } catch {
     // The rest of the job card remains usable without the inbox.
   }
@@ -80,6 +126,7 @@ async function update(cancel) {
     const state = await response.json();
     if (target !== current) return;
     Object.assign(current, state);
+    syncRowWatch();
     render();
     expand(false);
   } catch {

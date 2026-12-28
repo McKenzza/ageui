@@ -54,6 +54,34 @@ func (a *application) activeWatchTarget(ctx context.Context, key jobShareKey) (b
 	return false, nil
 }
 
+// Read the visible page in one query without running qstat for each row.
+func (s *jobShareStore) pageJobWatches(ctx context.Context, owner string, ids []int64) ([][2]int64, error) {
+	if err := s.ensureInbox(ctx); err != nil {
+		return nil, err
+	}
+	args := []any{s.cluster, owner}
+	placeholders := make([]string, len(ids))
+	for i, id := range ids {
+		placeholders[i] = "$" + strconv.Itoa(i+3)
+		args = append(args, id)
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT job_id,submitted FROM ageui_job_watches
+ WHERE cluster_id=$1 AND owner=$2 AND channel IN ('inbox','email') AND job_id IN (`+strings.Join(placeholders, ",")+") ORDER BY job_id,submitted", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	watches := [][2]int64{}
+	for rows.Next() {
+		var pair [2]int64
+		if err := rows.Scan(&pair[0], &pair[1]); err != nil {
+			return nil, err
+		}
+		watches = append(watches, pair)
+	}
+	return watches, rows.Err()
+}
+
 func (a *application) serveJobWatch(w http.ResponseWriter, r *http.Request, owner, token string) {
 	s := a.shares
 	if s == nil {
@@ -62,6 +90,32 @@ func (a *application) serveJobWatch(w http.ResponseWriter, r *http.Request, owne
 	}
 	bad := func() { writeError(w, 400, "invalid_watch", "Некорректная подписка.") }
 	q := r.URL.Query()
+	if r.Method == http.MethodGet && q.Has("ids") {
+		values := strings.Split(q.Get("ids"), ",")
+		if len(q) != 1 || len(q["ids"]) != 1 || len(values) > 50 {
+			bad()
+			return
+		}
+		ids := make([]int64, len(values))
+		for i, value := range values {
+			id, err := strconv.ParseInt(value, 10, 64)
+			if err != nil || id <= 0 {
+				bad()
+				return
+			}
+			ids[i] = id
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		watches, err := s.pageJobWatches(ctx, owner, ids)
+		if err != nil {
+			haUnavailable(w)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, 200, watches)
+		return
+	}
 	id, e1 := strconv.ParseInt(q.Get("id"), 10, 64)
 	submitted, e2 := strconv.ParseInt(q.Get("submitted"), 10, 64)
 	if len(q) != 2 || len(q["id"]) != 1 || len(q["submitted"]) != 1 || e1 != nil || e2 != nil || id <= 0 || submitted <= 0 {

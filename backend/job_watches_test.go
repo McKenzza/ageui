@@ -84,6 +84,22 @@ func TestJobWatch(t *testing.T) {
 			call(42, 100, both, 200)
 			call(44, 100, both, 200)
 			call(44, 100, cancel, 200)
+			for _, tc := range []struct {
+				query  string
+				status int
+			}{{"ids=42,44", 200}, {"ids=0", 400}, {"ids=42&ids=44", 400}, {"ids=42&owner=bob", 400}, {"ids=" + strings.Repeat("42,", 50) + "44", 400}} {
+				r := httptest.NewRequest("GET", "/api/job-watches?"+tc.query, nil)
+				r.AddCookie(cookie)
+				rec := httptest.NewRecorder()
+				a.ServeHTTP(rec, r)
+				if rec.Code != tc.status || rec.Code == 200 && strings.TrimSpace(rec.Body.String()) != "[[42,100]]" {
+					t.Fatalf("watch page %s: %d %s", tc.query, rec.Code, rec.Body)
+				}
+			}
+			other, err := s.pageJobWatches(ctx, "bob", []int64{42})
+			if err != nil || len(other) > 0 {
+				t.Fatal(other, err)
+			}
 			if call(42, 100, "", 200) != (watchChannels{true, true}) || call(44, 100, "", 200) != (watchChannels{}) {
 				t.Fatal("channel state")
 			}

@@ -300,6 +300,32 @@ export function createJobActions(refresh, openPriority) {
   window.addEventListener("resize", closeMenu);
   document.addEventListener("scroll", closeMenu, true);
 
+  function actionMenu(group, job) {
+    const trigger = document.createElement("button");
+    trigger.className = "icon-button job-actions-trigger";
+    trigger.type = "button";
+    trigger.textContent = "⋮";
+    trigger.dataset.jobId = job.id;
+    trigger.disabled = pending.has(job.id);
+    trigger.setAttribute("aria-label", t("jobActions") + " · #" + targetID(job));
+    attachTooltip(trigger, { label:t("jobActions") });
+    const menu = document.createElement("div");
+    menu.popover = "auto";
+    menu.className = "job-actions-menu";
+    trigger.popoverTargetElement = menu;
+    group.append(trigger, menu);
+    trigger.onclick = event => event.stopPropagation();
+    menu.ontoggle = () => {
+      if (!menu.matches(":popover-open")) return;
+      dismissTooltipWithin(rows);
+      const rect = trigger.getBoundingClientRect();
+      menu.style.left = Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, rect.right - menu.offsetWidth)) + "px";
+      menu.style.top = Math.max(8, rect.bottom + menu.offsetHeight + 8 < innerHeight ? rect.bottom + 4 : rect.top - menu.offsetHeight - 4) + "px";
+      menu.firstElementChild.focus({preventScroll:true});
+    };
+    return { menu, toggle: trigger };
+  }
+
   return (job, own) => {
     if (job.deleting) return "";
     const actions = [];
@@ -326,28 +352,7 @@ export function createJobActions(refresh, openPriority) {
     if (!actions.length || (job.tasks && !job.start_time && !job.submission_time)) return "";
     const group = document.createElement("div");
     group.className = "job-actions";
-    const trigger = document.createElement("button");
-    trigger.className = "icon-button job-actions-trigger";
-    trigger.type = "button";
-    trigger.textContent = "⋮";
-    trigger.dataset.jobId = job.id;
-    trigger.disabled = pending.has(job.id);
-    trigger.setAttribute("aria-label", t("jobActions") + " · #" + targetID(job));
-    attachTooltip(trigger, { label:t("jobActions") });
-    const menu = document.createElement("div");
-    menu.popover = "auto";
-    menu.className = "job-actions-menu";
-    trigger.popoverTargetElement = menu;
-    group.append(trigger, menu);
-    trigger.onclick = event => event.stopPropagation();
-    menu.ontoggle = () => {
-      if (!menu.matches(":popover-open")) return;
-      dismissTooltipWithin(rows);
-      const rect = trigger.getBoundingClientRect();
-      menu.style.left = Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, rect.right - menu.offsetWidth)) + "px";
-      menu.style.top = Math.max(8, rect.bottom + menu.offsetHeight + 8 < innerHeight ? rect.bottom + 4 : rect.top - menu.offsetHeight - 4) + "px";
-      menu.firstElementChild.focus({preventScroll:true});
-    };
+    const { menu, toggle } = actions.length > 1 ? actionMenu(group, job) : {};
     for (const action of actions) {
       const [label, iconClass] = controls[action];
       const button = document.createElement("button");
@@ -360,10 +365,17 @@ export function createJobActions(refresh, openPriority) {
       const icon = document.createElement("span");
       icon.classList.add("semantic-icon", iconClass);
       icon.setAttribute("aria-hidden", "true");
-      button.append(icon, t(label));
+      button.append(icon);
+      if (menu) button.append(t(label));
+      else {
+        button.classList.add("icon-button", "job-direct-action");
+        button.setAttribute("aria-label", t(label) + " · #" + targetID(job));
+        attachTooltip(button, { label: t(label) });
+      }
       button.addEventListener("click", event => {
         event.stopPropagation();
-        menu.hidePopover();
+        const trigger = toggle ?? button;
+        menu?.hidePopover();
         trigger.focus({preventScroll:true});
         if (job.tasks) {
           selectTasks(job, action, own);
@@ -387,7 +399,7 @@ export function createJobActions(refresh, openPriority) {
         dismissTooltipWithin(rows);
         dialog.showModal();
       });
-      menu.append(button);
+      (menu ?? group).append(button);
     }
     return group;
   };

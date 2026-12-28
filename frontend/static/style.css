@@ -560,8 +560,15 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .job-filter > span { font-weight: 600; }
 .job-filter:has(.queue-picker[hidden]) { display: none; }
 #jobs-screen:has(.job-filter .queue-picker[open]) { overflow: visible; }
-.job-actions-column { inline-size: 7rem; text-align: end; }
-.job-actions { display: flex; justify-content: flex-end; gap: .35rem; }
+.job-actions-column { inline-size: 9.5rem; text-align: end; }
+.job-actions { display: flex; justify-content: flex-end; align-items: center; gap: .35rem; }
+.job-actions > .icon-button { flex: none; block-size: 2.25rem; }
+.job-actions > :is(.job-row-watch, .job-row-share, .job-direct-action) { background: transparent; color: var(--text); }
+.job-actions > .icon-button:hover { background: var(--selected); color: var(--text); }
+.job-actions > .job-direct-action:is([data-action="cancel"], [data-action="cancel-job"]) { color: var(--error-text); }
+@media (max-width: 40rem) {
+  .job-actions > .icon-button { inline-size: 2.75rem; block-size: 2.75rem; }
+}
 .job-actions-trigger { font-size: 1.4rem; line-height: 1; }
 .job-actions-menu { position: fixed; inset: auto; margin: 0; max-width: calc(100vw - 1rem); padding: .3rem; border: 1px solid var(--field-border); border-radius: .6rem; background: var(--surface); color: var(--text); box-shadow: 0 8px 24px #10204026; }
 .job-actions-menu:popover-open { display: grid; }
@@ -1843,8 +1850,8 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 .job-details-header-actions { display: flex; align-items: center; gap: .5rem; }
 .job-details-header-actions button:not([hidden]) { display: grid; place-items: center; }
 #job-share-trigger, #job-watch-trigger { inline-size: 2.75rem; }
-#job-watch-trigger[data-active="false"] span, #job-watch-trigger[data-active="true"] svg { display: none; }
-#job-watch-trigger[data-active="true"] { background: var(--selected); color: var(--utilization-history-line); }
+:is(#job-watch-trigger, .job-row-watch)[data-active="false"] span, :is(#job-watch-trigger, .job-row-watch)[data-active="true"] svg { display: none; }
+:is(#job-watch-trigger, .job-row-watch)[data-active="true"] { background: var(--selected); color: var(--utilization-history-line); }
 #job-watch fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; min-width: 0; margin: 0 0 .75rem; border: 1px solid var(--border); border-radius: .5rem; }
 #job-watch legend { font-weight: 600; }
 #job-watch label { display: inline-flex; gap: .35rem; align-items: center; }

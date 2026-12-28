@@ -1,5 +1,5 @@
 import { can, allowed, checkPermissions, refreshPermissions } from "./permissions.js";
-import { loadJobWatch, resetJobWatch } from "./job-watch.js";
+import { loadJobWatch, resetJobWatch, refreshRowWatches } from "./job-watch.js";
 import { jobSort, sortActiveJobs } from "./job-sort.js";
 import { watchAuthStatus } from "./auth-status.js";
 import { localDestination, loginPath } from "./job-share-link.js";
@@ -262,7 +262,7 @@ function openJobCard(job, trigger) {
   return request;
 }
 
-export async function showJobDetails(job, trigger, endpoint) {
+export async function showJobDetails(job, trigger, endpoint, shortcut) {
   const request = openJobCard(job, trigger);
 
   try {
@@ -282,7 +282,12 @@ export async function showJobDetails(job, trigger, endpoint) {
         ...job, accounting: details, cpu_seconds: cpu ? Number(cpu) : null,
       }, request.signal));
     } else {
-      if (allowed("jobs.watch.own")) void loadJobWatch(job, details, request.signal);
+      if (allowed("jobs.watch.own")) {
+        const watch = loadJobWatch(job, details, request.signal, shortcut === "watch");
+        if (shortcut === "watch") void watch.then(loaded => {
+          if (!loaded && !request.signal.aborted) jobDetailsStatus.textContent = t("inboxUnavailable");
+        });
+      }
       renderWaiting(job, details);
       if (allowed("nodes.read") && (job.status === "running" || job.status === "suspended")) renderJobBinding(details, job.node);
     }
@@ -291,6 +296,15 @@ export async function showJobDetails(job, trigger, endpoint) {
       if (submitted) setShareTarget({ id: job.id, submission_time: String(submitted) });
     }
     jobDetailsStatus.textContent = "";
+    if (shortcut === "share") {
+      const share = document.querySelector("#job-share-trigger");
+      if (share.hidden) jobDetailsStatus.textContent = t("jobShareFailed");
+      else {
+        document.querySelector("#job-share").addEventListener("close", () => jobDetails.close(),
+          { once: true, signal: request.signal });
+        share.click();
+      }
+    }
   } catch {
     if (!request.signal.aborted && jobDetails.open) {
       jobDetailsStatus.textContent = t("jobDetailsFailed");
@@ -359,6 +373,28 @@ function updateJobDuration(value, now) {
   }
 }
 
+function jobShortcut(job, kind) {
+  const watch = kind === "watch";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "icon-button job-row-" + kind;
+  button.setAttribute("aria-haspopup", "dialog");
+  button.setAttribute("aria-label", t(watch ? "watchTitle" : "jobShare") + " · #" + job.id);
+  const source = document.querySelector("#job-" + kind + "-trigger");
+  for (const icon of source.children) button.append(icon.cloneNode(true));
+  if (watch) {
+    button.dataset.watchId = job.id;
+    button.dataset.submitted = job.submitted_at || "";
+    button.dataset.active = "false";
+  }
+  attachTooltip(button);
+  button.onclick = event => {
+    event.stopPropagation();
+    showJobDetails(job, button, "/api/jobs/" + encodeURIComponent(job.id), kind);
+  };
+  return button;
+}
+
 function jobRow(job) {
   const row = document.createElement("tr");
   row.setAttribute("role", "row");
@@ -399,8 +435,20 @@ function jobRow(job) {
   } else {
     jobCell(row, "historyRuntime", duration);
   }
-  const actions = (own ? allowed("jobs.manage.own") : can("jobs.manage.all")) ? jobActions(job, own) : "";
+  let actions = (own ? allowed("jobs.manage.own") : can("jobs.manage.all")) ? jobActions(job, own) : "";
   if (!own && actions) jobBatch.addCheckbox(actions, job);
+  if (own && profile?.persistent && !job.deleting) {
+    const shortcuts = [];
+    if (!job.tasks && allowed("jobs.watch.own")) shortcuts.push(jobShortcut(job, "watch"));
+    if (allowed("jobs.share.own")) shortcuts.push(jobShortcut(job, "share"));
+    if (shortcuts.length) {
+      if (!actions) {
+        actions = document.createElement("div");
+        actions.className = "job-actions";
+      }
+      actions.prepend(...shortcuts);
+    }
+  }
   jobCell(row, "jobActions", actions);
   return row;
 }
@@ -437,6 +485,7 @@ function renderPage() {
   const fragment = document.createDocumentFragment();
   for (const job of filteredJobs.slice(start, start + size)) fragment.append(jobRow(job));
   body.replaceChildren(fragment);
+  void refreshRowWatches(body);
 
   const number = new Intl.NumberFormat(document.documentElement.lang);
   const total = number.format(pages);
