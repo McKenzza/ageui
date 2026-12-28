@@ -1050,20 +1050,25 @@
         <p role="status"></p><div id="system-grid"></div>
       </section>
       <section id="audit" aria-labelledby="admin-audit" hidden>
-        <form id="audit-filters">
-          <label><span data-i18n="queueHistoryFrom">From</span><input type="date" name="from"></label>
-          <label><span data-i18n="queueHistoryTo">To</span><input type="date" name="to"></label>
-          <label><span data-i18n="auditUser">User</span><input name="user" maxlength="255"></label>
-          <label><span data-i18n="eventsObject">Object</span><input name="object" maxlength="255"></label>
-          <label><span data-i18n="auditAction">Action</span><select name="action"></select></label>
-          <label><span data-i18n="auditResult">Result</span><select name="result"></select></label>
-          <button type="submit" class="settings-action" data-i18n="thresholdApply">Apply</button>
-          <button type="reset" class="settings-action" data-i18n="resetFilters">Reset filters</button>
-        </form>
-        <p role="status"></p>
-        <div id="audit-list"></div>
-        <button type="button" class="settings-action" data-i18n="historyPrevious" hidden>Previous</button>
-        <button type="button" class="settings-action" data-i18n="historyNext" hidden>Next</button>
+        <div id="audit-period">
+          <button type="button" class="settings-action" id="audit-calendar-toggle" aria-controls="audit-calendar" aria-expanded="false" data-i18n="eventsDate">Event dates</button>
+          <div id="audit-calendar"></div>
+          <p class="calendar-range-status" id="audit-calendar-status" role="status"></p>
+        </div>
+        <div id="audit-results">
+          <form id="audit-filters">
+            <label><span data-i18n="auditUser">User</span><input name="user" maxlength="255"></label>
+            <label><span data-i18n="eventsObject">Object</span><input name="object" maxlength="255"></label>
+            <label><span data-i18n="auditAction">Action</span><select name="action"></select></label>
+            <label><span data-i18n="auditResult">Result</span><select name="result"></select></label>
+            <button type="submit" class="settings-action" data-i18n="thresholdApply">Apply</button>
+            <button type="reset" class="settings-action" data-i18n="resetFilters">Reset filters</button>
+          </form>
+          <p id="audit-status" role="status"></p>
+          <div id="audit-list"></div>
+          <button type="button" class="settings-action" data-i18n="historyPrevious" hidden>Previous</button>
+          <button type="button" class="settings-action" data-i18n="historyNext" hidden>Next</button>
+        </div>
       </section>
       <p id="admin-inactive" data-i18n="adminInactive">Administrative checks are unavailable.</p>
       <form id="admin-check" hidden>

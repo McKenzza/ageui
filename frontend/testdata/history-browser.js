@@ -7,6 +7,8 @@ if ((adminCheck || auditTest) && !capture && innerWidth < 500) {
   localStorage.setItem("ageui.language", "ru");
   localStorage.setItem("ageui.theme", "dark");
 }
+let auditQuery;
+if (auditTest && !capture) localStorage.setItem("ageui.timezone.alice", "America/New_York");
 let drainActive = false;
 let adminAttempts = 0;
 let queueSequence = "10";
@@ -116,6 +118,7 @@ window.fetch = async (input, options) => {
         auth_sessions_active:{"":12}, http_rate:{"":5}, history_import_ready:{"":1}, history_import_progress_percent:{"":100}
       }}});
     case "/api/admin/audit": {
+      auditQuery = searchParams;
       const user = searchParams.get("user");
       if (user === "error") return new Response(null, {status:503});
       if (user === "slow") await new Promise(resolve => setTimeout(resolve, 100));
@@ -908,10 +911,47 @@ window.addEventListener("load", async () => {
         return;
       }
       const form = get("#audit-filters");
+      const calendar = get("#audit-calendar");
+      const toggle = get("#audit-calendar-toggle");
+      if (toggle.offsetWidth) {
+        assert(!calendar.offsetWidth, "mobile calendar starts collapsed");
+        toggle.click();
+      }
+      assert(calendar.offsetWidth && !auditQuery.has("from") && !auditQuery.has("to"), "audit initial range");
+      assert(get("#settings").scrollWidth <= get("#settings").clientWidth + 1, "audit calendar overflow");
+      const search = getComputedStyle(get("#job-name-search"));
+      for (const field of [form.elements.user, form.elements.object, get("#queue-edit [name=proposed]"),
+          get(".queue-config-tools input"), get("#drain-reason input"), get("#queue-slots input"), get("#node-batch input")]) {
+        const style = getComputedStyle(field);
+        for (const prop of ["backgroundColor", "color", "borderRadius", "borderTopColor", "paddingLeft"]) {
+          assert(style[prop] === search[prop], "admin field " + field.name + " " + prop);
+        }
+      }
       const filter = value => { form.elements.user.value = value; form.requestSubmit(); };
       const count = () => document.querySelectorAll("#audit-list details").length;
+      calendar.querySelector('[data-calendar-preset="week"]').click();
+      await waitFor(() => count() === 5 && auditQuery.has("from") && auditQuery.has("to"), "audit preset");
+      calendar.querySelector("[data-calendar-reset]").click();
+      await waitFor(() => count() === 5 && !auditQuery.has("from") && !auditQuery.has("to"), "clear audit dates");
+      for (const [selector, value] of [["[data-calendar-year]", "2026"], ["[data-calendar-month]", "2"]]) {
+        const select = calendar.querySelector(selector);
+        select.value = value;
+        select.dispatchEvent(new Event("change"));
+      }
+      const day = n => calendar.querySelectorAll("[data-calendar-grid] button")[n-1].click();
+      day(8);
+      const start = Date.parse("2026-03-08T05:00:00Z") / 1000;
+      await waitFor(() => count() === 5 && Number(auditQuery.get("from")) === start &&
+        Number(auditQuery.get("to")) === start + 23*3600, "audit DST day in profile timezone");
+      day(10);
+      await waitFor(() => count() === 5 && Number(auditQuery.get("to")) === start + 71*3600, "inclusive audit end date");
+      if (toggle.offsetWidth) {
+        toggle.click();
+        assert(get("#audit-calendar-status").offsetWidth, "mobile range remains visible");
+      }
       get('#audit [data-i18n="historyNext"]').click();
       await waitFor(() => count() === 1, "audit pagination");
+      assert(Number(auditQuery.get("from")) === start && auditQuery.has("cursor"), "audit pagination lost dates");
       get('#audit [data-i18n="historyPrevious"]').click();
       await waitFor(() => count() === 5, "audit previous");
       filter("slow");
@@ -923,7 +963,7 @@ window.addEventListener("load", async () => {
       filter("error");
       await waitFor(() => get("#audit [data-key=auditFailed]"), "audit error");
       form.reset();
-      await waitFor(() => count() === 5, "audit reset");
+      await waitFor(() => count() === 5 && !auditQuery.has("from") && !auditQuery.has("to"), "audit reset");
       get("#administration-panel [data-back-settings]").click();
       assert(count() === 0, "audit not cleared");
       document.body.dataset.browserResult = "passed";

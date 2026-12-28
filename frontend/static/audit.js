@@ -2,6 +2,7 @@ import { canAdministerQueues, showQueueAdmin } from "./queue-admin.js";
 import { showSystem } from "./system.js";
 import { t } from "./i18n.js";
 import { can } from "./permissions.js";
+import { mountDateRangeCalendar } from "./date-range-calendar.js";
 import { dateFormat, dayStart, profile } from "./time-zone.js";
 import { openAdminCheck, closeAdminCheck } from "./admin-actions.js";
 
@@ -12,9 +13,9 @@ const queues = document.querySelector("#admin-queues");
 const audit = document.querySelector("#admin-audit");
 const view = document.querySelector("#audit");
 const form = view.querySelector("form");
-const status = view.querySelector('[role="status"]');
+const status = view.querySelector("#audit-status");
 const list = view.querySelector("#audit-list");
-const [previous, next] = view.querySelectorAll(":scope > button");
+const [previous, next] = view.querySelectorAll("#audit-results > button");
 const actions = { hold: "jobHold", resume: "jobResume", cancel: "jobCancel", job: "auditJob",
   "suspend-job.preview": "jobOperatorSuspend", "suspend-job.confirm": "jobOperatorSuspend",
   "cancel-job.preview": "jobCancel", "cancel-job.confirm": "jobCancel",
@@ -40,6 +41,14 @@ const results = { success: "auditSuccess", denied: "auditDenied", failed: "audit
 const headings = ["auditTime", "auditUser", "auditAction", "eventsObject", "auditResult"];
 let request, page, filters;
 let cursors = [];
+const calendarToggle = view.querySelector("#audit-calendar-toggle");
+calendarToggle.onclick = () => {
+  calendarToggle.setAttribute("aria-expanded", String(calendarToggle.getAttribute("aria-expanded") !== "true"));
+};
+const dateRange = mountDateRangeCalendar(view.querySelector("#audit-calendar"),
+  view.querySelector("#audit-calendar-status"), "eventsDate", () => {
+    if (!view.hidden) apply();
+  });
 
 function options(select, choices) {
   const value = select.value;
@@ -95,7 +104,7 @@ function message(key) {
   status.dataset.key = key || "";
 }
 
-async function load(stack) {
+async function load(stack, paging = false) {
   request?.abort();
   const controller = request = new AbortController();
   const query = new URLSearchParams(filters);
@@ -117,7 +126,7 @@ async function load(stack) {
     message(page.entries.length ? "" : "auditEmpty");
     previous.hidden = !stack.length;
     next.hidden = !page.next;
-    view.closest("dialog").scrollTop = 0;
+    if (paging) form.scrollIntoView({ block: "start" });
   } catch {
     if (!controller.signal.aborted) message("auditFailed");
   }
@@ -126,12 +135,13 @@ async function load(stack) {
 function apply() {
   filters = new URLSearchParams();
   for (const [key, value] of new FormData(form)) {
-    if (!value) continue;
-    if (key === "from" || key === "to") {
-      const date = new Date(value + "T00:00");
-      if (key === "to") date.setDate(date.getDate() + 1);
-      filters.set(key, dayStart(date));
-    } else if (value.trim()) filters.set(key, value.trim());
+    if (value.trim()) filters.set(key, value.trim());
+  }
+  if (dateRange.from) filters.set("from", Math.max(1, dayStart(dateRange.from)));
+  if (dateRange.to) {
+    const end = new Date(dateRange.to);
+    end.setDate(end.getDate() + 1);
+    filters.set("to", dayStart(end));
   }
   void load([]);
 }
@@ -182,12 +192,13 @@ export function closeAdministration() {
   page = undefined;
   list.replaceChildren();
   view.hidden = true;
+  calendarToggle.setAttribute("aria-expanded", "false");
   form.reset();
 }
 
 for (const tab of tabs) tab.onclick = () => showTab(tab);
 form.onsubmit = event => { event.preventDefault(); apply(); };
-form.onreset = () => queueMicrotask(() => { if (!view.hidden) apply(); });
-previous.onclick = () => load(cursors.slice(0, -1));
-next.onclick = () => load([...cursors, page.next]);
+form.onreset = () => queueMicrotask(() => dateRange.setRange({}));
+previous.onclick = () => load(cursors.slice(0, -1), true);
+next.onclick = () => load([...cursors, page.next], true);
 document.addEventListener("languagechange", () => { if (!view.hidden) labels(); });
