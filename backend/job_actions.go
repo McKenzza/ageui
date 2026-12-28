@@ -62,7 +62,7 @@ func (g *gridEngine) changeJob(ctx context.Context, action string, id int) error
 		name, args = "qhold", []string{"-h", "u"}
 	case "resume":
 		name, args = "qrls", []string{"-h", "u"}
-	case "cancel":
+	case "cancel", "cancel-job":
 		name = "qdel"
 	default:
 		return fmt.Errorf("invalid job action")

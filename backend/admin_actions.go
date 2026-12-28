@@ -349,7 +349,7 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	node := form.Get("node")
 	ticket := form.Get("confirmation")
 	action := form.Get("action")
-	if action == "job-priority" || action == "set-job-priority" || action == "hold-job" || action == "release-job" || executionJobAction(action) {
+	if action == "cancel-job" || action == "job-priority" || action == "set-job-priority" || action == "hold-job" || action == "release-job" || executionJobAction(action) {
 		a.serveAdminJob(w, r, owner, token)
 		return
 	}
@@ -400,7 +400,7 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	reason := strings.TrimSpace(form.Get("reason"))
 	if action == "drain" {
 		fields++
-		if len(form["reason"]) != 1 || reason == "" || !utf8.ValidString(reason) || utf8.RuneCountInString(reason) > 256 || strings.IndexFunc(reason, unicode.IsControl) >= 0 {
+		if len(form["reason"]) != 1 || !validAdminReason(reason) {
 			invalid()
 			return
 		}
@@ -687,4 +687,8 @@ func (p *adminPlan) selectQueues(d *nodeDrain, selected []string, reason string,
 		p.Slots = slots
 	}
 	return ""
+}
+
+func validAdminReason(reason string) bool {
+	return reason != "" && utf8.ValidString(reason) && utf8.RuneCountInString(reason) <= 256 && strings.IndexFunc(reason, unicode.IsControl) < 0
 }

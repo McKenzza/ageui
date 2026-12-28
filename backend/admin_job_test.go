@@ -226,6 +226,76 @@ echo "$*" >> "$FIXTURE/changes"`)
 	if calls != "hold-job release-job suspend-job resume-job reschedule-job " {
 		t.Fatal(calls)
 	}
+	calls = ""
+	cancel := strings.Replace(suspend, "suspend-job", "cancel-job", 1)
+	request(adminPreviewPath, cancel, 400)
+	for _, reason := range []string{"  ", "x\ny", strings.Repeat("я", 257)} {
+		request(adminPreviewPath, cancel+"&reason="+url.QueryEscape(reason), 400)
+	}
+	cancel += "&reason=maintenance"
+	request(adminPreviewPath, cancel, 503)
+	store, err := openJobShares(metricsConfig{driver: "sqlite", sqlitePath: dir + "/jobs.db", clusterID: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	a.shares = store
+	if err := store.initAudit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	a.auditDays = 1
+	j.Tasks = "1-2"
+	request(adminPreviewPath, cancel, 409)
+	j.Tasks = ""
+	request(adminConfirmPath, strings.Replace(preview(cancel), "maintenance", "changed", 1), 409)
+	ticket = preview(cancel)
+	node = "another"
+	request(adminConfirmPath, ticket, 409)
+	ticket = preview(cancel)
+	write("operator", "other")
+	request(adminConfirmPath, ticket, 403)
+	write("operator", "alice")
+	ticket = preview(cancel)
+	request(adminConfirmPath, ticket, 204)
+	request(adminConfirmPath, ticket, 409)
+	if calls != "cancel-job " {
+		t.Fatal(calls)
+	}
+	var recorded string
+	if err := store.db.QueryRow("SELECT reason FROM ageui_audit WHERE action='cancel-job.confirm' AND result='success' AND username='alice' AND target='42'").Scan(&recorded); err != nil || recorded != "maintenance" {
+		t.Fatal(recorded, err)
+	}
+	page, err := store.inbox(t.Context(), "bob", "jobs", "", "", 0, false)
+	if err != nil || len(page.Items) != 1 || page.Items[0].Job != 42 || page.Items[0].Kind != "cancel-job" || !strings.Contains(string(page.Items[0].Details), `"reason":"maintenance"`) {
+		t.Fatal(page, err)
+	}
+	page, err = store.inbox(t.Context(), "alice", "jobs", "", "", 0, false)
+	if err != nil || len(page.Items) != 0 {
+		t.Fatal(page, err)
+	}
+	j = job{ID: 42, Name: "test", Status: "pending", SubmissionTime: "2026-12-10T12:00:00"}
+	waiting := strings.Replace(hold, "hold-job", "cancel-job", 1) + "&reason=cleanup"
+	ticket = preview(waiting)
+	j.Status = "held"
+	request(adminConfirmPath, ticket, 409)
+	request(adminConfirmPath, preview(waiting), 204)
+	if calls != "cancel-job cancel-job " {
+		t.Fatal(calls)
+	}
+	j.Status = "error"
+	if _, err := store.db.Exec(`CREATE TRIGGER reject_notice BEFORE INSERT ON ageui_inbox BEGIN SELECT RAISE(FAIL, 'test'); END`); err != nil {
+		t.Fatal(err)
+	}
+	ticket = preview(waiting)
+	if got := strings.TrimSpace(request(adminConfirmPath, ticket, 200)); got != `{"notified":false}` {
+		t.Fatal(got)
+	}
+	request(adminConfirmPath, ticket, 409)
+	if calls != "cancel-job cancel-job cancel-job " {
+		t.Fatal(calls)
+	}
+	a.changeJob = func(context.Context, string, int) error { return context.DeadlineExceeded }
+	request(adminConfirmPath, preview(waiting), 502)
 }
 
 func TestAdminActionsJobList(t *testing.T) {

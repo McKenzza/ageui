@@ -8,12 +8,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
 // A job ID can be reused. Bind the preview to the owner, submission,
 // requested action and observed state. Never apply an ID-wide action to an array.
 type adminJobPlan struct {
+	Reason    string `json:"reason,omitempty"`
 	Action    string `json:"action"`
 	ID        int    `json:"id"`
 	Owner     string `json:"owner"`
@@ -36,11 +38,17 @@ func (p *adminJobPlan) matches(j *job) bool {
 		return false
 	}
 	p.Status = j.Status
-	if executionJobAction(p.Action) {
+	if p.Action == "cancel-job" && p.Started == "" {
+		return (j.waiting() || j.Status == "error" && j.StartTime == "") && j.SubmissionTime == p.Submitted
+	}
+	if executionJobAction(p.Action) || p.Action == "cancel-job" {
 		if p.Started != j.StartTime || j.StartedAt <= 0 || j.Queue == nil || j.Node == nil {
 			return false
 		}
 		p.Queue, p.Node, p.Submitted = *j.Queue, *j.Node, j.SubmissionTime
+		if p.Action == "cancel-job" {
+			return (j.Status == "running" && j.ExecutionAction == "suspend-job") || (j.Status == "suspended" && j.ExecutionAction == "resume-job")
+		}
 		if p.Action == "reschedule-job" {
 			return j.canReschedule()
 		}
@@ -63,10 +71,14 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 	confirm := r.URL.Path == adminConfirmPath
 	invalid := func() { writeError(w, 400, "invalid_admin_action", "Некорректный запрос.") }
 	stamp := "submission_time"
-	if executionJobAction(form.Get("action")) {
+	deleting := form.Get("action") == "cancel-job"
+	if executionJobAction(form.Get("action")) || (deleting && form.Has("start_time")) {
 		stamp = "start_time"
 	}
 	keys := []string{"action", "id", "owner", "name", stamp}
+	if deleting {
+		keys = append(keys, "reason")
+	}
 	readPriority := form.Get("action") == "job-priority"
 	setPriority := form.Get("action") == "set-job-priority"
 	if readPriority && confirm {
@@ -103,6 +115,13 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 			return
 		}
 		plan.Before, plan.After = &before, &after
+	}
+	if deleting {
+		plan.Reason = strings.TrimSpace(form.Get("reason"))
+		if !validAdminReason(plan.Reason) {
+			invalid()
+			return
+		}
 	}
 	aw, _ := w.(*auditWriter)
 	if aw != nil {
@@ -145,6 +164,10 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 		}
 	}
 	if !authorized() {
+		return
+	}
+	if deleting && (a.shares == nil || a.shares.ensureInbox(ctx) != nil || a.shares.db.PingContext(ctx) != nil) {
+		writeError(w, 503, "inbox_unavailable", "Уведомления недоступны.")
 		return
 	}
 	live, err := a.liveJobs(ctx, plan.Owner)
@@ -191,6 +214,9 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 		return
 	}
 	if aw != nil {
+		if deleting {
+			aw.entry.Reason = plan.Reason
+		}
 		aw.entry.Before = plan.Owner + " · " + plan.Status
 		if setPriority {
 			aw.entry.Before += " · " + strconv.Itoa(*plan.Before)
@@ -229,6 +255,17 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 		return
 	}
 	a.jobs.markChanged()
+	if deleting {
+		if !a.notifyJobCancellation(ctx, plan, target.SubmittedAt) {
+			if aw != nil {
+				aw.entry.After = "notification_failed"
+			}
+			writeJSON(w, 200, map[string]bool{"notified": false})
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	kind := plan.Action
 	switch plan.Action {
 	case "hold-job":

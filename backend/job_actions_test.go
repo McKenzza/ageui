@@ -84,6 +84,7 @@ func TestGridEngineActionsTargetOnlyOneJobID(t *testing.T) {
 		{"resume-job", "qmod", "-usj\n42\n"},
 		{"reschedule-job", "qmod", "-rj\n42\n"},
 		{"cancel", "qdel", "42\n"},
+		{"cancel-job", "qdel", "42\n"},
 	} {
 		script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$AGEUI_TEST_ACTION_ARGS\"\n"
 		if err := os.WriteFile(filepath.Join(dir, tc.binary), []byte(script), 0o700); err != nil {

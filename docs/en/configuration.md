@@ -42,7 +42,7 @@ LDAP is the default. Choose `AGEUI_AUTH_MODE=oidc` or `both` for SSO. [Keycloak 
 | — | `--accounting-tail-bytes` | No | `33554432` | History block size for older records. Defaults to 32 MiB, range 4–512 MiB. |
 | `AGEUI_AUDIT_DAYS` | `--audit-days` | No | `90` | Audit retention in days (1–36500). |
 | `AGEUI_ADMIN_ACTIONS` | `--admin-actions` | No | `false` | Enable read-only administrative checks. |
-| `AGEUI_ADMIN_JOB_ACTIONS` | `--admin-job-actions` | No | `false` | Allow holds, suspension, resumption, rescheduling and priority changes for other users’ jobs. Requires `--admin-actions` and `--jobs-visibility=all`. |
+| `AGEUI_ADMIN_JOB_ACTIONS` | `--admin-job-actions` | No | `false` | Allow holds, suspension, resumption, rescheduling, cancellation and priority changes for other users’ jobs. Requires `--admin-actions` and `--jobs-visibility=all`. |
 | `AGEUI_ADMIN_QUEUE_ACTIONS` | `--admin-queue-actions` | No | `false` | Allow queue instance changes including suspension, resumption and clearing errors. Requires `--admin-actions`. |
 | `SGE_ROOT` | `--sge-root` | Yes | `/path/to/SGE_ROOT` | Absolute path to a Grid Engine installation accessible to the backend. Used to read jobs from Grid Engine. |
 | `SGE_CELL` | `--sge-cell` | No | `default` | Grid Engine cell name. When unset, `qstat` uses the `default` cell. |
@@ -59,6 +59,8 @@ The same opt-in also enables **Suspend job** and **Resume job** for individual j
 **Reschedule job** uses the same permissions for a running non-array job. The service account needs permission to run `qmod -rj ID`. AgeUI never forces a restart. Grid Engine may reject the request. The current run may stop and unsaved progress may be lost. Check the jobs list after confirmation.
 
 Under the same permissions, **Jobs → Actions → Change priority** opens the job card for another user's pending or held non-array job. AgeUI reads the assigned priority from `qstat -xml -j ID`. The scheduler computes the final priority separately. After confirmation the service account runs `qalter -p VALUE ID` and needs permission to change that job.
+
+**Actions → Cancel job** for another user requires the same flags and permissions, SQLite or PostgreSQL, and a service account allowed to run `qdel ID`. Enter a reason and check the owner and job before confirming. The reason is visible to the owner and, when auditing is enabled, audit readers. Avoid secrets. The owner receives an inbox message even with routine action notifications disabled. Email follows the owner's action subscription. This does not change cancellation of your own jobs.
 
 With an archive, the background importer creates indexes for cluster history by end time and job ID. Allow extra disk space and time on the first run. The accounting tail is available while it builds.
 
@@ -475,7 +477,7 @@ The table lists current features. The `administrator` column assumes a regular G
 | Administration section | No | Yes | Yes | Yes |
 | Cluster data and infrastructure notifications | No | Yes | Yes | No |
 | Certificate notifications | No | No | Yes | No |
-| Operator holds, suspension, resumption, rescheduling and priority changes for other users’ jobs | No | Opt-in | Opt-in | No |
+| Operator holds, suspension, resumption, rescheduling, cancellation and priority changes for other users’ jobs | No | Opt-in | Opt-in | No |
 
 To grant access for seven days, substitute your `AGEUI_METRICS_CLUSTER_ID` and exact session login below. Replace the expiry expression with `NULL` for a permanent grant. Running the statement again updates the expiry.
 

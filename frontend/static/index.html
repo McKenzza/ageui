@@ -1501,6 +1501,10 @@
     <form>
       <h2 id="job-operator-heading"></h2>
       <p class="job-operator-target"></p>
+      <label id="job-cancel-reason" hidden>
+        <span data-i18n="jobCancelReason">Cancellation reason</span>
+        <input type="text" maxlength="256" required disabled autocomplete="off">
+      </label>
       <p class="job-operator-hint" data-i18n="jobOperatorHint">Other holds will remain in effect.</p>
       <p role="status"></p>
       <div class="confirmation-actions">

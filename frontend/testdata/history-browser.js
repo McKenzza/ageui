@@ -20,6 +20,7 @@ let completeArchiveCount;
 const archiveFixture = new URLSearchParams(location.search).get("test") === "archive";
 const jobActionRequests = [];
 const operatorJobs = location.search.endsWith("operator-jobs");
+let operatorCancelled = false;
 let operatorHeld = false, operatorSuspended = false, rescheduled = false;
 let firstJobHeld = false;
 let shareExpires = 0;
@@ -53,6 +54,7 @@ let sessions = ["current", "second", "third"].map((id, i) => ({
   started: "2026-03-01T08:00:00Z", last: "2026-03-01T10:00:00Z", expires: "2026-03-02T08:00:00Z",
 }));
 const inboxItems = [
+  { id: 9, category: "jobs", severity: "info", job: 41, kind: "cancel-job", created: 1700100000, read: true, details: { name: "test", reason: "<b>maintenance</b>" } },
   { id: 8, category: "manager", severity: "warning", kind: "tls", created: 1700100000, read: true, details: { expiry: 1700200000 } },
   { id: 7, category: "admin", severity: "recovery", kind: "qhost", created: 1700100000, read: true, details: { since: 1700099800 } },
   { id: 6, category: "data", severity: "info", kind: "import_complete", created: 1700100000, read: true },
@@ -205,7 +207,8 @@ window.fetch = async (input, options) => {
     }
     case "/api/admin/actions/confirm":
       if (operatorJobs && options.body.get("confirmation") === "job-ticket" && options.body.get("owner") === "bob") {
-        if (options.body.get("id") === "93" && options.body.get("action") === "reschedule-job") rescheduled = true;
+        if (options.body.get("action") === "cancel-job") operatorCancelled = options.body.get("reason") === "maintenance" && options.body.get("id") === "93";
+        else if (options.body.get("id") === "93" && options.body.get("action") === "reschedule-job") rescheduled = true;
         else if (options.body.get("id") === "93") operatorSuspended = options.body.get("action") === "suspend-job";
         else operatorHeld = options.body.get("action") === "hold-job";
         return new Response(null,{status:204});
@@ -237,7 +240,7 @@ window.fetch = async (input, options) => {
       if (options.body.get("confirmation") !== "example") return new Response(null, {status:400});
       return new Response(null, {status: ++adminAttempts === 1 ? 409 : 204});
     case "/api/profile":
-      if (operatorJobs) return Response.json({user:"alice",role:"operator",allowClusterJobs:true,permissions:{"jobs.read.own":true,"jobs.read.all":true,"jobs.manage.all":true,"jobs.manage.own":true}});
+      if (operatorJobs) return Response.json({user:"alice",role:"operator",adminJobCancel:true,allowClusterJobs:true,permissions:{"jobs.read.own":true,"jobs.read.all":true,"jobs.manage.all":true,"jobs.manage.own":true}});
       if (adminCheck || auditTest) return Response.json({user:"alice", role:adminCheck ? "manager" : "operator", adminActions:true, queueConfigEdit:adminCheck, queueConfig:adminCheck, queueState:adminCheck, adminBatch:adminCheck, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
         "nodes.manage":adminCheck, "queues.manage":adminCheck, "queues.configure":adminCheck,
         "admin.open":true, "admin.system.read":auditTest, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
@@ -1341,6 +1344,22 @@ window.addEventListener("load", async () => {
         apply.click();
         await waitFor(() => !dialog.open && (action === "reschedule-job" ? rescheduled : execution ? operatorSuspended === (action === "suspend-job") : operatorHeld === (action === "hold-job")), "apply operator action");
       }
+      const cancel = get('#jobs [data-action="cancel-job"][data-job-id="93"]');
+      assert(document.querySelectorAll('#jobs [data-action="cancel-job"]').length === 2, "cancel scope");
+      cancel.closest(".job-actions").querySelector("button").click();
+      cancel.click();
+      const reason = get("#job-cancel-reason input");
+      const submit = get('#job-operator-confirmation [type="submit"]');
+      reason.value = "   ";
+      reason.dispatchEvent(new Event("input"));
+      assert(!reason.disabled && submit.disabled && !operatorCancelled, "reason required");
+      reason.value = " maintenance ";
+      reason.dispatchEvent(new Event("input"));
+      submit.click();
+      await waitFor(() => reason.disabled && !submit.disabled, "cancel preview");
+      assert(!operatorCancelled && get(".job-operator-target").textContent.includes("maintenance"), "reason preview");
+      submit.click();
+      await waitFor(() => operatorCancelled && !get("#job-operator-confirmation").open, "cancel with reason");
       document.body.dataset.browserResult = "passed";
       return;
     }
@@ -1483,6 +1502,7 @@ window.addEventListener("load", async () => {
       assert(get('#inbox-list a[href*="job=42"]'), "job link");
       assert(get('#inbox-list a[href*="node=node1.example.org"]').textContent === "node1", "node link");
       assert(get('#inbox-list a[href*="queue=compute.q"]') && get('#inbox-list [data-level="recovery"]'), "queue link");
+      assert(get(".job-cancel-note").textContent.includes("<b>maintenance</b>") && !get(".job-cancel-note b"), "owner cancellation reason");
       get("#inbox-list summary").click();
       assert(get("#inbox-list details").open && get("#inbox-list details").querySelectorAll("a").length === 2, "batch links");
       assert(get("#inbox-list").textContent.includes("00:01:40"), "recovery duration");

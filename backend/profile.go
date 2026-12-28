@@ -27,6 +27,7 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 		AdminQueueExecution bool `json:"adminQueueExecution,omitempty"`
 		AdminBatch          bool `json:"adminBatch,omitempty"`
 		AdminQueueActions   bool `json:"adminQueueActions,omitempty"`
+		AdminJobCancel      bool `json:"adminJobCancel,omitempty"`
 		AdminDrain          bool `json:"adminDrain,omitempty"`
 		QueueConfigEdit     bool `json:"queueConfigEdit,omitempty"`
 		QueueState          bool `json:"queueState,omitempty"`
@@ -146,6 +147,7 @@ func (a *application) serveProfile(w http.ResponseWriter, r *http.Request, owner
 	profile.AdminQueueClear = profile.AdminQueueActions
 	profile.AdminQueueExecution = profile.AdminQueueActions
 	profile.AdminBatch = profile.AdminQueueActions && a.shares != nil && a.auditDays > 0
+	profile.AdminJobCancel = profile.AdminActions && summary.Permissions[jobsManageAll] && a.shares != nil
 	profile.AdminDrain = profile.AdminQueueActions && a.shares != nil
 	profile.AllowClusterJobs = summary.Permissions[jobsReadAll]
 	profile.AllowClusterHistory = summary.Permissions[historyReadAll]

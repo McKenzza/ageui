@@ -64,6 +64,7 @@ const eventLabels = {
   load_alarm: "notifyAlarm", load_recovered: "notifyRecovered",
   started: "notifyStarted", succeeded: "notifySucceeded", failed: "notifyFailed", errorState: "notifyErrorState",
   held: "held", suspended: "suspended", resumed: "notifyResumed", waitMinutes: "notifyWait", runMinutes: "notifyRun",
+  "cancel-job": "jobOperatorCancelled",
   "set-job-priority": "jobSetPriority",
   "reschedule-job": "jobOperatorReschedule",
   "suspend-job": "jobOperatorSuspend", "resume-job": "jobOperatorResume",
@@ -154,6 +155,8 @@ function notificationBody(item, stamp, parent = item) {
     }
     const related = item.category === "queue" ? shortNode(details.related) : details.related;
     body.append(element("div", [event, related, details.change].filter(Boolean).join(" · ")));
+  } else if (item.kind === "cancel-job" && details?.reason) {
+    body.append(element("div", details.name), element("div", t("jobCancelReason") + " · " + details.reason, "job-cancel-note"));
   } else if (details) {
     const info = [details.name];
     if (details.node) info.push(shortNode(details.node));

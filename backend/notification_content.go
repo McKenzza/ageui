@@ -36,6 +36,7 @@ func mailDuration(seconds float64) string {
 }
 
 type jobNotice struct {
+	reason                          string
 	favorite                        *favoriteNotice
 	id, submitted, started, ended   int64
 	name, queue, node, event, tasks string
@@ -124,6 +125,7 @@ func (b *notificationBatch) view(cluster, owner, origin, language string, loc *t
 				c.Fields = append(c.Fields, mailField{t(label), value})
 			}
 		}
+		field("Reason", n.reason)
 		field("Tasks", mailLabel(n.tasks))
 		field("Queue", mailLabel(n.queue))
 		field("Node", mailLabel(n.node))

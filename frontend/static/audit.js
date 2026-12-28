@@ -17,6 +17,7 @@ const list = view.querySelector("#audit-list");
 const [previous, next] = view.querySelectorAll(":scope > button");
 const actions = { hold: "jobHold", resume: "jobResume", cancel: "jobCancel", job: "auditJob",
   "suspend-job.preview": "jobOperatorSuspend", "suspend-job.confirm": "jobOperatorSuspend",
+  "cancel-job.preview": "jobCancel", "cancel-job.confirm": "jobCancel",
   "job-priority.preview": "jobAssignedPriority",
   "set-job-priority.preview": "jobSetPriority", "set-job-priority.confirm": "jobSetPriority",
   "reschedule-job.preview": "jobOperatorReschedule", "reschedule-job.confirm": "jobOperatorReschedule",
@@ -76,7 +77,7 @@ function render() {
     const dl = document.createElement("dl");
     const queueAction = e.action.startsWith("clear-queue-errors.") || e.action.includes("-queues.") || e.action.includes("drain.");
     for (const [label, value] of [["IP", e.ip], [t("auditMethod"), e.method?.toUpperCase()],
-      [t("auditRole"), t("profileRole_" + e.role)], [t(e.action.includes("drain.") && e.result === "success" ? "drainReason" : "auditReason"), e.reason],
+      [t("auditRole"), t("profileRole_" + e.role)], [t(e.result === "success" && e.action.startsWith("cancel-job.") ? "jobCancelReason" : e.action.includes("drain.") && e.result === "success" ? "drainReason" : "auditReason"), e.reason],
       [t(queueAction ? "queuesTab" : "auditPrevious"), queueAction ? e.before : state(e.before)],
       [t("auditCurrent"), state(e.after)], [t("auditRequest"), e.requestId]]) {
       cell(dl, label, "dt");

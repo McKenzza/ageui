@@ -127,6 +127,12 @@ func TestNotificationDeliveryChannels(t *testing.T) {
 	if p, err := s.inbox(ctx, "alice", "", "", "", 0, false); err != nil || p.Unread != 0 {
 		t.Fatal(p, err)
 	}
+	if !a.notifyJobCancellation(ctx, adminJobPlan{Action: "cancel-job", Name: "sample", Owner: "alice", ID: 8, Reason: "maintenance"}, 0) {
+		t.Fatal("missing cancellation notice")
+	}
+	if err = s.db.QueryRow("SELECT body FROM ageui_notification_queue WHERE body LIKE '%maintenance%'").Scan(&body); err != nil || !strings.Contains(body, "Причина") {
+		t.Fatal(body, err)
+	}
 	if _, err = s.db.Exec(`UPDATE ageui_notification_preferences SET preferences='{"failed":true}'`); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +144,7 @@ func TestNotificationDeliveryChannels(t *testing.T) {
 	if err = s.db.QueryRow("SELECT count(*) FROM ageui_notification_queue").Scan(&count); err != nil || count != 1 {
 		t.Fatal(count, err)
 	}
-	if p, err := s.inbox(ctx, "alice", "", "", "", 0, false); err != nil || p.Unread != 1 {
+	if p, err := s.inbox(ctx, "alice", "", "", "", 0, false); err != nil || p.Unread != 2 {
 		t.Fatal(p, err)
 	}
 }

@@ -3122,3 +3122,16 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 }
 #job-priority input { width: 7em; color: inherit; background: transparent; padding: .35rem; }
 #job-priority p { margin: 0; color: var(--muted); }
+
+#job-cancel-reason input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: .4rem;
+  padding: .5rem;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--muted);
+  border-radius: .3rem;
+}
+.job-cancel-note { overflow-wrap: anywhere; }
