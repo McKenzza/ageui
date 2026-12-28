@@ -20,6 +20,8 @@ let completeArchiveCount;
 const archiveFixture = new URLSearchParams(location.search).get("test") === "archive";
 const jobActionRequests = [];
 const operatorJobs = location.search.endsWith("operator-jobs");
+let jobBatchApplied = false;
+const jobBatchReport = {id:"job-1", scope:"jobs", action:"hold-job", started:1798281000, finished:true, results:{"92.1-3":"auditSuccess","93":"jobBatchSkipped"}};
 let arrayApplied = "";
 let operatorCancelled = false;
 let operatorHeld = false, operatorSuspended = false, rescheduled = false;
@@ -130,12 +132,18 @@ window.fetch = async (input, options) => {
       if (searchParams.has("cursor")) return Response.json({entries: entries.slice(-1)});
       return Response.json({entries: entries.filter(e => !user || e.user === user), next: user ? undefined : "5"});
     }
-    case "/api/admin/batches": return Response.json([batchReport]);
+    case "/api/admin/batches": return Response.json(searchParams.get("scope") === "jobs" ? [jobBatchReport] : [batchReport]);
     case "/api/admin/drain":
       return Response.json(drainActive ? {id:"run1", owner:"alice", reason:"repair", started:1798281000,
         progress:{checked:Date.now()/1000, jobs:2, slots:3, disabled:true}} : null);
     case "/api/admin/actions/preview": {
       const action = options.body.get("action");
+      if (operatorJobs && options.body.get("batch") === "jobs" && options.body.getAll("job").join() === "92.1-3,93") {
+        return Response.json({confirmation:"bulk-ticket", items:[
+          {target:"92.1-3", state:"batchReady", plan:{action,id:92,tasks:"1-3",owner:"bob",name:"operator test",status:"pending",submission_time:"2026-12-10T12:00:00"}},
+          {target:"93",state:"jobBatchSkipped",plan:{action,id:93}}
+        ]});
+      }
       if (operatorJobs && options.body.get("id") === "92") {
         const tasks = options.body.get("tasks");
         return Response.json({...Object.fromEntries(options.body),id:92,status:"pending",task_count:tasks === "all" ? 3 : 2,confirmation:"job-ticket"});
@@ -211,6 +219,10 @@ window.fetch = async (input, options) => {
       return Response.json({ node: "n1.example.org", confirmation: "example", targets: [{name:"compute.q@n1.example.org", used_slots:3, total_slots:16, state:"d"}] });
     }
     case "/api/admin/actions/confirm":
+      if (operatorJobs && options.body.get("confirmation") === "bulk-ticket" && options.body.getAll("job").join() === "92.1-3,93") {
+        jobBatchApplied = true;
+        return Response.json({...jobBatchReport,finished:false,results:{"92.1-3":"batchReady","93":"jobBatchSkipped"}},{status:202});
+      }
       if (operatorJobs && options.body.get("confirmation") === "job-ticket" && options.body.get("owner") === "bob") {
         if (options.body.get("id") === "92") arrayApplied = options.body.get("tasks");
         else if (options.body.get("action") === "cancel-job") operatorCancelled = options.body.get("reason") === "maintenance" && options.body.get("id") === "93";
@@ -246,7 +258,7 @@ window.fetch = async (input, options) => {
       if (options.body.get("confirmation") !== "example") return new Response(null, {status:400});
       return new Response(null, {status: ++adminAttempts === 1 ? 409 : 204});
     case "/api/profile":
-      if (operatorJobs) return Response.json({user:"alice",role:"operator",adminJobCancel:true,allowClusterJobs:true,permissions:{"jobs.read.own":true,"jobs.read.all":true,"jobs.manage.all":true,"jobs.manage.own":true}});
+      if (operatorJobs) return Response.json({user:"alice",role:"operator",adminJobCancel:true,adminJobBatch:true,allowClusterJobs:true,permissions:{"jobs.read.own":true,"jobs.read.all":true,"jobs.manage.all":true,"jobs.manage.own":true}});
       if (adminCheck || auditTest) return Response.json({user:"alice", role:adminCheck ? "manager" : "operator", adminActions:true, queueConfigEdit:adminCheck, queueConfig:adminCheck, queueState:adminCheck, adminBatch:adminCheck, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
         "nodes.manage":adminCheck, "queues.manage":adminCheck, "queues.configure":adminCheck,
         "admin.open":true, "admin.system.read":auditTest, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
@@ -1315,6 +1327,7 @@ window.addEventListener("load", async () => {
       return;
     }
     if (operatorJobs) {
+      assert(get("#job-batch-bar").hidden, "no operator batch for personal jobs");
       const ownAction = get('#jobs [data-job-id="33"][data-action="hold"]');
       ownAction.closest(".job-actions").querySelector("button").click();
       ownAction.click();
@@ -1330,6 +1343,28 @@ window.addEventListener("load", async () => {
       const selector = '#jobs [data-action="set-job-priority"]';
       await waitFor(() => get(selector), "priority menu");
       assert(document.querySelectorAll(selector).length === 1, "priority scope");
+      assert(!get("#job-batch-bar").hidden && get("#job-batch-open").disabled, "empty job selection");
+      get('[data-batch-id="92"]').click();
+      get('[data-batch-id="93"]').click();
+      get("#job-batch-open").click();
+      const bulk = get("#job-batch");
+      const send = bulk.querySelector('[type="submit"]');
+      const operation = bulk.querySelector("select");
+      operation.value = "cancel-job";
+      operation.dispatchEvent(new Event("change"));
+      assert(!bulk.querySelector("input").disabled && !bulk.querySelector("form").checkValidity(), "bulk reason required");
+      operation.value = "hold-job";
+      operation.dispatchEvent(new Event("change"));
+      send.click();
+      await waitFor(() => bulk.querySelectorAll("li").length === 2 && !send.disabled, "bulk job preview");
+      assert(!jobBatchApplied && bulk.textContent.includes("92.1-3") && bulk.scrollWidth <= bulk.clientWidth + 1, "bulk targets");
+      send.click();
+      await waitFor(() => jobBatchApplied && bulk.querySelector("summary")?.textContent.includes("2/2"), "bulk job results");
+      assert(bulk.textContent.includes("#93") && get("#job-batch-open").disabled, "bulk skipped result");
+      bulk.querySelector('[type="button"]').click();
+      get("#job-batch-history").click();
+      await waitFor(() => bulk.querySelector("summary")?.textContent.includes("2/2"), "saved job reports");
+      bulk.querySelector('[type="button"]').click();
       for (const spec of ["1-3:2","all"]) {
         const hold = get('#jobs [data-job-id="92"][data-action="hold-job"]');
         hold.closest(".job-actions").querySelector("button").click();

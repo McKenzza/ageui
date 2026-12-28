@@ -3061,14 +3061,14 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 #queue-slots input, #drain-reason input { display: block; width: 100%; margin-top: .5rem; box-sizing: border-box; }
 #drain-status { overflow-wrap: anywhere; }
 
-#node-batch { width: min(42rem, 94vw); max-height: 88vh; overflow: auto; overflow-wrap: anywhere; }
-#node-batch fieldset { display: grid; gap: .75rem; min-width: 0; border: 0; margin: .75rem 0; padding: 0; }
-#node-batch select, #node-batch input { display: block; width: 100%; margin-top: .35rem; box-sizing: border-box; }
-#node-batch [hidden], #batch-open[hidden], #batch-history[hidden] { display: none; }
-#node-batch details { padding: .65rem 0; border-bottom: 1px solid var(--border); }
-#node-batch summary { cursor: pointer; font-weight: 600; }
-#node-batch progress { width: 100%; }
-#node-batch button { white-space: normal; max-width: 100%; }
+:is(#node-batch, #job-batch) { width: min(42rem, 94vw); max-height: 88vh; overflow: auto; overflow-wrap: anywhere; }
+:is(#node-batch, #job-batch) fieldset { display: grid; gap: .75rem; min-width: 0; border: 0; margin: .75rem 0; padding: 0; }
+:is(#node-batch, #job-batch) select, :is(#node-batch, #job-batch) input { display: block; width: 100%; margin-top: .35rem; box-sizing: border-box; }
+:is(#node-batch, #job-batch) [hidden], #batch-open[hidden], #batch-history[hidden] { display: none; }
+:is(#node-batch, #job-batch) details { padding: .65rem 0; border-bottom: 1px solid var(--border); }
+:is(#node-batch, #job-batch) summary { cursor: pointer; font-weight: 600; }
+:is(#node-batch, #job-batch) progress { width: 100%; }
+:is(#node-batch, #job-batch) button { white-space: normal; max-width: 100%; }
 .batch-plan ul { padding-inline-start: 1.25rem; max-height: 30vh; overflow: auto; }
 .batch-plan li, .batch-reports details div { margin-block: .4rem; }
 .batch-plan p { color: var(--error-text); font-weight: 600; }
@@ -3143,3 +3143,15 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+#job-batch-bar:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-bottom: .75rem;
+}
+#job-batch-bar button { white-space: normal; }
+#job-batch-history { margin-inline-start: auto; }
+#job-batch :is(input, select) { box-sizing: border-box; padding: .5rem; border: 1px solid var(--field-border); border-radius: .4rem; color: var(--text); background: var(--surface); }
+#jobs .job-actions input[type="checkbox"] { width: 1.1rem; height: 1.1rem; align-self: center; cursor: pointer; }

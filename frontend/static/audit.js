@@ -30,6 +30,7 @@ const actions = { hold: "jobHold", resume: "jobResume", cancel: "jobCancel", job
   "suspend-queues.preview": "adminSuspendPreview", "suspend-queues.confirm": "adminSuspend",
   "resume-queues.preview": "adminResumePreview", "resume-queues.confirm": "adminResume",
   "configure-queue.preview": "queueEditPreview", "configure-queue.confirm": "queueEditApply",
+  "job-batch.preview": "batchPreview", "job-batch.confirm": "batchTitle",
   "batch.preview": "batchPreview", "batch.confirm": "batchTitle",
   "set-queue-slots.preview": "adminSlotsPreview", "set-queue-slots.confirm": "adminSetSlots",
   "clear-queue-errors.preview": "adminClearErrorsPreview", "clear-queue-errors.confirm": "adminClearErrors",

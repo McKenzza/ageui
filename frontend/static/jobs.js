@@ -20,6 +20,7 @@ import { renderWaitingReasons } from "./job-waiting.js";
 import { refreshInterval } from "./settings.js";
 import { clearFilterState, readFilter, saveFilter, readSelection, saveSelection } from "./filter-state.js";
 import { bindFilterReset, bindFilterSearch, createFilterPicker } from "./filter-picker.js";
+import { createJobBatch } from "./job-batch.js";
 import { createJobActions } from "./job-actions.js";
 import { clearShareLinks, setShareTarget } from "./job-share-controls.js";
 
@@ -85,6 +86,7 @@ const body = document.querySelector("#jobs");
 const sorting = jobSort(body, restartList);
 const count = document.querySelector("#count");
 const empty = document.querySelector("#empty");
+const jobBatch = createJobBatch(refreshAfterJobAction);
 const jobActions = createJobActions(refreshAfterJobAction, openPriority);
 
 const jobDetails = document.querySelector("#job-details");
@@ -397,7 +399,9 @@ function jobRow(job) {
   } else {
     jobCell(row, "historyRuntime", duration);
   }
-  jobCell(row, "jobActions", (own ? allowed("jobs.manage.own") : can("jobs.manage.all")) ? jobActions(job, own) : "");
+  const actions = (own ? allowed("jobs.manage.own") : can("jobs.manage.all")) ? jobActions(job, own) : "";
+  if (!own && actions) jobBatch.addCheckbox(actions, job);
+  jobCell(row, "jobActions", actions);
   return row;
 }
 
@@ -424,6 +428,7 @@ function restartList() {
 }
 
 function renderPage() {
+  jobBatch.update(clusterRows ? filteredJobs : null);
   const size = Number(pageSize.value);
   const pages = Math.max(1, Math.ceil(filteredJobs.length / size));
   activePage = Math.min(activePage, pages);

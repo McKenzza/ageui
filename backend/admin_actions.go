@@ -349,6 +349,10 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	node := form.Get("node")
 	ticket := form.Get("confirmation")
 	action := form.Get("action")
+	if form.Get("batch") == "jobs" {
+		a.serveJobBatch(w, r, owner, token)
+		return
+	}
 	if action == "cancel-job" || action == "job-priority" || action == "set-job-priority" || action == "hold-job" || action == "release-job" || executionJobAction(action) {
 		a.serveAdminJob(w, r, owner, token)
 		return

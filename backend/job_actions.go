@@ -201,9 +201,18 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 }
 
 func (a *application) lockJobAction(ctx context.Context, w http.ResponseWriter, id int) func() {
-	if _, busy := a.jobActions.LoadOrStore(id, struct{}{}); busy {
+	unlock, err := a.acquireJobAction(ctx, id)
+	if err != nil {
+		haUnavailable(w)
+	} else if unlock == nil {
 		writeError(w, http.StatusConflict, "job_action_conflict", "Другое действие над задачей ещё выполняется.")
-		return nil
+	}
+	return unlock
+}
+
+func (a *application) acquireJobAction(ctx context.Context, id int) (func(), error) {
+	if _, busy := a.jobActions.LoadOrStore(id, struct{}{}); busy {
+		return nil, nil
 	}
 	release := func() { a.jobActions.Delete(id) }
 
@@ -212,24 +221,21 @@ func (a *application) lockJobAction(ctx context.Context, w http.ResponseWriter, 
 		tx, err := a.ha.actions.BeginTx(ctx, nil)
 		if err != nil {
 			release()
-			haUnavailable(w)
-			return nil
+			return nil, err
 		}
 
 		var acquired bool
 		if err := tx.QueryRowContext(ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended($1,$2))", a.ha.cluster, id).Scan(&acquired); err != nil {
 			tx.Rollback()
 			release()
-			haUnavailable(w)
-			return nil
+			return nil, err
 		}
 		if !acquired {
-			writeError(w, http.StatusConflict, "job_action_conflict", "Другое действие над задачей ещё выполняется.")
 			tx.Rollback()
 			release()
-			return nil
+			return nil, nil
 		}
-		return func() { tx.Rollback(); release() }
+		return func() { tx.Rollback(); release() }, nil
 	}
-	return release
+	return release, nil
 }

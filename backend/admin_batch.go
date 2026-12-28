@@ -349,16 +349,18 @@ func (a *application) runBatch(ctx context.Context, entry auditEntry, token stri
 
 func (a *application) serveBatchHistory(w http.ResponseWriter, r *http.Request, owner, token string) {
 	w.Header().Set("Cache-Control", "no-store")
-	if a.admin == nil || !a.admin.queueChanges || a.shares == nil || a.auditDays <= 0 {
+	jobs := r.URL.RawQuery == "scope=jobs"
+	if a.admin == nil || (!jobs && !a.admin.queueChanges) || (jobs && (a.admin.engine == nil || !a.admin.engine.adminJobActions)) || a.shares == nil || a.auditDays <= 0 {
 		permissionResult(w, false, nil)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), gridEngineTimeout)
 	defer cancel()
-	if !a.authorizeAdmin(w, r.WithContext(ctx), owner, token, true, nil) {
+	var ac access
+	if !a.authorizeAdmin(w, r.WithContext(ctx), owner, token, !jobs, &ac) || (jobs && !permissionResult(w, ac.can(jobsManageAll), nil)) {
 		return
 	}
-	rows, err := a.shares.db.QueryContext(ctx, `SELECT report FROM ageui_batch WHERE cluster_id=$1 AND username=$2 AND started>=$3 ORDER BY started DESC,id DESC LIMIT 20`, a.shares.cluster, owner, auditCutoff(a.auditDays))
+	rows, err := a.shares.db.QueryContext(ctx, `SELECT report FROM ageui_batch WHERE cluster_id=$1 AND username=$2 AND started>=$3 AND (id LIKE 'job-%')=$4 ORDER BY started DESC,id DESC LIMIT 20`, a.shares.cluster, owner, auditCutoff(a.auditDays), jobs)
 	if err != nil {
 		haUnavailable(w)
 		return
@@ -377,6 +379,9 @@ func (a *application) serveBatchHistory(w http.ResponseWriter, r *http.Request, 
 			for node, status := range report.Results {
 				if status == "batchReady" {
 					report.Results[node] = "adminUncertain"
+					if jobs {
+						report.Results[node] = "jobBatchUncertain"
+					}
 				}
 			}
 		}

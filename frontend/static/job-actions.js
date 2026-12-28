@@ -3,7 +3,7 @@ import { profile } from "./time-zone.js";
 import { can } from "./permissions.js";
 import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 
-const controls = {
+export const controls = {
   "cancel-job": ["jobCancel", "icon-stop-circle", "jobOperatorCancelHint"],
   "set-job-priority": ["jobSetPriority", "icon-adjust", "jobPriorityHint"],
   "suspend-job": ["jobOperatorSuspend", "icon-pause", "jobOperatorSuspendHint"],

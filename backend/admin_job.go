@@ -259,37 +259,46 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 		conflict()
 		return
 	}
-	if setPriority {
-		err = a.admin.engine.runJobCommand(ctx, id, "qalter", "-p", strconv.Itoa(*plan.After))
-	} else {
-		err = a.changeJob(ctx, plan.Action, id, plan.Tasks)
-	}
+	notified, err := a.applyAdminJob(ctx, plan, target.SubmittedAt)
 	a.limits.securityLog(r).InfoContext(ctx, "admin_job_action", "cluster", a.clusterID, "user", actor, "owner", plan.Owner, "job_id", id, "action", plan.Action, "success", err == nil)
 	if err != nil {
 		writeError(w, 502, "job_action_failed", "Grid Engine не подтвердил действие над задачей.")
 		return
 	}
-	a.jobs.markChanged()
-	if deleting {
-		if !a.notifyJobCancellation(ctx, plan, target.SubmittedAt) {
-			if aw != nil {
-				aw.entry.After = "notification_failed"
-			}
-			writeJSON(w, 200, map[string]bool{"notified": false})
-			return
+	if !notified {
+		if aw != nil {
+			aw.entry.After = "notification_failed"
 		}
-		w.WriteHeader(http.StatusNoContent)
+		writeJSON(w, 200, map[string]bool{"notified": false})
 		return
 	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// A notification failure after qdel must never trigger another cancellation.
+func (a *application) applyAdminJob(ctx context.Context, plan adminJobPlan, submitted int64) (bool, error) {
+	var err error
+	if plan.Action == "set-job-priority" {
+		err = a.admin.engine.runJobCommand(ctx, plan.ID, "qalter", "-p", strconv.Itoa(*plan.After))
+	} else {
+		err = a.changeJob(ctx, plan.Action, plan.ID, plan.Tasks)
+	}
+	if err != nil {
+		return false, err
+	}
+	a.jobs.markChanged()
+	if plan.Action == "cancel-job" {
+		return a.notifyJobCancellation(ctx, plan, submitted), nil
+	}
 	kind := plan.Action
-	switch plan.Action {
+	switch kind {
 	case "hold-job":
 		kind = "hold"
 	case "release-job":
 		kind = "resume"
 	}
-	a.notifyJobAction(ctx, plan.Owner, inboxItem{Category: "jobs", Severity: "info", Kind: kind, Job: id, Submitted: target.SubmittedAt, Details: taskNotice(plan.Tasks)}, plan.Name)
-	w.WriteHeader(http.StatusNoContent)
+	a.notifyJobAction(ctx, plan.Owner, inboxItem{Category: "jobs", Severity: "info", Kind: kind, Job: plan.ID, Submitted: submitted, Details: taskNotice(plan.Tasks)}, plan.Name)
+	return true, nil
 }
 
 // One selected row must match the initiating row's timestamp. Other tasks may
