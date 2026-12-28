@@ -186,6 +186,8 @@ func (a *application) notifyJobAction(parent context.Context, owner string, item
 		action = "release"
 	case "suspend-job":
 		action = "suspend"
+	case "reschedule-job":
+		action = "reschedule"
 	case "resume-job":
 		action = "resume"
 	}

@@ -82,6 +82,7 @@ func TestGridEngineActionsTargetOnlyOneJobID(t *testing.T) {
 		{"hold-job", "qhold", "-h\no\n42\n"}, {"release-job", "qrls", "-h\no\n42\n"},
 		{"suspend-job", "qmod", "-sj\n42\n"},
 		{"resume-job", "qmod", "-usj\n42\n"},
+		{"reschedule-job", "qmod", "-rj\n42\n"},
 		{"cancel", "qdel", "42\n"},
 	} {
 		script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$AGEUI_TEST_ACTION_ARGS\"\n"

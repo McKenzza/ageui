@@ -29,6 +29,8 @@ var notificationTranslations = map[string]map[string]string{
 		"queue_slots_changed": "Число слотов очереди изменилось",
 		"queue_changed":       "Состояние очереди изменилось",
 
+		"reschedule request accepted": "запрос на возврат задачи в очередь принят",
+
 		"Last task end":             "Последнее завершение подзадачи",
 		"Observed span":             "Интервал наблюдаемых запусков",
 		"Job":                       "Задача",
@@ -91,6 +93,8 @@ var notificationTranslations = map[string]map[string]string{
 		"queue_removed":       "Instancia de cola eliminada",
 		"queue_slots_changed": "Cambió el número de ranuras de la cola",
 		"queue_changed":       "Cambió el estado de la cola",
+
+		"reschedule request accepted": "solicitud de reprogramación aceptada",
 
 		"Last task end":             "Fin de la última subtarea",
 		"Observed span":             "Intervalo observado",
@@ -155,6 +159,8 @@ var notificationTranslations = map[string]map[string]string{
 		"queue_slots_changed": "队列槽位数发生变化",
 		"queue_changed":       "队列状态发生变化",
 
+		"reschedule request accepted": "已接受重新排队请求",
+
 		"Last task end":             "最近子任务结束时间",
 		"Observed span":             "观测时间跨度",
 		"Job":                       "作业",
@@ -218,6 +224,8 @@ var notificationTranslations = map[string]map[string]string{
 		"queue_slots_changed": "Promenjen je broj slotova reda",
 		"queue_changed":       "Promenjeno je stanje reda",
 
+		"reschedule request accepted": "прихваћен захтев за враћање задатка у ред",
+
 		"Last task end":             "Последњи завршетак подзадатка",
 		"Observed span":             "Посматрани период",
 		"Job":                       "Задатак",
@@ -280,6 +288,8 @@ var notificationTranslations = map[string]map[string]string{
 		"queue_removed":       "कतार इंस्टेंस हटाया गया",
 		"queue_slots_changed": "कतार के स्लॉट की संख्या बदली",
 		"queue_changed":       "कतार की स्थिति बदली",
+
+		"reschedule request accepted": "कार्य को फिर से कतार में डालने का अनुरोध स्वीकार हुआ",
 
 		"Last task end":             "अंतिम उपकार्य की समाप्ति",
 		"Observed span":             "देखी गई अवधि",

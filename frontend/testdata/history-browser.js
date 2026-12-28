@@ -20,7 +20,7 @@ let completeArchiveCount;
 const archiveFixture = new URLSearchParams(location.search).get("test") === "archive";
 const jobActionRequests = [];
 const operatorJobs = location.search.endsWith("operator-jobs");
-let operatorHeld = false, operatorSuspended = false;
+let operatorHeld = false, operatorSuspended = false, rescheduled = false;
 let firstJobHeld = false;
 let shareExpires = 0;
 let lastJobCancelled = false;
@@ -202,7 +202,8 @@ window.fetch = async (input, options) => {
     }
     case "/api/admin/actions/confirm":
       if (operatorJobs && options.body.get("confirmation") === "job-ticket" && options.body.get("owner") === "bob") {
-        if (options.body.get("id") === "93") operatorSuspended = options.body.get("action") === "suspend-job";
+        if (options.body.get("id") === "93" && options.body.get("action") === "reschedule-job") rescheduled = true;
+        else if (options.body.get("id") === "93") operatorSuspended = options.body.get("action") === "suspend-job";
         else operatorHeld = options.body.get("action") === "hold-job";
         return new Response(null,{status:204});
       }
@@ -397,7 +398,7 @@ window.fetch = async (input, options) => {
     case "/api/jobs/refresh":
       if (operatorJobs && searchParams.get("scope") === "all") {
         const job = {id:91,owner:"bob",name:"operator test",status:operatorHeld ? "held" : "pending",submission_time:"2026-12-10T12:00:00",operator_hold:operatorHeld,slots:1};
-        const running = {id:93,owner:"bob",name:"render",status:operatorSuspended ? "suspended" : "running",start_time:"2026-12-10T12:05:00",queue:"compute.q",node:"n1.example.org",execution_action:operatorSuspended ? "resume-job" : "suspend-job",slots:4};
+        const running = {id:93,owner:"bob",name:"render",status:operatorSuspended ? "suspended" : "running",start_time:"2026-12-10T12:05:00",queue:"compute.q",node:"n1.example.org",can_reschedule:!operatorSuspended,execution_action:operatorSuspended ? "resume-job" : "suspend-job",slots:4};
         return Response.json([job,{...job,id:92,tasks:"1-3"},running,{...running,id:94,status:"suspended",execution_action:undefined},{...running,id:95,tasks:"1"}],{headers:{"X-AgeUI-Username":"alice"}});
       }
       if (searchParams.get("scope") === "all") {
@@ -1303,10 +1304,11 @@ window.addEventListener("load", async () => {
     }
     if (operatorJobs) {
       get('[data-job-scope="all"]').click();
-      for (const action of ["hold-job","release-job","suspend-job","resume-job"]) {
-        const execution = action === "suspend-job" || action === "resume-job";
+      for (const action of ["hold-job","release-job","suspend-job","resume-job","reschedule-job"]) {
+        const execution = action === "suspend-job" || action === "resume-job" || action === "reschedule-job";
         await waitFor(() => get('#jobs [data-action="'+action+'"]'), "operator job action "+action);
         assert(get("#jobs").querySelectorAll(".job-actions-trigger").length === 2 && !get('#jobs [data-action="cancel"]'), "foreign action scope");
+        if (operatorSuspended) assert(!get('#jobs [data-action="reschedule-job"]'), "suspended job cannot be rescheduled");
         const trigger = get('#jobs [data-action="'+action+'"]').closest(".job-actions").querySelector(".job-actions-trigger");
         trigger.click();
         await waitFor(() => get(".job-actions-menu:popover-open"), "open job actions");
@@ -1317,8 +1319,9 @@ window.addEventListener("load", async () => {
         const apply = dialog.querySelector('[type="submit"]');
         await waitFor(() => dialog.open && !apply.disabled, "preview for operator");
         assert(dialog.textContent.includes("bob") && dialog.textContent.includes(execution ? "compute.q@n1.example.org" : "91") && dialog.scrollWidth <= dialog.clientWidth + 1, "operator target");
+        if (action === "reschedule-job") assert(!rescheduled && dialog.querySelector('.job-operator-hint[data-i18n="jobOperatorRescheduleHint"]').textContent, "reschedule warning before confirmation");
         apply.click();
-        await waitFor(() => !dialog.open && (execution ? operatorSuspended === (action === "suspend-job") : operatorHeld === (action === "hold-job")), "apply operator action");
+        await waitFor(() => !dialog.open && (action === "reschedule-job" ? rescheduled : execution ? operatorSuspended === (action === "suspend-job") : operatorHeld === (action === "hold-job")), "apply operator action");
       }
       document.body.dataset.browserResult = "passed";
       return;

@@ -974,6 +974,8 @@ export default {
   "jobOperatorResume": "कार्य फिर शुरू करें",
   "jobOperatorSuspendHint": "रुके हुए कार्य के स्लॉट आवंटित रहेंगे।",
   "jobOperatorResumeHint": "केवल मैन्युअल रोक हटेगी। कतार के प्रतिबंध लागू रहेंगे।",
+  "jobOperatorReschedule": "फिर से कतार में डालें",
+  "jobOperatorRescheduleHint": "वर्तमान निष्पादन रुक जाएगा। कार्य शुरू से चल सकता है और सहेजी न गई प्रगति खो सकती है।",
   "jobOperatorHold": "ऑपरेटर रोक लगाएँ",
   "jobOperatorRelease": "ऑपरेटर रोक हटाएँ",
   "jobOperatorHint": "अन्य रोक लागू रहेंगी।",

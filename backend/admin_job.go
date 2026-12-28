@@ -26,7 +26,7 @@ type adminJobPlan struct {
 }
 
 func executionJobAction(action string) bool {
-	return action == "suspend-job" || action == "resume-job"
+	return action == "suspend-job" || action == "resume-job" || action == "reschedule-job"
 }
 
 func (p *adminJobPlan) matches(j *job) bool {
@@ -35,10 +35,16 @@ func (p *adminJobPlan) matches(j *job) bool {
 	}
 	p.Status = j.Status
 	if executionJobAction(p.Action) {
-		if j.ExecutionAction != p.Action || p.Started != j.StartTime || j.StartedAt <= 0 || j.Queue == nil || j.Node == nil {
+		if p.Started != j.StartTime || j.StartedAt <= 0 || j.Queue == nil || j.Node == nil {
 			return false
 		}
 		p.Queue, p.Node, p.Submitted = *j.Queue, *j.Node, j.SubmissionTime
+		if p.Action == "reschedule-job" {
+			return j.canReschedule()
+		}
+		if j.ExecutionAction != p.Action {
+			return false
+		}
 		return (p.Action == "suspend-job" && j.Status == "running") || (p.Action == "resume-job" && j.Status == "suspended")
 	}
 	if !j.waiting() || j.SubmissionTime != p.Submitted || (j.Status == "held" && j.OperatorHold == nil) {

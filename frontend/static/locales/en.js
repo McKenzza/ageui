@@ -974,6 +974,8 @@ export default {
   "jobOperatorResume": "Resume job",
   "jobOperatorSuspendHint": "The job keeps its allocated slots while suspended.",
   "jobOperatorResumeHint": "Only the manual job suspension will be lifted. Queue restrictions still apply.",
+  "jobOperatorReschedule": "Reschedule job",
+  "jobOperatorRescheduleHint": "The current run will stop. The job may restart from the beginning and lose unsaved progress.",
   "jobOperatorHold": "Set operator hold",
   "jobOperatorRelease": "Release operator hold",
   "jobOperatorHint": "Other holds will remain in effect.",

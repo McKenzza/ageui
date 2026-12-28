@@ -974,6 +974,8 @@ export default {
   "jobOperatorResume": "恢复作业",
   "jobOperatorSuspendHint": "暂停期间作业仍占用已分配的槽位。",
   "jobOperatorResumeHint": "仅解除作业的手动暂停。队列限制仍然有效。",
+  "jobOperatorReschedule": "重新排队",
+  "jobOperatorRescheduleHint": "当前运行将停止。作业可能从头开始，未保存的进度可能会丢失。",
   "jobOperatorHold": "设置操作员暂挂",
   "jobOperatorRelease": "解除操作员暂挂",
   "jobOperatorHint": "其他暂挂仍然有效。",

@@ -974,6 +974,8 @@ export default {
   "jobOperatorResume": "Reanudar tarea",
   "jobOperatorSuspendHint": "La tarea conserva sus slots durante la suspensión.",
   "jobOperatorResumeHint": "Se quitará la suspensión manual de la tarea. Las restricciones de la cola seguirán vigentes.",
+  "jobOperatorReschedule": "Volver a poner en cola",
+  "jobOperatorRescheduleHint": "La ejecución actual se detendrá. La tarea podría reiniciarse desde el principio y perder el progreso no guardado.",
   "jobOperatorHold": "Aplicar retención de operador",
   "jobOperatorRelease": "Quitar retención de operador",
   "jobOperatorHint": "Se mantendrán las demás retenciones.",

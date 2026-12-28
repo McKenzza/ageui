@@ -974,6 +974,8 @@ export default {
   "jobOperatorResume": "Nastavi izvršavanje",
   "jobOperatorSuspendHint": "Zadatak zadržava dodeljene slotove tokom pauze.",
   "jobOperatorResumeHint": "Ukida se ručna pauza zadatka. Ograničenja reda i dalje važe.",
+  "jobOperatorReschedule": "Vrati u red",
+  "jobOperatorRescheduleHint": "Trenutno izvršavanje će se zaustaviti. Zadatak može početi ispočetka i izgubiti nesačuvani napredak.",
   "jobOperatorHold": "Zadrži kao operator",
   "jobOperatorRelease": "Ukini zadržavanje operatora",
   "jobOperatorHint": "Ostala zadržavanja ostaju na snazi.",

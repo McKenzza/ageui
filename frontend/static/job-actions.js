@@ -4,6 +4,7 @@ import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 
 const controls = {
   "suspend-job": ["jobOperatorSuspend", "icon-pause", "jobOperatorSuspendHint"],
+  "reschedule-job": ["jobOperatorReschedule", "icon-sync", "jobOperatorRescheduleHint"],
   "resume-job": ["jobOperatorResume", "icon-play", "jobOperatorResumeHint"],
   "hold-job": ["jobOperatorHold", "icon-pause"],
   "release-job": ["jobOperatorRelease", "icon-play"],
@@ -125,7 +126,7 @@ export function createJobActions(refresh) {
 
   async function operatorRequest(job, action, confirming = false) {
     if (!can("jobs.manage.all")) return;
-    const execution = action === "suspend-job" || action === "resume-job";
+    const execution = action === "suspend-job" || action === "resume-job" || action === "reschedule-job";
     if (!confirming) {
       clearPreview();
       preview = { job, action, controller: new AbortController() };
@@ -214,6 +215,7 @@ export function createJobActions(refresh) {
           ((job.status === "running" && job.execution_action === "suspend-job") ||
            (job.status === "suspended" && job.execution_action === "resume-job"))) {
         actions.push(job.execution_action);
+        if (job.status === "running" && job.can_reschedule === true) actions.push("reschedule-job");
       } else return "";
     }
     const group = document.createElement("div");

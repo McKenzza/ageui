@@ -974,6 +974,8 @@ export default {
   "jobOperatorResume": "Возобновить выполнение",
   "jobOperatorSuspendHint": "Выделенные слоты останутся занятыми.",
   "jobOperatorResumeHint": "Будет снята ручная приостановка задачи. Ограничения очереди сохранятся.",
+  "jobOperatorReschedule": "Вернуть в очередь",
+  "jobOperatorRescheduleHint": "Текущий запуск будет остановлен. Задача может начаться заново с потерей несохранённого прогресса.",
   "jobOperatorHold": "Удержать как оператор",
   "jobOperatorRelease": "Снять удержание оператора",
   "jobOperatorHint": "Остальные удержания сохранятся.",

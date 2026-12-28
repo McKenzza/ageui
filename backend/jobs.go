@@ -67,7 +67,13 @@ func (c *jobCache) forOwner(owner string) ([]job, bool, time.Time, int) {
 	return jobs, c.stale, c.updatedAt, c.activeCount
 }
 
+func (j *job) canReschedule() bool {
+	return j.Status == "running" && j.ExecutionAction == "suspend-job" && !j.Deleting && j.Tasks == "" &&
+		j.Queue != nil && j.Node != nil && j.StartTime != "" && j.StartedAt > 0
+}
+
 type clusterJob struct {
+	CanReschedule bool `json:"can_reschedule,omitempty"`
 	job
 	Owner string `json:"owner"`
 }
@@ -109,7 +115,7 @@ func (c *jobCache) list(owner string, all, manageAll bool) (any, bool, time.Time
 			if user != owner {
 				row.UserHold = nil
 			}
-			result = append(result, clusterJob{row, user})
+			result = append(result, clusterJob{job: row, Owner: user, CanReschedule: row.canReschedule()})
 		}
 	}
 	return result, stale, at, count

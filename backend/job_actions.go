@@ -52,6 +52,8 @@ func (g *gridEngine) changeJob(ctx context.Context, action string, id int) error
 		name, args = "qmod", []string{"-sj"}
 	case "resume-job":
 		name, args = "qmod", []string{"-usj"}
+	case "reschedule-job":
+		name, args = "qmod", []string{"-rj"}
 	case "hold-job":
 		name, args = "qhold", []string{"-h", "o"}
 	case "release-job":

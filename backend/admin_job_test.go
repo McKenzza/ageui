@@ -172,14 +172,28 @@ esac`)
 	request(adminConfirmPath, ticket, 409)
 	j.ExecutionAction = "resume-job"
 	request(adminConfirmPath, preview(resume), 204)
-	if calls != "hold-job release-job suspend-job resume-job " {
+	reschedule := strings.Replace(suspend, "suspend-job", "reschedule-job", 1)
+	request(adminPreviewPath, reschedule, 409)
+	j.Status = "running"
+	j.ExecutionAction = ""
+	request(adminPreviewPath, reschedule, 409)
+	j.ExecutionAction = "suspend-job"
+	request(adminConfirmPath, strings.Replace(preview(suspend), "suspend-job", "reschedule-job", 1), 409)
+	ticket = preview(reschedule)
+	node = "n3.example.org"
+	request(adminConfirmPath, ticket, 409)
+	ticket = preview(reschedule)
+	request(adminConfirmPath, ticket, 204)
+	request(adminConfirmPath, ticket, 409)
+	if calls != "hold-job release-job suspend-job resume-job reschedule-job " {
 		t.Fatal(calls)
 	}
 }
 
 func TestAdminActionsJobList(t *testing.T) {
 	held := true
-	cache := jobCache{byOwner: map[string][]job{"bob": {{ID: 42, ExecutionAction: "suspend-job", OperatorHold: &held, UserHold: &held}}}}
+	q, n := "compute.q", "n1"
+	cache := jobCache{byOwner: map[string][]job{"bob": {{ID: 42, Status: "running", Queue: &q, Node: &n, StartTime: "2026-12-10T12:05:00", StartedAt: 1, ExecutionAction: "suspend-job", OperatorHold: &held, UserHold: &held}}}}
 	own, _, _, _ := cache.list("bob", false, false)
 	if own.([]job)[0].OperatorHold != nil || own.([]job)[0].ExecutionAction != "" {
 		t.Fatal("unexpected operator metadata")
@@ -187,7 +201,7 @@ func TestAdminActionsJobList(t *testing.T) {
 	for _, admin := range []bool{false, true} {
 		all, _, _, _ := cache.list("alice", true, admin)
 		row := all.([]clusterJob)[0]
-		if row.UserHold != nil || (row.OperatorHold != nil) != admin || (row.ExecutionAction != "") != admin {
+		if row.CanReschedule != admin || row.UserHold != nil || (row.OperatorHold != nil) != admin || (row.ExecutionAction != "") != admin {
 			t.Fatal(row)
 		}
 	}
@@ -201,7 +215,7 @@ func TestAdminActionsJobExecutionStates(t *testing.T) {
 	} {
 		xml := `<job_info><queue_info><job_list state="running"><JB_job_number>42</JB_job_number><JB_owner>bob</JB_owner><queue_name>compute.q@n1.example.org</queue_name><JAT_start_time>2026-12-10T12:05:00</JAT_start_time><state>` + tc.state + `</state>` + tc.extra + `</job_list></queue_info></job_info>`
 		jobs, err := parseJobSnapshot([]byte(xml), true)
-		if err != nil || len(jobs["bob"]) != 1 || jobs["bob"][0].ExecutionAction != tc.want {
+		if err != nil || len(jobs["bob"]) != 1 || jobs["bob"][0].ExecutionAction != tc.want || jobs["bob"][0].canReschedule() != (tc.want == "suspend-job") {
 			t.Fatal(tc, jobs, err)
 		}
 	}
