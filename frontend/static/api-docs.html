@@ -33,8 +33,8 @@
           <div class="operation-body"><p>Requires admin.users.manage (configured administrator and PostgreSQL). Optional q filters logins. Returns users with assignment metadata and revision, plus more when over 100 match.</p></div>
         </details>
         <details class="operation" data-method="POST">
-          <summary><span class="verb">POST</span> <code>/api/admin/users</code> <span class="description">Grant or revoke AgeUI administrator access</span></summary>
-          <div class="operation-body"><p>Requires admin.users.manage (configured administrator and PostgreSQL). Send name, action (grant or revoke) and revision as JSON with a valid Origin. Returns 204 or 409 for stale or unregistered targets.</p></div>
+          <summary><span class="verb">POST</span> <code>/api/admin/users</code> <span class="description">Grant, extend or revoke AgeUI administrator access</span></summary>
+          <div class="operation-body"><p>Requires admin.users.manage (configured administrator and PostgreSQL). Send name, action (grant, extend or revoke) and revision as JSON with a valid Origin. Set term to 1h, 1d, 7d, 30d or a future RFC 3339 timestamp. Extensions require a term and must move expiry forward. Omit term for permanent grants and revocation. Returns 204, 400 for invalid terms or 409 for conflicts.</p></div>
         </details>
         <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/admin/system</code> <span class="description">Read system status</span></summary>

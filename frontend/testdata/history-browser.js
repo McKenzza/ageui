@@ -102,7 +102,10 @@ window.fetch = async (input, options) => {
       }
       return Response.json({users: [
         {name:"alice", grid:"operator", configured:true},
-        {name:"bob", grid:"manager", registered:true, active:userChange?.action === "grant", revision:"42"}
+        {name:"bob", grid:"manager", registered:true, active:!!userChange && userChange.action !== "revoke",
+          grantedAt:userChange ? "2026-01-01T00:00:00Z" : null, grantedBy:"alice",
+          expires:userChange?.action === "grant" ? "2098-01-01T00:00:00Z" : userChange?.term,
+          revision:userChange?.action === "extend" ? "43" : "42"}
       ].filter(user => user.name.includes(searchParams.get("q")))});
     case "/api/admin/announcements":
       if (options?.method === "POST") announcementSaved = JSON.parse(options.body);
@@ -953,11 +956,30 @@ window.addEventListener("load", async () => {
         assert(page.scrollWidth <= page.clientWidth + 1, "users overflow");
         const confirmUser = window.confirm;
         window.confirm = () => true;
-        get("#user-admin details button").click();
+        const term = get(".user-term select");
+        assert(term.value === "1h" && term.options.length === 6, "grant duration options");
+        term.value = "7d";
+        get(".user-term button").click();
         await waitFor(() => userChange?.action === "grant" && get("#user-admin details button"), "grant admin");
+        assert(userChange.term === "7d", "grant duration");
         get("#user-admin summary").click();
-        get("#user-admin details button").click();
-        await waitFor(() => userChange?.action === "revoke" && userChange.revision === "42", "revoke admin");
+        const extend = get(".user-term select");
+        assert(extend.options.length === 5, "finite extensions");
+        extend.value = "custom";
+        extend.dispatchEvent(new Event("change"));
+        const until = get(".user-term input");
+        assert(until.offsetWidth && page.scrollWidth <= page.clientWidth + 1, "custom term layout");
+        until.value = "2097-01-01T12:00";
+        get(".user-term button").click();
+        assert(!until.validity.valid && userChange.action === "grant", "reject shorter access");
+        until.value = "2099-01-01T12:00";
+        until.dispatchEvent(new Event("input"));
+        get(".user-term button").click();
+        await waitFor(() => userChange?.action === "extend" && get("#user-admin details button"), "extend admin");
+        assert(userChange.term === "2099-01-01T17:00:00.000Z", "profile zone expiration");
+        get("#user-admin summary").click();
+        get("#user-admin details > button").click();
+        await waitFor(() => userChange?.action === "revoke" && userChange.revision === "43", "revoke admin");
         window.confirm = confirmUser;
         get("#admin-announcements").click();
         get("#announcement-admin button").click();

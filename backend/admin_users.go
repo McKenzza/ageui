@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"time"
@@ -94,12 +96,46 @@ func (a *application) serveAdminUsers(w http.ResponseWriter, r *http.Request, ow
 		writeJSON(w, 200, map[string]any{"users": users[:min(100, len(users))], "more": len(users) > 100})
 		return
 	}
-	var in struct{ Name, Action, Revision string }
+	var in struct {
+		Name, Action, Revision string
+		Term                   json.RawMessage
+	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF || !oidcUsername.MatchString(in.Name) || (in.Action != "grant" && in.Action != "revoke") {
+	if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF || !oidcUsername.MatchString(in.Name) || (in.Action != "grant" && in.Action != "extend" && in.Action != "revoke") {
 		invalid()
 		return
+	}
+	// Omitted term preserves permanent grants by older clients. An explicit
+	// but invalid term must never silently become permanent.
+	var term string
+	if len(in.Term) > 0 && (json.Unmarshal(in.Term, &term) != nil || term == "" || in.Action == "revoke") {
+		invalid()
+		return
+	}
+	var hours int
+	var until *time.Time
+	switch term {
+	case "":
+		if in.Action == "extend" {
+			invalid()
+			return
+		}
+	case "1h":
+		hours = 1
+	case "1d":
+		hours = 24
+	case "7d":
+		hours = 168
+	case "30d":
+		hours = 720
+	default:
+		end, err := time.Parse(time.RFC3339, term)
+		if err != nil || !end.After(time.Now()) || end.UTC().Year() > 9999 {
+			invalid()
+			return
+		}
+		until = &end
 	}
 	if aw, ok := w.(*auditWriter); ok {
 		aw.entry.Object = in.Name
@@ -116,28 +152,44 @@ func (a *application) serveAdminUsers(w http.ResponseWriter, r *http.Request, ow
 	stmt := `DELETE FROM ageui_user_roles WHERE cluster_id=$1 AND username=$2 AND role='administrator'
  AND xmin::text=$3 AND (expires_at IS NULL OR expires_at>now())`
 	args := []any{s.cluster, in.Name, in.Revision}
-	if in.Action == "grant" {
-		args = []any{s.cluster, in.Name, owner}
+	if in.Action == "extend" {
+		stmt = `UPDATE ageui_user_roles SET expires_at=coalesce($4::timestamptz,expires_at+$5::int*interval '1 hour')
+ WHERE cluster_id=$1 AND username=$2 AND role='administrator' AND xmin::text=$3
+ AND expires_at>now() AND ($4::timestamptz IS NULL OR $4>expires_at)`
+		args = append(args, until, hours)
+	} else if in.Action == "grant" {
+		args = []any{s.cluster, in.Name, owner, until, hours}
 		const registered = `EXISTS (SELECT 1 FROM ageui_inbox_preferences WHERE cluster_id=$1 AND owner=$2)`
-		stmt = `INSERT INTO ageui_user_roles(cluster_id,username,role,granted_by)
- SELECT $1,$2,'administrator',$3 WHERE ` + registered + ` ON CONFLICT DO NOTHING`
+		const expiry = `coalesce($4::timestamptz,now()+nullif($5::int,0)*interval '1 hour')`
+		const valid = ` AND ($4::timestamptz IS NULL OR $4>now())`
+		stmt = `INSERT INTO ageui_user_roles(cluster_id,username,role,granted_by,expires_at)
+ SELECT $1,$2,'administrator',$3,` + expiry + ` WHERE ` + registered + valid + ` ON CONFLICT DO NOTHING`
 		if in.Revision != "" {
 			args = append(args, in.Revision)
-			stmt = `UPDATE ageui_user_roles SET granted_by=$3,granted_at=now(),expires_at=NULL
- WHERE cluster_id=$1 AND username=$2 AND role='administrator' AND xmin::text=$4 AND expires_at<=now() AND ` + registered
+			stmt = `UPDATE ageui_user_roles SET granted_by=$3,granted_at=now(),expires_at=` + expiry + `
+ WHERE cluster_id=$1 AND username=$2 AND role='administrator' AND xmin::text=$6 AND expires_at<=now() AND ` + registered + valid
 		}
 	}
-	result, err := s.db.ExecContext(ctx, stmt, args...)
+	var expires *time.Time
+	err := s.db.QueryRowContext(ctx, stmt+" RETURNING expires_at", args...).Scan(&expires)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, 409, "stale", "Обновите список пользователей.")
+		return
+	}
 	if err != nil {
 		failure()
 		return
 	}
-	if count, err := result.RowsAffected(); err != nil {
-		failure()
-		return
-	} else if count != 1 {
-		writeError(w, 409, "stale", "Обновите список пользователей.")
-		return
+	if aw, ok := w.(*auditWriter); ok {
+		value := "permanent"
+		if expires != nil {
+			value = expires.UTC().Format(time.RFC3339Nano)
+		}
+		if in.Action == "revoke" {
+			aw.entry.Before = value
+		} else {
+			aw.entry.After = value
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

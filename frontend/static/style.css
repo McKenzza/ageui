@@ -3246,10 +3246,12 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 .ann-form .events-calendar { max-width: 24rem; }
 .ann-rows > div { padding: .4rem; border-bottom: 1px solid var(--field-border); }
 
-#user-admin form, #user-admin label {
+#user-admin form, #user-admin label:not([hidden]) {
   display: flex; flex-wrap: wrap; align-items: center; gap: .6rem;
 }
-#user-admin input { max-width: 100%; }
+#user-admin :is(input, select, label) { max-width: 100%; min-width: 0; }
+#user-admin .user-term { margin-block: .8rem; }
+#user-admin .user-term input { box-sizing: border-box; }
 .user-list details { border-top: 1px solid var(--field-border); padding-block: .8rem; }
 .user-list summary { cursor: pointer; }
 .user-list summary > * { display: inline-block; vertical-align: top; width: 31%; }

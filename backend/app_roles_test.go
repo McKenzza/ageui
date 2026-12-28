@@ -166,12 +166,60 @@ func TestAppRolesPostgres(t *testing.T) {
 		if rev == "" {
 			t.Fatal(page)
 		}
+		request("alice", fmt.Sprintf(`{"name":"bob","action":"extend","revision":%q,"term":"1h"}`, rev), 409)
 		request("alice", `{"name":"bob","action":"revoke","revision":"old"}`, 409)
 		request("alice", fmt.Sprintf(`{"name":"bob","action":"revoke","revision":%q}`, rev), 204)
 		check(b, "bob")
+		t.Run("temporary", func(t *testing.T) {
+			read := func() adminUser {
+				t.Helper()
+				users, err := a.listAdminUsers(ctx, "bob")
+				if err != nil || len(users) != 1 {
+					t.Fatal(users, err)
+				}
+				return users[0]
+			}
+			for _, term := range []string{"null", `""`, `"5d"`, `"2020-01-01T00:00:00Z"`} {
+				request("alice", `{"name":"bob","action":"grant","term":`+term+"}", 400)
+			}
+			request("alice", `{"name":"bob","action":"grant","term":"1h"}`, 204)
+			first := read()
+			if !first.Active || first.Expires == nil || first.Expires.Sub(*first.GrantedAt) != time.Hour {
+				t.Fatal(first)
+			}
+			check(b, "bob", "administrator")
+			extend := func(u adminUser, term string, want int) {
+				request("alice", fmt.Sprintf(`{"name":"bob","action":"extend","revision":%q,"term":%q}`, u.Revision, term), want)
+			}
+			extend(first, first.Expires.Add(-time.Minute).Format(time.RFC3339), 409)
+			extend(first, "7d", 204)
+			extend(first, "1d", 409)
+			next := read()
+			if next.Expires.Sub(*first.Expires) != 168*time.Hour || !next.GrantedAt.Equal(*first.GrantedAt) {
+				t.Fatal(next)
+			}
+			end := next.Expires.Add(24 * time.Hour).Truncate(time.Second)
+			extend(next, end.Format(time.RFC3339), 204)
+			if !read().Expires.Equal(end) {
+				t.Fatal("custom expiration")
+			}
+			if _, err := db.ExecContext(ctx, `UPDATE ageui_user_roles SET granted_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' WHERE cluster_id=$1 AND username='bob'`, cluster); err != nil {
+				t.Fatal(err)
+			}
+			check(b, "bob")
+			expired := read()
+			extend(expired, "30d", 409)
+			request("alice", fmt.Sprintf(`{"name":"bob","action":"grant","revision":%q,"term":%q}`, expired.Revision, end.Format(time.RFC3339)), 204)
+			current := read()
+			if !current.Expires.Equal(end) {
+				t.Fatal(current)
+			}
+			request("alice", fmt.Sprintf(`{"name":"bob","action":"revoke","revision":%q}`, current.Revision), 204)
+			check(b, "bob")
+		})
 		var count int
 		if err := db.QueryRowContext(ctx, `SELECT count(DISTINCT action) FROM ageui_audit
- WHERE cluster_id=$1 AND username='alice' AND target='bob' AND result='success' AND action IN ('users.grant','users.revoke')`, cluster).Scan(&count); err != nil || count != 2 {
+ WHERE cluster_id=$1 AND username='alice' AND target='bob' AND result='success' AND action IN ('users.grant','users.revoke','users.extend')`, cluster).Scan(&count); err != nil || count != 3 {
 			t.Fatal(count, err)
 		}
 		if _, err := a.shares.inboxPreferences(ctx, "expired"); err != nil {
