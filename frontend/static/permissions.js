@@ -25,6 +25,11 @@ export function can(key) {
   return known.has(key) && profile?.permissions?.[key] === true;
 }
 
+export function canOpenAdministration() {
+  return profile?.permissions ? can("admin.open") :
+    profile?.ageuiAdmin || ["manager", "operator"].includes(profile?.role);
+}
+
 // Older servers only expose the two cluster-list flags. Once a map is
 // present, missing or malformed grants must never enable a control.
 export function allowed(key) {

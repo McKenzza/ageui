@@ -418,6 +418,8 @@ By default, explicit Grid Engine role membership controls access to infrastructu
 
 ### Audit log
 
+**Profile → Administration** opens a dedicated page at `/?view=administration` with the shared AgeUI navigation. Access requires `admin.open`. Available sections depend on permissions and server settings. Shortcuts from node and queue details select the corresponding resource. Opening the page preserves the startup tab. Use the main menu or browser Back to leave.
+
 In **Profile → Administration → Announcements**, an AgeUI administrator can save a draft, schedule publication in the profile time zone and preview recipients. SQLite or PostgreSQL is required. The leader checks the schedule every 15 seconds. Publication selects notification center users by Grid Engine role (user, operator or manager) or ownership of jobs assigned to selected queues. Publication waits for unavailable source snapshots. Global announcements also reach new users until expiry.
 
 Critical announcements stay above page content until acknowledged or expired. All active announcements appear in the notification center. Administrators can review read and acknowledgement timestamps, export CSV and remind outstanding recipients. Editing creates a new revision with fresh recipients and receipts. Emails and reminders require SMTP and a user subscription in notification settings.

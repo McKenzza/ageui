@@ -268,10 +268,11 @@ window.fetch = async (input, options) => {
       if (options.body.get("confirmation") !== "example") return new Response(null, {status:400});
       return new Response(null, {status: ++adminAttempts === 1 ? 409 : 204});
     case "/api/profile":
+      if (location.search.endsWith("denied-admin")) return Response.json({ user: "alice", permissions: { "jobs.read.own": true } });
       if (operatorJobs) return Response.json({user:"alice",role:"operator",adminJobCancel:true,adminJobBatch:true,allowClusterJobs:true,permissions:{"jobs.read.own":true,"jobs.read.all":true,"jobs.manage.all":true,"jobs.manage.own":true}});
-      if (adminCheck || auditTest) return Response.json({user:"alice", announcements:auditTest && !capture,timezone:"America/New_York",role:adminCheck ? "manager" : "operator", adminActions:true, queueConfigEdit:adminCheck, queueConfig:adminCheck, queueState:adminCheck, adminBatch:adminCheck || (auditTest && !capture), adminJobBatch:auditTest && !capture, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
+      if (adminCheck || auditTest) return Response.json({user:"alice", announcements:auditTest,timezone:"America/New_York",role:adminCheck ? "manager" : "operator", adminActions:true, queueConfigEdit:adminCheck, queueConfig:adminCheck || auditTest, queueState:adminCheck, adminBatch:adminCheck || (auditTest && !capture), adminJobBatch:auditTest && !capture, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
         "jobs.manage.all":auditTest && !capture, "nodes.manage":adminCheck || (auditTest && !capture), "queues.manage":adminCheck, "queues.configure":adminCheck,
-        "admin.open":true, "admin.system.read":auditTest, "admin.announcements.manage":auditTest && !capture, "notifications.own":auditTest && !capture, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
+        "admin.open":true, "admin.system.read":auditTest, "admin.announcements.manage":auditTest, "notifications.own":auditTest && !capture, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
       if (location.search.endsWith("revocation")) {
         const revoked = !!sessionStorage.getItem("revoked");
@@ -325,7 +326,7 @@ window.fetch = async (input, options) => {
         }
         sessionStorage.setItem("profile-fixture", options.body.get("timezone"));
       }
-      if (location.search.endsWith("permissions")) {
+      if (new URLSearchParams(location.search).get("test") === "permissions") {
         permissionLoads++;
         if (capture) {
           const allowed = ["jobs.read.own", "jobs.manage.own", "jobs.share.own", "jobs.share.resolve", "jobs.watch.own",
@@ -896,6 +897,12 @@ window.addEventListener("load", async () => {
   const trigger = () => get("#history-rows .job-details-trigger");
   try {
     await waitFor(() => !get("#open-settings").hidden, "jobs did not finish loading");
+    if (location.search.endsWith("denied-admin")) {
+      assert(get("#administration-panel").hidden && !get("#access-denied").hidden &&
+        get('[data-open-panel="administration"]').hidden && !auditQuery, "restricted administration");
+      document.body.dataset.browserResult = "passed";
+      return;
+    }
     if (auditTest) {
       if (!capture) {
         await waitFor(() => get("#announcement-banner button"), "announcement missing");
@@ -903,14 +910,21 @@ window.addEventListener("load", async () => {
         get("#announcement-banner button").click();
         await waitFor(() => announcementSeen && get("#announcement-banner").hidden, "announcement still visible");
       }
-      get("#open-settings").click();
-      get('[data-open-panel="administration"]').click();
+      const page = get("#administration-panel");
+      const direct = new URLSearchParams(location.search).has("view");
+      if (!direct) {
+        get("#open-settings").click();
+        get('[data-open-panel="administration"]').click();
+      }
+      assert(!get("#settings").open && !page.hidden && page.closest("main") &&
+        get(".topbar").offsetWidth && new URLSearchParams(location.search).get("view") === "administration" &&
+        !get('.cluster-nav [aria-pressed="true"]'), "administration page navigation");
       if (systemTest) {
         get("#admin-system").click();
         await waitFor(() => get("#system-grid").textContent.includes("qstat"), "system status missing");
         await document.fonts.ready;
         assert(get("#system-grid [data-state=unavailable]") && get("#system-grid [data-state=stale]"), "missing alerts");
-        assert(get("#settings").scrollWidth <= get("#settings").clientWidth + 1, "system overflow");
+        assert(page.scrollWidth <= page.clientWidth + 1, "system overflow");
         if (capture) { await realFetch("/capture-ready"); return; }
       }
       if (!capture) {
@@ -921,7 +935,7 @@ window.addEventListener("load", async () => {
         form.querySelector("textarea").value = "Hello";
         form.querySelector(":scope > div:last-child > button:first-child").click();
         assert(form.querySelector(".ann-card").textContent.includes("Hello"), "announcement preview");
-        assert(get("#settings").scrollWidth <= get("#settings").clientWidth + 1, "announcement overflow");
+        assert(page.scrollWidth <= page.clientWidth + 1, "announcement overflow");
         form.querySelector(":scope > div:last-child > button:last-child").click();
         await waitFor(() => announcementSaved?.title === "Notice", "announcement save");
       }
@@ -930,7 +944,7 @@ window.addEventListener("load", async () => {
       get("#audit-list summary").click();
       assert(get("#audit-list details[open] dd").textContent === "192.0.2.10", "audit details");
       await document.fonts.ready;
-      assert(get("#settings").scrollWidth <= get("#settings").clientWidth + 1, "audit overflow");
+      assert(page.scrollWidth <= page.clientWidth + 1, "audit overflow");
       if (capture) {
         await realFetch("/capture-ready");
         return;
@@ -951,7 +965,7 @@ window.addEventListener("load", async () => {
         toggle.click();
       }
       assert(calendar.offsetWidth && !auditQuery.has("from") && !auditQuery.has("to"), "audit initial range");
-      assert(get("#settings").scrollWidth <= get("#settings").clientWidth + 1, "audit calendar overflow");
+      assert(page.scrollWidth <= page.clientWidth + 1, "audit calendar overflow");
       const search = getComputedStyle(get("#job-name-search"));
       for (const field of [form.elements.user, form.elements.object, get("#queue-edit [name=proposed]"),
           get(".queue-config-tools input"), get("#drain-reason input"), get("#queue-slots input"), get("#node-batch input")]) {
@@ -997,8 +1011,9 @@ window.addEventListener("load", async () => {
       await waitFor(() => get("#audit [data-key=auditFailed]"), "audit error");
       form.reset();
       await waitFor(() => count() === 5 && !auditQuery.has("from") && !auditQuery.has("to"), "audit reset");
-      get("#administration-panel [data-back-settings]").click();
-      assert(count() === 0, "audit not cleared");
+      get('.cluster-nav [aria-controls="my-jobs-view"]').click();
+      assert(page.hidden && !get("#my-jobs-view").hidden && count() === 0 &&
+        !new URLSearchParams(location.search).has("view"), "audit not cleared");
       document.body.dataset.browserResult = "passed";
       return;
     }
@@ -1028,7 +1043,7 @@ window.addEventListener("load", async () => {
         assert(!get("#manage-queue").hidden, "queue administration shortcut missing");
         get("#manage-queue").click();
         const queuePicker = get("#admin-queue-name");
-        assert(get("#settings").open && !get("#queue-details").open && queuePicker.value === "compute.q" &&
+        assert(!get("#settings").open && !get("#administration-panel").hidden && !get("#queue-details").open && queuePicker.value === "compute.q" &&
           get("#admin-queues").getAttribute("aria-current") === "true", "wrong queue administration page");
         const state = get("#queue-state");
         assert(!state.hidden && state.open, "missing queue controls");
@@ -1152,7 +1167,6 @@ window.addEventListener("load", async () => {
         search.dispatchEvent(new Event("input"));
         assert(config.querySelectorAll("dt").length === 1 && config.textContent.includes("32"), "override filter");
         assert(config.scrollWidth <= config.clientWidth + 1, "configuration overflow");
-        get("#settings").close();
         get('.cluster-nav [aria-controls="nodes-view"]').click();
         await waitFor(() => document.querySelectorAll(".node-card-select").length === 2, "batch nodes");
         const grouping = get("#node-group-by");
@@ -1198,8 +1212,8 @@ window.addEventListener("load", async () => {
         submit.click();
         await waitFor(() => form.querySelector("li")?.textContent.includes("compute.q@n1.example.org"), "missing target");
         assert(form.scrollWidth <= form.clientWidth + 1 && form.elements.node.disabled, "preview layout");
-        const dialog = get("#settings");
-        assert(dialog.scrollWidth <= dialog.clientWidth + 1, "administration dialog overflow");
+        const page = get("#administration-panel");
+        assert(page.scrollWidth <= page.clientWidth + 1, "administration page overflow");
         if (result === "cancel") form.querySelector('[type="button"]').click();
         else {
           submit.click();
@@ -1218,7 +1232,7 @@ window.addEventListener("load", async () => {
       submit.click();
       await waitFor(() => status.dataset.i18n === "adminChangeTargets", "queue preview");
       assert(action.disabled && form.querySelector("fieldset").disabled && form.querySelectorAll("li").length === 1, "unlocked selection");
-      assert(get("#settings").scrollWidth <= get("#settings").clientWidth + 1, "queue preview overflow");
+      assert(get("#administration-panel").scrollWidth <= get("#administration-panel").clientWidth + 1, "queue preview overflow");
       if (capture) { await document.fonts.ready; await realFetch("/capture-ready"); return; }
       submit.click();
       await waitFor(() => status.dataset.i18n === "adminSubmitted", "queue confirmation");
@@ -1337,6 +1351,11 @@ window.addEventListener("load", async () => {
       await waitFor(() => can("admin.open") && !admin.hidden, "permissions not refreshed after denial");
       get("#permissions-panel [data-back-settings]").click();
       assert(panel.hidden && document.activeElement === button, "permissions back");
+      admin.click();
+      assert(!get("#administration-panel").hidden, "granted administration");
+      permissionRevision = "second";
+      checkRevision();
+      await waitFor(() => get("#administration-panel").hidden && !get("#access-denied").hidden, "open administration not revoked");
       document.body.dataset.browserResult = "passed";
       return;
     }
@@ -1643,8 +1662,10 @@ window.addEventListener("load", async () => {
       if (!admin.hidden) {
         admin.click();
         assert(!get("#administration-panel").hidden, "administration panel");
-        get("#administration-panel [data-back-settings]").click();
-        assert(get("#administration-panel").hidden && document.activeElement === admin, "administration back");
+        assert(!get("#settings").open, "settings still open");
+        history.back();
+        await waitFor(() => get("#administration-panel").hidden, "administration back");
+        get("#open-settings").click();
       }
       get("#settings [data-close-settings]").click();
     }

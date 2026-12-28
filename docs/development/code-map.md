@@ -9,6 +9,7 @@ Pick a section and follow the links from an API request to its implementation an
 - **Backend startup, HTTP dispatch and flags** — [backend/main.go](../../backend/main.go), [backend/config.go](../../backend/config.go), [backend/metrics_config.go](../../backend/metrics_config.go).
 - **Frontend server, proxy and page routing** — [frontend/main.go](../../frontend/main.go), [frontend/config.go](../../frontend/config.go), [frontend/errors.go](../../frontend/errors.go), [frontend/security.go](../../frontend/security.go).
 - **Navigation, module loading and layout** — [frontend/static/index.html](../../frontend/static/index.html), [frontend/static/cluster-views.js](../../frontend/static/cluster-views.js), [frontend/static/style.css](../../frontend/static/style.css).
+- **Administration page** — `/?view=administration`, [cluster-views](../../frontend/static/cluster-views.js), [settings](../../frontend/static/settings.js), [audit](../../frontend/static/audit.js).
 - **Translations and placeholders** — [frontend/static/i18n.js](../../frontend/static/i18n.js), [frontend/static/locales](../../frontend/static/locales), [frontend/locales_test.go](../../frontend/locales_test.go).
 - **Browser scenarios and fixtures** — [frontend/browser_test.go](../../frontend/browser_test.go), [frontend/testdata/history-browser.js](../../frontend/testdata/history-browser.js), [tests/testdata/grid-engine](../../tests/testdata/grid-engine).
 

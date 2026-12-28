@@ -72,6 +72,8 @@ func TestHistoryInBrowser(t *testing.T) {
 		{"start tab", "/?test=start-tab", 1366}, {"mobile start tab", "/?test=local-start-tab", 390},
 		{"admin checks", "/?test=admin-check", 1366}, {"mobile admin checks", "/?test=admin-check", 390},
 		{"system", "/?test=system", 1366}, {"mobile system", "/?test=system", 390},
+		{"restricted administration", "/?view=administration&test=denied-admin", 390},
+		{"direct administration", "/?view=administration&test=audit", 1366},
 		{"audit", "/?test=audit", 1366}, {"mobile audit", "/?test=audit", 390},
 		{"permissions revocation", "/?test=revocation", 1366},
 		{"permissions", "/?test=permissions", 1366}, {"mobile permissions", "/?test=permissions", 390},

@@ -1,6 +1,5 @@
-import { can, refreshPermissions, serviceCategories } from "./permissions.js";
+import { can, canOpenAdministration, refreshPermissions, serviceCategories } from "./permissions.js";
 import { canAdministerQueues } from "./queue-admin.js";
-import { openAdministration, closeAdministration } from "./audit.js";
 import { prepareSessions, clearSessions } from "./active-sessions.js";
 import { prepareLayout, setupLayout, tabKey } from "./profile-layout.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
@@ -13,7 +12,7 @@ const settings = document.querySelector("#settings");
 const trigger = document.querySelector("#open-settings");
 const menu = settings.querySelector(".settings-menu");
 const closeButton = settings.querySelector("[data-close-settings]");
-const panelButtons = settings.querySelectorAll("[data-open-panel]");
+const panelButtons = settings.querySelectorAll("button[data-open-panel]");
 const intervalButtons = [...settings.querySelectorAll("[data-interval]")];
 const intervalLabel = settings.querySelector("#current-interval");
 const intervalKey = "ageui.refreshInterval";
@@ -42,7 +41,6 @@ function showInterval() {
 
 function closePanel(restoreFocus = true) {
   if (!activePanel) return;
-  if (activePanel.id === "administration-panel") closeAdministration();
   if (activePanel.id === "sessions-panel") clearSessions();
   if (activePanel.id === "email-panel") {
     stopSMTPStatus?.();
@@ -57,7 +55,7 @@ function closePanel(restoreFocus = true) {
   activeButton = undefined;
 }
 
-function openPanel(button, selectedNode, selectedQueue) {
+function openPanel(button) {
   const wasOpen = activeButton === button;
   closePanel(false);
   if (wasOpen) return;
@@ -73,7 +71,6 @@ function openPanel(button, selectedNode, selectedQueue) {
     document.querySelector("#permissions-list").scrollTop = 0;
     void refreshPermissions();
   }
-  if (activeButton.dataset.openPanel === "administration") void openAdministration(selectedNode, selectedQueue);
   if (activeButton.dataset.openPanel === "sessions") prepareSessions();
   if (activeButton.dataset.openPanel === "email") startSMTPStatus();
   if (activeButton.dataset.openPanel === "layout") prepareLayout();
@@ -165,24 +162,31 @@ trigger.addEventListener("click", () => {
   trigger.focus();
   settings.showModal();
 });
+function showAdministration(detail) {
+  settings.close();
+  document.dispatchEvent(new CustomEvent("openadministration", { detail }));
+}
+
+const admin = settings.querySelector('[data-open-panel="administration"]');
+admin.addEventListener("click", event => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button) return;
+  event.preventDefault();
+  if (!admin.hidden) showAdministration({});
+});
 const manageQueue = document.querySelector("#manage-queue");
 attachTooltip(manageQueue);
 manageQueue.onclick = () => {
   const details = document.querySelector("#queue-details");
-  const admin = settings.querySelector('[data-open-panel="administration"]');
   const name = details.dataset.object;
   if (!details.open || !name || admin.hidden || !canAdministerQueues()) return;
   details.close("administration");
-  trigger.click();
-  openPanel(admin, undefined, name);
+  showAdministration({ queue: name });
 };
 document.querySelector("#manage-node").addEventListener("click", () => {
   const details = document.querySelector("#node-details");
-  const admin = settings.querySelector('[data-open-panel="administration"]');
   if (!details.open || !details.dataset.object || admin.hidden || !can("nodes.manage")) return;
   details.close();
-  trigger.click();
-  openPanel(admin, details.dataset.object);
+  showAdministration({ node: details.dataset.object });
 });
 closeButton.addEventListener("click", () => settings.close());
 settings.addEventListener("close", () => {
@@ -413,10 +417,7 @@ function showRoles() {
     settings.querySelector("#profile-grid-role").hidden = false;
   }
   settings.querySelector("#profile-admin-role").hidden = !profile?.ageuiAdmin;
-  const admin = settings.querySelector('[data-open-panel="administration"]');
-  admin.hidden = profile?.permissions ? !can("admin.open") :
-    !profile?.ageuiAdmin && !["manager", "operator"].includes(profile?.role);
-  if (admin.hidden && activeButton === admin) closePanel(false);
+  admin.hidden = !canOpenAdministration();
 }
 showRoles();
 document.addEventListener("permissionschange", showRoles);

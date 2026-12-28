@@ -757,8 +757,6 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   .settings-menu :is(.settings-option, .settings-row) { gap: .4rem; font-size: .9375rem; }
   .settings-panel-header { margin-bottom: 1rem; }
   .settings-panel-header h2 { font-size: 1.5rem; }
-  #administration-panel .settings-panel-header { flex-wrap: wrap; gap: .25rem; padding-inline: 0; }
-  #administration-heading { font-size: 1.125rem; overflow-wrap: anywhere; }
   .settings-action, .settings-submenu :is(.language-options, .zone-options) button { min-block-size: 2.75rem; }
   .settings-option, .settings-row { min-block-size: 3rem; }
 
@@ -933,7 +931,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   color: var(--text);
   font-weight: 600;
 }
-.job-view-tabs button[aria-pressed="true"] {
+.job-view-tabs button[aria-pressed="true"], #admin-nav button[aria-current="true"] {
   background: var(--job-tab-active);
   color: #fff;
 }
@@ -1180,7 +1178,12 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   }
   .mobile-view-title[data-compact] { font-size: 1.125rem; }
   .jobs-page main { margin-block-start: 1rem; }
-  .jobs-page .cluster-intro > h1 {
+  .jobs-page .mobile-view-title[data-i18n="administration"] {
+    font-size: 1.125rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .jobs-page .cluster-intro > h1, .jobs-page #administration-heading {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -2997,13 +3000,30 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 #admin-check button { max-width: 100%; white-space: normal; }
 #admin-check button[hidden] { display: none; }
 
-#settings:has(#administration-panel:not([hidden]) #admin-nav:not([hidden])) {
-  width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh;
-  margin: 0; border: 0; border-radius: 0;
+#administration-panel:not([hidden]) { display: block; max-width: 80rem; margin-inline: auto; }
+#administration-heading { margin-block-end: 1.25rem; overflow-wrap: anywhere; font-size: clamp(1.35rem, 3vw, 2rem); }
+#administration-heading:focus { outline: none; }
+#admin-nav[hidden] { display: none; }
+#admin-nav { flex-wrap: wrap; margin-block-end: 1rem; }
+#admin-nav button { white-space: normal; overflow-wrap: anywhere; }
+#administration-panel .panel { padding: 1rem; min-width: 0; overflow-wrap: anywhere; }
+#admin-check { max-width: 48rem; }
+#administration-panel .settings-action {
+  background: var(--selected); color: var(--text); padding: .4rem .8rem;
+  white-space: normal; max-width: 100%;
 }
-#administration-panel { max-width: 80rem; margin-inline: auto; }
-#admin-nav:not([hidden]) { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: 1rem; }
-#admin-nav button { width: auto; }
+#administration-panel .settings-action:hover { border-color: var(--field-border); }
+#administration-panel .settings-action:disabled { opacity: .55; cursor: default; }
+#system-status:not([hidden]) {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem;
+}
+#system-status > button { grid-column: 2; grid-row: 1; }
+#system-status > p { grid-column: 1; grid-row: 1; margin: 0; overflow-wrap: anywhere; color: var(--muted); }
+#system-grid { grid-column: 1 / -1; }
+@media (max-width: 40rem) {
+  #admin-nav button { flex: 1 1 9rem; }
+  #administration-panel .panel { padding: .75rem; }
+}
 #admin-nav button[hidden], #audit button[hidden] { display: none; }
 :is(#administration-panel, #node-batch) input:is(:not([type]), [type="text"], [type="search"], [type="number"]) {
   box-sizing: border-box;
@@ -3023,7 +3043,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 #audit-calendar .events-calendar-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #audit-calendar .events-calendar-presets button { white-space: normal; overflow-wrap: anywhere; }
 #audit-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; align-items: end; }
-#audit-filters button { min-height: 2.5rem; white-space: normal; }
+#audit-filters button { align-self: stretch; min-height: 2.5rem; white-space: normal; }
 @media (max-width: 62rem) {
   #audit:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
   #audit-calendar-toggle { display: block; width: 100%; text-align: start; font-weight: 600; }
@@ -3062,7 +3082,6 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 }
 
 #system-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: .85rem; }
-#system-grid article { min-width: 0; border: 1px solid var(--border); border-radius: .6rem; padding: 1rem; overflow-wrap: anywhere; }
 #system-grid h3 { margin: 0 0 .65rem; font-size: 1rem; }
 #system-grid article > div { display: flex; justify-content: space-between; gap: .7rem; padding-block: .32rem; border-top: 1px solid var(--border); }
 #system-grid strong { text-align: end; font-weight: 500; }

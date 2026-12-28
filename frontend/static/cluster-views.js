@@ -1,5 +1,6 @@
 import { updateQueueAdmin } from "./queue-admin.js";
-import { allowed } from "./permissions.js";
+import { openAdministration, closeAdministration } from "./audit.js";
+import { allowed, canOpenAdministration } from "./permissions.js";
 import { loginPath } from "./job-share-link.js";
 import { tabKey } from "./profile-layout.js";
 import { renderQueueLoad } from "./overview-queues.js";
@@ -490,6 +491,80 @@ more.addEventListener("click", event => {
   (target === "settings" ? settingsTrigger : secondaryTabs.get(target)).click();
 });
 
+const administration = document.querySelector("#administration-panel");
+const adminLink = document.querySelector('[data-open-panel="administration"]');
+function denyAdministration() {
+  const url = new URL(location.href);
+  url.searchParams.delete("view");
+  history.replaceState(null, "", url);
+  const fallback = [...tabs].find(tab => !tab.disabled);
+  if (fallback) fallback.click();
+  else {
+    if (!administration.hidden) leaveAdministration();
+    document.querySelector("#my-jobs-view").hidden = true;
+    mobileTitle.dataset.i18n = "accessDenied";
+    mobileTitle.textContent = t("accessDenied");
+    updatePageTitle();
+  }
+  document.querySelector("#access-denied").hidden = false;
+}
+
+function showAdministration({ node, queue } = {}, navigate = false) {
+  if (!canOpenAdministration()) return denyAdministration();
+  if (navigate && administration.hidden) {
+    const current = [...tabs].find(tab => tab.getAttribute("aria-pressed") === "true");
+    history.replaceState({ ...history.state, clusterView: current?.getAttribute("aria-controls") }, "");
+    const url = new URL(location.href);
+    url.searchParams.delete("node");
+    url.searchParams.delete("queue");
+    url.searchParams.set("view", "administration");
+    history.pushState({ node, queue }, "", url);
+  }
+  linkedPanel = pendingDetails = undefined;
+  document.querySelector("#access-denied").hidden = true;
+  for (const tab of tabs) {
+    tab.setAttribute("aria-pressed", "false");
+    document.getElementById(tab.getAttribute("aria-controls")).hidden = true;
+  }
+  for (const item of more.querySelectorAll("[data-target]")) item.removeAttribute("aria-current");
+  closeOverviewJobs();
+  closeClusterLoad();
+  if (!administration.hidden) return;
+  administration.hidden = false;
+  adminLink.setAttribute("aria-current", "page");
+  mobileTitle.dataset.i18n = "administration";
+  mobileTitle.textContent = t("administration");
+  updatePageTitle();
+  openAdministration(node, queue);
+  window.scrollTo(0, 0);
+  document.querySelector("#administration-heading").focus({ preventScroll: true });
+}
+
+function leaveAdministration(panel) {
+  closeAdministration();
+  administration.hidden = true;
+  adminLink.removeAttribute("aria-current");
+  const url = new URL(location.href);
+  if (url.searchParams.get("view") === "administration") {
+    url.searchParams.delete("view");
+    history.pushState({ clusterView: panel?.id }, "", url);
+  }
+  window.scrollTo(0, 0);
+}
+
+document.addEventListener("openadministration", event => showAdministration(event.detail, true));
+window.addEventListener("popstate", event => {
+  if (new URL(location.href).searchParams.get("view") === "administration") {
+    showAdministration(event.state ?? {});
+  } else if (!administration.hidden) {
+    const tab = secondaryTabs.get(event.state?.clusterView);
+    (tab && !tab.disabled ? tab : [...tabs].find(item => !item.disabled))?.click();
+  }
+});
+document.addEventListener("permissionschange", () => {
+  if (!administration.hidden && !canOpenAdministration()) denyAdministration();
+});
+
 for (const tab of tabs) {
   tab.addEventListener("click", () => {
     if (tab.disabled) return;
@@ -505,6 +580,7 @@ for (const tab of tabs) {
       else item.removeAttribute("aria-current");
     }
     const panel = document.getElementById(tab.getAttribute("aria-controls"));
+    if (!administration.hidden) leaveAdministration(panel);
     if (linkedPanel && panel !== linkedPanel) {
       linkedPanel = undefined;
       pendingDetails = undefined;
@@ -717,7 +793,9 @@ const initialPanel = pendingDetails?.panel.id || startPanel?.getAttribute("aria-
 updatePageTitle();
 const requested = [...tabs].find(tab => tab.getAttribute("aria-controls") === initialPanel);
 const selected = requested ?? [...tabs].find(tab => tab.getAttribute("aria-pressed") === "true");
-if (selected?.disabled) {
+if (params.get("view") === "administration") {
+  showAdministration(history.state ?? {});
+} else if (selected?.disabled) {
   const fallback = [...tabs].find(tab => !tab.disabled);
   if (fallback) fallback.click();
   else {

@@ -763,6 +763,135 @@
         </div>
     </template>
     <noscript><p>Enable JavaScript to view jobs.</p></noscript>
+    <section id="administration-panel" class="cluster-view" aria-labelledby="administration-heading" hidden>
+      <h1 id="administration-heading" tabindex="-1" data-i18n="administration">Administration</h1>
+      <nav id="admin-nav" class="job-view-tabs" aria-labelledby="administration-heading" hidden>
+        <button type="button" id="admin-system" data-i18n="systemTitle">System status</button>
+        <button type="button" id="admin-nodes" data-i18n="auditConfirm">Verify node</button>
+        <button type="button" id="admin-queues" data-i18n="queuesTab" hidden>Queues</button>
+        <button type="button" id="admin-announcements" data-i18n="announcements" hidden>Announcements</button>
+        <button type="button" id="admin-audit" data-i18n="auditTitle">Audit log</button>
+      </nav>
+      <section id="announcement-admin" class="panel" aria-labelledby="admin-announcements" hidden></section>
+      <section id="queue-administration" class="panel" aria-labelledby="admin-queues" hidden>
+        <label><span data-i18n="queue">Queue</span> <select id="admin-queue-name"></select></label>
+        <p role="status"></p>
+        <details id="queue-state" hidden>
+          <summary data-i18n="queueStateTitle">Manage queue state</summary>
+          <form>
+            <label><span data-i18n="queueStateTarget">Apply to</span>
+              <select name="target" required></select>
+            </label>
+            <label><span data-i18n="auditAction">Action</span>
+              <select name="operation" required></select>
+            </label>
+            <p role="status"></p>
+            <div class="batch-plan"></div>
+            <button type="submit" class="settings-action" data-i18n="adminPreview" disabled>Preview</button>
+            <button type="button" class="settings-action" data-i18n="cancel" hidden>Cancel</button>
+          </form>
+        </details>
+        <details id="queue-config" hidden>
+          <summary data-i18n="queueConfigTitle">Full queue configuration</summary>
+          <div class="queue-config-tools">
+            <input type="search" data-i18n-placeholder="queueConfigSearch" data-i18n-aria="queueConfigSearch" aria-label="Find a parameter or value">
+            <button type="button" class="settings-action" data-i18n="refreshNow">Refresh now</button>
+            <label><input type="checkbox"> <span data-i18n="queueConfigOverrides">Only parameters with overrides</span></label>
+          </div>
+          <p role="status"></p>
+          <details id="queue-edit" hidden>
+            <summary data-i18n="queueEditTitle">Edit queue configuration</summary>
+            <form>
+              <label><span data-i18n="queueEditField">Parameter</span><select name="field" required></select></label>
+              <label hidden><span data-i18n="queueAclAction">Action</span>
+                <select name="listAction">
+                  <option value="add" data-i18n="queueAclAdd">Add list</option>
+                  <option value="remove" data-i18n="queueAclRemove">Remove list</option>
+                </select>
+              </label>
+              <label hidden><span data-i18n="queueAclList">Access list</span><select name="listEntry"></select></label>
+              <p class="queue-list-hint" hidden></p>
+              <label hidden><span data-i18n="queueEditResource">Resource</span><select name="resource"></select></label>
+              <label hidden class="threshold-remove"><input name="removeThreshold" type="checkbox"><span data-i18n="queueEditRemove">Remove threshold</span></label>
+              <label><span data-i18n="queueEditValue">New default</span><input name="proposed" type="number" step="1" min="0" max="4294967295" required></label>
+              <p data-i18n="queueEditHint">Change one default at a time. Host and group overrides are preserved.</p>
+              <div class="queue-diff" hidden>
+                <div><strong data-i18n="auditPrevious">Before</strong><code></code></div>
+                <div><strong data-i18n="auditCurrent">After</strong><code></code></div>
+                <div class="queue-host-impact" hidden><strong></strong><code></code></div>
+              </div>
+              <p role="status"></p>
+              <button type="submit" class="settings-action" data-i18n="queueEditPreview" disabled>Preview change</button>
+              <button type="button" class="settings-action" data-i18n="cancel">Cancel</button>
+            </form>
+          </details>
+          <dl></dl>
+        </details>
+      </section>
+      <section id="system-status" aria-labelledby="admin-system" hidden>
+        <button type="button" class="settings-action" data-i18n="refreshNow">Refresh now</button>
+        <p role="status"></p><div id="system-grid"></div>
+      </section>
+      <section id="audit" aria-labelledby="admin-audit" hidden>
+        <div id="audit-period" class="panel">
+          <button type="button" class="settings-action" id="audit-calendar-toggle" aria-controls="audit-calendar" aria-expanded="false" data-i18n="eventsDate">Event dates</button>
+          <div id="audit-calendar"></div>
+          <p class="calendar-range-status" id="audit-calendar-status" role="status"></p>
+        </div>
+        <div id="audit-results" class="panel">
+          <form id="audit-filters">
+            <label><span data-i18n="auditUser">User</span><input name="user" maxlength="255"></label>
+            <label><span data-i18n="eventsObject">Object</span><input name="object" maxlength="255"></label>
+            <label><span data-i18n="auditAction">Action</span><select name="action"></select></label>
+            <label><span data-i18n="auditResult">Result</span><select name="result"></select></label>
+            <button type="submit" class="settings-action" data-i18n="thresholdApply">Apply</button>
+            <button type="reset" class="settings-action" data-i18n="resetFilters">Reset filters</button>
+          </form>
+          <div id="audit-batches" class="node-selection-actions" hidden>
+            <strong data-i18n="batchHistory">Batch history</strong>
+            <button type="button" id="job-batch-history" data-i18n="jobsTab" hidden>Jobs</button>
+            <button type="button" id="batch-history" data-i18n="nodesTab" hidden>Nodes</button>
+          </div>
+          <p id="audit-status" role="status"></p>
+          <div id="audit-list"></div>
+          <div id="audit-pages" class="node-selection-actions">
+            <button type="button" data-i18n="historyPrevious" hidden>Previous</button>
+            <button type="button" data-i18n="historyNext" hidden>Next</button>
+          </div>
+        </div>
+      </section>
+      <p id="admin-inactive" class="panel" data-i18n="adminInactive">Administrative checks are unavailable.</p>
+      <form id="admin-check" class="panel" hidden>
+        <label><span data-i18n="node">Compute node</span><select name="node" required></select></label>
+        <div id="queue-controls" hidden>
+          <label><span data-i18n="auditAction">Action</span>
+            <select name="operation">
+              <option value="check-node" data-i18n="auditConfirm">Verify node</option>
+              <option value="drain" data-i18n="drainStart" hidden disabled>Drain node</option>
+              <option value="cancel-drain" data-i18n="drainCancel" hidden disabled>Cancel drain</option>
+              <option value="disable-queues" data-i18n="adminDisable">Disable queues</option>
+              <option value="suspend-queues" data-i18n="adminSuspend" disabled hidden>Suspend selected queues</option>
+              <option value="resume-queues" data-i18n="adminResume" disabled hidden>Resume selected queues</option>
+              <option value="set-queue-slots" data-i18n="adminSetSlots" disabled hidden>Change slot count</option>
+              <option value="clear-queue-errors" data-i18n="adminClearErrors" disabled hidden>Clear queue errors</option>
+              <option value="enable-queues" data-i18n="adminEnable">Enable queues</option>
+            </select>
+          </label>
+          <p id="drain-status" hidden></p>
+          <label id="drain-reason" hidden><span data-i18n="drainReason">Maintenance reason</span>
+            <input name="reason" maxlength="256" disabled>
+          </label>
+          <label id="queue-slots" hidden><span data-i18n="adminNewSlots">New slot count</span>
+            <input name="slots" type="number" min="1" max="65535" required disabled>
+          </label>
+          <fieldset hidden><legend data-i18n="queuesTab">Queues</legend><div></div></fieldset>
+        </div>
+        <p role="status" data-i18n="adminCheckHint">Check queue instances without changing the cluster.</p>
+        <ul></ul>
+        <button type="submit" class="settings-action" data-i18n="adminPreview" disabled>Preview</button>
+        <button type="button" class="settings-action" data-i18n="cancel" hidden>Cancel</button>
+      </form>
+    </section>
   </main>
   <footer class="jobs-footer">
     <div class="jobs-footer-inner">
@@ -919,13 +1048,13 @@
         </span>
         <span class="semantic-icon icon-angle-right" aria-hidden="true"></span>
       </button>
-      <button class="settings-option" type="button" data-open-panel="administration" aria-controls="administration-panel" aria-expanded="false" hidden>
+      <a class="settings-option settings-link" href="/?view=administration" data-open-panel="administration" aria-controls="administration-panel" hidden>
         <span class="settings-option-label">
           <span class="semantic-icon icon-shield" aria-hidden="true"></span>
           <span data-i18n="administration">Administration</span>
         </span>
         <span class="semantic-icon icon-angle-right" aria-hidden="true"></span>
-      </button>
+      </a>
       <a class="settings-option settings-link" href="/docs/api">
         <span class="settings-option-label">
           <span class="semantic-icon icon-code" aria-hidden="true"></span>
@@ -977,138 +1106,6 @@
       </div>
       <p id="permissions-status" role="status" hidden></p>
       <div id="permissions-list"></div>
-    </section>
-    <section id="administration-panel" class="settings-panel settings-submenu" aria-labelledby="administration-heading" hidden>
-      <div class="settings-panel-header">
-        <h2 id="administration-heading" data-i18n="administration">Administration</h2>
-        <button class="settings-action" type="button" data-back-settings data-i18n="backSettings">Back</button>
-      </div>
-      <nav id="admin-nav" hidden>
-        <button type="button" class="settings-option" id="admin-system" data-i18n="systemTitle">System status</button>
-        <button type="button" class="settings-option" id="admin-nodes" data-i18n="auditConfirm">Verify node</button>
-        <button type="button" class="settings-option" id="admin-queues" data-i18n="queuesTab" hidden>Queues</button>
-        <button type="button" class="settings-option" id="admin-announcements" data-i18n="announcements" hidden>Announcements</button>
-        <button type="button" class="settings-option" id="admin-audit" data-i18n="auditTitle">Audit log</button>
-      </nav>
-      <section id="announcement-admin" aria-labelledby="admin-announcements" hidden></section>
-      <section id="queue-administration" aria-labelledby="admin-queues" hidden>
-        <label><span data-i18n="queue">Queue</span> <select id="admin-queue-name"></select></label>
-        <p role="status"></p>
-        <details id="queue-state" hidden>
-          <summary data-i18n="queueStateTitle">Manage queue state</summary>
-          <form>
-            <label><span data-i18n="queueStateTarget">Apply to</span>
-              <select name="target" required></select>
-            </label>
-            <label><span data-i18n="auditAction">Action</span>
-              <select name="operation" required></select>
-            </label>
-            <p role="status"></p>
-            <div class="batch-plan"></div>
-            <button type="submit" class="settings-action" data-i18n="adminPreview" disabled>Preview</button>
-            <button type="button" class="settings-action" data-i18n="cancel" hidden>Cancel</button>
-          </form>
-        </details>
-        <details id="queue-config" hidden>
-          <summary data-i18n="queueConfigTitle">Full queue configuration</summary>
-          <div class="queue-config-tools">
-            <input type="search" data-i18n-placeholder="queueConfigSearch" data-i18n-aria="queueConfigSearch" aria-label="Find a parameter or value">
-            <button type="button" class="settings-action" data-i18n="refreshNow">Refresh now</button>
-            <label><input type="checkbox"> <span data-i18n="queueConfigOverrides">Only parameters with overrides</span></label>
-          </div>
-          <p role="status"></p>
-          <details id="queue-edit" hidden>
-            <summary data-i18n="queueEditTitle">Edit queue configuration</summary>
-            <form>
-              <label><span data-i18n="queueEditField">Parameter</span><select name="field" required></select></label>
-              <label hidden><span data-i18n="queueAclAction">Action</span>
-                <select name="listAction">
-                  <option value="add" data-i18n="queueAclAdd">Add list</option>
-                  <option value="remove" data-i18n="queueAclRemove">Remove list</option>
-                </select>
-              </label>
-              <label hidden><span data-i18n="queueAclList">Access list</span><select name="listEntry"></select></label>
-              <p class="queue-list-hint" hidden></p>
-              <label hidden><span data-i18n="queueEditResource">Resource</span><select name="resource"></select></label>
-              <label hidden class="threshold-remove"><input name="removeThreshold" type="checkbox"><span data-i18n="queueEditRemove">Remove threshold</span></label>
-              <label><span data-i18n="queueEditValue">New default</span><input name="proposed" type="number" step="1" min="0" max="4294967295" required></label>
-              <p data-i18n="queueEditHint">Change one default at a time. Host and group overrides are preserved.</p>
-              <div class="queue-diff" hidden>
-                <div><strong data-i18n="auditPrevious">Before</strong><code></code></div>
-                <div><strong data-i18n="auditCurrent">After</strong><code></code></div>
-                <div class="queue-host-impact" hidden><strong></strong><code></code></div>
-              </div>
-              <p role="status"></p>
-              <button type="submit" class="settings-action" data-i18n="queueEditPreview" disabled>Preview change</button>
-              <button type="button" class="settings-action" data-i18n="cancel">Cancel</button>
-            </form>
-          </details>
-          <dl></dl>
-        </details>
-      </section>
-      <section id="system-status" aria-labelledby="admin-system" hidden>
-        <button type="button" class="settings-option" data-i18n="refreshNow">Refresh now</button>
-        <p role="status"></p><div id="system-grid"></div>
-      </section>
-      <section id="audit" aria-labelledby="admin-audit" hidden>
-        <div id="audit-period">
-          <button type="button" class="settings-action" id="audit-calendar-toggle" aria-controls="audit-calendar" aria-expanded="false" data-i18n="eventsDate">Event dates</button>
-          <div id="audit-calendar"></div>
-          <p class="calendar-range-status" id="audit-calendar-status" role="status"></p>
-        </div>
-        <div id="audit-results">
-          <form id="audit-filters">
-            <label><span data-i18n="auditUser">User</span><input name="user" maxlength="255"></label>
-            <label><span data-i18n="eventsObject">Object</span><input name="object" maxlength="255"></label>
-            <label><span data-i18n="auditAction">Action</span><select name="action"></select></label>
-            <label><span data-i18n="auditResult">Result</span><select name="result"></select></label>
-            <button type="submit" class="settings-action" data-i18n="thresholdApply">Apply</button>
-            <button type="reset" class="settings-action" data-i18n="resetFilters">Reset filters</button>
-          </form>
-          <div id="audit-batches" class="node-selection-actions" hidden>
-            <strong data-i18n="batchHistory">Batch history</strong>
-            <button type="button" id="job-batch-history" data-i18n="jobsTab" hidden>Jobs</button>
-            <button type="button" id="batch-history" data-i18n="nodesTab" hidden>Nodes</button>
-          </div>
-          <p id="audit-status" role="status"></p>
-          <div id="audit-list"></div>
-          <div id="audit-pages" class="node-selection-actions">
-            <button type="button" data-i18n="historyPrevious" hidden>Previous</button>
-            <button type="button" data-i18n="historyNext" hidden>Next</button>
-          </div>
-        </div>
-      </section>
-      <p id="admin-inactive" data-i18n="adminInactive">Administrative checks are unavailable.</p>
-      <form id="admin-check" hidden>
-        <label><span data-i18n="node">Compute node</span><select name="node" required></select></label>
-        <div id="queue-controls" hidden>
-          <label><span data-i18n="auditAction">Action</span>
-            <select name="operation">
-              <option value="check-node" data-i18n="auditConfirm">Verify node</option>
-              <option value="drain" data-i18n="drainStart" hidden disabled>Drain node</option>
-              <option value="cancel-drain" data-i18n="drainCancel" hidden disabled>Cancel drain</option>
-              <option value="disable-queues" data-i18n="adminDisable">Disable queues</option>
-              <option value="suspend-queues" data-i18n="adminSuspend" disabled hidden>Suspend selected queues</option>
-              <option value="resume-queues" data-i18n="adminResume" disabled hidden>Resume selected queues</option>
-              <option value="set-queue-slots" data-i18n="adminSetSlots" disabled hidden>Change slot count</option>
-              <option value="clear-queue-errors" data-i18n="adminClearErrors" disabled hidden>Clear queue errors</option>
-              <option value="enable-queues" data-i18n="adminEnable">Enable queues</option>
-            </select>
-          </label>
-          <p id="drain-status" hidden></p>
-          <label id="drain-reason" hidden><span data-i18n="drainReason">Maintenance reason</span>
-            <input name="reason" maxlength="256" disabled>
-          </label>
-          <label id="queue-slots" hidden><span data-i18n="adminNewSlots">New slot count</span>
-            <input name="slots" type="number" min="1" max="65535" required disabled>
-          </label>
-          <fieldset hidden><legend data-i18n="queuesTab">Queues</legend><div></div></fieldset>
-        </div>
-        <p role="status" data-i18n="adminCheckHint">Check queue instances without changing the cluster.</p>
-        <ul></ul>
-        <button type="submit" class="settings-action" data-i18n="adminPreview" disabled>Preview</button>
-        <button type="button" class="settings-action" data-i18n="cancel" hidden>Cancel</button>
-      </form>
     </section>
     <section id="sessions-panel" class="settings-panel settings-submenu" aria-labelledby="sessions-heading" hidden>
       <div class="settings-panel-header">
@@ -1389,7 +1386,7 @@
   <dialog id="queue-details" class="confirmation" aria-labelledby="queue-details-heading">
     <form method="dialog" class="job-details-header">
       <h2 id="queue-details-heading"></h2>
-      <button type="button" class="icon-button" id="manage-queue" hidden data-i18n-aria="administration" aria-label="Administration" aria-haspopup="dialog" aria-controls="settings">
+      <button type="button" class="icon-button" id="manage-queue" hidden data-i18n-aria="administration" aria-label="Administration" aria-controls="administration-panel">
         <span class="semantic-icon icon-shield" aria-hidden="true"></span>
       </button>
       <button type="button" class="settings-action details-events" id="queue-details-events">
@@ -1513,7 +1510,7 @@
       </button>
       <button class="settings-action" type="submit" data-i18n="close" autofocus>Close</button>
     </form>
-    <button id="manage-node" class="settings-action" type="button" data-i18n="adminManage" hidden>Manage queues</button>
+    <button id="manage-node" aria-controls="administration-panel" class="settings-action" type="button" data-i18n="adminManage" hidden>Manage queues</button>
     <div class="job-details-content" id="node-details-content"></div>
   </dialog>
   <dialog id="job-batch" class="confirmation" aria-labelledby="job-batch-title">

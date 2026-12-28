@@ -33,6 +33,7 @@ function render() {
   let card;
   function group(title) {
     card = element(grid, "article", "");
+    card.className = "panel";
     element(card, "h3", title);
   }
   function row(name, value, state) {
