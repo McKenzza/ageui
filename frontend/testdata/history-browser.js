@@ -1,3 +1,4 @@
+let matrixValue = "default";
 const capture = new URLSearchParams(location.search).get("capture");
 if (capture) localStorage.setItem("ageui.language", new URLSearchParams(location.search).get("lang"));
 const systemTest = location.search.endsWith("system");
@@ -95,6 +96,14 @@ window.fetch = async (input, options) => {
     case "/api/announcements":
       if (options?.method === "POST") announcementSeen = JSON.parse(options.body).action === "ack";
       return Response.json([{title:"Cluster maintenance",body:"<b>Check</b>",revision:"one",starts:1,ends:4102444800,level:"error",require:true,banner:true,acknowledged:announcementSeen ? 10 : 0}]);
+    case "/api/admin/permissions":
+      if (options?.method === "POST") {
+        const rule = JSON.parse(options.body);
+        if (rule.previous !== matrixValue || rule.permission !== "nodes.read" || rule.role !== "user") return new Response(null, {status:409});
+        matrixValue = rule.value;
+        return new Response(null, {status:204});
+      }
+      return Response.json({"nodes.read": {user:matrixValue, manager:"allow", operator:"default", administrator:"deny"}});
     case "/api/admin/users":
       if (options?.method === "POST") {
         userChange = JSON.parse(options.body);
@@ -298,7 +307,7 @@ window.fetch = async (input, options) => {
       if (operatorJobs) return Response.json({user:"alice",role:"operator",adminJobCancel:true,adminJobBatch:true,allowClusterJobs:true,permissions:{"jobs.read.own":true,"jobs.read.all":true,"jobs.manage.all":true,"jobs.manage.own":true}});
       if (adminCheck || auditTest) return Response.json({user:"alice", announcements:auditTest,timezone:"America/New_York",role:adminCheck ? "manager" : "operator", adminActions:true, queueConfigEdit:adminCheck, queueConfig:adminCheck || auditTest, queueState:adminCheck, adminBatch:adminCheck || (auditTest && !capture), adminJobBatch:auditTest && !capture, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
         "jobs.manage.all":auditTest && !capture, "nodes.manage":adminCheck || (auditTest && !capture), "queues.manage":adminCheck, "queues.configure":adminCheck,
-        "admin.open":true, "admin.users.manage":auditTest, "admin.system.read":auditTest, "admin.announcements.manage":auditTest, "notifications.own":auditTest && !capture, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
+        "admin.open":true, "admin.roles.manage":auditTest, "admin.users.manage":auditTest, "admin.system.read":auditTest, "admin.announcements.manage":auditTest, "notifications.own":auditTest && !capture, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
       if (location.search.endsWith("revocation")) {
         const revoked = !!sessionStorage.getItem("revoked");
@@ -957,6 +966,28 @@ window.addEventListener("load", async () => {
         get("#admin-users").click();
         await waitFor(() => get("#user-admin details"), "user registry");
         assert(!get("#user-admin details").querySelector("button"), "protected administrator");
+        get("#role-matrix button").click();
+        await waitFor(() => get(".matrix-rule select"), "matrix missing");
+        const rule = get(".matrix-rule select");
+        rule.value = "deny";
+        rule.dispatchEvent(new Event("change"));
+        const originalConfirm = window.confirm;
+        window.confirm = text => text.includes("→");
+        get(".matrix-rule button").click();
+        window.confirm = originalConfirm;
+        await waitFor(() => matrixValue === "deny" && get(".matrix-rule select")?.value === "deny", "matrix save");
+        assert(page.scrollWidth <= page.clientWidth + 1, "matrix overflow");
+        const staleRule = get(".matrix-rule select");
+        matrixValue = "allow";
+        staleRule.value = "default";
+        staleRule.dispatchEvent(new Event("change"));
+        window.confirm = () => true;
+        get(".matrix-rule button").click();
+        window.confirm = originalConfirm;
+        await waitFor(() => get(".matrix-rule select")?.value === "allow" &&
+          get('#role-matrix [role="status"]').textContent, "matrix conflict");
+        assert(matrixValue === "allow", "stale rule overwritten");
+        get("#role-matrix button").click();
         get("#user-admin input").value = "bob";
         get("#user-admin form").requestSubmit();
         await waitFor(() => get("#user-admin details strong")?.textContent === "bob", "user search");
@@ -1431,7 +1462,7 @@ window.addEventListener("load", async () => {
       await waitFor(() => permissionLoads >= 2 && !get("#permissions-list").hidden, "permissions missing");
       const panel = get("#permissions-panel");
       assert(!panel.hidden && panel.scrollWidth <= panel.clientWidth + 1, "permission panel overflow");
-      assert(panel.querySelectorAll("[data-permission]").length === 33 && panel.querySelectorAll(".icon-clock").length === 3 &&
+      assert(panel.querySelectorAll("[data-permission]").length === 33 && panel.querySelectorAll(".icon-clock").length === 2 &&
         panel.querySelector('[data-permission="admin.users.manage"] .icon-times-circle') &&
         panel.querySelector('[data-permission="jobs.manage.all"] .icon-times-circle') &&
         panel.querySelector('[data-permission="queues.configure"] .icon-times-circle') &&

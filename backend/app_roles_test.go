@@ -133,7 +133,11 @@ func TestAppRolesPostgres(t *testing.T) {
 			if body != "" {
 				method = "POST"
 			}
-			r := httptest.NewRequest(method, "/api/admin/users"+path, strings.NewReader(body))
+			url := "/api/admin/users" + path
+			if path == "/permissions" {
+				url = "/api/admin/permissions"
+			}
+			r := httptest.NewRequest(method, url, strings.NewReader(body))
 			r.Header.Set("Origin", localOrigin)
 			r.Header.Set("Content-Type", "application/json")
 			token := "ldap.test-" + owner
@@ -250,6 +254,30 @@ func TestAppRolesPostgres(t *testing.T) {
 			}
 			request("alice", fmt.Sprintf(`{"name":"bob","action":"revoke","revision":%q}`, current.Revision), 204)
 			check(b, "bob")
+		})
+		t.Run("permission matrix", func(t *testing.T) {
+			const path = "/permissions"
+			const deny = `{"role":"user","permission":"nodes.read","previous":"default","value":"deny"}`
+			call("bob", path, "", 403)
+			call("bob", path, deny, 403)
+			call("alice", path, strings.Replace(deny, "nodes.read", "admin.roles.manage", 1), 400)
+			call("alice", path, strings.Replace(deny, "user", "root", 1), 400)
+			call("alice", path, deny, 204)
+			call("alice", path, deny, 409)
+			var rows map[permission]map[string]string
+			if err := json.Unmarshal([]byte(call("alice", path, "", 200)), &rows); err != nil || len(rows) != 18 || rows[nodesRead]["user"] != "deny" || rows[nodesRead]["manager"] != "default" {
+				t.Fatal(rows, err)
+			}
+			call("alice", path, `{"role":"user","permission":"nodes.read","previous":"deny","value":"allow"}`, 204)
+			call("alice", path, `{"role":"user","permission":"nodes.read","previous":"allow","value":"default"}`, 204)
+			rules, err := a.shares.readPermissions(ctx)
+			if err != nil || rules[nodesRead] != (permissionRule{}) {
+				t.Fatal(rules, err)
+			}
+			var count int
+			if err := db.QueryRowContext(ctx, `SELECT count(*) FROM ageui_audit WHERE cluster_id=$1 AND username='alice' AND target='user.nodes.read' AND result='success'`, cluster).Scan(&count); err != nil || count != 3 {
+				t.Fatal(count, err)
+			}
 		})
 		var count int
 		if err := db.QueryRowContext(ctx, `SELECT count(DISTINCT action) FROM ageui_audit

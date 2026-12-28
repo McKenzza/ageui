@@ -90,7 +90,7 @@ var builtinPermissions = map[permission]roleMask{
 	adminOpen:                   operatorMask | managerMask | administratorMask,
 	adminSystemRead:             administratorMask,
 	adminUsersManage:            administratorMask,
-	adminRolesManage:            0,
+	adminRolesManage:            administratorMask,
 	adminSessionsManage:         0,
 	adminAnnouncements:          administratorMask,
 	adminAuditRead:              administratorMask,
@@ -142,7 +142,7 @@ func (ac access) can(p permission) bool {
 // agree on prerequisite checks and the precedence of explicit denials.
 func (ac access) decision(p permission) (bool, string) {
 	switch p {
-	case adminUsersManage:
+	case adminUsersManage, adminRolesManage:
 		return ac.manageUsers && ac.roles&administratorMask != 0, "configured"
 	case notificationsSystem:
 		return ac.can(notificationsData) && ac.can(notificationsInfrastructure), "combined"

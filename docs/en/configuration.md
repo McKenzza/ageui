@@ -519,6 +519,8 @@ Reload the page to verify the change. The backend reads assignments from the pri
 
 The built-in matrix above applies by default. On startup the backend creates `ageui_role_permissions` to store overrides per `AGEUI_METRICS_CLUSTER_ID`. SQLite and deployments without a database keep the built-in policy. Upgrade every API instance before changing the policy. Older versions ignore these restrictions.
 
+Configured administrators can open **Administration → Users and roles → Permission matrix**. Select a role, change one override and confirm the old and new values. **Default** removes the override. Changes affect all members of that role in the current cluster. If someone changed the rule first, review the reloaded value before saving again. When audit is enabled it records the role, permission and both values.
+
 - `user` sets the baseline for all signed-in users, including administrators. Set it to `false` to remove the baseline grant.
 - For `operator`, `manager` and `administrator`, `true` grants an exception and `false` overrides any other applicable grant. Grid Engine supplies one role, with manager taking precedence. If the Grid Engine role is unknown, an explicit operator or manager denial blocks the operation until membership is known.
 - Deleting a row removes its override. Role assignments remain independent of permission changes. The matrix cannot change job ownership or Grid Engine privileges.

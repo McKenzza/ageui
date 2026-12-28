@@ -76,6 +76,8 @@ func (a *application) startAudit(w http.ResponseWriter, r *http.Request, owner, 
 		}
 	}
 	switch r.URL.Path {
+	case "/api/admin/permissions":
+		e.Action = "permissions"
 	case "/api/admin/users":
 		e.Action = "users"
 	case "/api/admin/announcements":

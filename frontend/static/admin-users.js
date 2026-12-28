@@ -1,4 +1,4 @@
-import { renderPermissionGroups } from "./permissions.js";
+import { can, renderPermissionGroups } from "./permissions.js";
 import { t } from "./i18n.js";
 import { dateFormat, timeZone, wallSeconds } from "./time-zone.js";
 
@@ -235,6 +235,7 @@ export function showUsers(open) {
   version++;
   preview.close();
   panel.hidden = !open;
+  resetMatrix(open);
   list.replaceChildren();
   form.reset();
   query = "";
@@ -248,4 +249,109 @@ form.onsubmit = event => {
 };
 document.addEventListener("languagechange", () => {
   if (!panel.hidden && !form.querySelector("button").disabled) load();
+});
+
+const matrix = document.querySelector("#role-matrix");
+const matrixURL = "/api/admin/permissions";
+const roleTitle = role => t(role === "administrator" ? "profileAdministrator" : "profileRole_" + role);
+
+function resetMatrix(open) {
+  matrix.hidden = !open || !can("admin.roles.manage");
+  matrix.replaceChildren();
+  if (matrix.hidden) return;
+  const toggle = node("button", t("matrixTitle"));
+  toggle.className = "settings-action";
+  toggle.setAttribute("aria-expanded", "false");
+  const body = node("div", "");
+  toggle.onclick = () => {
+    const expand = toggle.getAttribute("aria-expanded") !== "true";
+    toggle.setAttribute("aria-expanded", String(expand));
+    body.replaceChildren();
+    if (expand) loadMatrix(body, toggle);
+  };
+  matrix.append(toggle, body);
+}
+
+async function loadMatrix(body, toggle, role = "user", message = "") {
+  const status = node("p", t("catalogLoading"));
+  status.setAttribute("role", "status");
+  body.replaceChildren(status);
+  toggle.disabled = true;
+  try {
+    const response = await fetch(matrixURL, { cache: "no-store" });
+    if (!response.ok) throw new Error();
+    const rows = await response.json();
+    if (!body.isConnected) return;
+    if (!Object.keys(rows).length) throw new Error();
+    const roles = node("select", "");
+    roles.setAttribute("aria-label", t("matrixTitle"));
+    for (const key of ["user", "operator", "manager", "administrator"]) {
+      roles.add(new Option(roleTitle(key), key));
+    }
+    roles.value = role;
+    const rules = node("div", "");
+    body.append(node("p", t("matrixHint")), roles, rules);
+    const render = () => {
+      let resetPending;
+      rules.replaceChildren();
+      for (const permission of Object.keys(rows).sort()) {
+        const previous = rows[permission][roles.value];
+        const row = node("div", "");
+        row.className = "matrix-rule";
+        const title = t("permission." + permission);
+        const label = node("label", title);
+        const select = node("select", "");
+        for (const value of ["default", "allow", "deny"]) {
+          select.add(new Option(t("matrix_" + value), value));
+        }
+        select.value = previous;
+        label.append(select);
+        const save = node("button", t("matrixSave"));
+        save.className = "settings-action";
+        save.disabled = true;
+        select.onchange = () => {
+          if (resetPending?.select !== select) resetPending?.reset();
+          status.textContent = "";
+          save.disabled = select.value === previous;
+          resetPending = { select, reset() { select.value = previous; save.disabled = true; } };
+        };
+        save.onclick = async () => {
+          const value = select.value;
+          const role = roles.value;
+          if (!confirm([roleTitle(role), title, t("matrix_" + previous) + " → " + t("matrix_" + value)].join("\n"))) return;
+          toggle.disabled = true;
+          status.textContent = t("catalogLoading");
+          body.replaceChildren(status);
+          try {
+            const result = await fetch(matrixURL, { method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ role, permission, previous, value }) });
+            if (!body.isConnected) return;
+            if (!result.ok && result.status !== 409) throw new Error();
+            for (const section of list.querySelectorAll(".user-permissions[open]")) section.open = false;
+            await loadMatrix(body, toggle, role, t(result.ok ? "matrixSaved" : "matrixStale"));
+          } catch {
+            status.textContent = t("permissionsUnavailable");
+            toggle.disabled = false;
+          }
+        };
+        row.append(label, save);
+        rules.append(row);
+      }
+    };
+    roles.onchange = () => {
+      status.textContent = "";
+      render();
+    };
+    render();
+    status.textContent = message;
+    if (message) roles.focus();
+  } catch {
+    status.textContent = t("permissionsUnavailable");
+  } finally {
+    toggle.disabled = false;
+  }
+}
+
+document.addEventListener("languagechange", () => {
+  if (!panel.hidden) resetMatrix(true);
 });
