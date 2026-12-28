@@ -1,3 +1,4 @@
+import { renderPermissionGroups } from "./permissions.js";
 import { t } from "./i18n.js";
 import { dateFormat, timeZone, wallSeconds } from "./time-zone.js";
 
@@ -13,6 +14,106 @@ function node(tag, text) {
   const item = document.createElement(tag);
   item.textContent = text;
   return item;
+}
+
+const preview = document.querySelector("#user-preview");
+
+async function permissionsFor(user) {
+  const response = await fetch("/api/admin/users?" + new URLSearchParams({ permissions: user.name }),
+    { cache: "no-store", signal: AbortSignal.timeout(6000) });
+  if (!response.ok) throw new Error();
+  const data = await response.json();
+  if (!data.permissions || !data.reasons || !data.changes) throw new Error();
+  if (data.name !== user.name || data.revision !== user.revision || data.grid !== user.grid ||
+      data.active !== user.active || data.configured !== user.configured) return null;
+  return data;
+}
+
+function explanation(reason, granted) {
+  const role = {
+    administrator: "AgeUI · " + t("profileAdministrator"),
+    manager: "Grid Engine · " + t("profileRole_manager"),
+    operator: "Grid Engine · " + t("profileRole_operator"),
+    user: t("profileRole_user"),
+    configured: "AGEUI_ADMIN_USERS / --admin-users"
+  }[reason];
+  if (role) return granted ? role : t("userRequires", { source: role });
+  if (reason?.includes(".")) return t("userRequires", { source: t("permission." + reason) });
+  const key = {
+    unknown: "profileRole_unknown", planned: "permissionPlanned", missing: "userMissing",
+    denied: "userDenied", override: "userOverride", combined: "userCombined"
+  }[reason];
+  if (key) return t(key);
+  if (reason === "clusterLists" || reason === "jobChanges") {
+    return t("userRequires", { source: reason === "clusterLists" ? "--jobs-visibility=all" : "--admin-job-actions" });
+  }
+  return t("permissionsUnavailable");
+}
+
+function permissionPanel(user) {
+  const section = document.createElement("details");
+  section.className = "user-permissions";
+  const content = document.createElement("div");
+  section.append(node("summary", t("permissionsTitle")), content);
+  let request = 0;
+  section.ontoggle = async () => {
+    const id = ++request;
+    content.replaceChildren();
+    if (!section.open) return;
+    content.textContent = t("permissionsLoading");
+    try {
+      const data = await permissionsFor(user);
+      if (request !== id || !section.isConnected) return;
+      if (!data) {
+        content.textContent = t("userStale");
+        return;
+      }
+      renderPermissionGroups(content, key => data.permissions[key] === true,
+        (key, granted) => explanation(data.reasons[key], granted));
+    } catch {
+      if (request === id) content.textContent = t("permissionsUnavailable");
+    }
+  };
+  return section;
+}
+
+async function previewChange(user, change, title, description = "") {
+  const id = ++version;
+  status.textContent = t("permissionsLoading");
+  try {
+    const data = await permissionsFor(user);
+    if (id !== version) return;
+    if (!data) {
+      status.textContent = t("userStale");
+      return;
+    }
+    status.textContent = "";
+    const heading = node("h2", title);
+    heading.id = "user-preview-title";
+    preview.replaceChildren(heading, node("strong", [user.name, description].filter(Boolean).join(" · ")));
+    const changes = change.action === "extend" ? [] : Object.entries(data.changes);
+    if (!changes.length) preview.append(node("p", t("userUnchanged")));
+    for (const granted of [true, false]) {
+      const items = changes.filter(([, value]) => value === granted);
+      if (!items.length) continue;
+      const ul = document.createElement("ul");
+      for (const [key] of items) ul.append(node("li", t("permission." + key)));
+      preview.append(node("h3", t(granted ? "userAdded" : "userRemoved")), ul);
+    }
+    const cancel = node("button", t("cancel"));
+    const apply = node("button", title);
+    cancel.className = apply.className = "settings-action";
+    cancel.autofocus = true;
+    cancel.onclick = () => preview.close();
+    apply.onclick = () => {
+      preview.close();
+      if (id === version) load(change);
+    };
+    preview.append(cancel, apply);
+    preview.showModal();
+  } catch {
+    if (id === version) status.textContent = t("permissionsUnavailable");
+  }
 }
 
 function termForm(user) {
@@ -61,7 +162,7 @@ function termForm(user) {
       change.term = select.value;
       if (user.active) description = "+ " + description;
     }
-    if (confirm(submit.textContent + " · " + user.name + " · " + description + "?")) load(change);
+    previewChange(user, change, submit.textContent, description);
   };
   return editor;
 }
@@ -88,21 +189,20 @@ function card(user) {
       const button = node("button", t("userRevoke"));
       button.type = "button";
       button.className = "settings-action";
-      button.onclick = () => {
-        if (confirm(button.textContent + " · " + user.name + "?")) {
-          load({ name: user.name, action: "revoke", revision: user.revision });
-        }
-      };
+      button.onclick = () => previewChange(user,
+        { name: user.name, action: "revoke", revision: user.revision }, button.textContent);
       details.append(button);
     }
   } else if (!user.configured && !user.grantedAt) {
     details.append(node("p", t("usersHint")));
   }
+  details.append(permissionPanel(user));
   return details;
 }
 
 async function load(change) {
   const id = ++version;
+  preview.close();
   list.replaceChildren();
   status.textContent = t("catalogLoading");
   form.querySelector("button").disabled = !!change;
@@ -133,6 +233,7 @@ async function load(change) {
 
 export function showUsers(open) {
   version++;
+  preview.close();
   panel.hidden = !open;
   list.replaceChildren();
   form.reset();

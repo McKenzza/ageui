@@ -8,7 +8,7 @@ if ((adminCheck || auditTest) && !capture && innerWidth < 500) {
   localStorage.setItem("ageui.theme", "dark");
 }
 let announcementSeen = false, announcementSaved;
-let auditQuery, userChange;
+let auditQuery, userChange, staleUser = false;
 if (auditTest && !capture) localStorage.setItem("ageui.timezone.alice", "America/New_York");
 let drainActive = false;
 let adminAttempts = 0;
@@ -99,6 +99,14 @@ window.fetch = async (input, options) => {
       if (options?.method === "POST") {
         userChange = JSON.parse(options.body);
         return new Response(null, {status:204});
+      }
+      if (searchParams.has("permissions")) {
+        const active = !!userChange && userChange.action !== "revoke";
+        return Response.json({ name: "bob", grid: "manager", active, revision: staleUser ? "old" : userChange?.action === "extend" ? "43" : "42",
+          permissions: { "nodes.manage": true, "admin.audit.read": active, "history.read.own": !active },
+          reasons: { "nodes.manage": "manager", "admin.audit.read": "administrator", "history.read.own": active ? "denied" : "user" },
+          changes: { "admin.audit.read": !active, "history.read.own": active }
+        });
       }
       return Response.json({users: [
         {name:"alice", grid:"operator", configured:true},
@@ -954,12 +962,32 @@ window.addEventListener("load", async () => {
         await waitFor(() => get("#user-admin details strong")?.textContent === "bob", "user search");
         get("#user-admin summary").click();
         assert(page.scrollWidth <= page.clientWidth + 1, "users overflow");
-        const confirmUser = window.confirm;
-        window.confirm = () => true;
+        get(".user-permissions summary").click();
+        await waitFor(() => get('.user-permissions [data-permission="nodes.manage"] .icon-check-circle'), "effective permissions");
+        assert(get('.user-permissions [data-permission="nodes.manage"] small').textContent.includes("Grid Engine") &&
+          get('.user-permissions [data-permission="admin.audit.read"] .icon-times-circle'), "target permissions and source");
+        assert(page.scrollWidth <= page.clientWidth + 1, "permission card overflow");
+        const preview = get("#user-preview");
+        async function previewUser(count, cancel = false) {
+          await waitFor(() => preview.open, "user preview");
+          assert(preview.querySelectorAll("li").length === count && preview.scrollWidth <= preview.clientWidth + 1, "permission changes");
+          preview.querySelector(cancel ? "button" : "button:last-child").click();
+        }
         const term = get(".user-term select");
         assert(term.value === "1h" && term.options.length === 6, "grant duration options");
         term.value = "7d";
+        staleUser = true;
         get(".user-term button").click();
+        const userStatus = get('#user-admin [role="status"]');
+        const loading = userStatus.textContent;
+        await waitFor(() => userStatus.textContent && userStatus.textContent !== loading, "stale assignment");
+        assert(!preview.open && !userChange, "no stale preview");
+        staleUser = false;
+        get(".user-term button").click();
+        await previewUser(2, true);
+        assert(!userChange, "cancel preview without grant");
+        get(".user-term button").click();
+        await previewUser(2);
         await waitFor(() => userChange?.action === "grant" && get("#user-admin details button"), "grant admin");
         assert(userChange.term === "7d", "grant duration");
         get("#user-admin summary").click();
@@ -975,12 +1003,13 @@ window.addEventListener("load", async () => {
         until.value = "2099-01-01T12:00";
         until.dispatchEvent(new Event("input"));
         get(".user-term button").click();
+        await previewUser(0);
         await waitFor(() => userChange?.action === "extend" && get("#user-admin details button"), "extend admin");
         assert(userChange.term === "2099-01-01T17:00:00.000Z", "profile zone expiration");
         get("#user-admin summary").click();
         get("#user-admin details > button").click();
+        await previewUser(2);
         await waitFor(() => userChange?.action === "revoke" && userChange.revision === "43", "revoke admin");
-        window.confirm = confirmUser;
         get("#admin-announcements").click();
         get("#announcement-admin button").click();
         const form = get(".ann-form");

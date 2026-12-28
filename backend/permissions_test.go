@@ -150,3 +150,31 @@ func TestPermissionServiceCategories(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 }
+
+func TestPermissionPreviewOverrides(t *testing.T) {
+	a := application{permissions: &permissionCache{}, allowClusterJobs: true}
+	u := adminUser{Name: "sam", Grid: "operator", Registered: true}
+	if _, err := a.describeUser(u); err == nil {
+		t.Fatal("missing permission snapshot")
+	}
+	a.permissions.current.Store(&permissionSnapshot{checked: time.Now(), rules: permissionMatrix{
+		historyReadOwn: {deny: administratorMask}, notificationsCertificates: {allow: administratorMask},
+	}})
+	info, err := a.describeUser(u)
+	if err != nil || !info.Permissions[adminOpen] || info.Reasons[adminOpen] != "operator" || !info.Changes[notificationsCertificates] {
+		t.Fatal(info, err)
+	}
+	if _, ok := info.Changes[adminOpen]; ok {
+		t.Fatal("operator keeps administration access")
+	}
+	for _, p := range []permission{historyReadOwn, historyReadAll, searchRead} {
+		if next, ok := info.Changes[p]; !ok || next {
+			t.Fatal(p, info)
+		}
+	}
+	u.Active = true
+	info, err = a.describeUser(u)
+	if err != nil || info.Reasons[historyReadOwn] != "denied" || info.Reasons[searchRead] != string(historyReadOwn) || info.Reasons[notificationsCertificates] != "override" {
+		t.Fatal(info, err)
+	}
+}

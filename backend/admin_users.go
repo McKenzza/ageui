@@ -68,6 +68,46 @@ func (a *application) listAdminUsers(ctx context.Context, query string) ([]admin
 	return users, rows.Err()
 }
 
+type userPermissions struct {
+	Name        string                `json:"name"`
+	Revision    string                `json:"revision"`
+	Active      bool                  `json:"active"`
+	Configured  bool                  `json:"configured"`
+	Grid        string                `json:"grid"`
+	Permissions map[permission]bool   `json:"permissions"`
+	Reasons     map[permission]string `json:"reasons"`
+	Changes     map[permission]bool   `json:"changes"`
+}
+
+func (a *application) describeUser(u adminUser) (userPermissions, error) {
+	ac := a.gridAccess(u.Name, u.Grid)
+	if u.Active || u.Configured {
+		ac.roles |= administratorMask
+	}
+	if a.permissions != nil {
+		rules, err := a.permissions.snapshot()
+		if err != nil {
+			return userPermissions{}, err
+		}
+		ac.rules = rules
+	}
+	after := ac
+	if !u.Configured && (u.Registered || u.Active) {
+		after.roles ^= administratorMask
+	}
+	result := userPermissions{Name: u.Name, Revision: u.Revision, Active: u.Active, Configured: u.Configured, Grid: u.Grid,
+		Permissions: map[permission]bool{}, Reasons: map[permission]string{}, Changes: map[permission]bool{}}
+	for p := range builtinPermissions {
+		allowed, reason := ac.decision(p)
+		result.Permissions[p] = allowed
+		result.Reasons[p] = reason
+		if next := after.can(p); next != allowed {
+			result.Changes[p] = next
+		}
+	}
+	return result, nil
+}
+
 func (a *application) serveAdminUsers(w http.ResponseWriter, r *http.Request, owner string) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
@@ -84,6 +124,14 @@ func (a *application) serveAdminUsers(w http.ResponseWriter, r *http.Request, ow
 	}
 	if r.Method == "GET" {
 		query := r.URL.Query().Get("q")
+		detail := r.URL.Query().Has("permissions")
+		if detail {
+			query = r.URL.Query().Get("permissions")
+			if query == "" {
+				invalid()
+				return
+			}
+		}
 		if len(query) > 255 {
 			invalid()
 			return
@@ -91,6 +139,20 @@ func (a *application) serveAdminUsers(w http.ResponseWriter, r *http.Request, ow
 		users, err := a.listAdminUsers(ctx, query)
 		if err != nil {
 			failure()
+			return
+		}
+		if detail {
+			// Exact matches sort first. Never return another account for a partial login.
+			if len(users) == 0 || users[0].Name != query {
+				writeError(w, 404, "unknown_user", "Пользователь не найден.")
+				return
+			}
+			result, err := a.describeUser(users[0])
+			if err != nil {
+				failure()
+				return
+			}
+			writeJSON(w, 200, result)
 			return
 		}
 		writeJSON(w, 200, map[string]any{"users": users[:min(100, len(users))], "more": len(users) > 100})

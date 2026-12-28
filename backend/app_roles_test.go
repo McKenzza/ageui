@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -126,13 +127,13 @@ func TestAppRolesPostgres(t *testing.T) {
 		if _, err := a.shares.inboxPreferences(ctx, "bob"); err != nil {
 			t.Fatal(err)
 		}
-		request := func(owner, body string, want int) string {
+		call := func(owner, path, body string, want int) string {
 			t.Helper()
 			method := "GET"
 			if body != "" {
 				method = "POST"
 			}
-			r := httptest.NewRequest(method, "/api/admin/users", strings.NewReader(body))
+			r := httptest.NewRequest(method, "/api/admin/users"+path, strings.NewReader(body))
 			r.Header.Set("Origin", localOrigin)
 			r.Header.Set("Content-Type", "application/json")
 			token := "ldap.test-" + owner
@@ -145,6 +146,30 @@ func TestAppRolesPostgres(t *testing.T) {
 			}
 			return w.Body.String()
 		}
+		request := func(owner, body string, want int) string { t.Helper(); return call(owner, "", body, want) }
+		inspect := func(target string) userPermissions {
+			t.Helper()
+			var info userPermissions
+			if err := json.Unmarshal([]byte(call("alice", "?permissions="+target, "", 200)), &info); err != nil {
+				t.Fatal(err)
+			}
+			summary, err := a.permissionSummary(ctx, target)
+			if err != nil || !maps.Equal(info.Permissions, summary.Permissions) || len(info.Reasons) != len(builtinPermissions) {
+				t.Fatal(info, err)
+			}
+			return info
+		}
+		call("bob", "?permissions=alice", "", 403)
+		call("alice", "?permissions=bo", "", 404)
+		call("alice", "?permissions=", "", 400)
+		if root := inspect("alice"); !root.Permissions[adminUsersManage] || len(root.Changes) != 0 {
+			t.Fatal(root)
+		}
+		before := inspect("bob")
+		if !before.Changes[adminAuditRead] || before.Changes[adminUsersManage] {
+			t.Fatal(before)
+		}
+		check(b, "bob")
 		const give = `{"name":"bob","action":"grant"}`
 		request("bob", give, 403)
 		request("alice", `{"name":"alice","action":"revoke"}`, 403)
@@ -152,6 +177,15 @@ func TestAppRolesPostgres(t *testing.T) {
 		request("alice", give, 204)
 		check(b, "bob", "administrator")
 		request("bob", "", 403)
+		call("bob", "?permissions=alice", "", 403)
+		after := inspect("bob")
+		for p, original := range before.Permissions {
+			value, changed := before.Changes[p]
+			reverse, undo := after.Changes[p]
+			if changed != (original != after.Permissions[p]) || changed != undo || changed && (value != after.Permissions[p] || reverse != original) {
+				t.Fatal(p, before, after)
+			}
+		}
 		request("alice", give, 409)
 		var page struct{ Users []adminUser }
 		if err := json.Unmarshal([]byte(request("alice", "", 200)), &page); err != nil {

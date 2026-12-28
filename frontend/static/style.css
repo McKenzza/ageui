@@ -434,12 +434,12 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 #settings { width: min(36rem, 100vw - 1rem); }
 .settings-panel { padding: .8rem 1rem; }
 .settings-panel-header { padding: 0 .5rem .5rem; border-bottom: 1px solid var(--divider); }
-#permissions-list { max-height: 65dvh; overflow-y: auto; overscroll-behavior: contain; }
-#permissions-list h3 { margin: .5rem 0 0; padding: .5rem; border-radius: .4rem; background: var(--selected); font-size: .9rem; }
-#permissions-list [data-permission] { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .48rem .6rem; font-size: .875rem; }
-#permissions-list [data-permission] + [data-permission] { border-top: 1px solid var(--divider); }
-#permissions-list .semantic-icon { flex: none; color: var(--muted); }
-#permissions-list .icon-check-circle { color: #16a34a; }
+:is(#permissions-list, .user-permissions > div) { max-height: 65dvh; overflow-y: auto; overscroll-behavior: contain; }
+:is(#permissions-list, .user-permissions > div) h3 { margin: .5rem 0 0; padding: .5rem; border-radius: .4rem; background: var(--selected); font-size: .9rem; }
+:is(#permissions-list, .user-permissions > div) [data-permission] { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .48rem .6rem; font-size: .875rem; }
+:is(#permissions-list, .user-permissions > div) [data-permission] + [data-permission] { border-top: 1px solid var(--divider); }
+:is(#permissions-list, .user-permissions > div) .semantic-icon { flex: none; color: var(--muted); }
+:is(#permissions-list, .user-permissions > div) .icon-check-circle { color: #16a34a; }
 #session-list { margin: 0; padding: 0; list-style: none; }
 #reload-sessions { margin-inline-start: auto; }
 .settings-menu .settings-option[hidden] { display: none; }
@@ -3260,3 +3260,15 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   .user-list summary > * { width: auto; }
   .user-list summary span { display: block; margin: .25rem 0 0 1.25rem; }
 }
+
+.user-permissions { margin-top: .75rem; }
+.user-permissions small { display: block; margin-top: .2rem; color: var(--muted); }
+#user-preview {
+  box-sizing: border-box; width: min(32rem, 94vw); max-height: 88dvh; overflow: auto;
+  background: var(--surface); color: var(--text); border: 1px solid var(--field-border);
+  border-radius: .75rem; padding: 1.25rem;
+}
+#user-preview::backdrop { background: rgb(0 0 0 / 45%); }
+#user-preview h2 { margin-top: 0; font-size: 1.25rem; }
+#user-preview h3 { font-size: 1rem; }
+#user-preview button { margin: .5rem .5rem 0 0; }

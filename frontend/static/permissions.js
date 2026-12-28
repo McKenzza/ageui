@@ -5,7 +5,8 @@ const groups = [
   ["jobsTab", ["jobs.read.own", "jobs.read.all", "jobs.manage.own", "jobs.manage.all", "jobs.share.own", "jobs.share.resolve", "jobs.watch.own"]],
   ["permissionHistory", ["history.read.own", "history.read.all", "reports.read.own", "search.read"]],
   ["permissionCluster", ["nodes.read", "nodes.manage", "queues.read", "queues.manage", "queues.configure", "events.read", "metrics.read"]],
-  ["permissionAccount", ["profile.own", "sessions.own", "notifications.own", "notifications.data", "notifications.infrastructure", "notifications.system", "notifications.certificates", "admin.open", "admin.users.manage", "admin.audit.read", "admin.announcements.manage", "admin.system.read"]],
+  ["permissionAccount", ["profile.own", "sessions.own", "notifications.own", "notifications.data", "notifications.infrastructure", "notifications.system", "notifications.certificates"]],
+  ["administration", ["admin.open", "admin.users.manage", "admin.audit.read", "admin.announcements.manage", "admin.system.read"]],
   ["permissionPlanned", [ "reports.read.all",
     "admin.roles.manage", "admin.sessions.manage"]],
 ];
@@ -80,7 +81,11 @@ function render() {
   status.textContent = t(pending ? "permissionsLoading" : "permissionsUnavailable");
   list.hidden = !available || failed;
   if (list.hidden) return;
-  list.replaceChildren(...groups.map(([title, keys]) => {
+  renderPermissionGroups(list, can);
+}
+
+export function renderPermissionGroups(container, allowed, explain) {
+  container.replaceChildren(...groups.map(([title, keys]) => {
     const section = document.createElement("section");
     const heading = document.createElement("h3");
     heading.textContent = t(title);
@@ -90,7 +95,12 @@ function render() {
       row.dataset.permission = key;
       const label = document.createElement("span");
       label.textContent = t("permission." + key);
-      const granted = can(key);
+      const granted = allowed(key);
+      if (explain) {
+        const reason = document.createElement("small");
+        reason.textContent = explain(key, granted);
+        label.append(reason);
+      }
       const icon = document.createElement("span");
       icon.className = "semantic-icon " + (granted ? "icon-check-circle" : title === "permissionPlanned" ? "icon-clock" : "icon-times-circle");
       icon.setAttribute("role", "img");

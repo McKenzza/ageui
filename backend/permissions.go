@@ -134,46 +134,84 @@ func (a *application) gridAccess(owner, role string) access {
 }
 
 func (ac access) can(p permission) bool {
+	allowed, _ := ac.decision(p)
+	return allowed
+}
+
+// Keep explanations on the authorization path so the user card and profile
+// agree on prerequisite checks and the precedence of explicit denials.
+func (ac access) decision(p permission) (bool, string) {
 	switch p {
 	case adminUsersManage:
-		return ac.manageUsers && ac.roles&administratorMask != 0
+		return ac.manageUsers && ac.roles&administratorMask != 0, "configured"
 	case notificationsSystem:
-		// Legacy clients associate this grant with both categories.
-		return ac.can(notificationsData) && ac.can(notificationsInfrastructure)
+		return ac.can(notificationsData) && ac.can(notificationsInfrastructure), "combined"
 	case notificationsData, notificationsInfrastructure, notificationsCertificates:
-		if ac.gridUnknown || !ac.can(notificationsOwn) {
-			return false
+		if ac.gridUnknown {
+			return false, "unknown"
+		}
+		if !ac.can(notificationsOwn) {
+			return false, "notifications.own"
 		}
 	case jobsManageAll:
-		if !ac.jobChanges || !ac.can(jobsReadAll) || !ac.can(adminOpen) || !ac.can(nodesRead) || !ac.can(queuesRead) {
-			return false
+		if !ac.jobChanges {
+			return false, "jobChanges"
 		}
-	case jobsReadAll:
-		if !ac.clusterLists || !ac.can(jobsReadOwn) {
-			return false
+		for _, dep := range []permission{jobsReadAll, adminOpen, nodesRead, queuesRead} {
+			if !ac.can(dep) {
+				return false, string(dep)
+			}
 		}
-	case historyReadAll:
-		if !ac.clusterLists || !ac.can(historyReadOwn) {
-			return false
+	case jobsReadAll, historyReadAll:
+		if !ac.clusterLists {
+			return false, "clusterLists"
+		}
+		dep := jobsReadOwn
+		if p == historyReadAll {
+			dep = historyReadOwn
+		}
+		if !ac.can(dep) {
+			return false, string(dep)
 		}
 	case searchRead:
-		// The server-side search endpoint returns completed jobs.
 		if !ac.can(historyReadOwn) {
-			return false
+			return false, string(historyReadOwn)
 		}
 	}
 	rule := ac.rules[p]
-	// User is the baseline. Specific roles can override it, but a denial
-	// by any matching specific role wins. Missing qconf data must not
-	// silently lift restrictions on a manager or operator.
+	// A specific denial wins. Missing Grid Engine data must not lift restrictions.
 	if ac.gridUnknown && rule.deny&(managerMask|operatorMask) != 0 {
-		return false
+		return false, "unknown"
 	}
-	specific := ac.roles &^ userMask
-	if specific&rule.deny != 0 {
-		return false
+	if (ac.roles&^userMask)&rule.deny != 0 {
+		return false, "denied"
 	}
-	return ac.roles&((builtinPermissions[p]&^rule.deny)|rule.allow) != 0
+	if ac.roles&rule.allow != 0 {
+		return true, "override"
+	}
+	mask := ac.roles & (builtinPermissions[p] &^ rule.deny)
+	switch {
+	case mask&userMask != 0:
+		return true, "user"
+	case mask&operatorMask != 0:
+		return true, "operator"
+	case mask&managerMask != 0:
+		return true, "manager"
+	case mask&administratorMask != 0:
+		return true, "administrator"
+	case ac.roles&rule.deny != 0:
+		return false, "denied"
+	case builtinPermissions[p] == 0:
+		return false, "planned"
+	case ac.gridUnknown && builtinPermissions[p]&(operatorMask|managerMask) != 0:
+		return false, "unknown"
+	case builtinPermissions[p] == managerMask:
+		return false, "manager"
+	case builtinPermissions[p] == administratorMask:
+		return false, "administrator"
+	default:
+		return false, "missing"
+	}
 }
 
 func (a *application) permitted(ctx context.Context, owner string, p permission) (bool, error) {
