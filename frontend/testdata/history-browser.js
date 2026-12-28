@@ -20,6 +20,7 @@ let completeArchiveCount;
 const archiveFixture = new URLSearchParams(location.search).get("test") === "archive";
 const jobActionRequests = [];
 const operatorJobs = location.search.endsWith("operator-jobs");
+let arrayApplied = "";
 let operatorCancelled = false;
 let operatorHeld = false, operatorSuspended = false, rescheduled = false;
 let firstJobHeld = false;
@@ -135,6 +136,10 @@ window.fetch = async (input, options) => {
         progress:{checked:Date.now()/1000, jobs:2, slots:3, disabled:true}} : null);
     case "/api/admin/actions/preview": {
       const action = options.body.get("action");
+      if (operatorJobs && options.body.get("id") === "92") {
+        const tasks = options.body.get("tasks");
+        return Response.json({...Object.fromEntries(options.body),id:92,status:"pending",task_count:tasks === "all" ? 3 : 2,confirmation:"job-ticket"});
+      }
       if (operatorJobs && action === "job-priority") return Response.json({priority:0});
       if (operatorJobs && action === "set-job-priority" && options.body.get("before")==="0" && options.body.get("after")==="-5")
         return Response.json({...Object.fromEntries(options.body),id:91,status:"pending",before:0,after:-5,confirmation:"job-ticket"});
@@ -207,7 +212,8 @@ window.fetch = async (input, options) => {
     }
     case "/api/admin/actions/confirm":
       if (operatorJobs && options.body.get("confirmation") === "job-ticket" && options.body.get("owner") === "bob") {
-        if (options.body.get("action") === "cancel-job") operatorCancelled = options.body.get("reason") === "maintenance" && options.body.get("id") === "93";
+        if (options.body.get("id") === "92") arrayApplied = options.body.get("tasks");
+        else if (options.body.get("action") === "cancel-job") operatorCancelled = options.body.get("reason") === "maintenance" && options.body.get("id") === "93";
         else if (options.body.get("id") === "93" && options.body.get("action") === "reschedule-job") rescheduled = true;
         else if (options.body.get("id") === "93") operatorSuspended = options.body.get("action") === "suspend-job";
         else operatorHeld = options.body.get("action") === "hold-job";
@@ -420,7 +426,7 @@ window.fetch = async (input, options) => {
       return Response.json([
         ...(location.search.endsWith("job-scope") ? Array.from({ length: 19 }, (_, i) =>
           ({ id: 200 + i, name: "personal " + i, status: "pending", slots: 1 })) : []),
-        { id: 33, name: "waiting job", status: firstJobHeld ? "held" : "pending", slots: 4, user_hold: firstJobHeld },
+        { ...(operatorJobs ? {tasks:"2-8:2",submission_time:"2026-12-10T12:00:00"} : {}), id: 33, name: "waiting job", status: firstJobHeld ? "held" : "pending", slots: 4, user_hold: firstJobHeld },
         { id: 34, name: "unknown wait " + gridText, status: "pending", slots: 2, user_hold: false },
         { id: 35, name: "memory wait", status: "pending", submitted_at: Math.floor(Date.now()/1000) - 7200, slots: 1, user_hold: false },
         { id: 36, name: "running in compute", status: "running", on_hold: true, slots: 2, queue: "compute.q", node: "node1.example.org" },
@@ -1309,10 +1315,45 @@ window.addEventListener("load", async () => {
       return;
     }
     if (operatorJobs) {
+      const ownAction = get('#jobs [data-job-id="33"][data-action="hold"]');
+      ownAction.closest(".job-actions").querySelector("button").click();
+      ownAction.click();
+      const ownPicker = get("#job-task-selection");
+      const ownTask = ownPicker.querySelector('[name="tasks"]');
+      ownTask.value = "4";
+      ownTask.dispatchEvent(new Event("input"));
+      ownPicker.querySelector('[type="submit"]').click();
+      assert(ownPicker.open && ownPicker.textContent.includes("33.4") && !jobActionRequests.length, "own task preview");
+      ownPicker.querySelector('[type="submit"]').click();
+      await waitFor(() => jobActionRequests[0]?.tasks === "4" && get('#jobs [data-action="resume"]'), "own task hold");
       get('[data-job-scope="all"]').click();
       const selector = '#jobs [data-action="set-job-priority"]';
       await waitFor(() => get(selector), "priority menu");
       assert(document.querySelectorAll(selector).length === 1, "priority scope");
+      for (const spec of ["1-3:2","all"]) {
+        const hold = get('#jobs [data-job-id="92"][data-action="hold-job"]');
+        hold.closest(".job-actions").querySelector("button").click();
+        hold.click();
+        const picker = get("#job-task-selection");
+        const input = picker.querySelector('[name="tasks"]');
+        const submit = picker.querySelector('[type="submit"]');
+        assert(picker.open && submit.disabled && !input.disabled && picker.textContent.includes("92.1-3"), "array scope is explicit");
+        input.value = "1,93";
+        input.dispatchEvent(new Event("input"));
+        assert(submit.disabled, "unsafe range");
+        if (spec === "all") picker.querySelector('[name="entire"]').click();
+        else {
+          input.value = spec;
+          input.dispatchEvent(new Event("input"));
+        }
+        assert(!submit.disabled && picker.scrollWidth <= picker.clientWidth + 1, "task selector");
+        submit.click();
+        const apply = get('#job-operator-confirmation [type="submit"]');
+        await waitFor(() => !apply.disabled, "preview array");
+        assert(arrayApplied !== spec && get(".job-operator-target").textContent.includes(spec === "all" ? "Entire array" : spec), "array preview");
+        apply.click();
+        await waitFor(() => arrayApplied === spec && !get("#job-operator-confirmation").open, "apply array");
+      }
       get(selector).closest(".job-actions").querySelector("button").click();
       get(selector).click();
       await waitFor(() => get("#job-priority input").value === "0", "read assigned priority");
@@ -1327,13 +1368,14 @@ window.addEventListener("load", async () => {
       await waitFor(() => !get("#job-details").open, "priority confirmation");
       for (const action of ["hold-job","release-job","suspend-job","resume-job","reschedule-job"]) {
         const execution = action === "suspend-job" || action === "resume-job" || action === "reschedule-job";
-        await waitFor(() => get('#jobs [data-action="'+action+'"]'), "operator job action "+action);
-        assert(get("#jobs").querySelectorAll(".job-actions-trigger").length === 2 && !get('#jobs [data-action="cancel"]'), "foreign action scope");
+        const command = '#jobs [data-job-id="' + (execution ? 93 : 91) + '"][data-action="' + action + '"]';
+        await waitFor(() => get(command), "operator job action "+action);
+        assert(get("#jobs").querySelectorAll(".job-actions-trigger").length === 4 && !get('#jobs [data-action="cancel"]'), "foreign action scope");
         if (operatorSuspended) assert(!get('#jobs [data-action="reschedule-job"]'), "suspended job cannot be rescheduled");
-        const trigger = get('#jobs [data-action="'+action+'"]').closest(".job-actions").querySelector(".job-actions-trigger");
+        const trigger = get(command).closest(".job-actions").querySelector(".job-actions-trigger");
         trigger.click();
         await waitFor(() => get(".job-actions-menu:popover-open"), "open job actions");
-        const button = get('#jobs [data-action="'+action+'"]');
+        const button = get(command);
         assert(button.getBoundingClientRect().right <= innerWidth, "action clipped");
         button.click();
         const dialog = get("#job-operator-confirmation");
@@ -1345,7 +1387,7 @@ window.addEventListener("load", async () => {
         await waitFor(() => !dialog.open && (action === "reschedule-job" ? rescheduled : execution ? operatorSuspended === (action === "suspend-job") : operatorHeld === (action === "hold-job")), "apply operator action");
       }
       const cancel = get('#jobs [data-action="cancel-job"][data-job-id="93"]');
-      assert(document.querySelectorAll('#jobs [data-action="cancel-job"]').length === 2, "cancel scope");
+      assert(document.querySelectorAll('#jobs [data-action="cancel-job"]').length === 4, "cancel scope");
       cancel.closest(".job-actions").querySelector("button").click();
       cancel.click();
       const reason = get("#job-cancel-reason input");

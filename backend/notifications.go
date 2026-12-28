@@ -176,7 +176,11 @@ func (a *application) notifyJobAction(parent context.Context, owner string, item
 func (a *application) notifyJobCancellation(parent context.Context, plan adminJobPlan, submitted int64) bool {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 2*time.Second)
 	defer cancel()
-	details, _ := json.Marshal(map[string]string{"name": plan.Name, "reason": plan.Reason})
+	fields := map[string]string{"name": plan.Name, "reason": plan.Reason}
+	if plan.Tasks != "" {
+		fields["tasks"] = plan.Tasks
+	}
+	details, _ := json.Marshal(fields)
 	item := inboxItem{Category: "jobs", Severity: "info", Kind: plan.Action, Job: plan.ID, Submitted: submitted, Details: details}
 	err := a.shares.addInbox(ctx, plan.Owner, item)
 	if err != nil {
@@ -221,8 +225,14 @@ func (a *application) emailJobAction(parent context.Context, owner string, item 
 	if failed {
 		event = action + " not confirmed"
 	}
+	var details struct {
+		Tasks string `json:"tasks"`
+	}
+	if len(item.Details) > 0 {
+		_ = json.Unmarshal(item.Details, &details)
+	}
 	mail := make(jobMail)
-	mail.add(owner, jobNotice{id: int64(item.Job), submitted: item.Submitted, name: name, event: event, actionFailed: failed, reason: reason})
+	mail.add(owner, jobNotice{tasks: details.Tasks, id: int64(item.Job), submitted: item.Submitted, name: name, event: event, actionFailed: failed, reason: reason})
 	if err = a.shares.enqueue(ctx, subs, mail, "", nil, time.Now(), a.origin); err != nil {
 		a.emailDBError("notification_enqueue_failed")
 	}

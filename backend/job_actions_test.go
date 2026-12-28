@@ -45,7 +45,7 @@ func TestJobActionsCheckSessionAndLiveJob(t *testing.T) {
 					}
 					return tc.live, nil
 				},
-				changeJob: func(_ context.Context, action string, id int) error {
+				changeJob: func(_ context.Context, action string, id int, tasks string) error {
 					invoked = true
 					if action != tc.action || id != 42 {
 						t.Fatalf("unexpected action: %s %d", action, id)
@@ -90,15 +90,32 @@ func TestGridEngineActionsTargetOnlyOneJobID(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, tc.binary), []byte(script), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := g.changeJob(context.Background(), tc.action, 42); err != nil {
+		if err := g.changeJob(context.Background(), tc.action, 42, ""); err != nil {
 			t.Fatal(err)
 		}
 		args, err := os.ReadFile(record)
 		if err != nil || string(args) != tc.args {
 			t.Fatalf("%s received %q (%v), want %q", tc.binary, args, err, tc.args)
 		}
+		for _, selector := range []string{"1", "2-8:2", "all"} {
+			if err := g.changeJob(t.Context(), tc.action, 42, selector); err != nil {
+				t.Fatal(err)
+			}
+			expected := tc.args
+			if selector != "all" {
+				suffix := "42." + selector + "\n"
+				if tc.binary == "qdel" {
+					suffix = "42\n-t\n" + selector + "\n"
+				}
+				expected = strings.TrimSuffix(tc.args, "42\n") + suffix
+			}
+			got, err := os.ReadFile(record)
+			if err != nil || string(got) != expected {
+				t.Fatalf("%s %q want %q", tc.action, got, expected)
+			}
+		}
 	}
-	if err := g.changeJob(context.Background(), "cancel", 0); err == nil {
+	if err := g.changeJob(context.Background(), "cancel", 0, ""); err == nil {
 		t.Fatal("accepted an invalid job ID")
 	}
 }

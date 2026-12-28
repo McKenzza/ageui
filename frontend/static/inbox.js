@@ -122,7 +122,7 @@ function notificationBody(item, stamp, parent = item) {
   const details = item.details;
   const favorite = item.category === "node" || item.category === "queue";
   const event = t(eventLabels[item.kind] || eventTypes[item.kind]?.[1] || "jobsHeading");
-  const id = item.job + (details?.tasks ? "." + details.tasks : "");
+  const id = item.job + (details?.tasks ? "." + (details.tasks === "all" ? t("jobTaskAll") : details.tasks) : "");
   let label = t("inboxRevoked");
   let params;
   if (favorite) {

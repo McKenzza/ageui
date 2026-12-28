@@ -372,7 +372,7 @@ function jobRow(job) {
     badges.append(badge);
   }
 
-  jobCell(row, "jobID", String(job.id));
+  jobCell(row, "jobID", job.tasks ? job.id + "." + job.tasks : String(job.id));
   const own = !clusterRows || job.owner === currentUser.textContent;
   jobCell(row, "jobName", own ? jobDetailsButton(row, job, `/api/jobs/${encodeURIComponent(job.id)}`) : setJobName(document.createElement("span"), job));
   if (clusterRows) jobCell(row, "jobFieldOwner", job.owner);
@@ -496,7 +496,7 @@ function render() {
     (!clusterRows || !ownerFilter.selected.size || ownerFilter.selected.has(job.owner)) &&
     (!queueFilter.selected.size || queueFilter.selected.has(job.queue)) &&
     (!nodeFilter.selected.size || nodeFilter.selected.has(shortNode(job.node))) &&
-    (!jobQuery || String(job.id).includes(jobQuery) || job.name?.toLowerCase().includes(jobQuery)) &&
+    (!jobQuery || (job.tasks ? job.id + "." + job.tasks : String(job.id)).includes(jobQuery) || job.name?.toLowerCase().includes(jobQuery)) &&
     (!slotsFilter.selected.size || slotsFilter.selected.has(String(job.slots)))
   );
   const statusCounts = new Map();

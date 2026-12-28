@@ -565,7 +565,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 .job-actions-trigger { font-size: 1.4rem; line-height: 1; }
 .job-actions-menu { position: fixed; inset: auto; margin: 0; max-width: calc(100vw - 1rem); padding: .3rem; border: 1px solid var(--field-border); border-radius: .6rem; background: var(--surface); color: var(--text); box-shadow: 0 8px 24px #10204026; }
 .job-actions-menu:popover-open { display: grid; }
-.job-operator-target { overflow-wrap: anywhere; }
+.job-task-target, .job-operator-target { overflow-wrap: anywhere; }
 .job-actions-menu .job-action-button { display: flex; align-items: center; gap: .6rem; padding: .6rem; inline-size: auto; block-size: auto; background: var(--surface); color: var(--text); border: 0; text-align: start; white-space: normal; }
 .job-action-button:hover { background: var(--selected); }
 .job-action-button:disabled { opacity: .45; cursor: default; }
@@ -3123,7 +3123,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 #job-priority input { width: 7em; color: inherit; background: transparent; padding: .35rem; }
 #job-priority p { margin: 0; color: var(--muted); }
 
-#job-cancel-reason input {
+#job-task-selection input[type="text"], #job-cancel-reason input {
   display: block;
   width: 100%;
   box-sizing: border-box;
@@ -3135,3 +3135,11 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   border-radius: .3rem;
 }
 .job-cancel-note { overflow-wrap: anywhere; }
+
+#job-task-selection input[type="text"] { margin-bottom: .85rem; }
+.jobs-table .job-cell-jobID .job-cell-value {
+  display: inline-block;
+  max-width: 13rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

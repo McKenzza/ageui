@@ -122,12 +122,43 @@ func (g *gridEngine) markHolds(ctx context.Context, user string, jobs map[string
 	}
 	for owner, list := range jobs {
 		byID := make(map[int]struct{}, len(held[owner]))
+		indices := make(map[int]taskSet)
+		budget := int64(maxActionTasks)
+		unknown := make(map[int]bool)
 		for _, job := range held[owner] {
-			byID[job.ID] = struct{}{}
+			if job.Tasks == "" {
+				byID[job.ID] = struct{}{}
+				continue
+			}
+			set := indices[job.ID]
+			if set == nil {
+				set = make(taskSet)
+				indices[job.ID] = set
+			}
+			if !walkTasks(job.Tasks, &budget, func(n int64) bool { set.add(n); return true }) {
+				unknown[job.ID] = true
+			}
 		}
+		budget = maxActionTasks
 		for i := range list {
 			if list[i].waiting() {
 				_, held := byID[list[i].ID]
+				if list[i].Tasks != "" {
+					if list[i].Status == "pending" {
+						continue
+					}
+					first := true
+					if unknown[list[i].ID] || held || !walkTasks(list[i].Tasks, &budget, func(n int64) bool {
+						value := indices[list[i].ID].has(n)
+						if first {
+							held = value
+							first = false
+						}
+						return value == held
+					}) {
+						continue
+					}
+				}
 				if filter == "ho" {
 					list[i].OperatorHold = &held
 				} else {
@@ -183,7 +214,7 @@ func parseJobSnapshot(output []byte, adminJobActions bool) (map[string][]job, er
 			}
 			// Do not infer manual suspension from the display status. Queue
 			// suspension (S), thresholds (T) and transfers (t) are distinct.
-			if adminJobActions && current.Tasks == "" && current.StartedAt > 0 && queue != nil && node != nil {
+			if adminJobActions && current.StartedAt > 0 && queue != nil && node != nil {
 				switch entry.State {
 				case "r", "Rr":
 					current.ExecutionAction = "suspend-job"

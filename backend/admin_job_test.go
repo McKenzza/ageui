@@ -53,17 +53,18 @@ esac`)
 	write("operator", "alice")
 	g := &gridEngine{qstat: filepath.Join(dir, "qstat"), env: []string{"FIXTURE=" + dir, "PATH=/bin:/usr/bin"}}
 	j := job{ID: 42, Name: "test", Status: "pending", SubmissionTime: "2026-12-10T12:00:00"}
+	var siblings []job
 	calls := ""
 	a := application{origin: localOrigin, allowClusterJobs: true, admin: &adminActions{engine: g}, jobs: &jobCache{}, liveJobs: func(ctx context.Context, user string) (map[string][]job, error) {
 		if user != "bob" {
 			t.Fatal(user)
 		}
-		return map[string][]job{"bob": {j}}, nil
-	}, changeJob: func(ctx context.Context, action string, id int) error {
+		return map[string][]job{"bob": append([]job{j}, siblings...)}, nil
+	}, changeJob: func(ctx context.Context, action string, id int, tasks string) error {
 		if id != 42 {
 			t.Fatal(id)
 		}
-		calls += action + " "
+		calls += action + tasks + " "
 		return nil
 	}}
 	a.roles.Store(&gridRoles{managers: map[string]bool{}, operators: map[string]bool{"alice": true}})
@@ -109,6 +110,15 @@ esac`)
 	request(adminPreviewPath, release, 409)
 	j.Tasks = "1-9"
 	request(adminPreviewPath, hold, 409)
+	request(adminPreviewPath, hold+"&tasks=1,43", 400)
+	request(adminPreviewPath, hold+"&tasks=10", 409)
+	array := hold + "&tasks=1-9:2"
+	request(adminConfirmPath, strings.Replace(preview(array), "tasks=1-9:2", "tasks=all", 1), 409)
+	request(adminConfirmPath, preview(array), 204)
+	if calls != "hold-job1-9:2 " {
+		t.Fatal(calls)
+	}
+	calls = ""
 	j.Tasks = ""
 	read := strings.Replace(hold, "hold-job", "job-priority", 1)
 	set := strings.Replace(hold, "hold-job", "set-job-priority", 1) + "&before=0&after=-12"
@@ -183,6 +193,23 @@ echo "$*" >> "$FIXTURE/changes"`)
 	request(adminPreviewPath, suspend+"&node=n1", 400)
 	j.Tasks = "2"
 	request(adminPreviewPath, suspend, 409)
+	sibling := j
+	sibling.Tasks = "3"
+	sibling.StartTime = "2026-12-10T12:06:00"
+	siblings = []job{sibling}
+	group := suspend + "&tasks=2-3&source_tasks=2"
+	request(adminPreviewPath, suspend+"&tasks=2-3&source_tasks=3", 409)
+	request(adminPreviewPath, suspend+"&tasks=2&source_tasks=3", 409)
+	confirmed := preview(group)
+	siblings[0].StartTime = "2026-12-10T12:07:00"
+	request(adminConfirmPath, confirmed, 409)
+	request(adminConfirmPath, preview(group), 204)
+	request(adminConfirmPath, preview(suspend+"&tasks=all"), 204)
+	if calls != "hold-job release-job suspend-job2-3 suspend-joball " {
+		t.Fatal(calls)
+	}
+	calls = "hold-job release-job "
+	siblings = nil
 	j.Tasks = ""
 	j.Deleting = true
 	request(adminPreviewPath, suspend, 409)
@@ -246,6 +273,12 @@ echo "$*" >> "$FIXTURE/changes"`)
 	a.auditDays = 1
 	j.Tasks = "1-2"
 	request(adminPreviewPath, cancel, 409)
+	request(adminConfirmPath, preview(cancel+"&tasks=2"), 204)
+	arrayPage, err := store.inbox(t.Context(), "bob", "jobs", "", "", 0, false)
+	if err != nil || len(arrayPage.Items) != 1 || !strings.Contains(string(arrayPage.Items[0].Details), `"tasks":"2"`) || calls != "cancel-job2 " {
+		t.Fatal(arrayPage, err, calls)
+	}
+	calls = ""
 	j.Tasks = ""
 	request(adminConfirmPath, strings.Replace(preview(cancel), "maintenance", "changed", 1), 409)
 	ticket = preview(cancel)
@@ -266,7 +299,7 @@ echo "$*" >> "$FIXTURE/changes"`)
 		t.Fatal(recorded, err)
 	}
 	page, err := store.inbox(t.Context(), "bob", "jobs", "", "", 0, false)
-	if err != nil || len(page.Items) != 1 || page.Items[0].Job != 42 || page.Items[0].Kind != "cancel-job" || !strings.Contains(string(page.Items[0].Details), `"reason":"maintenance"`) {
+	if err != nil || len(page.Items) != 2 || page.Items[0].Job != 42 || page.Items[0].Kind != "cancel-job" || !strings.Contains(string(page.Items[0].Details), `"reason":"maintenance"`) {
 		t.Fatal(page, err)
 	}
 	page, err = store.inbox(t.Context(), "alice", "jobs", "", "", 0, false)
@@ -294,7 +327,7 @@ echo "$*" >> "$FIXTURE/changes"`)
 	if calls != "cancel-job cancel-job cancel-job " {
 		t.Fatal(calls)
 	}
-	a.changeJob = func(context.Context, string, int) error { return context.DeadlineExceeded }
+	a.changeJob = func(context.Context, string, int, string) error { return context.DeadlineExceeded }
 	request(adminConfirmPath, preview(waiting), 502)
 }
 
@@ -319,7 +352,7 @@ func TestAdminActionsJobExecutionStates(t *testing.T) {
 	for _, tc := range []struct{ state, extra, want string }{
 		{"r", "", "suspend-job"}, {"Rr", "", "suspend-job"}, {"s", "", "resume-job"}, {"Rs", "", "resume-job"},
 		{"S", "", ""}, {"T", "", ""}, {"sS", "", ""}, {"sT", "", ""}, {"t", "", ""}, {"dr", "", ""}, {"hr", "", ""}, {"", "", ""},
-		{"r", "<tasks>1-10</tasks>", ""}, {"s", "<JAT_task_number>2</JAT_task_number>", ""},
+		{"r", "<tasks>1-10</tasks>", "suspend-job"}, {"s", "<JAT_task_number>2</JAT_task_number>", "resume-job"},
 	} {
 		xml := `<job_info><queue_info><job_list state="running"><JB_job_number>42</JB_job_number><JB_owner>bob</JB_owner><queue_name>compute.q@n1.example.org</queue_name><JAT_start_time>2026-12-10T12:05:00</JAT_start_time><state>` + tc.state + `</state>` + tc.extra + `</job_list></queue_info></job_info>`
 		jobs, err := parseJobSnapshot([]byte(xml), true)

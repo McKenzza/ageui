@@ -59,7 +59,7 @@ type application struct {
 	jobs             *jobCache
 	jobDetails       func(context.Context, int) ([]jobDetailField, error)
 	liveJobs         func(context.Context, string) (map[string][]job, error)
-	changeJob        func(context.Context, string, int) error
+	changeJob        func(context.Context, string, int, string) error
 	jobActions       sync.Map
 	queues           []string
 	queueCatalogOK   bool

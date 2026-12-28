@@ -1497,6 +1497,24 @@
     <button id="manage-node" class="settings-action" type="button" data-i18n="adminManage" hidden>Manage queues</button>
     <div class="job-details-content" id="node-details-content"></div>
   </dialog>
+  <dialog id="job-task-selection" class="confirmation" aria-labelledby="job-task-heading">
+    <form>
+      <h2 id="job-task-heading"></h2>
+      <p class="job-task-target"></p>
+      <div>
+        <label>
+          <span data-i18n="jobTaskRange">Task number or range</span>
+          <input name="tasks" type="text" required maxlength="32" autocomplete="off" placeholder="3 / 2-6 / 1-9:2" pattern="[1-9][0-9]*(?:-[1-9][0-9]*(?::[1-9][0-9]*)?)?">
+        </label>
+        <label><input name="entire" type="checkbox"> <span data-i18n="jobTaskAll">Entire array</span></label>
+        <p data-i18n="jobTaskHint">Every selected task must support this action. The entire array includes tasks outside this row.</p>
+      </div>
+      <div class="confirmation-actions">
+        <button type="button" class="settings-action" data-i18n="close">Close</button>
+        <button type="submit" class="settings-action" data-i18n="adminPreview">Preview</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="job-operator-confirmation" class="confirmation" aria-labelledby="job-operator-heading">
     <form>
       <h2 id="job-operator-heading"></h2>

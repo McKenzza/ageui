@@ -57,7 +57,7 @@ func TestAudit(t *testing.T) {
 			live := map[string][]job{"alice": {j}}
 			a := &application{shares: s, auditDays: 90, origin: localOrigin, adminUsers: map[string]bool{"root": true},
 				jobs: &jobCache{byOwner: live}, liveJobs: func(context.Context, string) (map[string][]job, error) { return live, nil },
-				changeJob: func(context.Context, string, int) error { return nil }}
+				changeJob: func(context.Context, string, int, string) error { return nil }}
 			a.roles.Store(&gridRoles{managers: map[string]bool{"alice": true}})
 			request := func(owner, path, body string, want int) string {
 				t.Helper()
@@ -86,7 +86,7 @@ func TestAudit(t *testing.T) {
 			request("root", "/api/admin/system", "", 200)
 			const body = `{"action":"hold","name":"private"}`
 			request("alice", "/api/jobs/42/actions", body, 204)
-			a.changeJob = func(context.Context, string, int) error { return errors.New("private") }
+			a.changeJob = func(context.Context, string, int, string) error { return errors.New("private") }
 			request("alice", "/api/jobs/42/actions", body, 502)
 			request("alice", "/api/jobs/42/actions", "private", 400)
 			request("", "/api/jobs/42/actions", body, 401)

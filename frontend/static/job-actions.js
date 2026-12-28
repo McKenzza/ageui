@@ -16,6 +16,10 @@ const controls = {
   cancel: ["jobCancel", "icon-stop-circle"],
 };
 
+function targetID(job) {
+  return job.tasks ? job.id + "." + (job.tasks === "all" ? t("jobTaskAll") : job.tasks) : String(job.id);
+}
+
 export function createJobActions(refresh, openPriority) {
   const rows = document.querySelector("#jobs");
   const status = document.querySelector("#job-action-status");
@@ -53,7 +57,7 @@ export function createJobActions(refresh, openPriority) {
       const response = await fetch(`/api/jobs/${encodeURIComponent(job.id)}/actions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, name: job.name, submission_time: job.submission_time, start_time: job.start_time }),
+        body: JSON.stringify({ action, tasks: job.tasks || undefined, name: job.name, submission_time: job.submission_time, start_time: job.start_time }),
         signal: AbortSignal.timeout(15000),
       });
       if (response.ok || response.status === 502) document.dispatchEvent(new Event("inboxchange"));
@@ -62,14 +66,14 @@ export function createJobActions(refresh, openPriority) {
         return;
       }
       if (response.ok) {
-        feedback = { key: "jobActionAccepted", id: job.id };
+        feedback = { key: "jobActionAccepted", id: targetID(job) };
         if (action === "cancel") dialog.close();
         showFeedback();
         await refresh();
       } else {
         const changed = response.status === 404 || response.status === 409;
         const key = changed ? "jobActionChanged" : "jobActionFailed";
-        if (action === "cancel") errorKey = key;
+        if (action === "cancel" && dialog.open) errorKey = key;
         else feedback = { key, id: job.id, error: true };
         if (changed) await refresh();
       }
@@ -104,6 +108,58 @@ export function createJobActions(refresh, openPriority) {
     }
   });
   document.addEventListener("languagechange", showFeedback);
+
+  const picker = document.querySelector("#job-task-selection");
+  const taskForm = picker.querySelector("form");
+  const { tasks, entire } = taskForm.elements;
+  const next = picker.querySelector('[type="submit"]');
+  const back = picker.querySelector('[type="button"]');
+  back.onclick = () => picker.close();
+  function checkSelection() {
+    tasks.disabled = entire.checked;
+    next.disabled = !entire.checked && !tasks.validity.valid;
+  }
+  tasks.oninput = entire.onchange = checkSelection;
+
+  function selectTasks(job, action, own) {
+    const title = picker.querySelector("h2");
+    const target = picker.querySelector("p");
+    const label = controls[action][0];
+    title.dataset.i18n = label;
+    title.textContent = t(label);
+    target.textContent = ["#" + targetID(job), job.owner, job.name].filter(Boolean).join(" · ");
+    const options = tasks.closest("div");
+    options.hidden = false;
+    entire.checked = false;
+    tasks.value = /^[1-9][0-9]*$/.test(job.tasks) ? job.tasks : "";
+    next.dataset.i18n = "adminPreview";
+    next.textContent = t("adminPreview");
+    checkSelection();
+    picker.showModal();
+    tasks.focus();
+    let selection;
+    taskForm.onsubmit = event => {
+      event.preventDefault();
+      if (!picker.open || next.disabled) return;
+      if (selection) {
+        picker.close();
+        void run(selection, action);
+        return;
+      }
+      selection = {...job, sourceTasks:job.tasks, tasks:entire.checked ? "all" : tasks.value};
+      if (!own) {
+        picker.close();
+        void operatorRequest(selection, action);
+        return;
+      }
+      options.hidden = true;
+      target.textContent = "#" + targetID(selection) + " · " + job.name;
+      next.dataset.i18n = label;
+      next.textContent = t(label);
+      back.focus();
+    };
+  }
+  document.addEventListener("permissionschange", () => picker.close());
 
   const operator = document.querySelector("#job-operator-confirmation");
   const apply = operator.querySelector('[type="submit"]');
@@ -144,7 +200,7 @@ export function createJobActions(refresh, openPriority) {
       const hint = operator.querySelector(".job-operator-hint");
       hint.dataset.i18n = controls[action][2] || "jobOperatorHint";
       hint.textContent = t(hint.dataset.i18n);
-      const target = ["#" + job.id, job.owner, job.name];
+      const target = ["#" + targetID(job), job.owner, job.name];
       if (action === "set-job-priority") target.push(job.before + " → " + job.after);
       if (execution) target.push(job.queue + "@" + job.node, job.start_time);
       if (deleting && job.reason) target.push(job.reason);
@@ -175,6 +231,10 @@ export function createJobActions(refresh, openPriority) {
       body.set("before", job.before);
       body.set("after", job.after);
     }
+    if (job.tasks) {
+      body.set("tasks", job.tasks);
+      body.set("source_tasks", job.sourceTasks);
+    }
     if (deleting) body.set("reason", job.reason);
     if (confirming) body.set("confirmation", current.ticket);
     try {
@@ -197,7 +257,7 @@ export function createJobActions(refresh, openPriority) {
         if (response.status !== 204) throw new Error();
         operator.close();
         if (action === "set-job-priority") document.querySelector("#job-details").close();
-        feedback = {key:"jobActionAccepted", id:job.id};
+        feedback = {key:"jobActionAccepted", id:targetID(job)};
         showFeedback();
         await refresh();
         return;
@@ -210,6 +270,10 @@ export function createJobActions(refresh, openPriority) {
           plan.submission_time !== job.submission_time) throw new Error();
       if (action === "set-job-priority" && (plan.before !== job.before || plan.after !== job.after)) throw new Error();
       if (deleting && plan.reason !== job.reason) throw new Error();
+      if (job.tasks) {
+        if (plan.source_tasks !== job.sourceTasks || plan.tasks !== job.tasks || !Number.isInteger(plan.task_count) || plan.task_count < 1) throw new Error();
+        operator.querySelector(".job-operator-target").append(" · " + t("jobTaskCount", {count:plan.task_count}));
+      }
       current.ticket = plan.confirmation;
       delete message.dataset.i18n;
       message.textContent = "";
@@ -245,10 +309,10 @@ export function createJobActions(refresh, openPriority) {
       }
       actions.push("cancel");
     } else {
-      if (!job.name || job.tasks || !job.owner) return "";
+      if (!job.name || !job.owner) return "";
       if (job.submission_time && ["pending", "held"].includes(job.status)) {
         if (job.status === "pending" || typeof job.operator_hold === "boolean") actions.push(job.operator_hold ? "release-job" : "hold-job");
-        actions.push("set-job-priority");
+        if (!job.tasks) actions.push("set-job-priority");
       } else if (job.start_time && job.queue && job.node &&
           ((job.status === "running" && job.execution_action === "suspend-job") ||
            (job.status === "suspended" && job.execution_action === "resume-job"))) {
@@ -259,6 +323,7 @@ export function createJobActions(refresh, openPriority) {
       }
       if (profile?.adminJobCancel) actions.push("cancel-job");
     }
+    if (!actions.length || (job.tasks && !job.start_time && !job.submission_time)) return "";
     const group = document.createElement("div");
     group.className = "job-actions";
     const trigger = document.createElement("button");
@@ -267,7 +332,7 @@ export function createJobActions(refresh, openPriority) {
     trigger.textContent = "⋮";
     trigger.dataset.jobId = job.id;
     trigger.disabled = pending.has(job.id);
-    trigger.setAttribute("aria-label", t("jobActions") + " · #" + job.id);
+    trigger.setAttribute("aria-label", t("jobActions") + " · #" + targetID(job));
     attachTooltip(trigger, { label:t("jobActions") });
     const menu = document.createElement("div");
     menu.popover = "auto";
@@ -300,6 +365,10 @@ export function createJobActions(refresh, openPriority) {
         event.stopPropagation();
         menu.hidePopover();
         trigger.focus({preventScroll:true});
+        if (job.tasks) {
+          selectTasks(job, action, own);
+          return;
+        }
         if (action === "set-job-priority") {
           void openPriority(job, trigger, (before, after) => operatorRequest({...job, before, after}, action));
           return;

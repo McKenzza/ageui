@@ -68,7 +68,7 @@ func (c *jobCache) forOwner(owner string) ([]job, bool, time.Time, int) {
 }
 
 func (j *job) canReschedule() bool {
-	return j.Status == "running" && j.ExecutionAction == "suspend-job" && !j.Deleting && j.Tasks == "" &&
+	return j.Status == "running" && j.ExecutionAction == "suspend-job" && !j.Deleting &&
 		j.Queue != nil && j.Node != nil && j.StartTime != "" && j.StartedAt > 0
 }
 

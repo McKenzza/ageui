@@ -13,20 +13,23 @@ import (
 )
 
 // A job ID can be reused. Bind the preview to the owner, submission,
-// requested action and observed state. Never apply an ID-wide action to an array.
+// requested action, explicit task selection and observed state.
 type adminJobPlan struct {
-	Reason    string `json:"reason,omitempty"`
-	Action    string `json:"action"`
-	ID        int    `json:"id"`
-	Owner     string `json:"owner"`
-	Name      string `json:"name"`
-	Submitted string `json:"submission_time,omitempty"`
-	Started   string `json:"start_time,omitempty"`
-	Queue     string `json:"queue,omitempty"`
-	Node      string `json:"node,omitempty"`
-	Before    *int   `json:"before,omitempty"`
-	After     *int   `json:"after,omitempty"`
-	Status    string `json:"status"`
+	SourceTasks string `json:"source_tasks,omitempty"`
+	Tasks       string `json:"tasks,omitempty"`
+	TaskCount   int    `json:"task_count,omitempty"`
+	Reason      string `json:"reason,omitempty"`
+	Action      string `json:"action"`
+	ID          int    `json:"id"`
+	Owner       string `json:"owner"`
+	Name        string `json:"name"`
+	Submitted   string `json:"submission_time,omitempty"`
+	Started     string `json:"start_time,omitempty"`
+	Queue       string `json:"queue,omitempty"`
+	Node        string `json:"node,omitempty"`
+	Before      *int   `json:"before,omitempty"`
+	After       *int   `json:"after,omitempty"`
+	Status      string `json:"status"`
 }
 
 func executionJobAction(action string) bool {
@@ -34,7 +37,7 @@ func executionJobAction(action string) bool {
 }
 
 func (p *adminJobPlan) matches(j *job) bool {
-	if j == nil || j.Tasks != "" || j.Deleting || j.Name != p.Name {
+	if j == nil || (j.Tasks != "") != (p.Tasks != "") || j.Deleting || j.Name != p.Name {
 		return false
 	}
 	p.Status = j.Status
@@ -81,6 +84,16 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 	}
 	readPriority := form.Get("action") == "job-priority"
 	setPriority := form.Get("action") == "set-job-priority"
+	if form.Has("tasks") {
+		if readPriority || setPriority || !validTaskSelection(form.Get("tasks")) {
+			invalid()
+			return
+		}
+		keys = append(keys, "tasks")
+		if form.Has("source_tasks") {
+			keys = append(keys, "source_tasks")
+		}
+	}
 	if readPriority && confirm {
 		invalid()
 		return
@@ -102,7 +115,7 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 		}
 	}
 	id, err := strconv.Atoi(form.Get("id"))
-	plan := adminJobPlan{Action: form.Get("action"), ID: id, Owner: form.Get("owner"), Name: form.Get("name"), Submitted: form.Get("submission_time"), Started: form.Get("start_time")}
+	plan := adminJobPlan{SourceTasks: form.Get("source_tasks"), Tasks: form.Get("tasks"), Action: form.Get("action"), ID: id, Owner: form.Get("owner"), Name: form.Get("name"), Submitted: form.Get("submission_time"), Started: form.Get("start_time")}
 	if err != nil || id <= 0 || strconv.Itoa(id) != form.Get("id") || !jobActionOwner.MatchString(plan.Owner) || actor == plan.Owner || len(plan.Owner) > 255 || len(form.Get(stamp)) > 128 {
 		invalid()
 		return
@@ -129,7 +142,7 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 		if confirm {
 			aw.entry.Action = plan.Action + ".confirm"
 		}
-		aw.entry.Object = strconv.Itoa(id)
+		aw.entry.Object = jobTarget(id, plan.Tasks)
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*gridEngineTimeout)
 	defer cancel()
@@ -175,18 +188,10 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 		writeError(w, 502, "job_action_unavailable", "Состояние задачи недоступно.")
 		return
 	}
-	var target *job
-	for _, j := range live[plan.Owner] {
-		if j.ID != id {
-			continue
-		}
-		if target != nil {
-			conflict()
-			return
-		}
-		target = &j
-	}
-	if !plan.matches(target) {
+	targets, count := selectedJobs(live[plan.Owner], id, plan.Tasks)
+	plan.TaskCount = count
+	target := plan.matchTargets(targets)
+	if target == nil {
 		conflict()
 		return
 	}
@@ -209,6 +214,16 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 		}
 	}
 	data, _ := json.Marshal(plan)
+	if plan.Tasks != "" {
+		// Include all placements, timestamps, hold flags and execution states. The
+		// response exposes only the anchor and count, never the full snapshot.
+		hash := sha256.New()
+		encoder := json.NewEncoder(hash)
+		for i := range targets {
+			_ = encoder.Encode(&targets[i])
+		}
+		data = hash.Sum(data)
+	}
 	digest := sha256.Sum256(data)
 	if !authorized() {
 		return
@@ -247,7 +262,7 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 	if setPriority {
 		err = a.admin.engine.runJobCommand(ctx, id, "qalter", "-p", strconv.Itoa(*plan.After))
 	} else {
-		err = a.changeJob(ctx, plan.Action, id)
+		err = a.changeJob(ctx, plan.Action, id, plan.Tasks)
 	}
 	a.limits.securityLog(r).InfoContext(ctx, "admin_job_action", "cluster", a.clusterID, "user", actor, "owner", plan.Owner, "job_id", id, "action", plan.Action, "success", err == nil)
 	if err != nil {
@@ -273,6 +288,33 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 	case "release-job":
 		kind = "resume"
 	}
-	a.notifyJobAction(ctx, plan.Owner, inboxItem{Category: "jobs", Severity: "info", Kind: kind, Job: id, Submitted: target.SubmittedAt}, plan.Name)
+	a.notifyJobAction(ctx, plan.Owner, inboxItem{Category: "jobs", Severity: "info", Kind: kind, Job: id, Submitted: target.SubmittedAt, Details: taskNotice(plan.Tasks)}, plan.Name)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// One selected row must match the initiating row's timestamp. Other tasks may
+// have started on different nodes or still be waiting when cancelling an array.
+func (p *adminJobPlan) matchTargets(rows []job) *job {
+	var anchor *job
+	original := *p
+	for i := range rows {
+		j := &rows[i]
+		check := original
+		if (p.SourceTasks == "" || p.SourceTasks == j.Tasks) && check.matches(j) {
+			if anchor == nil {
+				*p = check
+				anchor = j
+			}
+			continue
+		}
+		if p.Tasks == "" || (p.SourceTasks != "" && p.SourceTasks == j.Tasks) {
+			return nil
+		}
+		check = original
+		check.Started, check.Submitted = j.StartTime, j.SubmissionTime
+		if (check.Started == "" && check.Submitted == "") || !check.matches(j) {
+			return nil
+		}
+	}
+	return anchor
 }

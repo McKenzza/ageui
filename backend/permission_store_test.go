@@ -173,7 +173,10 @@ func TestPermissionRevokeDuringLookup(t *testing.T) {
 		}
 	}
 	a.liveJobs = func(context.Context, string) (map[string][]job, error) { revoke(jobsManageOwn); return jobs, nil }
-	a.changeJob = func(context.Context, string, int) error { t.Fatal("command executed after revocation"); return nil }
+	a.changeJob = func(context.Context, string, int, string) error {
+		t.Fatal("command executed after revocation")
+		return nil
+	}
 	a.jobDetails = func(context.Context, int) ([]jobDetailField, error) {
 		revoke(jobsShareOwn)
 		return parseJobDetails("job_number: 42\nowner: alice\nsubmission_time: 1796510000\n"), nil

@@ -19,6 +19,7 @@ import (
 var jobActionOwner = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
 
 type jobActionRequest struct {
+	Tasks          string `json:"tasks"`
 	Action         string `json:"action"`
 	Name           string `json:"name"`
 	SubmissionTime string `json:"submission_time"`
@@ -41,8 +42,8 @@ func (request jobActionRequest) allowed(job job) bool {
 	return job.waiting() && job.UserHold != nil && *job.UserHold == (request.Action == "resume")
 }
 
-func (g *gridEngine) changeJob(ctx context.Context, action string, id int) error {
-	if id <= 0 {
+func (g *gridEngine) changeJob(ctx context.Context, action string, id int, tasks string) error {
+	if id <= 0 || !validTaskSelection(tasks) {
 		return fmt.Errorf("invalid job target")
 	}
 	var name string
@@ -67,6 +68,14 @@ func (g *gridEngine) changeJob(ctx context.Context, action string, id int) error
 	default:
 		return fmt.Errorf("invalid job action")
 	}
+	if tasks != "" && tasks != "all" {
+		if name == "qdel" {
+			args = append(args, strconv.Itoa(id), "-t", tasks)
+		} else {
+			args = append(args, jobTarget(id, tasks))
+		}
+		return g.runJobArgs(ctx, name, args...)
+	}
 	return g.runJobCommand(ctx, id, name, args...)
 }
 
@@ -74,6 +83,10 @@ func (g *gridEngine) runJobCommand(ctx context.Context, id int, name string, arg
 	// A user selector can broaden a mutation to other jobs owned by that
 	// account. The caller has verified the target owner and supplies one ID only.
 	args = append(args, strconv.Itoa(id))
+	return g.runJobArgs(ctx, name, args...)
+}
+
+func (g *gridEngine) runJobArgs(ctx context.Context, name string, args ...string) error {
 	command := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), name), args...)
 	command.Env = g.env
 	return g.runCommand(ctx, command.Path, command.Run)
@@ -94,6 +107,7 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&request); err != nil || decoder.Decode(new(any)) != io.EOF ||
+		!validTaskSelection(request.Tasks) || (request.Tasks != "" && request.StartTime == "" && request.SubmissionTime == "") ||
 		(request.Action != "hold" && request.Action != "resume" && request.Action != "cancel") {
 		writeError(w, http.StatusBadRequest, "invalid_job_action", "Некорректное действие над задачей.")
 		return
@@ -101,6 +115,7 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 	aw, _ := w.(*auditWriter)
 	if aw != nil {
 		aw.entry.Action = request.Action
+		aw.entry.Object = jobTarget(id, request.Tasks)
 	}
 	logger := a.limits.securityLog(r).With("job_id", id, "action", request.Action)
 	if !jobActionOwner.MatchString(owner) {
@@ -134,7 +149,9 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 		writeError(w, http.StatusNotFound, "job_not_found", "Задача не найдена.")
 		return
 	}
-	if !slices.ContainsFunc(live[owner], func(job job) bool { return request.matches(job, id) && request.allowed(job) }) {
+	targets, _ := selectedJobs(live[owner], id, request.Tasks)
+	if !slices.ContainsFunc(targets, func(j job) bool { return request.matches(j, id) }) ||
+		slices.ContainsFunc(targets, func(j job) bool { return j.Name != request.Name || !request.allowed(j) }) {
 		logger.InfoContext(r.Context(), "grid_engine_job_action", "result", "job_changed")
 		writeError(w, http.StatusConflict, "job_action_conflict", "Состояние задачи изменилось. Обновите список.")
 		return
@@ -142,8 +159,8 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 	if !a.sessionValid(w, r, token) || !a.confirmPermission(w, r, owner, jobsManageOwn) {
 		return
 	}
-	notice := inboxItem{Category: "jobs", Severity: "info", Kind: request.Action, Job: id}
-	for _, j := range live[owner] {
+	notice := inboxItem{Category: "jobs", Severity: "info", Kind: request.Action, Job: id, Details: taskNotice(request.Tasks)}
+	for _, j := range targets {
 		if request.matches(j, id) {
 			notice.Submitted = j.SubmittedAt
 			if aw != nil {
@@ -152,7 +169,7 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 			break
 		}
 	}
-	if err := a.changeJob(ctx, request.Action, id); err != nil {
+	if err := a.changeJob(ctx, request.Action, id, request.Tasks); err != nil {
 		notice.Severity = "error"
 		a.notifyJobAction(ctx, owner, notice, request.Name)
 		logger.WarnContext(r.Context(), "grid_engine_job_action", "result", "command_failed", "timeout", ctx.Err() == context.DeadlineExceeded)
@@ -166,8 +183,11 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 		current, err := a.liveJobs(lookup, owner)
 		stop()
 		if err == nil {
-			aw.entry.After = "absent"
-			for _, j := range current[owner] {
+			if request.Tasks == "" {
+				aw.entry.After = "absent"
+			}
+			remaining, _ := selectedJobs(current[owner], id, request.Tasks)
+			for _, j := range remaining {
 				if request.matches(j, id) {
 					aw.entry.After = j.Status
 					break
