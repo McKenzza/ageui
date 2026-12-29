@@ -353,6 +353,36 @@ function blockForm(user) {
   return section;
 }
 
+function signInHistory(events) {
+  const section = node("div", "");
+  section.className = "user-sign-ins";
+  if (!events?.length) {
+    section.append(node("p", t("noSignIns")));
+    return section;
+  }
+  const format = dateFormat(document.documentElement.lang, { dateStyle: "medium", timeStyle: "medium" });
+  function eventTime(event) {
+    const time = node("time", format.format(new Date(event.at)) + " · " + event.method.toUpperCase());
+    time.dateTime = event.at;
+    return time;
+  }
+  const latest = node("p", "");
+  latest.append(node("strong", t("lastSignIn")), " · ", eventTime(events[0]), " · " + timeZone);
+  section.append(latest);
+  if (events.length > 1) {
+    const history = node("details", "");
+    const list = node("ol", "");
+    for (const event of events.slice(1)) {
+      const row = node("li", "");
+      row.append(eventTime(event));
+      list.append(row);
+    }
+    history.append(node("summary", t("previousSignIns")), list);
+    section.append(history);
+  }
+  return section;
+}
+
 function card(user, roles, gridActions) {
   const details = document.createElement("details");
   const summary = document.createElement("summary");
@@ -367,7 +397,7 @@ function card(user, roles, gridActions) {
     badge.className = "blocked-account";
     summary.append(badge);
   }
-  details.append(summary);
+  details.append(summary, signInHistory(user.signIns));
   if (user.mappedRoles?.length) {
     details.append(node("strong", t("mappingActive")));
     details.append(node("small", t("mappingPreview")));

@@ -25,6 +25,10 @@ func (s *jobShareStore) initAppRoles(parent context.Context) error {
 	}
 	for _, stmt := range []string{
 		permissionSchema, mappingSchema, blockSchema,
+		`CREATE TABLE IF NOT EXISTS ageui_login_history (
+            cluster_id TEXT NOT NULL, username TEXT NOT NULL, entries JSONB NOT NULL,
+            PRIMARY KEY(cluster_id, username)
+        )`,
 		`CREATE TABLE IF NOT EXISTS ageui_custom_roles (
             cluster_id TEXT NOT NULL, role TEXT NOT NULL CHECK (role ~ '^[a-z][a-z0-9_-]{0,47}$'
               AND role NOT IN ('user','administrator','manager','operator','unknown')),

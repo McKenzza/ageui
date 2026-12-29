@@ -166,7 +166,8 @@ window.fetch = async (input, options) => {
         });
       }
       return Response.json({gridRoleActions:true, customRoles:customValue ? ["reviewer"] : [], users: [
-        {name:"alice", grid:"manager", gridManager:true, configured:true},
+        {name:"alice", grid:"manager", gridManager:true, configured:true, signIns:[
+          {at:"2026-01-02T12:34:56Z",method:"oidc"}, {at:"2026-01-01T10:00:00Z",method:"ldap"}]},
         {name:"bob", blocked:blockChange?.action === "block", blockedUntil:blockChange?.until, blockRevision:blockChange ? "1" : "0", grid:"manager", gridManager:true, gridOperator, registered:true, customRoles:assignedRole ? ["reviewer"] : [], active:!!userChange && userChange.action !== "revoke",
           grantedAt:userChange ? "2026-01-01T00:00:00Z" : null, grantedBy:"alice",
           expires:userChange?.action === "grant" ? "2098-01-01T00:00:00Z" : userChange?.term,
@@ -1078,8 +1079,14 @@ window.addEventListener("load", async () => {
         }
         assert(!get("#user-admin details").querySelector("button"), "protected administrator");
         assert(get("#role-matrix").hidden && !get("#role-matrix button"), "roles loaded on users tab");
+        get("#user-admin summary").click();
+        const latest = get(".user-sign-ins time");
+        assert(latest.dateTime === "2026-01-02T12:34:56Z" && latest.textContent.includes("OIDC"), "last sign-in");
+        get(".user-sign-ins summary").click();
+        assert(get(".user-sign-ins li time").textContent.includes("LDAP") &&
+          page.scrollWidth <= page.clientWidth + 1, "previous sign-ins");
+        if (!capture) assert(get(".user-sign-ins p").textContent.includes("America/New_York"), "sign-in time zone");
         if (capture) {
-          get("#user-admin summary").click();
           await document.fonts.ready;
           await realFetch("/capture-ready");
           return;
@@ -1136,6 +1143,7 @@ window.addEventListener("load", async () => {
         get("#user-admin form").requestSubmit();
         await waitFor(() => get("#user-admin details strong")?.textContent === "bob", "user search");
         get("#user-admin summary").click();
+        assert(get(".user-sign-ins p").textContent && !get(".user-sign-ins time"), "no sign-in records");
         assert(page.scrollWidth <= page.clientWidth + 1, "users overflow");
         get(".user-sessions summary").click();
         const activeCards = () => document.querySelectorAll(".user-sessions .session-card");

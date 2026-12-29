@@ -66,7 +66,7 @@
         </details>
         <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/admin/users</code> <span class="description">Search users and roles</span></summary>
-          <div class="operation-body"><p>Requires admin.users.manage (configured administrator and PostgreSQL). Optional q filters logins. Returns gridRoleActions and each user’s gridManager and gridOperator flags. Returns customRoles for the cluster and for each user. Returns users with assignment metadata and revision, plus more when over 100 match. Use permissions instead of q with an exact login to get permissions, reasons and changes for granting or revoking the administrator role. Returns 404 for an unknown login and 503 if permissions are unavailable.</p></div>
+          <div class="operation-body"><p>Requires admin.users.manage (configured administrator and PostgreSQL). Optional q filters logins. Each user may include signIns with up to ten successful sign-ins in this cluster, newest first. Entries contain at (RFC 3339) and method (ldap or oidc). Returns gridRoleActions and each user’s gridManager and gridOperator flags. Returns customRoles for the cluster and for each user. Returns users with assignment metadata and revision, plus more when over 100 match. Use permissions instead of q with an exact login to get permissions, reasons and changes for granting or revoking the administrator role. Returns 404 for an unknown login and 503 if permissions are unavailable.</p></div>
         </details>
         <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/api/admin/users</code> <span class="description">Grant, extend or revoke AgeUI administrator access</span></summary>

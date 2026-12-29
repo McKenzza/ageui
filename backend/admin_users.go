@@ -13,7 +13,13 @@ import (
 	"github.com/lib/pq"
 )
 
+type signInEvent struct {
+	At     time.Time `json:"at"`
+	Method string    `json:"method"`
+}
+
 type adminUser struct {
+	SignIns       []signInEvent  `json:"signIns,omitempty"`
 	Blocked       bool           `json:"blocked"`
 	BlockedUntil  *time.Time     `json:"blockedUntil,omitempty"`
 	BlockRevision string         `json:"blockRevision"`
@@ -74,6 +80,7 @@ func (a *application) listAdminUsers(ctx context.Context, query string) ([]admin
 	}
 	rows, err := s.db.QueryContext(ctx, `WITH users(name) AS (
  SELECT owner FROM ageui_inbox_preferences WHERE cluster_id=$1
+ UNION SELECT username FROM ageui_login_history WHERE cluster_id=$1
  UNION SELECT username FROM ageui_account_blocks WHERE cluster_id=$1
  UNION SELECT username FROM ageui_user_roles WHERE cluster_id=$1
  UNION SELECT username FROM ageui_custom_members WHERE cluster_id=$1
@@ -81,8 +88,9 @@ func (a *application) listAdminUsers(ctx context.Context, query string) ([]admin
  SELECT u.name,coalesce(b.generation,0),coalesce(b.blocked AND (b.until_at IS NULL OR b.until_at>now()),false),
  CASE WHEN b.blocked AND b.until_at>now() THEN b.until_at END, p.owner IS NOT NULL, r.username IS NOT NULL AND (r.expires_at IS NULL OR r.expires_at>now()),
  coalesce(r.granted_by,''),r.granted_at,r.expires_at,coalesce(r.xmin::text,''),
- ARRAY(SELECT role FROM ageui_custom_members WHERE cluster_id=$1 AND username=u.name ORDER BY role)
+ ARRAY(SELECT role FROM ageui_custom_members WHERE cluster_id=$1 AND username=u.name ORDER BY role), COALESCE(h.entries,'[]'::jsonb)
  FROM users u LEFT JOIN ageui_user_roles r ON r.cluster_id=$1 AND r.username=u.name AND r.role='administrator'
+ LEFT JOIN ageui_login_history h ON h.cluster_id=$1 AND h.username=u.name
  LEFT JOIN ageui_account_blocks b ON b.cluster_id=$1 AND b.username=u.name
  LEFT JOIN ageui_inbox_preferences p ON p.cluster_id=$1 AND p.owner=u.name
  WHERE strpos(lower(u.name),lower($3))>0 ORDER BY (u.name=$3) DESC,u.name LIMIT 101`, s.cluster, string(names), query)
@@ -93,7 +101,11 @@ func (a *application) listAdminUsers(ctx context.Context, query string) ([]admin
 	users := []adminUser{}
 	for rows.Next() {
 		var u adminUser
-		if err := rows.Scan(&u.Name, &u.BlockRevision, &u.Blocked, &u.BlockedUntil, &u.Registered, &u.Active, &u.GrantedBy, &u.GrantedAt, &u.Expires, &u.Revision, &u.CustomRoles); err != nil {
+		var history []byte
+		if err := rows.Scan(&u.Name, &u.BlockRevision, &u.Blocked, &u.BlockedUntil, &u.Registered, &u.Active, &u.GrantedBy, &u.GrantedAt, &u.Expires, &u.Revision, &u.CustomRoles, &history); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(history, &u.SignIns); err != nil {
 			return nil, err
 		}
 		u.Grid = grid.role(u.Name)

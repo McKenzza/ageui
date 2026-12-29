@@ -150,6 +150,44 @@ func TestAppRolesPostgres(t *testing.T) {
 			}
 			return w.Body.String()
 		}
+		t.Run("successful sign-ins", func(t *testing.T) {
+			defer db.ExecContext(ctx, "DELETE FROM ageui_login_history WHERE cluster_id=$1", cluster)
+			for i := range 11 {
+				method := "ldap"
+				if i == 0 || i == 10 {
+					method = "oidc"
+				}
+				sess := session{username: "history-user", expiresAt: time.Now().Add(time.Hour), info: &sessionInfo{method: method, ip: "192.0.2.123", device: "private-device"}}
+				if err := b.rotateSession(ctx, "", "local-test", sess); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := b.rotateSession(ctx, "local-test", "", session{}); err != nil {
+				t.Fatal(err)
+			}
+			call("bob", "?q=history-user", "", 403)
+			raw := call("alice", "?q=history-user", "", 200)
+			var page struct{ Users []adminUser }
+			if err := json.Unmarshal([]byte(raw), &page); err != nil || len(page.Users) != 1 || strings.Contains(raw, "private-device") || strings.Contains(raw, "192.0.2.123") {
+				t.Fatal(raw, err)
+			}
+			events := page.Users[0].SignIns
+			if len(events) != 10 || events[0].Method != "oidc" || events[0].At.IsZero() {
+				t.Fatal(events)
+			}
+			for i := 1; i < len(events); i++ {
+				if events[i].Method != "ldap" || events[i].At.After(events[i-1].At) {
+					t.Fatal(events)
+				}
+			}
+			other := open(cluster + "-other")
+			if err := other.shares.ensureInbox(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if users, err := other.listAdminUsers(ctx, "history-user"); err != nil || len(users) != 0 {
+				t.Fatal(users, err)
+			}
+		})
 		t.Run("role mappings", func(t *testing.T) {
 			const path = "/role-mappings"
 			const body = `{"source":"ldap.memberOf","name":"cn=ops","roles":["administrator","user"],"enabled":true}`

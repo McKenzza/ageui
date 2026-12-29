@@ -314,6 +314,10 @@ exec "$0.orig" "$@"
 	waitPermission(http.StatusOK)
 	call(c, "POST", "/api/logout", 204)
 	call(b, "GET", "/api/jobs", 401)
+	var method string
+	if err := db.QueryRow("SELECT entries->0->>'method' FROM "+schema+".ageui_login_history WHERE cluster_id=$1 AND username='alice' AND jsonb_array_length(entries)=1", schema).Scan(&method); err != nil || method != "ldap" {
+		t.Fatal("expected one successful sign-in after failover and logout", method, err)
+	}
 }
 
 func maintenanceFixture(t *testing.T, root string) {

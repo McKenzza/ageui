@@ -3301,6 +3301,10 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   .user-list summary span { display: block; margin: .25rem 0 0 1.25rem; }
 }
 
+.user-sign-ins { margin-block: .8rem; }
+.user-sign-ins ol { padding-inline-start: 1.6rem; margin-bottom: 0; }
+.user-sign-ins li { padding-block: .25rem; }
+.user-sign-ins time { font-variant-numeric: tabular-nums; }
 .user-sessions > button { margin-top: .65rem; }
 .user-sessions ul { overflow-wrap: anywhere; }
 .user-sessions, .user-permissions { margin-top: .75rem; }
