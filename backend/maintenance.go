@@ -33,23 +33,24 @@ type maintenanceTarget struct {
 }
 
 type maintenance struct {
-	Reminders []int64             `json:"reminders,omitempty"` // minutes before Drain
-	Targets   []maintenanceTarget `json:"targets,omitempty"`
-	ID        string              `json:"id"`
-	Revision  string              `json:"revision"`
-	Node      string              `json:"node"`
-	Queues    []string            `json:"queues"`
-	Title     string              `json:"title"`
-	Body      string              `json:"body"`
-	Warn      int64               `json:"warn"`
-	Drain     int64               `json:"drain"`
-	Start     int64               `json:"start"`
-	End       int64               `json:"end"`
-	Owner     string              `json:"owner"`
-	State     string              `json:"state,omitempty"`
-	Changed   int64               `json:"changed,omitempty"`
-	Actor     string              `json:"actor,omitempty"`
-	Progress  *drainProgress      `json:"progress,omitempty"`
+	RetryPending bool                `json:"retryPending,omitempty"`
+	Reminders    []int64             `json:"reminders,omitempty"` // minutes before Drain
+	Targets      []maintenanceTarget `json:"targets,omitempty"`
+	ID           string              `json:"id"`
+	Revision     string              `json:"revision"`
+	Node         string              `json:"node"`
+	Queues       []string            `json:"queues"`
+	Title        string              `json:"title"`
+	Body         string              `json:"body"`
+	Warn         int64               `json:"warn"`
+	Drain        int64               `json:"drain"`
+	Start        int64               `json:"start"`
+	End          int64               `json:"end"`
+	Owner        string              `json:"owner"`
+	State        string              `json:"state,omitempty"`
+	Changed      int64               `json:"changed,omitempty"`
+	Actor        string              `json:"actor,omitempty"`
+	Progress     *drainProgress      `json:"progress,omitempty"`
 }
 
 func (m maintenance) resources() []maintenanceTarget {
@@ -152,7 +153,7 @@ func (s *jobShareStore) checkWindow(ctx context.Context, tx *sql.Tx, m maintenan
 		if err = json.Unmarshal([]byte(raw), &other); err != nil {
 			return err
 		}
-		if other.End <= m.Drain {
+		if other.ID == m.ID || other.End <= m.Drain {
 			continue
 		}
 		for _, t := range other.resources() {
@@ -206,6 +207,7 @@ func (s *jobShareStore) calendar(ctx context.Context) ([]maintenance, error) {
 				return nil, err
 			}
 			m.State, m.Actor, m.Changed = state, actor, changed
+			m.RetryPending = m.RetryPending && state == "active"
 			for i := range m.Targets {
 				m.Targets[i].Restored = state == "active" || state == "done"
 			}
@@ -242,7 +244,7 @@ func (a *application) serveMaintenance(w http.ResponseWriter, r *http.Request, o
 		permissionResult(w, false, nil)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*gridEngineTimeout)
+	ctx, cancel := context.WithTimeout(r.Context(), 18*time.Second)
 	defer cancel()
 	var ac access
 	if !a.authorizeAdmin(w, r.WithContext(ctx), owner, token, true, &ac) || !permissionResult(w, ac.can(adminAnnouncements), nil) {
@@ -259,17 +261,22 @@ func (a *application) serveMaintenance(w http.ResponseWriter, r *http.Request, o
 	}
 	var in struct {
 		maintenance
-		Action string `json:"action"`
+		Action  string `json:"action"`
+		Confirm bool   `json:"confirm"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536))
 	invalid := func() {
 		writeError(w, 400, "invalid_maintenance", "Проверьте параметры обслуживания.")
 	}
-	if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF || (in.Action != "save" && in.Action != "cancel") || (in.ID == "") != (in.Revision == "") || in.Action == "cancel" && in.ID == "" {
+	if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF || !slices.Contains([]string{"save", "cancel", "extend", "start", "retry"}, in.Action) ||
+		(in.ID == "") != (in.Revision == "") || in.Action != "save" && in.ID == "" ||
+		(in.Action == "start" || in.Action == "retry") && !in.Confirm ||
+		in.Action == "extend" && (in.End <= 0 || in.End > 253402300799) {
 		invalid()
 		return
 	}
 	m := in.maintenance
+	m.RetryPending = false
 	m.Owner, m.State, m.Actor, m.Changed, m.Progress = owner, "", "", 0, nil
 	conflict := func() {
 		writeError(w, 409, "maintenance_conflict", "Проверьте расписание и состояние узла.")
@@ -300,7 +307,25 @@ func (a *application) serveMaintenance(w http.ResponseWriter, r *http.Request, o
 			aw.entry.Object = strings.Join(names, ", ")
 		}
 	}
-	err := s.schedule(ctx, m, in.Action)
+	var err error
+	switch in.Action {
+	case "save", "cancel":
+		err = s.schedule(ctx, m, in.Action)
+	default:
+		err = a.manageWindow(ctx, m, in.Action, owner, token)
+	}
+	if errors.Is(err, errAdminSession) {
+		writeError(w, 401, "unauthorized", "Войдите в систему.")
+		return
+	}
+	if errors.Is(err, errMaintenanceDenied) {
+		permissionResult(w, false, nil)
+		return
+	}
+	if errors.Is(err, errDrainUncertain) {
+		writeError(w, 502, "maintenance_uncertain", "Проверьте состояние очередей.")
+		return
+	}
 	if errors.Is(err, errSchedule) {
 		conflict()
 		return
@@ -382,17 +407,11 @@ func (s *jobShareStore) schedule(ctx context.Context, m maintenance, action stri
 	if err != nil {
 		return err
 	}
-	stamp := func(v int64) string { return time.Unix(v, 0).UTC().Format(time.RFC3339) }
-	var lines []string
-	for _, t := range m.resources() {
-		lines = append(lines, t.Node+" · "+strings.Join(t.Queues, ", "))
+	content, err := m.warningContent()
+	if err != nil {
+		return err
 	}
-	body := fmt.Sprintf("%s\nDrain %s\n%s — %s\n%s", strings.Join(lines, "\n"), stamp(m.Drain), stamp(m.Start), stamp(m.End), m.Body)
-	if len(body) > 16000 {
-		return errSchedule
-	}
-	content, _ := json.Marshal(announcementContent{Title: m.Title, Body: body, Level: "warning", Audience: "all", Banner: true})
-	_, err = tx.ExecContext(ctx, `INSERT INTO ageui_announcements(cluster_id,id,revision,content,starts,ends,draft) VALUES($1,$2,$3,$4,$5,$6,FALSE)`, s.cluster, m.ID, m.Revision, string(content), m.Warn, m.End)
+	_, err = tx.ExecContext(ctx, `INSERT INTO ageui_announcements(cluster_id,id,revision,content,starts,ends,draft) VALUES($1,$2,$3,$4,$5,$6,FALSE)`, s.cluster, m.ID, m.Revision, content, m.Warn, m.End)
 	if err != nil {
 		return err
 	}
@@ -402,6 +421,20 @@ func (s *jobShareStore) schedule(ctx context.Context, m maintenance, action stri
 		}
 	}
 	return tx.Commit()
+}
+
+func (m maintenance) warningContent() (string, error) {
+	stamp := func(v int64) string { return time.Unix(v, 0).UTC().Format(time.RFC3339) }
+	var lines []string
+	for _, t := range m.resources() {
+		lines = append(lines, t.Node+" · "+strings.Join(t.Queues, ", "))
+	}
+	body := fmt.Sprintf("%s\nDrain %s\n%s — %s\n%s", strings.Join(lines, "\n"), stamp(m.Drain), stamp(m.Start), stamp(m.End), m.Body)
+	if len(body) > 16000 {
+		return "", errSchedule
+	}
+	content, _ := json.Marshal(announcementContent{Title: m.Title, Body: body, Level: "warning", Audience: "all", Banner: true})
+	return string(content), nil
 }
 
 func (s *jobShareStore) endWarning(ctx context.Context, tx *sql.Tx, id string) error {
@@ -472,24 +505,81 @@ func (a *application) startDue(ctx context.Context) error {
 	if err = json.Unmarshal([]byte(raw), &m); err != nil {
 		return err
 	}
-	unlock, err := a.lockAdminAction(ctx)
-	if err != nil || unlock == nil {
+	return a.executeWindow(ctx, m, "planned", "scheduled", m.Owner, "")
+}
+
+var (
+	errMaintenanceDenied = errors.New("maintenance access revoked")
+	errDrainUncertain    = errors.New("check drain status")
+)
+
+func (a *application) manageWindow(ctx context.Context, input maintenance, action, actor, token string) error {
+	s := a.shares
+	var raw, state string
+	err := s.db.QueryRowContext(ctx, `SELECT content,state FROM ageui_maintenance WHERE cluster_id=$1 AND id=$2 AND revision=$3`, s.cluster, input.ID, input.Revision).Scan(&raw, &state)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errSchedule
+	}
+	if err != nil {
 		return err
+	}
+	var m maintenance
+	if err = json.Unmarshal([]byte(raw), &m); err != nil {
+		return err
+	}
+	switch action {
+	case "extend":
+		if state != "active" || input.End <= max(m.End, time.Now().Unix()) {
+			return errSchedule
+		}
+		m.End = input.End
+	case "start":
+		if state != "planned" || m.Drain <= time.Now().Unix() {
+			return errSchedule
+		}
+	case "retry":
+		if state != "failed" && !(state == "active" && m.RetryPending) {
+			return errSchedule
+		}
+	default:
+		return errSchedule
+	}
+	return a.executeWindow(ctx, m, state, action, actor, token)
+}
+
+// A stale request or scheduler snapshot must not overwrite an intervening
+// action. Keep the cluster action lock until the external command returns.
+func (a *application) executeWindow(ctx context.Context, m maintenance, state, action, actor, token string) error {
+	s := a.shares
+	scheduled := action == "scheduled"
+	unlock, err := a.lockAdminAction(ctx)
+	if err != nil {
+		return err
+	}
+	if unlock == nil {
+		if scheduled {
+			return nil
+		}
+		return errSchedule
 	}
 	defer unlock()
 	var plans []adminPlan
-	if time.Now().Unix() < m.End {
+	if action != "extend" && time.Now().Unix() < m.End {
 		nodes, err := a.admin.engine.drainNodes(ctx)
 		if err != nil {
 			return err
 		}
-		candidate, err := m.plans(nodes)
-		if err == nil {
-			plans = candidate
+		plans, err = m.plans(nodes)
+		if err != nil && !scheduled {
+			return errSchedule
 		}
 	}
-	// Query current roles after the potentially slow node snapshot.
-	ac, err := a.gridAdminAccess(ctx, m.Owner, nil)
+	var ac access
+	if scheduled {
+		ac, err = a.gridAdminAccess(ctx, actor, nil)
+	} else {
+		ac, err = a.adminAccess(ctx, actor, token, true, nil)
+	}
 	if err != nil {
 		return err
 	}
@@ -503,59 +593,173 @@ func (a *application) startDue(ctx context.Context) error {
 		return err
 	}
 	if s.postgres {
-		_, blocked, err := blockState(ctx, tx, s.cluster, m.Owner)
+		_, blocked, err := blockState(ctx, tx, s.cluster, actor)
 		if err != nil {
 			return err
 		}
 		allowed = allowed && !blocked
 	}
 	now := time.Now().Unix()
-	state := "failed"
-	// Never partially claim a group. A previous window may still await
-	// confirmation, even when its scheduled end has passed.
-	combined := adminPlan{Action: "drain"}
-	if allowed && now < m.End && len(plans) > 0 {
-		if _, err = tx.ExecContext(ctx, "SAVEPOINT claim_group"); err != nil {
-			return err
+	if !scheduled {
+		if !allowed {
+			return errMaintenanceDenied
 		}
-		state = "active"
-		for _, p := range plans {
-			names := []string{}
-			for _, q := range p.Targets {
-				names = append(names, q.Name)
-			}
-			data, _ := json.Marshal(names)
-			err = singleChange(tx.ExecContext(ctx, `INSERT INTO ageui_drain(cluster_id,node,run_id,owner,reason,started,targets) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`, s.cluster, p.Node, m.ID, m.Owner, m.Title, now, string(data)))
-			if errors.Is(err, errSchedule) {
-				if _, err = tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT claim_group"); err != nil {
-					return err
-				}
-				state = "failed"
-				break
-			}
-			if err != nil {
+		if now >= m.End || action == "start" && now >= m.Drain {
+			return errSchedule
+		}
+		if state != "active" {
+			m.Drain = min(m.Drain, now)
+			m.Warn = min(m.Warn, now)
+			m.Reminders = nil
+		}
+		if action == "extend" || state != "active" {
+			if err = s.checkWindow(ctx, tx, m); err != nil {
 				return err
 			}
-			combined.Targets = append(combined.Targets, p.Targets...)
 		}
 	}
-	if err = singleChange(tx.ExecContext(ctx, `UPDATE ageui_maintenance SET state=$1,changed=$2 WHERE cluster_id=$3 AND id=$4 AND state='planned'`, state, now, s.cluster, m.ID)); err != nil {
+	next := "active"
+	combined := adminPlan{Action: "drain"}
+	switch {
+	case action == "extend":
+	// Preserve all Drain recovery records and the original start time.
+	case state == "active":
+		combined.Targets, err = s.retryTargets(ctx, tx, m.ID, plans)
+		if err != nil {
+			return err
+		}
+	case !allowed || now >= m.End || len(plans) == 0:
+		next = "failed"
+	default:
+		combined.Targets, err = s.claimWindow(ctx, tx, m, plans, now)
+		if errors.Is(err, errSchedule) && scheduled {
+			next = "failed"
+		} else if err != nil {
+			return err
+		}
+	}
+	if action != "extend" {
+		m.RetryPending = next == "active" && len(combined.Targets) > 0
+	}
+	previous := m.Revision
+	m.Revision = rand.Text()
+	data, _ := json.Marshal(m)
+	err = singleChange(tx.ExecContext(ctx, `UPDATE ageui_maintenance SET state=$1,changed=$2,actor=$3,revision=$4,content=$5,due=$6
+ WHERE cluster_id=$7 AND id=$8 AND state=$9 AND revision=$10`, next, now, actor, m.Revision, string(data), m.Drain, s.cluster, m.ID, state, previous))
+	if err != nil {
 		return err
 	}
-	if state == "failed" {
+	if next == "failed" {
 		if err = s.endWarning(ctx, tx, m.ID); err != nil {
 			return err
 		}
+	} else if !scheduled && (action == "extend" || state != "active") {
+		if err = s.republishWindow(ctx, tx, m, now); err != nil {
+			return err
+		}
 	}
-	// Persist the claim and recovery targets before qmod. Never replay an
-	// ambiguous external command on leader change or process restart.
 	if err = tx.Commit(); err != nil {
 		return err
 	}
-	if state == "active" && len(combined.Targets) > 0 {
-		return a.admin.engine.changeNodeQueues(ctx, combined)
+	if next != "active" || len(combined.Targets) == 0 {
+		return nil
+	}
+	// Persist uncertainty before qmod. Only a confirmed request may retry.
+	if err = a.admin.engine.changeNodeQueues(ctx, combined); err != nil {
+		return errDrainUncertain
+	}
+	previous = m.Revision
+	m.Revision = rand.Text()
+	m.RetryPending = false
+	data, _ = json.Marshal(m)
+	done, err := workerTx(ctx, s.db)
+	if err != nil {
+		return errDrainUncertain
+	}
+	defer done.Rollback()
+	if err = singleChange(done.ExecContext(ctx, `UPDATE ageui_maintenance SET content=$1,revision=$2 WHERE cluster_id=$3 AND id=$4 AND revision=$5 AND state='active'`, string(data), m.Revision, s.cluster, m.ID, previous)); err != nil || done.Commit() != nil {
+		return errDrainUncertain
 	}
 	return nil
+}
+
+func (s *jobShareStore) republishWindow(ctx context.Context, tx *sql.Tx, m maintenance, now int64) error {
+	content, err := m.warningContent()
+	if err != nil {
+		return err
+	}
+	if err = s.endWarning(ctx, tx, m.ID); err != nil {
+		return err
+	}
+	return singleChange(tx.ExecContext(ctx, `UPDATE ageui_announcements SET revision=$1,content=$2,starts=$3,ends=$4,draft=FALSE,finished=FALSE,published=FALSE
+ WHERE cluster_id=$5 AND id=$6`, rand.Text(), content, now, m.End, s.cluster, m.ID))
+}
+
+// Roll back every reservation if any member is still being serviced.
+func (s *jobShareStore) claimWindow(ctx context.Context, tx *sql.Tx, m maintenance, plans []adminPlan, now int64) ([]nodeQueue, error) {
+	if _, err := tx.ExecContext(ctx, "SAVEPOINT claim_group"); err != nil {
+		return nil, err
+	}
+	var targets []nodeQueue
+	for _, p := range plans {
+		names := []string{}
+		for _, q := range p.Targets {
+			names = append(names, q.Name)
+		}
+		data, _ := json.Marshal(names)
+		err := singleChange(tx.ExecContext(ctx, `INSERT INTO ageui_drain(cluster_id,node,run_id,owner,reason,started,targets) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`, s.cluster, p.Node, m.ID, m.Owner, m.Title, now, string(data)))
+		if errors.Is(err, errSchedule) {
+			if _, rollbackErr := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT claim_group"); rollbackErr != nil {
+				return nil, rollbackErr
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+		targets = append(targets, p.Targets...)
+	}
+	return targets, nil
+}
+
+// Only retry still-enabled instances from the original recovery list. Never
+// recreate a released node or reverse an in-progress cancellation.
+func (s *jobShareStore) retryTargets(ctx context.Context, tx *sql.Tx, id string, plans []adminPlan) ([]nodeQueue, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT node,targets,cancelling FROM ageui_drain WHERE cluster_id=$1 AND run_id=$2`, s.cluster, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	original := map[string][]string{}
+	for rows.Next() {
+		var node, raw string
+		var cancelling bool
+		if err = rows.Scan(&node, &raw, &cancelling); err != nil {
+			return nil, err
+		}
+		if cancelling {
+			return nil, errSchedule
+		}
+		var names []string
+		if err = json.Unmarshal([]byte(raw), &names); err != nil {
+			return nil, err
+		}
+		original[node] = names
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(original) == 0 {
+		return nil, errSchedule
+	}
+	var targets []nodeQueue
+	for _, p := range plans {
+		for _, q := range p.Targets {
+			if slices.Contains(original[p.Node], q.Name) {
+				targets = append(targets, q)
+			}
+		}
+	}
+	return targets, nil
 }
 
 const maintenanceReminderSchema = `CREATE TABLE IF NOT EXISTS ageui_maintenance_reminders(

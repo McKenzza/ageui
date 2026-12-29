@@ -230,7 +230,22 @@ window.fetch = async (input, options) => {
     case "/api/admin/maintenance":
       if (options?.method === "POST") {
         const item = JSON.parse(options.body);
-        maintenanceRows = [{ ...item, id: "window", revision: "v1", state: "planned", changed: item.warn, owner: "alice", actor: "alice" }];
+        if (item.action === "save") {
+          maintenanceRows = [{ ...item, id: "window", revision: "v1", state: "planned", changed: item.warn, owner: "alice", actor: "alice" }];
+        } else {
+          const row = maintenanceRows[0];
+          if (item.id !== row.id || item.revision !== row.revision) return new Response(null, {status:409});
+          if (item.action === "extend") {
+            row.end = item.end;
+            row.revision = "extended";
+          } else {
+            if (!item.confirm) return new Response(null, {status:400});
+            row.state = "active";
+            row.retryPending = item.action === "start";
+            row.revision = item.action;
+            if (row.retryPending) return new Response(null, {status:502});
+          }
+        }
         return Response.json(true);
       }
       return Response.json(maintenanceRows);
@@ -1601,6 +1616,25 @@ window.addEventListener("load", async () => {
       calendar.querySelector("textarea").value = "Conflict";
       calendar.querySelector("form button[type=submit]").click();
       assert(calendar.querySelector('[role="status"]').textContent.includes("Service") && maintenanceRows[0].title === "Service", "maintenance conflict");
+      calendar.querySelector("form").lastElementChild.click();
+      calendar.querySelector(".maintenance-tools button").click();
+      const maintenanceAction = action => calendar.querySelector('[data-maintenance-action="' + action + '"]');
+      const confirmWindow = window.confirm;
+      window.confirm = () => false;
+      maintenanceAction("start").click();
+      assert(maintenanceRows[0].state === "planned", "unconfirmed start");
+      window.confirm = text => text.includes("n2.example.org") && text.includes("compute.q");
+      maintenanceAction("start").click();
+      await waitFor(() => maintenanceAction("retry"), "uncertain drain missing");
+      maintenanceAction("retry").click();
+      await waitFor(() => maintenanceRows[0].revision === "retry" && !maintenanceAction("retry"), "retry failed");
+      maintenanceAction("extend").click();
+      const extension = calendar.querySelector(".maintenance-extend");
+      const oldEnd = maintenanceRows[0].end;
+      assert(!extension.hidden && calendar.scrollWidth <= calendar.clientWidth + 1, "extension layout");
+      extension.querySelector('[type="submit"]').click();
+      await waitFor(() => maintenanceRows[0].end > oldEnd && maintenanceAction("extend") && !maintenanceAction("extend").hidden, "extension failed");
+      window.confirm = confirmWindow;
       calendar.open = false;
       for (const result of ["cancel", "adminChanged", "adminVerified"]) {
         submit.click();

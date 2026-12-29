@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -47,12 +48,14 @@ echo '<qhost><host name="n1.example.org"><queue name="a.q"><queuevalue name="slo
 			a.sessions.start("token", "alice", time.Now().Add(time.Hour))
 			now := time.Now().Unix()
 			m := maintenance{Node: "n1.example.org", Title: "service", Body: "update", Warn: now, Drain: now + 60, Start: now + 120, End: now + 600, Queues: []string{"a.q", "b.q"}}
+			confirm := false
 			call := func(action string, want int) []maintenance {
 				t.Helper()
 				body, _ := json.Marshal(struct {
 					maintenance
-					Action string `json:"action"`
-				}{m, action})
+					Action  string `json:"action"`
+					Confirm bool   `json:"confirm"`
+				}{m, action, confirm})
 				method := "POST"
 				if action == "" {
 					method = "GET"
@@ -219,6 +222,13 @@ echo '<qhost><host name="n1.example.org"><queue name="a.q"><queuevalue name="slo
 			if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM ageui_announcements WHERE cluster_id=$1 AND NOT finished", s.cluster).Scan(&warnings); err != nil || warnings != 0 {
 				t.Fatal(warnings, err)
 			}
+			m = next
+			for _, item := range call("", 200) {
+				if item.ID == next.ID {
+					m = item
+				}
+			}
+			call("cancel", 200)
 			// Reopen the store to exercise persisted deadlines.
 			second, err := openJobShares(cfg)
 			if err != nil {
@@ -320,6 +330,101 @@ echo '<qhost><host name="n1.example.org"><queue name="a.q"><queuevalue name="slo
 				t.Fatal(warnings, err)
 			}
 			a.shares = s
+			// Start a future group early. A stale revision must not replay it.
+			m = group
+			m.Drain, m.Start, m.End = now+90000, now+91000, now+92000
+			m.Warn = now + 600
+			m.Reminders = []int64{1440, 60}
+			call("save", 200)
+			m = call("", 200)[0]
+			call("start", 400)
+			confirm = true
+			write("log", "")
+			write("qmod", "#!/bin/sh\necho \"$*\" >> \"$FIXTURE/log\"\nexit 1\n")
+			m.Node = "untrusted"
+			m.Targets = nil
+			call("start", 502)
+			call("start", 409)
+			m = call("", 200)[0]
+			if m.State != "active" || !m.RetryPending || m.Drain > time.Now().Unix() || len(m.Reminders) != 0 || len(m.Targets) != 2 {
+				t.Fatal(m)
+			}
+			if err = s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM ageui_maintenance_reminders WHERE cluster_id=$1", s.cluster).Scan(&warnings); err != nil || warnings != 0 {
+				t.Fatal(warnings, err)
+			}
+			if n := banner(time.Now().Unix()); n.Ends != m.End || n.Reminder {
+				t.Fatal(n)
+			}
+			// A queue disabled before the original attempt is now enabled.
+			// Never disable it on retry or add it to the recovery list.
+			write("qhost", "#!/bin/sh\necho '<qhost>"+strings.ReplaceAll(host(n1), "state_string\">d", "state_string\">")+host(n2)+"</qhost>'")
+			write("qmod", "#!/bin/sh\necho \"$*\" >> \"$FIXTURE/log\"\n")
+			a.adminUsers["alice"] = false
+			call("retry", 403)
+			a.adminUsers["alice"] = true
+			call("retry", 200)
+			call("retry", 409)
+			m = call("", 200)[0]
+			if m.RetryPending || m.State != "active" {
+				t.Fatal(m)
+			}
+			call("retry", 409)
+			call("extend", 409)
+			current := m
+			m = original
+			m.Drain, m.Start, m.End = current.End+300, current.End+600, current.End+1200
+			m.Warn = current.End
+			call("save", 200)
+			following := call("", 200)[0]
+			m = current
+			m.End = following.Drain + 1
+			call("extend", 409)
+			m.End = following.Drain
+			call("extend", 200)
+			call("extend", 409)
+			if n := banner(time.Now().Unix()); n.Ends != following.Drain {
+				t.Fatal(n)
+			}
+			if log, err := os.ReadFile(filepath.Join(dir, "log")); err != nil || string(log) != "-d a.q@n2.example.org\n-d a.q@n2.example.org\n" {
+				t.Fatal(string(log), err)
+			}
+			m = following
+			call("cancel", 200)
+			first = current
+			finish(n1)
+			finish(n2)
+			// A failed preflight can be retried after permissions return.
+			m = original
+			call("save", 200)
+			m = call("", 200)[0]
+			a.adminUsers["alice"] = false
+			run(m.ID)
+			a.adminUsers["alice"] = true
+			m = call("", 200)[0]
+			if m.State != "failed" {
+				t.Fatal(m)
+			}
+			call("retry", 200)
+			first = call("", 200)[0]
+			if first.State != "active" || first.ID != m.ID {
+				t.Fatal(first)
+			}
+			// The end time elapsed, but the operator has not released the node.
+			overdue := first
+			overdue.Warn, overdue.Drain, overdue.Start, overdue.End = now-300, now-200, now-100, now-1
+			raw, _ := json.Marshal(overdue)
+			if err = singleChange(s.db.ExecContext(ctx, "UPDATE ageui_maintenance SET content=$1,due=$2 WHERE cluster_id=$3 AND id=$4", string(raw), overdue.Drain, s.cluster, first.ID)); err != nil {
+				t.Fatal(err)
+			}
+			m = first
+			m.End = now - 1
+			call("extend", 409)
+			m.End = now + 3600
+			call("extend", 200)
+			if d, err := s.drain(ctx, n1); err != nil || d == nil || d.ID != first.ID {
+				t.Fatal("lost recovery record", d, err)
+			}
+			finish(n1)
 			// Two connections racing to book the same window cannot both commit.
 			m = original
 			m.Owner = "alice"

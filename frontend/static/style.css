@@ -3358,3 +3358,6 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 #maintenance .maintenance-reminders label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 #maintenance .maintenance-reminders label > * { width: auto; margin: 0; }
 .maintenance-reminders input:disabled + span { opacity: .65; }
+#maintenance .maintenance-extend { margin-top: .75rem; }
+#maintenance .maintenance-extend input { max-width: 100%; }
+#maintenance .settings-action[hidden] { display: none; }

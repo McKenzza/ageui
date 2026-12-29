@@ -177,6 +177,68 @@ function edit(m = {}) {
   picker.querySelector("select").focus();
 }
 
+function windowActions(card, m, stamp) {
+  const request = { id: m.id, revision: m.revision };
+  const now = Date.now() / 1000;
+  const targets = resources(m).filter(r => !r.restored).map(r => r.node + " · " + r.queues.join(", ")).join("\n");
+  function drainAction(action, key) {
+    const run = button(key, () => {
+      const hint = m.retryPending ? "maintenanceRetryHint" : "maintenanceStartHint";
+      if (confirm([t(key) + " · " + m.title, targets, t(hint)].join("\n\n"))) {
+        update({ ...request, action, confirm: true });
+      }
+    });
+    run.dataset.maintenanceAction = action;
+    card.append(run);
+  }
+  if (m.state === "planned" && m.drain > now) drainAction("start", "maintenanceStartNow");
+  if (m.state === "active" && m.retryPending) card.append(el("p", t("adminUncertain")));
+  if ((m.state === "failed" || m.retryPending) && m.end > now) drainAction("retry", "maintenanceRetry");
+  if (m.state !== "active") return;
+
+  const editor = el("form");
+  editor.className = "maintenance-extend";
+  editor.hidden = true;
+  const open = button("maintenanceExtend", () => {
+    editor.hidden = false;
+    open.hidden = true;
+    input.focus();
+  });
+  open.dataset.maintenanceAction = "extend";
+  const label = el("label", t("maintenanceEnd") + " · " + timeZone);
+  const input = el("input");
+  input.type = "datetime-local";
+  input.required = true;
+  input.value = wallTime((Math.max(m.end, now) + 3600) * 1000).slice(0, 16);
+  label.append(input);
+  const submit = button("maintenanceExtend", null);
+  submit.type = "submit";
+  const error = el("p");
+  error.role = "alert";
+  editor.append(label, error, submit, button("cancel", () => {
+    editor.hidden = true;
+    open.hidden = false;
+    open.focus();
+  }));
+  editor.onsubmit = event => {
+    event.preventDefault();
+    const end = wallSeconds(input.value);
+    if (!(end > Math.max(m.end, Date.now() / 1000))) {
+      error.textContent = t("maintenanceLater");
+      return;
+    }
+    const overlap = records.find(other => other.id !== m.id && ["active", "planned"].includes(other.state) &&
+      other.drain < end && other.end > m.drain && resources(other).some(o => resources(m).some(r => r.node === o.node)));
+    if (overlap) {
+      error.textContent = t("maintenanceOverlap") + " · " + names(overlap) + " · " + overlap.title;
+      return;
+    }
+    if (confirm([t("maintenanceExtend") + " · " + m.title, targets, stamp(m.end) + " → " + stamp(end) + " · " + timeZone,
+      t("maintenanceRepublish")].join("\n\n"))) update({ ...request, action: "extend", end });
+  };
+  card.append(open, editor);
+}
+
 function render() {
   const lang = document.documentElement.lang;
   const format = dateFormat(lang, { dateStyle: "short", timeStyle: "short" });
@@ -263,6 +325,7 @@ function render() {
           update({ action: "cancel", id: m.id, revision: m.revision, node: m.node });
       }));
     }
+    windowActions(card, m, stamp);
     list.append(card);
   }
   if (!list.childElementCount) list.append(el("p", t("maintenanceEmpty")));
@@ -277,6 +340,7 @@ async function update(data) {
   const controller = request = new AbortController();
   status.textContent = t("catalogLoading");
   try {
+    let uncertain = false;
     const options = { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]) };
     const path = "/api/admin/maintenance";
     if (data) {
@@ -285,7 +349,8 @@ async function update(data) {
         status.textContent = t("maintenanceError");
         return;
       }
-      if (!result.ok) throw new Error();
+      if (result.status === 502 && data.confirm) uncertain = true;
+      else if (!result.ok) throw new Error();
       form.hidden = true;
       day = undefined;
       weekly = false;
@@ -297,12 +362,12 @@ async function update(data) {
     if (controller.signal.aborted) return;
     records = rows;
     render();
-    status.textContent = "";
+    status.textContent = uncertain ? t("adminUncertain") : "";
   } catch {
     if (!controller.signal.aborted) {
       records = [];
       render();
-      status.textContent = t("maintenanceError");
+      status.textContent = t(data?.confirm ? "adminUncertain" : "maintenanceError");
     }
   } finally {
     if (request === controller) request = null;
@@ -324,7 +389,7 @@ export function openMaintenance(snapshot) {
   nodes = snapshot;
   panel.hidden = false;
   panel.ontoggle = () => { if (panel.open) update(); };
-  timer = setInterval(() => { if (form.hidden && !panel.contains(document.activeElement)) update(); }, 60000);
+  timer = setInterval(() => { if (form.hidden && !list.querySelector("form:not([hidden])") && !panel.contains(document.activeElement)) update(); }, 60000);
   update();
 }
 
