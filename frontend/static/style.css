@@ -3247,7 +3247,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 .ann-error { background: var(--error-bg); border-color: #c53350; }
 .ann-card strong, .ann-card small { display: block; margin-block: .25rem; }
 .ann-card p { margin: .4rem 0; white-space: pre-wrap; }
-.ann-card button, #announcement-admin button { margin: .25rem .4rem .25rem 0; }
+.ann-card button, #announcement-admin > button, .ann-form button { margin: .25rem .4rem .25rem 0; }
 #announcement-inbox { margin: .5rem 1rem; max-height: 45dvh; overflow: auto; flex-shrink: 0; }
 .ann-card summary { cursor: pointer; }
 #announcement-inbox summary, .ann-form summary { cursor: pointer; font-weight: 600; }

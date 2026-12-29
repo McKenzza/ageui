@@ -1231,6 +1231,11 @@ window.addEventListener("load", async () => {
           assert(!dates.offsetWidth, "announcement dates collapsed");
           get('[aria-controls="ann-calendar"]').click();
         }
+        for (const selector of ["[data-calendar-reset]", "[data-calendar-preset]", "[data-calendar-grid] button"]) {
+          const button = dates.querySelector(selector);
+          const reference = get("#audit-calendar " + selector);
+          assert(getComputedStyle(button).margin === getComputedStyle(reference).margin, "announcement calendar spacing " + selector);
+        }
         const times = form.querySelectorAll("input[type=datetime-local]");
         const end = times[1].value;
         dates.querySelector('[data-calendar-preset="today"]').click();
