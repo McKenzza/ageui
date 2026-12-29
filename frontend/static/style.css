@@ -2692,7 +2692,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 }
 .overview-header { margin-bottom: 1.25rem; }
 .overview-header h1 { font-size: clamp(1.35rem, 3vw, 2rem); }
-#overview-refresh, .ann-toolbar .icon-button { background: var(--surface); color: var(--text); border-color: var(--border); }
+#overview-refresh, :is(.ann-toolbar, #system-status) > .icon-button { background: var(--surface); color: var(--text); border-color: var(--border); }
 #overview-refresh:disabled { opacity: .6; }
 .overview-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
 .overview-card {
@@ -2706,7 +2706,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.overview-card:enabled:hover, #overview-refresh:hover, .ann-toolbar .icon-button:hover { border-color: var(--utilization-history-line); }
+.overview-card:enabled:hover, #overview-refresh:hover, :is(.ann-toolbar, #system-status) > .icon-button:hover { border-color: var(--utilization-history-line); }
 .overview-card:disabled { cursor: default; }
 .overview-label { font-weight: 600; }
 .overview-label .semantic-icon, .overview-count, .overview-updates { color: var(--muted); }
@@ -2739,7 +2739,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   .overview-card { padding: .7rem; gap: .4rem; }
   .overview-label { font-size: .9rem; }
   .overview-count { font-size: .8rem; }
-  #overview-refresh, .ann-toolbar .icon-button { width: 2.75rem; height: 2.75rem; }
+  #overview-refresh, :is(.ann-toolbar, #system-status) > .icon-button { width: 2.75rem; height: 2.75rem; }
 }
 
 #cluster-load { margin-top: 1.25rem; padding: 1rem; }
@@ -3126,7 +3126,6 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 #system-grid [data-state]::before { content: ""; display: inline-block; width: .62rem; height: .62rem; border-radius: 50%; margin-inline-end: .4rem; background: #d49020; }
 #system-grid [data-state="available"]::before { background: #209469; }
 #system-grid [data-state="unavailable"]::before { background: #dc4949; }
-#system-status > button { width: auto; }
 #system-grid article > div > span { flex-shrink: 0; max-width: 48%; }
 
 #queue-controls { margin-top: .75rem; }

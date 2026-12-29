@@ -1,3 +1,4 @@
+import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 import { t } from "./i18n.js";
 import { dateFormat } from "./time-zone.js";
 
@@ -169,6 +170,7 @@ export function showSystem(active) {
   clearTimeout(timer);
   data = undefined;
   error = false;
+  if (!active) dismissTooltipWithin(panel);
   panel.hidden = !active;
   grid.replaceChildren();
   if (active) {
@@ -177,5 +179,7 @@ export function showSystem(active) {
   }
 }
 
-panel.querySelector("button").onclick = refresh;
+const refreshButton = panel.querySelector("button");
+attachTooltip(refreshButton, { label: () => t("refreshNow") });
+refreshButton.onclick = refresh;
 document.addEventListener("languagechange", () => { if (!panel.hidden) render(); });

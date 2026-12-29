@@ -5,6 +5,7 @@ let matrixValue = "default";
 let customValue, assignedRole = false;
 const capture = new URLSearchParams(location.search).get("capture");
 if (capture) localStorage.setItem("ageui.language", new URLSearchParams(location.search).get("lang"));
+let systemRequests = 0;
 const systemTest = location.search.endsWith("system");
 const auditTest = systemTest || location.search.endsWith("audit");
 const adminCheck = location.search.endsWith("admin-check");
@@ -197,6 +198,7 @@ window.fetch = async (input, options) => {
     case "/api/profile/email/test":
       return new Response(null, { status: options.method === "POST" && String(options.body) === "user=alice" ? 204 : 400 });
     case "/api/admin/system":
+      systemRequests++;
       return Response.json({instance:"api-01", instances:["leader","standby"].map((role,i) => ({
         id:"api-0"+(i+1), role, seen:"2026-03-01T10:00:00Z", ready:true, build:"v1.0"
       })), providers:{ldap:{status:"available", checked_at:"2026-03-01T10:00:00Z", latency_ms:18},
@@ -1033,6 +1035,13 @@ window.addEventListener("load", async () => {
         await waitFor(() => get("#system-grid").textContent.includes("qstat"), "system status missing");
         await document.fonts.ready;
         assert(get("#system-grid [data-state=unavailable]") && get("#system-grid [data-state=stale]"), "missing alerts");
+        const refresh = get("#system-status > button");
+        assert(refresh.ariaLabel && refresh.querySelector(".icon-sync") && !refresh.textContent.trim() &&
+          refresh.getBoundingClientRect().right === get("#system-status").getBoundingClientRect().right,
+          "system refresh icon and alignment");
+        const before = systemRequests;
+        refresh.click();
+        await waitFor(() => systemRequests > before, "manual system refresh");
         assert(page.scrollWidth <= page.clientWidth + 1, "system overflow");
         if (capture) { await realFetch("/capture-ready"); return; }
       }
