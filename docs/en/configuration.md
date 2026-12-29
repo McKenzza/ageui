@@ -461,6 +461,8 @@ Select the queues on each node. A full-node selection requires the queue list to
 
 Calendar symbols and colors identify scheduled, active, overdue, failed, completed and cancelled windows. A day can show several symbols. Select a date to see its hourly timeline, or select it again to return to the month. Times follow the profile time zone.
 
+The calendar loads up to 200 windows for the cluster. Planned, active and failed windows take priority over completed and cancelled ones. Within each group, later Drain times appear first in the API response. Filters and pagination apply only to the loaded windows.
+
 **Maintenance windows by node** shows the planned and active windows in the displayed period. Each row lists the affected queues. The bar runs from Drain to the expected end, and a vertical line marks the current time. Overdue windows extend to the current time until restoration is confirmed. Restored nodes drop out of the timeline. Use the node, queue and status filters to narrow the view. Select a row to jump to the full group card. The chart represents maintenance schedules and does not measure CPU or slot utilization.
 
 **Reminders before Drain** lets you show the banner again 24 hours or one hour before Drain, or at both times. Set the first publication earlier than each selected reminder. Times are shown in the profile time zone. Existing and new windows default to no reminders. Each reminder marks the same announcement unread for all recipients, including those who already read it. No email is sent. Editing or ending the announcement separately stops its scheduled reminders.
@@ -468,6 +470,8 @@ Calendar symbols and colors identify scheduled, active, overdue, failed, complet
 After downtime, only the latest missed reminder is shown before Drain. Once Drain is due, missed reminders are skipped. Cancelling or replacing a window removes its pending reminders. The API creates the reminder table automatically on SQLite and PostgreSQL. Upgrade all API instances and restart the rebuilt frontend before enabling reminders.
 
 Every 15 seconds the worker checks one due entry, revalidates the owner's permissions and all targets, and reserves the entire group before sending one Grid Engine command. If any node still has an active Drain, the next group fails without issuing that command. Edit or cancel failed entries. A command may partially succeed. Check the queues before recovery as uncertain commands are never replayed automatically.
+
+In HA, only the leader runs the scheduler. After an election, the new leader checks for due windows in PostgreSQL. If the previous leader reserved a group but could not confirm the command result, the window stays active. Check the queues before confirming a retry.
 
 Use **Start Drain now** before the planned Drain time to stop new jobs early. Check the listed queues and confirm. AgeUI checks permissions, the current queue list and overlapping windows, then cancels pending reminders and republishes the announcement. Running jobs continue.
 
