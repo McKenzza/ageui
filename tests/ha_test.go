@@ -54,6 +54,7 @@ func TestPostgresHA(t *testing.T) {
 	t.Setenv("AGEUI_DB_POSTGRES_DSN", dsn)
 	backend := build(t, "backend")
 	root, ldap, archive := gridEngineFixture(t, time.Now().Unix()), startLDAP(t), t.TempDir()
+	maintenanceFixture(t, root)
 	// Record cluster-wide queries, not per-request detail lookups.
 	qstat := filepath.Join(root, "bin", "lx-amd64", "qstat")
 	if err := os.Rename(qstat, qstat+".orig"); err != nil {
@@ -73,6 +74,7 @@ exec "$0.orig" "$@"
 		stop, _ := start(t, backend, "--prometheus-enable", "--prometheus-listen", monitor, "--listen", addr, "--access-url", allowedOrigin,
 			"--ldap-uri", ldap, "--ldap-user-dn", "uid={username},ou=people,dc=example,dc=org", "--use-tls=false",
 			"--sge-root", root, "--sge-cell", "default", "--db-driver=postgres", "--ha-enable",
+			"--admin-actions", "--admin-queue-actions", "--admin-users=maintainer",
 			"--reports-per-user=1", "--metrics-write", "--history-archive-dir", archive, "--metrics-cluster-id", schema)
 		return "http://" + addr, stop
 	}
@@ -211,12 +213,37 @@ exec "$0.orig" "$@"
 		t.Fatal(err)
 	}
 	file.Close()
+	// Keep the due window visible but prevent the outgoing leader from claiming it.
+	release := holdDueWindow(t, db, schema, "node1.example.com")
 	before := time.Now()
 	stopA()
+	release()
 	call(b, "GET", "/api/jobs", 200)
 	wait("standby promotion", func() bool { return leader(b) })
 	t.Logf("promotion after %v; same cookie accepted", time.Since(before))
 	checkMetrics(t, metrics[b], `ageui_ha_leader{cluster="`+schema+`"} 1`, `ageui_ha_epoch{cluster="`+schema+`"} 2`)
+	logPath := filepath.Join(root, "maintenance.log")
+	wait("promoted leader attempted Drain", func() bool {
+		data, _ := os.ReadFile(logPath)
+		return string(data) == "-d compute.q@node1.example.com\n"
+	})
+	// The first qmod failed. Its reservation must survive the next election
+	// without an automatic retry, even while another window becomes due.
+	checkDrain := func(node string, pending bool) bool {
+		t.Helper()
+		var ready bool
+		err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM `+schema+`.ageui_maintenance m
+			JOIN `+schema+`.ageui_drain d ON d.cluster_id=m.cluster_id AND d.run_id=m.id
+			WHERE m.cluster_id=$1 AND d.node=$2 AND m.state='active'
+			AND COALESCE((m.content::jsonb->>'retryPending')::boolean,false)=$3)`, schema, node, pending).Scan(&ready)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ready
+	}
+	if !checkDrain("node1.example.com", true) {
+		t.Fatal("missing uncertain Drain")
+	}
 	wait("jobs refreshed", func() bool { return strings.Contains(call(b, "GET", "/api/jobs", 200), "updated") })
 	wait("history advanced", func() bool {
 		return strings.Contains(call(b, "GET", "/api/jobs/history?limit=20", 200), "after-failover")
@@ -231,6 +258,7 @@ exec "$0.orig" "$@"
 		t.Fatal("joining replica displaced leader")
 	}
 	wait("snapshot on rejoining replica", func() bool { return strings.Contains(call(c, "GET", "/api/jobs", 200), "updated") })
+	release = holdDueWindow(t, db, schema, "node2.example.com")
 	// Terminate only this test cluster's dedicated election connection.
 	var terminated bool
 	err = db.QueryRow(`SELECT pg_terminate_backend(l.pid) FROM pg_locks l
@@ -245,6 +273,14 @@ exec "$0.orig" "$@"
 		return db.QueryRow("SELECT epoch FROM "+schema+".ageui_ha_cluster").Scan(&epoch) == nil && epoch >= 3 && leader(b) != leader(c)
 	})
 	call(b, "GET", "/api/jobs", 200)
+	release()
+	wait("new leader completed second Drain", func() bool { return checkDrain("node2.example.com", false) })
+	if !checkDrain("node1.example.com", true) {
+		t.Fatal("lost uncertain Drain after election")
+	}
+	if data, err := os.ReadFile(logPath); err != nil || string(data) != "-d compute.q@node1.example.com\n-d compute.q@node2.example.com\n" {
+		t.Fatalf("unexpected maintenance commands: %q, %v", data, err)
+	}
 	// The leader and follower must both refresh permissions for an existing
 	// session, including after a leadership change.
 	waitPermission := func(want int) {
@@ -278,4 +314,54 @@ exec "$0.orig" "$@"
 	waitPermission(http.StatusOK)
 	call(c, "POST", "/api/logout", 204)
 	call(b, "GET", "/api/jobs", 401)
+}
+
+func maintenanceFixture(t *testing.T, root string) {
+	t.Helper()
+	qhost := filepath.Join(root, "bin/lx-amd64/qhost")
+	if err := os.Rename(qhost, qhost+".orig"); err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, root, "bin/lx-amd64/qhost", `#!/bin/sh
+[ "$*" = "-xml -q -j" ] || exec "$0.orig" "$@"
+echo '<qhost>'
+for node in node1.example.com node2.example.com; do
+  echo "<host name=\"$node\"><queue name=\"compute.q\">"
+  echo '<queuevalue name="slots_used">3</queuevalue><queuevalue name="slots">16</queuevalue><queuevalue name="state_string"></queuevalue></queue></host>'
+done
+echo '</qhost>'
+`, 0755)
+	writeFixture(t, root, "bin/lx-amd64/qconf", "#!/bin/sh\necho maintainer\n", 0755)
+	writeFixture(t, root, "bin/lx-amd64/qmod", `#!/bin/sh
+echo "$*" >> "$SGE_ROOT/maintenance.log"
+[ "$*" = "-d compute.q@node2.example.com" ]
+`, 0755)
+}
+
+func holdDueWindow(t *testing.T, db *sql.DB, schema, node string) func() {
+	t.Helper()
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { tx.Rollback() })
+	if _, err = tx.Exec("SELECT pg_advisory_xact_lock(1741926044,hashtext($1))", schema); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Unix()
+	// Commit on a separate connection while holding lockAdminAction's lock.
+	_, err = db.Exec(`INSERT INTO `+schema+`.ageui_maintenance
+		(cluster_id,id,revision,reservation,state,due,content,changed,actor)
+		VALUES ($1,$2,'initial',$2,'planned',$3,jsonb_build_object(
+		'id',$2::text,'revision','initial','owner','maintainer','node',$2::text,
+		'queues',jsonb_build_array('compute.q'),'title','HA','body','service',
+		'warn',$3::bigint,'drain',$3::bigint,'start',$3::bigint,'end',$4::bigint)::text,$3,'maintainer')`, schema, node, now, now+600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if err := tx.Rollback(); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
