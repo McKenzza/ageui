@@ -15,6 +15,19 @@
   <main class="api-docs" aria-labelledby="changelog-heading">
     <a href="/">Back to AgeUI</a>
     <h1 id="changelog-heading">Changelog</h1>
+    <section class="panel api-docs-section" aria-labelledby="release-v1.15.0">
+      <h2 id="release-v1.15.0">AgeUI v1.15.0</h2>
+      <p><time datetime="2026-12-29">December 29, 2026</time></p>
+      <ul>
+        <li>Open Administration to check system health, review the cluster audit log and schedule announcements for selected audiences. Track who has acknowledged a notice.</li>
+        <li>Manage temporary administrator access, custom roles, permissions, active sessions and sign-in blocks. Map LDAP groups and OIDC claims to AgeUI roles. A new verified ID token updates role assignments across API instances.</li>
+        <li>Inspect queue configuration and host overrides, drain nodes for maintenance and preview changes to queue states, limits, access lists and host membership. Authorized managers can also manage Grid Engine operators and managers.</li>
+        <li>Use job actions to manage holds, suspend, resume, reschedule or cancel jobs and selected array tasks. Edit priority in job details. Preview batch operations and review individual results in the audit log.</li>
+        <li>History can read job lists, details, statistics and search results from a PostgreSQL standby. Reads fall back to the primary during outages and resume on the standby after recovery.</li>
+        <li>Upgrade from v1.14.0 by backing up the database, stopping all old API instances and deploying matching backend and frontend binaries. Allow the backend to create and update database objects at startup. Use the same cluster ID and configuration on every API instance.</li>
+        <li>Configure AGEUI_ADMIN_USERS for initial AgeUI administrators. Database-backed role management requires PostgreSQL. Grid Engine administrative actions are disabled by default. Review the separate job, queue and Grid Engine role settings and service account permissions before enabling them.</li>
+      </ul>
+    </section>
     <section class="panel api-docs-section" aria-labelledby="release-v1.14.0">
       <h2 id="release-v1.14.0">AgeUI v1.14.0</h2>
       <p><time datetime="2026-12-23">December 23, 2026</time></p>
