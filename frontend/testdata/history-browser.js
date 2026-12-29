@@ -1222,6 +1222,15 @@ window.addEventListener("load", async () => {
         await waitFor(() => userStatus.textContent.includes("Grid Engine") && gridAttempts === 1, "unverified change warning");
         assert(!preview.open && !get('[data-grid-action="remove-manager"]'), "unverified role must not be shown as granted");
         get("#admin-announcements").click();
+        const refresh = get(".ann-toolbar .icon-button");
+        const toolbar = get(".ann-toolbar").getBoundingClientRect();
+        const bounds = refresh.getBoundingClientRect();
+        assert(refresh.ariaLabel && refresh.querySelector(".icon-sync") && !refresh.textContent &&
+          bounds.right === toolbar.right && bounds.left > get(".ann-toolbar select").getBoundingClientRect().right,
+          "announcement refresh icon and spacing");
+        refresh.focus();
+        refresh.click();
+        assert(document.activeElement === get(".ann-toolbar .icon-button"), "announcement refresh focus");
         get("#announcement-admin button").click();
         const form = get(".ann-form");
         const dates = get("#ann-calendar");

@@ -2692,7 +2692,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 }
 .overview-header { margin-bottom: 1.25rem; }
 .overview-header h1 { font-size: clamp(1.35rem, 3vw, 2rem); }
-#overview-refresh { background: var(--surface); color: var(--text); border-color: var(--border); }
+#overview-refresh, .ann-toolbar .icon-button { background: var(--surface); color: var(--text); border-color: var(--border); }
 #overview-refresh:disabled { opacity: .6; }
 .overview-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
 .overview-card {
@@ -2706,7 +2706,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.overview-card:enabled:hover, #overview-refresh:hover { border-color: var(--utilization-history-line); }
+.overview-card:enabled:hover, #overview-refresh:hover, .ann-toolbar .icon-button:hover { border-color: var(--utilization-history-line); }
 .overview-card:disabled { cursor: default; }
 .overview-label { font-weight: 600; }
 .overview-label .semantic-icon, .overview-count, .overview-updates { color: var(--muted); }
@@ -2739,7 +2739,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   .overview-card { padding: .7rem; gap: .4rem; }
   .overview-label { font-size: .9rem; }
   .overview-count { font-size: .8rem; }
-  #overview-refresh { width: 2.75rem; height: 2.75rem; }
+  #overview-refresh, .ann-toolbar .icon-button { width: 2.75rem; height: 2.75rem; }
 }
 
 #cluster-load { margin-top: 1.25rem; padding: 1rem; }
@@ -3247,7 +3247,20 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 .ann-error { background: var(--error-bg); border-color: #c53350; }
 .ann-card strong, .ann-card small { display: block; margin-block: .25rem; }
 .ann-card p { margin: .4rem 0; white-space: pre-wrap; }
-.ann-card button, #announcement-admin > button, .ann-form button { margin: .25rem .4rem .25rem 0; }
+.ann-toolbar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  margin-block-end: .75rem;
+}
+.ann-toolbar select { justify-self: start; max-width: 100%; }
+@media (max-width: 40rem) {
+  .ann-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .ann-toolbar .settings-action { grid-column: 1 / -1; }
+  .ann-toolbar select { width: 100%; min-height: 2.75rem; }
+}
+.ann-card button, .ann-form button { margin: .25rem .4rem .25rem 0; }
 #announcement-inbox { margin: .5rem 1rem; max-height: 45dvh; overflow: auto; flex-shrink: 0; }
 .ann-card summary { cursor: pointer; }
 #announcement-inbox summary, .ann-form summary { cursor: pointer; font-weight: 600; }

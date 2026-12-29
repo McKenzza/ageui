@@ -1,3 +1,4 @@
+import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 import { t } from "./i18n.js";
 import { can } from "./permissions.js";
 import { profile, wallTime, wallSeconds, dateFormat, timeZone, calendarDate } from "./time-zone.js";
@@ -210,6 +211,7 @@ export async function showAnnouncements(open) {
   editorCalendar?.destroy();
   editorCalendar = undefined;
   panel.classList.add("panel");
+  dismissTooltipWithin(panel);
   panel.hidden = !open;
   panel.replaceChildren();
   if (!open) return;
@@ -217,7 +219,21 @@ export async function showAnnouncements(open) {
   const status = select({ "": "inboxAll", ...options }, filter);
   status.setAttribute("aria-label", t("announcements"));
   const list = element("div", t("catalogLoading"));
-  panel.append(button("annNew", () => edit({})), status, button("refreshNow", () => showAnnouncements(true)), list);
+  const toolbar = element("div", "", "ann-toolbar");
+  const refresh = element("button", "", "icon-button");
+  refresh.type = "button";
+  refresh.setAttribute("aria-label", t("refreshNow"));
+  const icon = element("span", "", "semantic-icon icon-sync");
+  icon.setAttribute("aria-hidden", "true");
+  refresh.append(icon);
+  attachTooltip(refresh, { label: () => t("refreshNow") });
+  refresh.onclick = () => {
+    const focused = document.activeElement === refresh;
+    void showAnnouncements(true);
+    if (focused) panel.querySelector(".ann-toolbar .icon-button").focus({ preventScroll: true });
+  };
+  toolbar.append(button("annNew", () => edit({})), status, refresh);
+  panel.append(toolbar, list);
   try {
     const data = await request(true);
     if (id !== version) return;
