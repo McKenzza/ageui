@@ -37,6 +37,14 @@
           <div class="operation-body"><p>Requires admin.sessions.manage and a matching Origin. Send URL-encoded name, current and target (public ID or others for all sessions of this login except the caller’s current session). Returns 204 even if none match, 400 for invalid parameters or a changed current session, 401 without a session, 403 for denied access or 503 on storage failure.</p></div>
         </details>
         <details class="operation" data-method="GET">
+          <summary><span class="verb">GET</span> <code>/api/admin/role-mappings</code> <span class="description">List LDAP and OIDC role mappings</span></summary>
+          <div class="operation-body"><p>Requires admin.roles.manage and PostgreSQL. Returns an array with id, source, name, roles and enabled. Sources are ldap.memberOf, oidc.groups, oidc.roles, oidc.realm and oidc.client. Common errors include 401 without a session, 403 for denied access and 503 on storage failure.</p></div>
+        </details>
+        <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/api/admin/role-mappings</code> <span class="description">Save or delete a role mapping</span></summary>
+          <div class="operation-body"><p>Requires admin.roles.manage and PostgreSQL. Matching Origin required. Send source, name, roles and enabled as JSON. Include id to replace or the original rule plus delete=true to delete. Returns 204, 400 for invalid input or 409 for duplicates or stale IDs. Common errors include 401 without a session, 403 for denied access and 503 on storage failure.</p></div>
+        </details>
+        <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/admin/roles</code> <span class="description">Preview a custom role assignment</span></summary>
           <div class="operation-body"><p>Requires admin.roles.manage (configured administrator and PostgreSQL). Pass name and role. Returns name, role, action (assign or remove), revision and changes with new effective permission values.</p></div>
         </details>
@@ -51,6 +59,10 @@
         <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/api/admin/permissions</code> <span class="description">Change a role permission</span></summary>
           <div class="operation-body"><p>Requires admin.roles.manage and a valid Origin. Send role, permission, previous and value as JSON. Use default to remove an override. Returns 204 on success, 400 for invalid or unchanged rules, 409 for conflicting changes or 503 if storage is unavailable.</p></div>
+        </details>
+        <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/api/admin/users/block</code> <span class="description">Block or unblock AgeUI sign-in</span></summary>
+          <div class="operation-body"><p>Requires admin.users.manage, PostgreSQL and matching Origin. GET /api/admin/users includes blocked, optional blockedUntil and blockRevision. Send JSON with name, action (block or unblock), revision (blockRevision), reason (1–300 characters) and optional future until (RFC 3339, block only). Blocking ends all sessions of that login in the cluster. Returns 204, 400 for invalid input, 401 without a session, 403 for denied access or protected accounts, 404 for unknown users, 409 for conflicts or 503 on storage failure. Blocked LDAP sign-in returns 403 account_blocked. OIDC redirects to /login?sso=account_blocked.</p></div>
         </details>
         <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/admin/users</code> <span class="description">Search users and roles</span></summary>
@@ -334,7 +346,7 @@
           <div class="operation-body">
             <p>With profile storage, <code>inboxNotifications</code> contains in-app job preferences. Only failed completions are enabled by default.</p>
             <p>With SMTP and profile storage, <code>notifications</code> contains the user's job email preferences.</p>
-            <p>Returns the session user, a read-only <code>role</code> (<code>manager</code>, <code>operator</code>, <code>user</code> or <code>unknown</code>, used for notification access), the read-only <code>ageuiRoles</code> array of active explicit AgeUI assignments, an independent read-only <code>ageuiAdmin</code> boolean for the AgeUI administrator role, <code>authMethod</code> for new sessions, <code>authProvider</code> and <code>logoutMode</code> when applicable, IANA time zone, <code>startTab</code>, <code>compact</code> display preference, <code>persistent</code> flag and, when available, <code>layout</code>, <code>favorites</code> with node and queue lists. Also includes <code>cluster</code> and, when available, <code>filterSets</code> by scope with revision and items.</p>
+            <p>Returns the session user, a read-only <code>role</code> (<code>manager</code>, <code>operator</code>, <code>user</code> or <code>unknown</code>, used for notification access), the read-only <code>ageuiRoles</code> array of direct and mapped AgeUI assignments (optional directRoles and mappedRoles identify the sources), an independent read-only <code>ageuiAdmin</code> boolean for the AgeUI administrator role, <code>authMethod</code> for new sessions, <code>authProvider</code> and <code>logoutMode</code> when applicable, IANA time zone, <code>startTab</code>, <code>compact</code> display preference, <code>persistent</code> flag and, when available, <code>layout</code>, <code>favorites</code> with node and queue lists. Also includes <code>cluster</code> and, when available, <code>filterSets</code> by scope with revision and items.</p>
             <p>The read-only <code>permissions</code> map lists effective permissions as booleans. Reload the profile when the optional <code>X-AgeUI-Permissions-Revision</code> header on the job list differs from <code>permissionsRevision</code>. The server checks each request independently.</p>
           </div>
         </details>

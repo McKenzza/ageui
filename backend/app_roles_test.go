@@ -134,7 +134,7 @@ func TestAppRolesPostgres(t *testing.T) {
 				method = "POST"
 			}
 			url := "/api/admin/users" + path
-			if strings.HasPrefix(path, "/permissions") || strings.HasPrefix(path, "/roles") {
+			if strings.HasPrefix(path, "/permissions") || strings.HasPrefix(path, "/roles") || path == "/role-mappings" {
 				url = "/api/admin" + path
 			}
 			r := httptest.NewRequest(method, url, strings.NewReader(body))
@@ -150,6 +150,60 @@ func TestAppRolesPostgres(t *testing.T) {
 			}
 			return w.Body.String()
 		}
+		t.Run("role mappings", func(t *testing.T) {
+			const path = "/role-mappings"
+			const body = `{"source":"ldap.memberOf","name":"cn=ops","roles":["administrator","user"],"enabled":true}`
+			call("bob", path, body, 403)
+			call("alice", path, strings.Replace(body, "administrator", "manager", 1), 400)
+			call("alice", path, body, 204)
+			call("alice", path, body, 409)
+			var rows []roleMapping
+			if err := json.Unmarshal([]byte(call("alice", path, "", 200)), &rows); err != nil || len(rows) != 1 {
+				t.Fatal(rows, err)
+			}
+			w := httptest.NewRecorder()
+			a.sessionTTL = time.Hour
+			if a.issueSession(w, httptest.NewRequest("POST", "/api/login", nil), "", "bob", "", oidcBinding{}, nil, false, memberships{"ldap.memberOf": {"cn=ops"}}) != "success" {
+				t.Fatal(w.Body)
+			}
+			profile := func(want bool) {
+				r := httptest.NewRequest("GET", "/api/profile", nil)
+				r.AddCookie(w.Result().Cookies()[0])
+				out := httptest.NewRecorder()
+				a.ServeHTTP(out, r)
+				var summary permissionSummary
+				if json.Unmarshal(out.Body.Bytes(), &summary) != nil || summary.AgeUIAdmin != want || summary.Permissions[adminRolesManage] || summary.Permissions[adminOpen] != want || out.Code != 200 {
+					t.Fatal(out.Code, out.Body)
+				}
+			}
+			profile(true)
+			if !strings.Contains(call("alice", "?q=bob", "", 200), "cn=ops") {
+				t.Fatal("missing source")
+			}
+			rows[0].Enabled = false
+			change, err := json.Marshal(rows[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			call("alice", path, string(change), 204)
+			profile(false)
+			call("alice", path, string(change), 409)
+			if err := json.Unmarshal([]byte(call("alice", path, "", 200)), &rows); err != nil || len(rows) != 1 {
+				t.Fatal(rows, err)
+			}
+			remove, err := json.Marshal(struct {
+				roleMapping
+				Delete bool `json:"delete"`
+			}{rows[0], true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			call("alice", path, string(remove), 204)
+			var count int
+			if err := db.QueryRowContext(ctx, `SELECT count(DISTINCT action) FROM ageui_audit WHERE cluster_id=$1 AND username='alice' AND result='success' AND action LIKE 'mapping.%'`, cluster).Scan(&count); err != nil || count != 3 {
+				t.Fatal(count, err)
+			}
+		})
 		request := func(owner, body string, want int) string { t.Helper(); return call(owner, "", body, want) }
 		inspect := func(target string) userPermissions {
 			t.Helper()
@@ -376,7 +430,13 @@ func TestAppRolesPostgres(t *testing.T) {
 				t.Fatal(count, err)
 			}
 		})
-		t.Run("admin sessions", func(t *testing.T) { checkAdminSessions(t, a, a) })
+		t.Run("admin sessions", func(t *testing.T) {
+			b.sessions.start("idle", "block-target", time.Now().Add(time.Hour))
+			checkAdminSessions(t, a, a)
+			if _, ok, err := b.lookupSession(ctx, "idle"); err != nil || ok {
+				t.Fatal("idle peer accepted revoked session", err)
+			}
+		})
 	})
 	b.adminUsers = a.adminUsers
 	b.shares.db.Close()
@@ -389,5 +449,26 @@ func TestAppRolesPostgres(t *testing.T) {
 	}
 	if w := profile(b); w.Code != 503 {
 		t.Fatalf("unavailable roles: %d", w.Code)
+	}
+}
+
+func TestRoleMappingSources(t *testing.T) {
+	claims := map[string]any{"groups": []any{"ops"}, "roles": []any{"ops", 42}, "realm_access": map[string]any{"roles": []any{"viewer"}}, "resource_access": map[string]any{"other": map[string]any{"roles": []any{"ops"}}, "ageui": map[string]any{"roles": []any{"support"}}}}
+	groups := oidcMemberships(claims, "ageui")
+	rules := []roleMapping{
+		{ID: "1", Source: "oidc.groups", Name: "ops", Enabled: true, Roles: []string{"viewer"}},
+		{ID: "2", Source: "oidc.roles", Name: "ops", Enabled: true},
+		{ID: "3", Source: "oidc.realm", Name: "viewer", Enabled: true},
+		{ID: "4", Source: "oidc.client", Name: "ops", Enabled: true},
+		{ID: "5", Source: "oidc.client", Name: "support", Enabled: true},
+		{ID: "6", Source: "ldap.memberOf", Name: "ops", Enabled: true},
+		{ID: "7", Source: "oidc.groups", Name: "OPS", Enabled: true},
+		{ID: "8", Source: "oidc.groups", Name: "ops"},
+	}
+	if got := groups.match(rules); got != "1,3,5" {
+		t.Fatal(got)
+	}
+	if got := combinedRoles([]string{"administrator", "viewer"}, rules[:1]); !slices.Equal(got, []string{"administrator", "viewer"}) {
+		t.Fatal(got)
 	}
 }

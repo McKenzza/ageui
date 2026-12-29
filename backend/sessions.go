@@ -9,6 +9,8 @@ import (
 const defaultSessionTTL = 24 * time.Hour
 
 type session struct {
+	generation   int64
+	mappingIDs   string
 	profileEmail string
 	email        emailAddress
 	info         *sessionInfo

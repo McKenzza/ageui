@@ -417,10 +417,16 @@ function showRoles() {
     settings.querySelector("#profile-grid-role").hidden = false;
   }
   settings.querySelector("#profile-admin-role").hidden = !profile?.ageuiAdmin;
+  const labels = [];
+  const title = role => role === "administrator" ? t("profileAdministrator") : role === "user" ? t("profileRole_user") : role;
+  if (profile?.directRoles?.length) labels.push(t("mappingDirect") + " · " + profile.directRoles.map(title).join(", "));
+  for (const rule of profile?.mappedRoles || []) labels.push(rule.source + " · " + rule.name + " → " + rule.roles.map(title).join(", "));
+  settings.querySelector("#profile-role-sources").textContent = labels.join("\n");
   admin.hidden = !canOpenAdministration();
 }
 showRoles();
 document.addEventListener("permissionschange", showRoles);
+document.addEventListener("languagechange", showRoles);
 
 if (profile?.profileEmail) {
   const email = settings.querySelector("#profile-email");

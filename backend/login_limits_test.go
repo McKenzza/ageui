@@ -61,7 +61,7 @@ func TestLoginLimits(t *testing.T) {
 	cfg.perIP = 3
 	calls := 0
 	app := &application{origin: localOrigin, sessionTTL: time.Hour, logins: loginLimiter{config: cfg},
-		authenticate: func(user, password string) (bool, string, error) {
+		authenticate: func(user, password string, groups memberships) (bool, string, error) {
 			calls++
 			if user == "offline" {
 				return false, "", errors.New("directory offline")
@@ -103,7 +103,7 @@ func TestLDAPConcurrency(t *testing.T) {
 	started := make(chan struct{}, 2)
 	release := make(chan struct{})
 	app := &application{origin: localOrigin, sessionTTL: time.Hour, logins: loginLimiter{config: cfg},
-		authenticate: func(user, password string) (bool, string, error) {
+		authenticate: func(user, password string, groups memberships) (bool, string, error) {
 			if user == "one" || user == "two" {
 				started <- struct{}{}
 				<-release

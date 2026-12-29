@@ -96,7 +96,7 @@ func TestProfileAPI(t *testing.T) {
 				defer func() { app.mailer = nil }()
 				app.sessionTTL = time.Hour
 				w := httptest.NewRecorder()
-				if !app.issueSession(w, httptest.NewRequest("POST", "/api/login", nil), "", "alice", "alice@example.org", oidcBinding{}, nil, false) {
+				if app.issueSession(w, httptest.NewRequest("POST", "/api/login", nil), "", "alice", "alice@example.org", oidcBinding{}, nil, false, nil) != "success" {
 					t.Fatal("sign in")
 				}
 				token := w.Result().Cookies()[0].Value

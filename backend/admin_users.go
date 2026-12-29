@@ -7,24 +7,29 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/lib/pq"
 )
 
 type adminUser struct {
-	GridManager  bool           `json:"gridManager"`
-	GridOperator bool           `json:"gridOperator"`
-	CustomRoles  pq.StringArray `json:"customRoles"`
-	Name         string         `json:"name"`
-	Grid         string         `json:"grid"`
-	Configured   bool           `json:"configured"`
-	Registered   bool           `json:"registered"`
-	Active       bool           `json:"active"`
-	GrantedBy    string         `json:"grantedBy"`
-	GrantedAt    *time.Time     `json:"grantedAt"`
-	Expires      *time.Time     `json:"expires"`
-	Revision     string         `json:"revision"`
+	Blocked       bool           `json:"blocked"`
+	BlockedUntil  *time.Time     `json:"blockedUntil,omitempty"`
+	BlockRevision string         `json:"blockRevision"`
+	MappedRoles   []roleMapping  `json:"mappedRoles,omitempty"`
+	GridManager   bool           `json:"gridManager"`
+	GridOperator  bool           `json:"gridOperator"`
+	CustomRoles   pq.StringArray `json:"customRoles"`
+	Name          string         `json:"name"`
+	Grid          string         `json:"grid"`
+	Configured    bool           `json:"configured"`
+	Registered    bool           `json:"registered"`
+	Active        bool           `json:"active"`
+	GrantedBy     string         `json:"grantedBy"`
+	GrantedAt     *time.Time     `json:"grantedAt"`
+	Expires       *time.Time     `json:"expires"`
+	Revision      string         `json:"revision"`
 }
 
 func (a *application) listAdminUsers(ctx context.Context, query string) ([]adminUser, error) {
@@ -45,6 +50,7 @@ func (a *application) listAdminUsers(ctx context.Context, query string) ([]admin
 	}
 	// A login can precede the first profile request that registers inbox preferences.
 	sessionUsers := ""
+	matches := map[string]string{}
 	if a.ha != nil {
 		sessionUsers = ` UNION SELECT username FROM ageui_ha_session WHERE cluster=$1 AND expires>now()`
 	} else {
@@ -54,6 +60,9 @@ func (a *application) listAdminUsers(ctx context.Context, query string) ([]admin
 			entry := value.(session)
 			if now.Before(entry.expiresAt) {
 				active[entry.username] = true
+				if entry.mappingIDs != "" {
+					matches[entry.username] += entry.mappingIDs + ","
+				}
 			}
 			return true
 		})
@@ -65,13 +74,16 @@ func (a *application) listAdminUsers(ctx context.Context, query string) ([]admin
 	}
 	rows, err := s.db.QueryContext(ctx, `WITH users(name) AS (
  SELECT owner FROM ageui_inbox_preferences WHERE cluster_id=$1
+ UNION SELECT username FROM ageui_account_blocks WHERE cluster_id=$1
  UNION SELECT username FROM ageui_user_roles WHERE cluster_id=$1
  UNION SELECT username FROM ageui_custom_members WHERE cluster_id=$1
  UNION SELECT jsonb_array_elements_text($2::jsonb)`+sessionUsers+`)
- SELECT u.name, p.owner IS NOT NULL, r.username IS NOT NULL AND (r.expires_at IS NULL OR r.expires_at>now()),
+ SELECT u.name,coalesce(b.generation,0),coalesce(b.blocked AND (b.until_at IS NULL OR b.until_at>now()),false),
+ CASE WHEN b.blocked AND b.until_at>now() THEN b.until_at END, p.owner IS NOT NULL, r.username IS NOT NULL AND (r.expires_at IS NULL OR r.expires_at>now()),
  coalesce(r.granted_by,''),r.granted_at,r.expires_at,coalesce(r.xmin::text,''),
  ARRAY(SELECT role FROM ageui_custom_members WHERE cluster_id=$1 AND username=u.name ORDER BY role)
  FROM users u LEFT JOIN ageui_user_roles r ON r.cluster_id=$1 AND r.username=u.name AND r.role='administrator'
+ LEFT JOIN ageui_account_blocks b ON b.cluster_id=$1 AND b.username=u.name
  LEFT JOIN ageui_inbox_preferences p ON p.cluster_id=$1 AND p.owner=u.name
  WHERE strpos(lower(u.name),lower($3))>0 ORDER BY (u.name=$3) DESC,u.name LIMIT 101`, s.cluster, string(names), query)
 	if err != nil {
@@ -81,7 +93,7 @@ func (a *application) listAdminUsers(ctx context.Context, query string) ([]admin
 	users := []adminUser{}
 	for rows.Next() {
 		var u adminUser
-		if err := rows.Scan(&u.Name, &u.Registered, &u.Active, &u.GrantedBy, &u.GrantedAt, &u.Expires, &u.Revision, &u.CustomRoles); err != nil {
+		if err := rows.Scan(&u.Name, &u.BlockRevision, &u.Blocked, &u.BlockedUntil, &u.Registered, &u.Active, &u.GrantedBy, &u.GrantedAt, &u.Expires, &u.Revision, &u.CustomRoles); err != nil {
 			return nil, err
 		}
 		u.Grid = grid.role(u.Name)
@@ -92,7 +104,45 @@ func (a *application) listAdminUsers(ctx context.Context, query string) ([]admin
 		u.Configured = a.adminUsers[u.Name]
 		users = append(users, u)
 	}
-	return users, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if a.ha != nil && len(users) > 0 {
+		var names pq.StringArray
+		for _, u := range users {
+			names = append(names, u.Name)
+		}
+		sessions, err := s.db.QueryContext(ctx, `SELECT username,mapping_ids FROM ageui_ha_session WHERE cluster=$1 AND username=ANY($2) AND expires>now() AND mapping_ids IS NOT NULL`, a.ha.cluster, names)
+		if err != nil {
+			return nil, err
+		}
+		defer sessions.Close()
+		for sessions.Next() {
+			var name, ids string
+			if err := sessions.Scan(&name, &ids); err != nil {
+				return nil, err
+			}
+			matches[name] += ids + ","
+		}
+		if err := sessions.Err(); err != nil {
+			return nil, err
+		}
+	}
+	if len(matches) > 0 {
+		rules, err := s.mappings(ctx, "")
+		if err != nil {
+			return nil, err
+		}
+		for i, u := range users {
+			ids := "," + matches[u.Name]
+			for _, rule := range rules {
+				if rule.Enabled && strings.Contains(ids, ","+rule.ID+",") {
+					users[i].MappedRoles = append(users[i].MappedRoles, rule)
+				}
+			}
+		}
+	}
+	return users, nil
 }
 
 type userPermissions struct {

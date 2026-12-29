@@ -97,11 +97,11 @@ func (a *application) initMonitoring(cfg backendConfig) *backendMetrics {
 	m.ldapActive = gauge("ldap_requests_in_flight", "LDAP authentication calls in progress.")
 	m.ldapDuration = hist("ldap_request_duration_seconds", "Duration of LDAP authentication calls.")
 	authenticate := a.authenticate
-	a.authenticate = func(user, password string) (bool, string, error) {
+	a.authenticate = func(user, password string, groups memberships) (bool, string, error) {
 		start := time.Now()
 		m.ldapActive.Inc()
 		defer m.ldapActive.Dec()
-		ok, address, err := authenticate(user, password)
+		ok, address, err := authenticate(user, password, groups)
 		m.ldapDuration.Observe(time.Since(start).Seconds())
 		if err != nil {
 			reason := "unknown"

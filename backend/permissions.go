@@ -310,6 +310,8 @@ func permissionResult(w http.ResponseWriter, ok bool, err error) bool {
 // Both profile and jobs use the same permission decisions. The revision is
 // an opaque change hint, never a credential or a substitute for authorization.
 type permissionSummary struct {
+	DirectRoles         []string            `json:"directRoles,omitempty"`
+	MappedRoles         []roleMapping       `json:"mappedRoles,omitempty"`
 	Role                string              `json:"role"`
 	AgeUIRoles          []string            `json:"ageuiRoles"`
 	AgeUIAdmin          bool                `json:"ageuiAdmin"`
@@ -318,7 +320,12 @@ type permissionSummary struct {
 }
 
 func (a *application) permissionSummary(ctx context.Context, owner string) (permissionSummary, error) {
-	roles, err := a.appRoles(ctx, owner)
+	direct, err := a.directRoles(ctx, owner)
+	if err != nil {
+		return permissionSummary{}, err
+	}
+	mapped, err := a.mappedRoles(ctx, owner)
+	roles := combinedRoles(direct, mapped)
 	if err != nil {
 		return permissionSummary{}, err
 	}
@@ -330,7 +337,7 @@ func (a *application) permissionSummary(ctx context.Context, owner string) (perm
 			return permissionSummary{}, err
 		}
 	}
-	summary := permissionSummary{Role: grid, AgeUIRoles: roles, AgeUIAdmin: ac.roles&administratorMask != 0,
+	summary := permissionSummary{DirectRoles: direct, MappedRoles: mapped, Role: grid, AgeUIRoles: roles, AgeUIAdmin: ac.roles&administratorMask != 0,
 		Permissions: make(map[permission]bool, len(builtinPermissions))}
 	for p := range builtinPermissions {
 		summary.Permissions[p] = ac.can(p)

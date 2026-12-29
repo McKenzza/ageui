@@ -285,6 +285,74 @@ async function gridChange(user, action, confirmation) {
   }
 }
 
+function blockForm(user) {
+  const section = node("details", "");
+  section.className = "account-block";
+  const title = t(user.blocked ? "userUnblock" : "userBlock");
+  const editor = node("form", "");
+  const reason = node("input", "");
+  reason.placeholder = t("blockReason");
+  reason.setAttribute("aria-label", reason.placeholder);
+  reason.required = true;
+  reason.pattern = ".*\\S.*";
+  reason.maxLength = 300;
+  editor.append(reason);
+  const term = node("select", "");
+  const until = node("input", "");
+  if (!user.blocked) {
+    term.setAttribute("aria-label", t("userTerm"));
+    term.add(new Option(t("userUntil"), "custom"));
+    term.add(new Option(t("blockPermanent"), "permanent"));
+    const label = node("label", timeZone);
+    until.type = "datetime-local";
+    until.required = true;
+    until.oninput = () => until.setCustomValidity("");
+    term.onchange = () => {
+      label.hidden = until.disabled = term.value === "permanent";
+      until.setCustomValidity("");
+    };
+    label.append(until);
+    editor.append(term, label);
+  }
+  const submit = node("button", title);
+  submit.className = "settings-action";
+  editor.append(submit);
+  editor.onsubmit = event => {
+    event.preventDefault();
+    const change = { name: user.name, action: user.blocked ? "unblock" : "block",
+      revision: user.blockRevision, reason: reason.value.trim() };
+    let description = t("blockPermanent");
+    if (!user.blocked && term.value === "custom") {
+      const end = wallSeconds(until.value) * 1000;
+      if (!Number.isFinite(end) || end <= Date.now() || until.value.length !== 16) {
+        until.setCustomValidity(t("userInvalidEnd"));
+        until.reportValidity();
+        return;
+      }
+      change.until = new Date(end).toISOString();
+      description = until.value.replace("T", " ") + " · " + timeZone;
+    }
+    const id = ++version;
+    const heading = node("h2", title);
+    heading.id = "user-preview-title";
+    const cancel = node("button", t("cancel"));
+    const apply = node("button", title);
+    cancel.className = apply.className = "settings-action";
+    cancel.autofocus = true;
+    cancel.onclick = () => preview.close();
+    apply.onclick = () => {
+      preview.close();
+      if (id === version) load(change);
+    };
+    preview.replaceChildren(heading, node("strong", user.name), node("p", change.reason));
+    if (!user.blocked) preview.append(node("p", description), node("p", t("blockWarning")));
+    preview.append(cancel, apply);
+    preview.showModal();
+  };
+  section.append(node("summary", title), editor);
+  return section;
+}
+
 function card(user, roles, gridActions) {
   const details = document.createElement("details");
   const summary = document.createElement("summary");
@@ -292,7 +360,19 @@ function card(user, roles, gridActions) {
   summary.append(node("strong", user.name), node("span", "AgeUI · " + [role, ...(user.customRoles || [])].join(", ")),
     node("span", "Grid Engine · " + (user.gridManager && user.gridOperator
       ? membershipLabel({ manager: true, operator: true }) : t("profileRole_" + user.grid))));
+  if (user.blocked) {
+    const end = user.blockedUntil ? dateFormat(document.documentElement.lang, { dateStyle: "medium", timeStyle: "short" })
+      .format(new Date(user.blockedUntil)) + " · " + timeZone : t("blockPermanent");
+    const badge = node("strong", t("userBlocked") + " · " + end);
+    badge.className = "blocked-account";
+    summary.append(badge);
+  }
   details.append(summary);
+  if (user.mappedRoles?.length) {
+    details.append(node("strong", t("mappingActive")));
+    details.append(node("small", t("mappingPreview")));
+    for (const rule of user.mappedRoles) details.append(node("p", sources[rule.source] + " · " + rule.name + " → " + rule.roles.map(roleTitle).join(", ")));
+  }
   if (user.configured) details.append(node("p", "AGEUI_ADMIN_USERS / --admin-users"));
   if (user.grantedAt) {
     const format = dateFormat(document.documentElement.lang, { dateStyle: "medium", timeStyle: "short" });
@@ -320,6 +400,7 @@ function card(user, roles, gridActions) {
   if (gridActions && editableLogin(user.name)) details.append(gridControls(user));
   details.append(permissionPanel(user));
   if (can("admin.sessions.manage")) details.append(adminSessionPanel(user.name));
+  if (!user.configured && user.blockRevision) details.append(blockForm(user));
   details.ontoggle = () => {
     if (!details.open) details.querySelectorAll("details[open]").forEach(item => { item.open = false; });
   };
@@ -335,7 +416,8 @@ async function load(change, message = "") {
   form.querySelector("button").disabled = !!change;
   try {
     if (change) {
-      const result = await fetch(change.role ? rolesURL : "/api/admin/users", {
+      const blocking = change.action === "block" || change.action === "unblock";
+      const result = await fetch(blocking ? "/api/admin/users/block" : change.role ? rolesURL : "/api/admin/users", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change)
       });
       if (id !== version) return;
@@ -464,7 +546,7 @@ async function loadMatrix(body, toggle, role = "user", message = "") {
     }
     roles.value = role;
     const rules = node("div", "");
-    body.append(createRoleForm(body, toggle), node("p", t("matrixHint")), roles, rules);
+    body.append(createRoleForm(body, toggle), mappingPanel(custom), node("p", t("matrixHint")), roles, rules);
     const render = () => {
       let resetPending;
       rules.replaceChildren();
@@ -550,3 +632,102 @@ async function loadMatrix(body, toggle, role = "user", message = "") {
 document.addEventListener("languagechange", () => {
   if (!panel.hidden) resetMatrix(true);
 });
+
+const mappingURL = "/api/admin/role-mappings";
+const sources = {
+  "ldap.memberOf": "LDAP · memberOf",
+  "oidc.groups": "OIDC · groups",
+  "oidc.roles": "OIDC · roles",
+  "oidc.realm": "OIDC · realm_access.roles",
+  "oidc.client": "OIDC · resource_access.<client>.roles"
+};
+
+function mappingPanel(custom) {
+  const panel = node("details", "");
+  panel.className = "role-mappings";
+  const content = node("div", "");
+  panel.append(node("summary", t("mappingTitle")), content);
+  panel.ontoggle = () => { if (panel.open) refresh(); };
+  async function refresh(message = "") {
+    const status = node("p", t("catalogLoading"));
+    status.setAttribute("role", "status");
+    content.replaceChildren(status);
+    try {
+      const result = await fetch(mappingURL, { cache: "no-store", signal: AbortSignal.timeout(10000) });
+      if (!result.ok) throw new Error();
+      const rules = await result.json();
+      status.textContent = message || (rules.length ? "" : t("mappingEmpty"));
+      if (!status.isConnected) return;
+      content.append(node("p", t("mappingHint")), editor({ enabled: true }), ...rules.map(editor));
+    } catch {
+      status.textContent = t("permissionsUnavailable");
+    }
+  }
+  function editor(rule) {
+    const row = node("form", "");
+    const source = node("select", "");
+    source.setAttribute("aria-label", t("mappingTitle"));
+    for (const [key, title] of Object.entries(sources)) source.add(new Option(title, key));
+    if (rule.source) source.value = rule.source;
+    const name = node("input", "");
+    name.required = true;
+    name.maxLength = 512;
+    name.value = rule.name || "";
+    name.placeholder = t("mappingName");
+    name.setAttribute("aria-label", name.placeholder);
+    row.append(source, name);
+    function checkbox(title, checked) {
+      const label = node("label", "");
+      const box = node("input", "");
+      box.type = "checkbox";
+      box.checked = checked;
+      label.append(box, title);
+      row.append(label);
+      return box;
+    }
+    const roles = ["user", "administrator", ...custom];
+    const boxes = roles.map(key => checkbox(roleTitle(key), rule.roles?.includes(key) || false));
+    const enabled = checkbox(t("nodeQueueEnabled"), rule.enabled);
+    const save = node("button", t("matrixSave"));
+    const remove = node("button", t("queueHostRemove"));
+    remove.type = "button";
+    const error = node("span", "");
+    error.setAttribute("role", "alert");
+    row.append(save);
+    if (rule.id) row.append(remove);
+    row.append(error);
+    row.onsubmit = event => {
+      event.preventDefault();
+      const selected = roles.filter((_, i) => boxes[i].checked);
+      if (!selected.length) {
+        error.textContent = t("mappingChoose");
+        boxes[0].focus();
+        return;
+      }
+      submit({ id: rule.id, source: source.value, name: name.value.trim(), roles: selected, enabled: enabled.checked });
+    };
+    remove.onclick = () => submit({ ...rule, delete: true });
+    async function submit(change) {
+      const action = change.delete ? remove.textContent : save.textContent;
+      if (!window.confirm([action, sources[change.source], change.name, change.roles.map(roleTitle).join(", "),
+        t(change.enabled ? "nodeQueueEnabled" : "nodeQueueDisabled"), t("mappingHint")].join("\n"))) return;
+      save.disabled = remove.disabled = true;
+      try {
+        const result = await fetch(mappingURL, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(change), signal: AbortSignal.timeout(10000) });
+        if (!row.isConnected) return;
+        if (result.status === 409) return refresh(t("matrixStale"));
+        if (!result.ok) throw new Error();
+        await refresh(t("matrixSaved"));
+        panel.querySelector("summary").focus();
+        await load();
+      } catch {
+        error.textContent = t("usersError");
+      } finally {
+        save.disabled = remove.disabled = false;
+      }
+    }
+    return row;
+  }
+  return panel;
+}

@@ -45,7 +45,7 @@ func TestJobWatch(t *testing.T) {
 				return []jobDetailField{{Name: "job_number", Value: fmt.Sprint(id)}, {Name: "owner", Value: "alice"}, {Name: "submission_time", Value: "100"}}, nil
 			}
 			w := httptest.NewRecorder()
-			if !a.issueSession(w, httptest.NewRequest("POST", "/api/login", nil), "", "alice", "alice@example.org", oidcBinding{}, nil, false) {
+			if a.issueSession(w, httptest.NewRequest("POST", "/api/login", nil), "", "alice", "alice@example.org", oidcBinding{}, nil, false, nil) != "success" {
 				t.Fatal("login")
 			}
 			cookie := w.Result().Cookies()[0]

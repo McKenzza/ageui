@@ -1,4 +1,6 @@
 let gridOperator = false, gridAttempts = 0;
+let mappings = [];
+let blockChange;
 let matrixValue = "default";
 let customValue, assignedRole = false;
 const capture = new URLSearchParams(location.search).get("capture");
@@ -108,6 +110,13 @@ window.fetch = async (input, options) => {
       }
       if (searchParams.get("name") !== "bob") return new Response(null, {status:400});
       return Response.json({current:"current", sessions:adminSessions});
+    case "/api/admin/role-mappings":
+      if (options?.method === "POST") {
+        const rule = JSON.parse(options.body);
+        mappings = rule.delete ? [] : [{ ...rule, id: "1" }];
+        return new Response(null, {status:204});
+      }
+      return Response.json(mappings);
     case "/api/admin/roles":
       if (options?.method === "POST") {
         const input = JSON.parse(options.body);
@@ -138,6 +147,9 @@ window.fetch = async (input, options) => {
         return new Response(null, {status:204});
       }
       return Response.json({"nodes.read": {user:matrixValue, manager:"allow", operator:"default", administrator:"deny", reviewer:customValue}});
+    case "/api/admin/users/block":
+      blockChange = JSON.parse(options.body);
+      return new Response(null, {status:204});
     case "/api/admin/users":
       if (options?.method === "POST") {
         userChange = JSON.parse(options.body);
@@ -153,7 +165,7 @@ window.fetch = async (input, options) => {
       }
       return Response.json({gridRoleActions:true, customRoles:customValue ? ["reviewer"] : [], users: [
         {name:"alice", grid:"manager", gridManager:true, configured:true},
-        {name:"bob", grid:"manager", gridManager:true, gridOperator, registered:true, customRoles:assignedRole ? ["reviewer"] : [], active:!!userChange && userChange.action !== "revoke",
+        {name:"bob", blocked:blockChange?.action === "block", blockedUntil:blockChange?.until, blockRevision:blockChange ? "1" : "0", grid:"manager", gridManager:true, gridOperator, registered:true, customRoles:assignedRole ? ["reviewer"] : [], active:!!userChange && userChange.action !== "revoke",
           grantedAt:userChange ? "2026-01-01T00:00:00Z" : null, grantedBy:"alice",
           expires:userChange?.action === "grant" ? "2098-01-01T00:00:00Z" : userChange?.term,
           revision:userChange?.action === "extend" ? "43" : "42"}
@@ -1019,6 +1031,19 @@ window.addEventListener("load", async () => {
         assert(!get("#user-admin details").querySelector("button"), "protected administrator");
         get("#role-matrix button").click();
         await waitFor(() => get(".matrix-rule select"), "matrix missing");
+        get(".role-mappings summary").click();
+        await waitFor(() => get(".role-mappings form"), "mapping form");
+        const confirmMapping = window.confirm;
+        window.confirm = () => true;
+        get(".role-mappings input").value = "cn=ops,dc=example";
+        get(".role-mappings input[type=checkbox]").click();
+        get(".role-mappings button").click();
+        await waitFor(() => get(".role-mappings form + form"), "mapping save");
+        assert(mappings[0].source === "ldap.memberOf" && mappings[0].roles[0] === "user", "mapping payload");
+        assert(page.scrollWidth <= page.clientWidth + 1, "mapping overflow");
+        get(".role-mappings form + form button[type=button]").click();
+        await waitFor(() => !get(".role-mappings form + form"), "mapping delete");
+        window.confirm = confirmMapping;
         const rule = get(".matrix-rule select");
         rule.value = "deny";
         rule.dispatchEvent(new Event("change"));
@@ -1144,6 +1169,35 @@ window.addEventListener("load", async () => {
         get("#user-admin details > button").click();
         await previewUser(2);
         await waitFor(() => userChange?.action === "revoke" && userChange.revision === "43", "revoke admin");
+        await waitFor(() => get(".account-block"), "account block controls");
+        for (const action of ["block", "unblock"]) {
+          get("#user-admin summary").click();
+          get(".account-block summary").click();
+          const reason = get(".account-block input");
+          reason.value = "access review";
+          if (action === "block") {
+            const end = get('.account-block input[type="datetime-local"]');
+            end.value = "2001-01-01T12:00";
+            get(".account-block button").click();
+            assert(!end.validity.valid && !preview.open, "reject past block deadline");
+            if (innerWidth < 500) {
+              end.value = "2099-01-01T12:00";
+              end.dispatchEvent(new Event("input"));
+            } else {
+              const term = get(".account-block select");
+              term.value = "permanent";
+              term.dispatchEvent(new Event("change"));
+            }
+          }
+          assert(page.scrollWidth <= page.clientWidth + 1, "account block overflow");
+          get(".account-block button").click();
+          await previewUser(0);
+          await waitFor(() => blockChange?.action === action && get(".account-block") &&
+            !!get(".blocked-account") === (action === "block"), action);
+          const deadline = action === "block" && innerWidth < 500 ? "2099-01-01T17:00:00.000Z" : undefined;
+          assert(blockChange.until === deadline, "block deadline in profile time zone");
+          assert(blockChange.reason === "access review" && blockChange.name === "bob", "block target");
+        }
         get("#user-admin input").value = "guest";
         get("#user-admin form").requestSubmit();
         await waitFor(() => get("#user-admin summary")?.textContent.includes("guest"), "manual Grid Engine login");

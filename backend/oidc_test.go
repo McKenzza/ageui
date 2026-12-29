@@ -130,6 +130,7 @@ func TestOIDCLogin(t *testing.T) {
 		claims := map[string]any{"iss": issuer, "aud": "ageui", "sub": "subject", "sid": "browser", "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(), "nonce": parts[2], "sge_uid": "alice", "preferred_username": "other"}
 		switch parts[0] {
 		case "renew", "unverified":
+			claims["groups"] = []string{"team"}
 			claims["email"] = "alice@example.org"
 			claims["email_verified"] = parts[0] == "renew"
 		case "hash":
@@ -505,7 +506,7 @@ func TestOIDCLogin(t *testing.T) {
 		}
 		defer db.Close()
 		db.SetMaxOpenConns(1)
-		if _, err = db.Exec("CREATE TEMP TABLE ageui_ha_oidc(cluster text,digest bytea,expires timestamptz, PRIMARY KEY(cluster,digest)); CREATE TEMP TABLE ageui_ha_session(cluster text,digest bytea,username text,expires timestamptz,oidc_sub text,oidc_sid text,refresh_at timestamptz,refresh_data text,login_method text,login_ip text,device text,last_seen timestamptz,signed_in timestamptz,email_address text,email_source text,profile_email text)"); err != nil {
+		if _, err = db.Exec("CREATE TEMP TABLE ageui_ha_oidc(cluster text,digest bytea,expires timestamptz, PRIMARY KEY(cluster,digest)); CREATE TEMP TABLE ageui_ha_session(cluster text,digest bytea,username text,expires timestamptz,oidc_sub text,oidc_sid text,refresh_at timestamptz,refresh_data text,login_method text,login_ip text,device text,last_seen timestamptz,signed_in timestamptz,email_address text,email_source text,profile_email text,mapping_ids text)"); err != nil {
 			t.Fatal(err)
 		}
 		a, b := replica(), replica()
@@ -513,6 +514,18 @@ func TestOIDCLogin(t *testing.T) {
 			r.mailer = &mailer{cfg: emailConfig{claim: "email", source: "auto"}}
 			r.ha = &haCluster{db: db, cluster: "test"}
 			r.ha.markSynced()
+		}
+		if _, err := db.Exec(strings.Replace(blockSchema, "CREATE TABLE", "CREATE TEMP TABLE", 1)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(strings.Replace(mappingSchema, "CREATE TABLE", "CREATE TEMP TABLE", 1)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO ageui_role_mappings(cluster_id,source,external_name,roles,enabled) VALUES('test','oidc.groups','team','{administrator}',true)`); err != nil {
+			t.Fatal(err)
+		}
+		for _, app := range []*application{a, b} {
+			app.shares = &jobShareStore{db: db, postgres: true, cluster: "test"}
 		}
 		path, c := start(a, "renew")
 		res := get(b, path, c)
@@ -534,6 +547,10 @@ func TestOIDCLogin(t *testing.T) {
 			if _, ok, err := instance.lookupSession(t.Context(), res.Cookies()[1].Value); err != nil || !ok {
 				t.Fatal("shared refresh", err)
 			}
+		}
+		var matched sessionMappings
+		if _, ok, err := a.readMappedSession(t.Context(), res.Cookies()[1].Value, true, &matched); err != nil || !ok || matched.ids != "1" {
+			t.Fatal("HA mapping", matched, err)
 		}
 		if rotations.Load() != before+1 {
 			t.Fatal("HA rotation count")
@@ -562,11 +579,18 @@ func TestOIDCLogin(t *testing.T) {
 			}
 		}
 		checkAdminSessions(t, a, b)
+		if _, err := db.Exec(`INSERT INTO ageui_account_blocks(cluster_id,username,generation,blocked) VALUES('test','alice',1,true)`); err != nil {
+			t.Fatal(err)
+		}
+		path, c = start(a, "ok")
+		if res := get(b, path, c); res.Header.Get("Location") != "/login?sso=account_blocked" {
+			t.Fatal("blocked OIDC", res.StatusCode, res.Header.Get("Location"))
+		}
 	})
 	cfg.mode = "both"
 	cfg.issuer = issuer + "/offline"
 	both := replica()
-	both.authenticate = func(user, password string) (bool, string, error) { return true, "", nil }
+	both.authenticate = func(user, password string, groups memberships) (bool, string, error) { return true, "", nil }
 	if res := get(both, "/api/auth/oidc/login"); res.Header.Get("Location") != "/login?sso=unavailable" {
 		t.Fatal("discovery error")
 	}

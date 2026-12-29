@@ -121,7 +121,7 @@ func newDirectory(uri, userDN, caFile string, useTLS bool) (*directory, error) {
 	return &directory{endpoint: endpoint, userDN: userDN, tls: config}, nil
 }
 
-func (d *directory) authenticate(username, password string) (bool, string, error) {
+func (d *directory) authenticate(username, password string, groups memberships) (bool, string, error) {
 	if username == "" || password == "" || strings.ContainsRune(username, 0) || strings.ContainsRune(password, 0) {
 		return false, "", nil
 	}
@@ -140,10 +140,24 @@ func (d *directory) authenticate(username, password string) (bool, string, error
 		authenticated = true
 		// Read only the bound user's entry. A missing attribute or search denial
 		// must not turn a successful password check into an authentication failure.
+		var attrs []string
+		if groups != nil {
+			attrs = append(attrs, "memberOf")
+		}
 		if d.emailAttribute != "" {
-			result, err := conn.Search(ldap.NewSearchRequest(dn, ldap.ScopeBaseObject, ldap.NeverDerefAliases, 1, 2, false, "(objectClass=*)", []string{d.emailAttribute}, nil))
+			attrs = append(attrs, d.emailAttribute)
+		}
+		if len(attrs) > 0 {
+			result, err := conn.Search(ldap.NewSearchRequest(dn, ldap.ScopeBaseObject, ldap.NeverDerefAliases, 1, 2, false, "(objectClass=*)", attrs, nil))
 			if err == nil && len(result.Entries) == 1 {
-				email = result.Entries[0].GetEqualFoldAttributeValue(d.emailAttribute)
+				if d.emailAttribute != "" {
+					email = result.Entries[0].GetEqualFoldAttributeValue(d.emailAttribute)
+				}
+				if groups != nil {
+					if names := result.Entries[0].GetEqualFoldAttributeValues("memberOf"); len(names) > 0 {
+						groups["ldap.memberOf"] = names
+					}
+				}
 			}
 		}
 		return nil

@@ -150,7 +150,16 @@ exec "$0.orig" "$@"
 	})
 	checkMetrics(t, metrics[a], `ageui_ha_leader{cluster="`+schema+`"} 1`, "ageui_ha_snapshot_bytes", "ageui_ha_sync_duration_seconds_count")
 	checkMetrics(t, metrics[b], `ageui_ha_leader{cluster="`+schema+`"} 0`, "ageui_ha_snapshot_revision", "ageui_ha_last_sync_timestamp_seconds")
+	if _, err := db.Exec("INSERT INTO "+schema+".ageui_role_mappings(cluster_id,source,external_name,roles,enabled) VALUES($1,'ldap.memberOf','cn=support,ou=groups,dc=example,dc=org','{user}',true)", schema); err != nil {
+		t.Fatal(err)
+	}
 	call(a, "POST", "/api/login", 204)
+	var profile struct {
+		MappedRoles []struct{ Source, Name string }
+	}
+	if err := json.Unmarshal([]byte(call(b, "GET", "/api/profile", 200)), &profile); err != nil || len(profile.MappedRoles) != 1 || profile.MappedRoles[0].Source != "ldap.memberOf" || profile.MappedRoles[0].Name != "cn=support,ou=groups,dc=example,dc=org" {
+		t.Fatal("LDAP mapping on peer", profile, err)
+	}
 	for _, base := range []string{a, b} {
 		for path, marker := range map[string]string{"/api/jobs": "initial", "/api/nodes/status": "node1", "/api/queues/usage": "compute.q", "/api/jobs/history/111?submission_time=1796510000": "ru_wallclock", "/api/jobs/history/import": "ready"} {
 			if !strings.Contains(call(base, "GET", path, 200), marker) {

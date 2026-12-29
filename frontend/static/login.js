@@ -7,7 +7,7 @@ const form = document.querySelector(".login-form");
 const message = document.querySelector(".login-error");
 const submit = form.querySelector("button");
 const errors = new Set([
-  "invalid_form", "missing_credentials", "invalid_credentials",
+  "account_blocked", "invalid_form", "missing_credentials", "invalid_credentials",
   "ldap_unavailable", "forbidden", "internal_error",
 ]);
 let messageKey = "";
@@ -127,7 +127,7 @@ async function configureLogin() {
     watchAuthStatus({ mode: config.mode, provider });
     if (result) {
       const messages = new Map([
-        ["denied", "ssoDenied"], ["unavailable", "ssoUnavailable"],
+        ["account_blocked", "account_blocked"], ["denied", "ssoDenied"], ["unavailable", "ssoUnavailable"],
         ["invalid_username", "ssoUsername"], ["rate_limited", "ssoRate"],
       ]);
       ssoError.dataset.message = messages.get(result) || "ssoInvalid";

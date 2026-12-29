@@ -286,6 +286,9 @@ func TestOIDCInBrowser(t *testing.T) {
 				if !strings.Contains(dumpBrowserPage(t, server.URL+"/login#"+token, 1366), "<body>#"+token) {
 					t.Fatal("lost shared link")
 				}
+				if !strings.Contains(dumpBrowserPage(t, server.URL+"/login?sso=account_blocked", 500), "Your AgeUI account is blocked") {
+					t.Fatal("blocked account redirect")
+				}
 				if !strings.Contains(dumpBrowserPage(t, server.URL+"/login?sso=denied", 500), "Sign-in cancelled") {
 					t.Fatal("error redirect loop")
 				}

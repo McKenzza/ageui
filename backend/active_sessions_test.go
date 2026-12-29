@@ -23,7 +23,7 @@ func checkActiveSessions(t *testing.T, first, second *application) {
 		r.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0) Chrome/130 Safari/537.36 sensitive-marker")
 		r.Header.Set("X-Forwarded-For", "192.0.2.99")
 		w := httptest.NewRecorder()
-		if !a.issueSession(w, r, "", user, "", oidcBinding{}, nil, false) {
+		if a.issueSession(w, r, "", user, "", oidcBinding{}, nil, false, nil) != "success" {
 			t.Fatal("issue session")
 		}
 		return w.Result().Cookies()[0]
@@ -175,6 +175,91 @@ func checkAdminSessions(t *testing.T, first, second *application) {
 	}
 	var count int
 	if err := second.shares.db.QueryRowContext(ctx, `SELECT count(*) FROM ageui_audit WHERE cluster_id=$1 AND username='alice' AND target=$2 AND result='success' AND action IN ('sessions.end','sessions.all')`, second.shares.cluster, name).Scan(&count); err != nil || count != 3 {
+		t.Fatal(count, err)
+	}
+	checkAccountBlocks(t, first, second, admin)
+}
+
+func checkAccountBlocks(t *testing.T, first, second *application, admin string) {
+	t.Helper()
+	ctx := t.Context()
+	s := second.shares
+	const name = "block-target"
+	if _, err := s.inboxPreferences(ctx, name); err != nil {
+		t.Fatal(err)
+	}
+	start := func(token string) error {
+		return first.rotateSession(ctx, "", token, session{username: name, expiresAt: time.Now().Add(time.Hour)})
+	}
+	for _, token := range []string{"ldap.block", "oidc.block"} {
+		if err := start(token); err != nil {
+			t.Fatal(err)
+		}
+	}
+	call := func(token, origin, body string, want int) {
+		t.Helper()
+		r := httptest.NewRequest("POST", blockPath, strings.NewReader(body))
+		r.Header.Set("Origin", origin)
+		r.Header.Set("Content-Type", "application/json")
+		r.AddCookie(&http.Cookie{Name: cookieName, Value: token})
+		w := httptest.NewRecorder()
+		second.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("block got %d want %d %s", w.Code, want, w.Body)
+		}
+	}
+	const block = `{"name":"block-target","action":"block","revision":"0","reason":"access review"}`
+	origin := second.origin
+	call(admin, "https://other.invalid", block, 403)
+	call("ldap.block", origin, block, 403)
+	call(admin, origin, strings.Replace(block, name, "alice", 1), 403)
+	call(admin, origin, strings.Replace(block, "access review", " ", 1), 400)
+	call(admin, origin, strings.Replace(block, "{", `{"until":"2000-01-01T00:00:00Z",`, 1), 400)
+	call(admin, origin, block, 204)
+	call(admin, origin, block, 409)
+	if err := start("ldap.retry"); err != errBlocked {
+		t.Fatal("login during block", err)
+	}
+	if first.ha == nil {
+		old := first.authenticate
+		first.authenticate = func(string, string, memberships) (bool, string, error) { return true, "", nil }
+		defer func() { first.authenticate = old }()
+		r := httptest.NewRequest("POST", "/api/login", strings.NewReader("username=block-target&password=test"))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Origin", origin)
+		w := httptest.NewRecorder()
+		first.ServeHTTP(w, r)
+		if w.Code != 403 || !strings.Contains(w.Body.String(), "account_blocked") || len(w.Result().Cookies()) != 0 {
+			t.Fatal("LDAP block", w.Code, w.Body)
+		}
+	}
+	users, err := second.listAdminUsers(ctx, name)
+	if err != nil || len(users) != 1 || !users[0].Blocked || users[0].BlockRevision != "1" || users[0].BlockedUntil != nil {
+		t.Fatal(users, err)
+	}
+	call(admin, origin, `{"name":"block-target","action":"unblock","revision":"1","reason":"verified"}`, 204)
+	for _, token := range []string{"ldap.block", "oidc.block"} {
+		if _, ok, err := first.lookupSession(ctx, token); ok || err != nil {
+			t.Fatal("revoked session restored", err)
+		}
+	}
+	if err := start("ldap.released"); err != nil {
+		t.Fatal(err)
+	}
+	until := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
+	timed := strings.Replace(strings.Replace(block, `"0"`, `"2"`, 1), "{", `{"until":"`+until+`",`, 1)
+	call(admin, origin, timed, 204)
+	if _, err := s.db.ExecContext(ctx, `UPDATE ageui_account_blocks SET until_at=now()-interval '1 minute' WHERE cluster_id=$1 AND username=$2`, s.cluster, name); err != nil {
+		t.Fatal(err)
+	}
+	if err := start("ldap.expired"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := first.lookupSession(ctx, "ldap.released"); ok || err != nil {
+		t.Fatal("expired block restored session", err)
+	}
+	var count int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM ageui_audit WHERE cluster_id=$1 AND username='alice' AND target=$2 AND result='success' AND ((action='users.block' AND reason='access review' AND subsequent IN ('permanent',$3)) OR (action='users.unblock' AND reason='verified' AND prior='permanent'))`, s.cluster, name, until).Scan(&count); err != nil || count != 3 {
 		t.Fatal(count, err)
 	}
 }

@@ -166,7 +166,7 @@ func (l *loginLimiter) finish(user [32]byte, failed bool, now time.Time) {
 	}
 }
 
-func (a *application) limitedLogin(r *http.Request, username, password string) (ok bool, address string, err error, retry time.Duration, scope string) {
+func (a *application) limitedLogin(r *http.Request, username, password string, groups memberships) (ok bool, address string, err error, retry time.Duration, scope string) {
 	l := &a.logins
 	user := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(username))))
 	if delay, reason := l.begin(r, user, time.Now()); delay > 0 {
@@ -190,7 +190,7 @@ func (a *application) limitedLogin(r *http.Request, username, password string) (
 			}
 		}()
 	}
-	ok, address, err = a.authenticate(username, password)
+	ok, address, err = a.authenticate(username, password, groups)
 	failed = err == nil && !ok
 	return ok, address, err, 0, ""
 }

@@ -3296,3 +3296,14 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 }
 .matrix-rule { padding-block: .5rem; border-bottom: 1px solid var(--field-border); }
 .matrix-rule label { flex: 1 1 20rem; overflow-wrap: anywhere; }
+
+.role-mappings { margin-block: 1rem; }
+.role-mappings summary { cursor: pointer; font-weight: 600; }
+.role-mappings form { padding-block: .75rem; border-top: 1px solid var(--border); }
+.role-mappings input:not([type]) { flex: 1 1 16rem; box-sizing: border-box; }
+#profile-role-sources { white-space: pre-line; overflow-wrap: anywhere; min-width: 0; }
+#profile-role-sources:empty { display: none; }
+.account-block { margin-block: .8rem; }
+.account-block form { margin-top: .6rem; }
+.account-block input { box-sizing: border-box; }
+.blocked-account { color: var(--error-text); overflow-wrap: anywhere; }

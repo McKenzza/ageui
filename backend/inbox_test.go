@@ -32,7 +32,7 @@ func TestInbox(t *testing.T) {
 			replica := store()
 			a := application{shares: replica, origin: localOrigin, sessionTTL: time.Hour, allowClusterJobs: true}
 			w := httptest.NewRecorder()
-			if !a.issueSession(w, httptest.NewRequest("POST", "/api/login", nil), "", "alice", "", oidcBinding{}, nil, false) {
+			if a.issueSession(w, httptest.NewRequest("POST", "/api/login", nil), "", "alice", "", oidcBinding{}, nil, false, nil) != "success" {
 				t.Fatal("login")
 			}
 			cookie := w.Result().Cookies()[0]

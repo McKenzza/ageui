@@ -154,7 +154,7 @@ func handleBind(conn net.Conn, mode string, config *tls.Config) {
 		return
 	}
 	search := packet.Children[1]
-	if search.Tag != ldap.ApplicationSearchRequest || len(search.Children) != 8 || search.Children[0].Data.String() != bind.Children[1].Data.String() || len(search.Children[7].Children) != 1 || search.Children[7].Children[0].Data.String() != "mail" {
+	if search.Tag != ldap.ApplicationSearchRequest || len(search.Children) != 8 || search.Children[0].Data.String() != bind.Children[1].Data.String() {
 		return
 	}
 	response := ber.NewSequence("message")
@@ -162,12 +162,19 @@ func handleBind(conn net.Conn, mode string, config *tls.Config) {
 	entry := ber.Encode(ber.ClassApplication, ber.TypeConstructed, ldap.ApplicationSearchResultEntry, nil, "entry")
 	entry.AppendChild(search.Children[0])
 	attrs := ber.NewSequence("attributes")
-	attr := ber.NewSequence("mail")
-	attr.AppendChild(search.Children[7].Children[0])
-	values := ber.Encode(ber.ClassUniversal, ber.TypeConstructed, ber.TagSet, nil, "values")
-	values.AppendChild(ber.NewString(ber.ClassUniversal, ber.TypePrimitive, ber.TagOctetString, "alice@example.org", "mail"))
-	attr.AppendChild(values)
-	attrs.AppendChild(attr)
+	for _, requested := range search.Children[7].Children {
+		name := requested.Data.String()
+		value := map[string]string{"mail": "alice@example.org", "memberOf": "cn=support,ou=groups,dc=example,dc=org"}[name]
+		if value == "" {
+			return
+		}
+		attr := ber.NewSequence(name)
+		attr.AppendChild(requested)
+		values := ber.Encode(ber.ClassUniversal, ber.TypeConstructed, ber.TagSet, nil, "values")
+		values.AppendChild(ber.NewString(ber.ClassUniversal, ber.TypePrimitive, ber.TagOctetString, value, name))
+		attr.AppendChild(values)
+		attrs.AppendChild(attr)
+	}
 	entry.AppendChild(attrs)
 	response.AppendChild(entry)
 	_, _ = conn.Write(response.Bytes())

@@ -255,7 +255,7 @@ func TestSMTP(t *testing.T) {
 				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 				if address != "anonymous" {
 					w := httptest.NewRecorder()
-					if !a.issueSession(w, r, "", "alice", address, oidcBinding{}, nil, false) {
+					if a.issueSession(w, r, "", "alice", address, oidcBinding{}, nil, false, nil) != "success" {
 						t.Fatal("session")
 					}
 					r.AddCookie(w.Result().Cookies()[0])

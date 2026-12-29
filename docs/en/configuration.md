@@ -536,6 +536,18 @@ Configured administrators can open **Administration → Users and roles → Perm
 
 In a registered user’s card select the role and review changes before assigning or removing it. Membership lasts until removed. Several roles can coexist. An explicit denial on any custom role takes precedence over grants. An explicit grant can restore access removed from the user baseline. Server prerequisites, Grid Engine membership and administrative privileges remain separate. The profile includes custom names in `ageuiRoles`. When audit is enabled it records creation, rule changes and assignments.
 
+**Blocking sign-in to AgeUI.** An administrator listed in `AGEUI_ADMIN_USERS` opens Administration → Users and roles, selects a user and chooses Block sign-in. Enter a reason and a deadline in the profile time zone or choose Until manually unblocked. Select Unblock sign-in and enter a reason to release the account early. The caller and configured administrators are protected. When auditing is enabled, `users.block` and `users.unblock` record the actor, target, reason and term. Keep secrets out of the reason.
+
+The block covers the exact case-sensitive login in the current cluster across LDAP and OIDC. Block aliases separately. Revoked sessions remain invalid after release or expiry. Provider accounts, role grants and Grid Engine jobs are unchanged.
+
+Upgrade and restart all API instances and the rebuilt frontend first. The API creates `ageui_account_blocks` in PostgreSQL. HA deletes shared sessions in the same transaction as the block. For local sessions, each authenticated request checks the account generation on the primary. A failed check denies access with 503. Blocking is unavailable with SQLite or without a database.
+
+**LDAP/OIDC role mappings.** Upgrade and restart every API instance and the rebuilt frontend. Open Administration → Users and roles → Permission matrix → Role mappings. The API creates PostgreSQL table `ageui_role_mappings` and adds `mapping_ids` to HA sessions. Rules start empty. Administrators in `AGEUI_ADMIN_USERS` manage them. Changes are audited when auditing is enabled.
+
+Enter the bound LDAP entry's full `memberOf` value (source `ldap.memberOf`, e.g. `cn=ops,ou=groups,dc=example,dc=org`) or a string from a verified ID token array. Sources `oidc.groups`, `oidc.roles`, `oidc.realm`, `oidc.client` read `groups`, `roles`, `realm_access.roles`, `resource_access.<client_id>.roles` for this client respectively. Matching is exact and case-sensitive. Missing or malformed values grant nothing. Only use trusted attributes users cannot edit.
+
+Each source and name (up to 512 bytes) maps to 1–64 roles including `user`, `administrator` and custom roles. They combine with direct assignments under the existing matrix. Grid Engine membership remains separate and unchanged. Background processes without a session do not inherit mappings. Deletion, disabling or replacement invalidates the old rule at the next check. New grants and external membership changes require signing in again. Revoke active sessions for urgent removal.
+
 On startup the API adds `ageui_custom_roles`, `ageui_custom_permissions` and `ageui_custom_members` on the PostgreSQL primary, preserving existing data. Upgrade and restart all API instances before enabling custom rules, then deploy the rebuilt frontend. Older instances ignore these rules, including denials.
 
 - `user` sets the baseline for all signed-in users, including administrators. Set it to `false` to remove the baseline grant.

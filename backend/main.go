@@ -51,7 +51,7 @@ type application struct {
 	ha               *haCluster
 	limits           *apiLimits
 	logins           loginLimiter
-	authenticate     func(username, password string) (bool, string, error)
+	authenticate     func(username, password string, groups memberships) (bool, string, error)
 	origin           string
 	secure           bool
 	sessions         sessionStore
@@ -142,13 +142,18 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Login and logout must remain usable when the token endpoint is down.
 	skipRefresh := logout || r.URL.Path == "/api/login" || r.URL.Path == oidcCallback || r.URL.Path == "/api/auth/oidc/login"
-	owner, signedIn, err := a.readSession(r.Context(), token, !skipRefresh)
+	m := sessionMappings{}
+	owner, signedIn, err := a.readMappedSession(r.Context(), token, !skipRefresh, &m)
 	if err != nil {
 		sessionUnavailable(w, err)
 		return
 	}
 	if signedIn {
 		logging.SetAuthenticatedUser(r.Context(), owner)
+		if m.ids != "" {
+			m.owner = owner
+			r = r.WithContext(context.WithValue(r.Context(), mappingKey{}, &m))
+		}
 	}
 
 	if r.Method == http.MethodGet && a.authRoute(w, r, token, signedIn) {
@@ -192,9 +197,9 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case (r.Method == "GET" || r.Method == "POST") && r.URL.Path == "/api/admin/sessions":
 		required = adminSessionsManage
-	case (r.Method == "GET" || r.Method == "POST") && (r.URL.Path == "/api/admin/permissions" || r.URL.Path == "/api/admin/roles"):
+	case (r.Method == "GET" || r.Method == "POST") && (r.URL.Path == "/api/admin/permissions" || r.URL.Path == "/api/admin/roles" || r.URL.Path == mappingsPath):
 		required = adminRolesManage
-	case (r.Method == "GET" || r.Method == "POST") && r.URL.Path == "/api/admin/users":
+	case (r.Method == "GET" || r.Method == "POST") && r.URL.Path == "/api/admin/users", r.Method == "POST" && r.URL.Path == blockPath:
 		required = adminUsersManage
 	case announcements && r.URL.Path == "/api/admin/announcements":
 		required = adminAnnouncements
@@ -272,7 +277,9 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if required == adminRolesManage {
-			if r.URL.Path == "/api/admin/roles" {
+			if r.URL.Path == mappingsPath {
+				a.serveMappings(w, r, owner)
+			} else if r.URL.Path == "/api/admin/roles" {
 				a.serveAdminRoles(w, r, owner)
 			} else {
 				a.servePermissionMatrix(w, r, owner)
@@ -280,7 +287,11 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if required == adminUsersManage {
-			a.serveAdminUsers(w, r, owner)
+			if r.URL.Path == blockPath {
+				a.serveBlock(w, r, owner)
+			} else {
+				a.serveAdminUsers(w, r, owner)
+			}
 			return
 		}
 		if announcements {
@@ -534,7 +545,11 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 		writeError(w, http.StatusBadRequest, "missing_credentials", "Введите имя пользователя и пароль.")
 		return
 	}
-	ok, address, err, retry, scope := a.limitedLogin(r, user[0], password[0])
+	var groups memberships
+	if a.shares != nil && a.shares.postgres {
+		groups = memberships{}
+	}
+	ok, address, err, retry, scope := a.limitedLogin(r, user[0], password[0], groups)
 	if retry > 0 {
 		seconds := int((retry + time.Second - 1) / time.Second)
 		w.Header().Set("Retry-After", strconv.Itoa(seconds))
@@ -557,19 +572,24 @@ func (a *application) signIn(w http.ResponseWriter, r *http.Request, oldToken st
 		return
 	}
 
-	if !a.issueSession(w, r, oldToken, user[0], address, oidcBinding{}, nil, remember) {
+	result := a.issueSession(w, r, oldToken, user[0], address, oidcBinding{}, nil, remember, groups)
+	a.monitor.login(result)
+	a.limits.securityLog(r).InfoContext(r.Context(), "ldap_login", "result", result)
+	if result == "account_blocked" {
+		writeError(w, 403, "account_blocked", "Вход в AgeUI заблокирован.")
+	}
+	if result != "success" {
 		return
 	}
-	a.monitor.login("success")
-	a.limits.securityLog(r).InfoContext(r.Context(), "ldap_login", "result", "success")
+
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (a *application) issueSession(w http.ResponseWriter, r *http.Request, oldToken, owner, address string, binding oidcBinding, refresh *refreshGrant, remember bool) bool {
+func (a *application) issueSession(w http.ResponseWriter, r *http.Request, oldToken, owner, address string, binding oidcBinding, refresh *refreshGrant, remember bool, groups memberships) string {
 	var raw [32]byte
 	if _, err := rand.Read(raw[:]); err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "Внутренняя ошибка сервера.")
-		return false
+		return "session_error"
 	}
 	// Both session stores validate the entire token, including its method prefix.
 	method := "ldap"
@@ -586,12 +606,25 @@ func (a *application) issueSession(w http.ResponseWriter, r *http.Request, oldTo
 	if refresh != nil && refresh.Due.Before(expiresAt) {
 		if err := a.sso.sealGrant(token, &entry, *refresh); err != nil {
 			writeError(w, 500, "internal_error", "Внутренняя ошибка сервера.")
-			return false
+			return "session_error"
 		}
 	}
+	if len(groups) > 0 {
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		rules, err := a.shares.mappings(ctx, "")
+		if err != nil {
+			sessionUnavailable(w, err)
+			return "session_error"
+		}
+		entry.mappingIDs = groups.match(rules)
+	}
 	if err := a.rotateSession(r.Context(), oldToken, token, entry); err != nil {
+		if err == errBlocked {
+			return "account_blocked"
+		}
 		haUnavailable(w)
-		return false
+		return "session_error"
 	}
 	a.checkNotificationAddress(r.Context(), owner, entry.email)
 	cookie := a.cookie(token, 0)
@@ -601,7 +634,7 @@ func (a *application) issueSession(w http.ResponseWriter, r *http.Request, oldTo
 	}
 	http.SetCookie(w, cookie)
 	logging.SetAuthenticatedUser(r.Context(), owner)
-	return true
+	return "success"
 }
 
 func main() {
@@ -623,7 +656,7 @@ func main() {
 		logger.Error("smtp_config_invalid", "error", err)
 		os.Exit(1)
 	}
-	var authenticate func(string, string) (bool, string, error)
+	var authenticate func(string, string, memberships) (bool, string, error)
 	var directoryProbe func(context.Context) error
 	if cfg.oidc.mode != "oidc" {
 		directory, err := newDirectory(cfg.ldapURI, cfg.ldapUserDN, cfg.ldapCAFile, cfg.useTLS)
@@ -632,6 +665,7 @@ func main() {
 			os.Exit(1)
 		}
 		directory.emailAttribute = cfg.email.attribute
+
 		authenticate = directory.authenticate
 		directoryProbe = directory.probe
 	}

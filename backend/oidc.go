@@ -214,10 +214,7 @@ func (a *application) completeOIDC(ctx context.Context, w http.ResponseWriter, r
 	if claims["email_verified"] == true {
 		address, _ = claims[s.cfg.emailClaim].(string)
 	}
-	if !a.issueSession(w, r, old, user, address, s.binding(id.Subject, sid), grant, false) {
-		return "session_error"
-	}
-	return "success"
+	return a.issueSession(w, r, old, user, address, s.binding(id.Subject, sid), grant, false, oidcMemberships(claims, s.cfg.clientID))
 }
 
 // No case folding, domain stripping or email fallback: the claim is the owner.
