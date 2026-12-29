@@ -43,6 +43,7 @@ LDAP is the default. Choose `AGEUI_AUTH_MODE=oidc` or `both` for SSO. [Keycloak 
 | `AGEUI_AUDIT_DAYS` | `--audit-days` | No | `90` | Audit retention in days (1–36500). |
 | `AGEUI_ADMIN_ACTIONS` | `--admin-actions` | No | `false` | Enable read-only administrative checks. |
 | `AGEUI_ADMIN_JOB_ACTIONS` | `--admin-job-actions` | No | `false` | Allow holds, suspension, resumption, rescheduling, cancellation and priority changes for other users’ jobs. Requires `--admin-actions` and `--jobs-visibility=all`. |
+| `AGEUI_ADMIN_GRID_ROLE_ACTIONS` | `--admin-grid-role-actions` | No | `false` | Allow Grid Engine manager and operator changes. Requires `--admin-actions` and PostgreSQL. |
 | `AGEUI_ADMIN_QUEUE_ACTIONS` | `--admin-queue-actions` | No | `false` | Allow queue instance changes including suspension, resumption and clearing errors. Requires `--admin-actions`. |
 | `SGE_ROOT` | `--sge-root` | Yes | `/path/to/SGE_ROOT` | Absolute path to a Grid Engine installation accessible to the backend. Used to read jobs from Grid Engine. |
 | `SGE_CELL` | `--sge-cell` | No | `default` | Grid Engine cell name. When unset, `qstat` uses the `default` cell. |
@@ -412,7 +413,7 @@ Set `AGEUI_ADMIN_USERS=ivanov,petrov` or `--admin-users=ivanov,petrov` on the ba
 
 Both LDAP and OIDC use the session login. Email is ignored. This setting works with any storage mode. In HA, configure the same list on all API instances and restart them after changes. Administrators see an additional “AgeUI · Administrator” badge and the Administration section. Grid Engine roles appear separately. Managers and operators retain access to the section. By default, the AgeUI role does not change Grid Engine privileges, job visibility or access to system notifications.
 
-Each API instance reads the Grid Engine lists using `qconf -sm` and `qconf -so` at startup and every five minutes. Session usernames are matched exactly, including case. Manager takes precedence over operator. Accounts absent from both lists display User. Failed checks retry after one minute. Unconfirmed roles display Role unknown. Reload the page to fetch the latest profile.
+Each API instance reads the Grid Engine lists using `qconf -sm` and `qconf -so` at startup and every five minutes by default. Session usernames are matched exactly, including case. Manager takes precedence over operator. Accounts absent from both lists display User. Failed checks retry after one minute by default. With Grid Engine role editing enabled, both polling intervals are 30 seconds. Unconfirmed roles display Role unknown. Reload the page to fetch the latest profile.
 
 By default, explicit Grid Engine role membership controls access to infrastructure notifications. Root privileges on administration hosts are excluded. Job control permissions remain unchanged.
 
@@ -439,6 +440,14 @@ Run the backend as a dedicated unprivileged OS account, for example `ageui`. For
 In **Profile → Administration**, select a node and preview its queue instances. You need `admin.open`, `nodes.read`, `queues.read` and explicit Grid Engine manager or operator membership. AgeUI checks both role lists and the current permissions again before accepting confirmation. Missing lists or incomplete queue data stop the check. The preview expires after 60 seconds. Any change in the target list, state or slot counts requires a new preview.
 
 In HA, startup adds `ageui_admin_confirmation` in PostgreSQL for one-time confirmations across replicas. The table stores digests and expiry times per cluster. Outside HA, restarting the backend invalidates pending previews.
+
+### Grid Engine managers and operators
+
+Enable `--admin-actions --admin-grid-role-actions` on all API instances using PostgreSQL, restart them and deploy the rebuilt frontend. The environment equivalents are `AGEUI_ADMIN_ACTIONS=true` and `AGEUI_ADMIN_GRID_ROLE_ACTIONS=true`. Explicit flags take precedence. An invalid boolean or a missing prerequisite prevents startup. Keep the option off unless the backend account is authorized to manage these lists through `qconf` on the administration host. The option itself grants no Grid Engine privileges.
+
+In **Administration → Users and roles**, a configured AgeUI administrator who is also an explicit Grid Engine manager can select a login and add or remove a manager or operator. For a login missing from the directory, search for the full login and expand the exact-login entry. Check the spelling and both lists in the preview. This changes actual Grid Engine privileges. AgeUI assignments remain separate. You cannot change your own membership or that of `root`.
+
+Both requests read `qconf -so` and `qconf -sm`. Confirmation executes one of `-ao`, `-do`, `-am`, `-dm` for exactly one login under the administrative lock. The API reads both lists again and updates the local snapshot. Other instances refresh on their next poll. The audit log records previews and confirmations separately. If verification fails, inspect both lists before retrying. AgeUI never retries the change automatically.
 
 ### Queue management on a node
 
@@ -477,7 +486,7 @@ The accepting API processes nodes sequentially under the cluster action lock for
 
 With `AGEUI_DB_DRIVER=postgres`, the backend creates the `ageui_roles` catalog and `ageui_user_roles` assignment table on the primary at startup. Initialization preserves existing grants. SQLite and deployments without a database use only the configured administrator list.
 
-With PostgreSQL, **Administration → Users and roles** is available only to administrators listed in `--admin-users` or `AGEUI_ADMIN_USERS`. Keep that configuration consistent across API instances. Search by login across active sessions, users with inbox preferences (created on profile load), cluster assignments, configured administrators and Grid Engine managers and operators. Expand a row to choose an AgeUI administrator grant duration. Grants require a registered profile. Configured accounts and Grid Engine roles are read-only. Database-only administrators cannot delegate access. Changes appear in the audit log when auditing is enabled.
+With PostgreSQL, **Administration → Users and roles** is available only to administrators listed in `--admin-users` or `AGEUI_ADMIN_USERS`. Keep that configuration consistent across API instances. Search by login across active sessions, users with inbox preferences (created on profile load), cluster assignments, configured administrators and Grid Engine managers and operators. Expand a row to choose an AgeUI administrator grant duration. Grants require a registered profile. Configured AgeUI grants are read-only. Grid Engine changes require separate activation. Database-only administrators cannot delegate access. Changes appear in the audit log when auditing is enabled.
 
 Open **Active sessions** in a user card to see the sign-in method, IP at sign-in, approximate browser and OS, sign-in time, last request and expiry. Automatic refresh counts as a request. HA shares sessions across API instances in the cluster and updates last activity at most once per minute. Without HA only local sessions are visible. Confirm ending one session or all sessions for that login. Your current session is protected. When enabled, audit records the actor, target login and number of sessions ended. Users can sign in again. The provider session and running Grid Engine jobs are unaffected.
 

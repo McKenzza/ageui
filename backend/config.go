@@ -43,28 +43,28 @@ func registerLimits(flags *flag.FlagSet, options ...positiveOption) func(map[str
 }
 
 type backendConfig struct {
-	retention                       notificationRetention
-	adminUsers                      map[string]bool
-	auditDays                       int
-	adminActions, adminQueueActions bool
-	adminJobActions                 bool
-	jobsVisibility                  string
-	email                           emailConfig
-	oidc                            oidcConfig
-	prometheus                      monitoring.Config
-	login                           loginConfig
-	api                             apiConfig
-	tlsCert, tlsKey                 string
-	ldapURI, ldapUserDN, ldapCAFile string
-	accessURL, listen               string
-	sgeRoot, sgeCell                string
-	useTLS, haEnabled               bool
-	accountingBytes                 int64
-	historyArchiveDir               string
-	sessionTTL                      time.Duration
-	logLevel                        slog.Level
-	metrics                         metricsConfig
-	nodeExtraComplexes              []string
+	retention                             notificationRetention
+	adminUsers                            map[string]bool
+	auditDays                             int
+	adminActions, adminQueueActions       bool
+	adminJobActions, adminGridRoleActions bool
+	jobsVisibility                        string
+	email                                 emailConfig
+	oidc                                  oidcConfig
+	prometheus                            monitoring.Config
+	login                                 loginConfig
+	api                                   apiConfig
+	tlsCert, tlsKey                       string
+	ldapURI, ldapUserDN, ldapCAFile       string
+	accessURL, listen                     string
+	sgeRoot, sgeCell                      string
+	useTLS, haEnabled                     bool
+	accountingBytes                       int64
+	historyArchiveDir                     string
+	sessionTTL                            time.Duration
+	logLevel                              slog.Level
+	metrics                               metricsConfig
+	nodeExtraComplexes                    []string
 }
 
 var complexNamePattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
@@ -92,6 +92,7 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	resolveAudit := registerLimits(flags, positiveOption{"audit-days", "AGEUI_AUDIT_DAYS", "Days to keep audit entries", &cfg.auditDays})
 	resolveRetention := cfg.retention.register(flags)
 	flags.BoolVar(&cfg.adminJobActions, "admin-job-actions", false, "Allow holds, suspension, resumption, rescheduling, cancellation and priority changes for other users’ jobs with --admin-actions and --jobs-visibility=all")
+	flags.BoolVar(&cfg.adminGridRoleActions, "admin-grid-role-actions", false, "Allow Grid Engine manager and operator changes with --admin-actions and PostgreSQL")
 	flags.BoolVar(&cfg.adminQueueActions, "admin-queue-actions", false, "Allow queue instance changes with --admin-actions")
 	flags.BoolVar(&cfg.adminActions, "admin-actions", false, "Enable administrative preflight checks (read-only)")
 	adminUsers := flags.String("admin-users", os.Getenv("AGEUI_ADMIN_USERS"), "Comma-separated AgeUI administrator logins (case-sensitive)")
@@ -150,6 +151,13 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 			return cfg, fmt.Errorf("AGEUI_ADMIN_ACTIONS must be a boolean")
 		}
 		cfg.adminActions = enabled
+	}
+	if value := os.Getenv("AGEUI_ADMIN_GRID_ROLE_ACTIONS"); !explicit["admin-grid-role-actions"] && value != "" {
+		enabled, err := strconv.ParseBool(value)
+		if err != nil {
+			return cfg, fmt.Errorf("AGEUI_ADMIN_GRID_ROLE_ACTIONS must be a boolean")
+		}
+		cfg.adminGridRoleActions = enabled
 	}
 	if value := os.Getenv("AGEUI_ADMIN_QUEUE_ACTIONS"); !explicit["admin-queue-actions"] && value != "" {
 		enabled, err := strconv.ParseBool(value)
@@ -230,6 +238,9 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	}
 	if err := cfg.metrics.resolve(flags, cfg.sgeCell); err != nil {
 		return cfg, err
+	}
+	if cfg.adminGridRoleActions && (!cfg.adminActions || cfg.metrics.driver != "postgres") {
+		return cfg, fmt.Errorf("--admin-grid-role-actions requires --admin-actions and --db-driver=postgres")
 	}
 	if value := os.Getenv("AGEUI_HA_ENABLE"); !explicit["ha-enable"] && value != "" {
 		cfg.haEnabled, err = strconv.ParseBool(value)

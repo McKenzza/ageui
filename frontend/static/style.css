@@ -3252,6 +3252,15 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 #user-admin :is(input, select, label) { max-width: 100%; min-width: 0; }
 #user-admin .user-term { margin-block: .8rem; }
 #user-admin .user-term input { box-sizing: border-box; }
+.grid-membership {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+  margin-block: .9rem;
+  overflow-wrap: anywhere;
+}
+.grid-membership strong { min-width: 0; }
 .user-list details { border-top: 1px solid var(--field-border); padding-block: .8rem; }
 .user-list summary { cursor: pointer; }
 #user-admin :is(.create-role, .custom-role) { margin-block: .8rem; }

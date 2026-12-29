@@ -1,3 +1,4 @@
+let gridOperator = false, gridAttempts = 0;
 let matrixValue = "default";
 let customValue, assignedRole = false;
 const capture = new URLSearchParams(location.search).get("capture");
@@ -150,9 +151,9 @@ window.fetch = async (input, options) => {
           changes: { "admin.audit.read": !active, "history.read.own": active }
         });
       }
-      return Response.json({customRoles:customValue ? ["reviewer"] : [], users: [
-        {name:"alice", grid:"operator", configured:true},
-        {name:"bob", grid:"manager", registered:true, customRoles:assignedRole ? ["reviewer"] : [], active:!!userChange && userChange.action !== "revoke",
+      return Response.json({gridRoleActions:true, customRoles:customValue ? ["reviewer"] : [], users: [
+        {name:"alice", grid:"manager", gridManager:true, configured:true},
+        {name:"bob", grid:"manager", gridManager:true, gridOperator, registered:true, customRoles:assignedRole ? ["reviewer"] : [], active:!!userChange && userChange.action !== "revoke",
           grantedAt:userChange ? "2026-01-01T00:00:00Z" : null, grantedBy:"alice",
           expires:userChange?.action === "grant" ? "2098-01-01T00:00:00Z" : userChange?.term,
           revision:userChange?.action === "extend" ? "43" : "42"}
@@ -216,6 +217,14 @@ window.fetch = async (input, options) => {
         progress:{checked:Date.now()/1000, jobs:2, slots:3, disabled:true}} : null);
     case "/api/admin/actions/preview": {
       const action = options.body.get("action");
+      if (options.body.get("user") === "guest" && action === "add-manager") {
+        return Response.json({action, user:"guest", before:{manager:false, operator:false},
+          after:{manager:true, operator:false}, confirmation:"guest-ticket"});
+      }
+      if (options.body.get("user") === "bob" && action === (gridOperator ? "remove-operator" : "add-operator")) {
+        return Response.json({ action, user:"bob", before:{manager:true, operator:gridOperator},
+          after:{manager:true, operator:!gridOperator}, confirmation:"role-ticket" });
+      }
       if (operatorJobs && options.body.get("batch") === "jobs" && options.body.getAll("job").join() === "92.1-3,93") {
         return Response.json({confirmation:"bulk-ticket", items:[
           {target:"92.1-3", state:"batchReady", plan:{action,id:92,tasks:"1-3",owner:"bob",name:"operator test",status:"pending",submission_time:"2026-12-10T12:00:00"}},
@@ -297,6 +306,15 @@ window.fetch = async (input, options) => {
       return Response.json({ node: "n1.example.org", confirmation: "example", targets: [{name:"compute.q@n1.example.org", used_slots:3, total_slots:16, state:"d"}] });
     }
     case "/api/admin/actions/confirm":
+      if (options.body.get("user") === "guest" && options.body.get("confirmation") === "guest-ticket") {
+        gridAttempts++;
+        return new Response(null, {status:502});
+      }
+      if (options.body.get("user") === "bob" && options.body.get("confirmation") === "role-ticket" &&
+          options.body.get("action") === (gridOperator ? "remove-operator" : "add-operator")) {
+        gridOperator = !gridOperator;
+        return new Response(null, {status:204});
+      }
       if (operatorJobs && options.body.get("confirmation") === "bulk-ticket" && options.body.getAll("job").join() === "92.1-3,93") {
         jobBatchApplied = true;
         return Response.json({...jobBatchReport,finished:false,results:{"92.1-3":"batchReady","93":"jobBatchSkipped"}},{status:202});
@@ -1066,6 +1084,19 @@ window.addEventListener("load", async () => {
           assert(preview.querySelectorAll("li").length === count && preview.scrollWidth <= preview.clientWidth + 1, "permission changes");
           preview.querySelector(cancel ? "button" : "button:last-child").click();
         }
+        assert(get('[data-grid-action="remove-manager"]') && !get('[data-grid-action="add-manager"]'), "manager membership");
+        for (const enabled of [true, false]) {
+          const button = get(enabled ? '[data-grid-action="add-operator"]' : '[data-grid-action="remove-operator"]');
+          button.click();
+          await waitFor(() => preview.open && preview.textContent.includes("bob") && preview.textContent.includes("→"), "grid role preview");
+          await previewUser(0, true);
+          assert(gridOperator !== enabled, "cancel changed membership");
+          button.click();
+          await previewUser(0);
+          await waitFor(() => gridOperator === enabled && get('[data-grid-action="remove-manager"]'), "preserve manager after operator edit");
+          get("#user-admin summary").click();
+          assert(page.scrollWidth <= page.clientWidth + 1, "grid membership overflow");
+        }
         for (const assigned of [true, false]) {
           get(".custom-role button").click();
           await previewUser(1, true);
@@ -1113,6 +1144,14 @@ window.addEventListener("load", async () => {
         get("#user-admin details > button").click();
         await previewUser(2);
         await waitFor(() => userChange?.action === "revoke" && userChange.revision === "43", "revoke admin");
+        get("#user-admin input").value = "guest";
+        get("#user-admin form").requestSubmit();
+        await waitFor(() => get("#user-admin summary")?.textContent.includes("guest"), "manual Grid Engine login");
+        get("#user-admin summary").click();
+        get('[data-grid-action="add-manager"]').click();
+        await previewUser(0);
+        await waitFor(() => userStatus.textContent.includes("Grid Engine") && gridAttempts === 1, "unverified change warning");
+        assert(!preview.open && !get('[data-grid-action="remove-manager"]'), "unverified role must not be shown as granted");
         get("#admin-announcements").click();
         get("#announcement-admin button").click();
         const form = get(".ann-form");

@@ -13,16 +13,18 @@ import (
 )
 
 type adminUser struct {
-	CustomRoles pq.StringArray `json:"customRoles"`
-	Name        string         `json:"name"`
-	Grid        string         `json:"grid"`
-	Configured  bool           `json:"configured"`
-	Registered  bool           `json:"registered"`
-	Active      bool           `json:"active"`
-	GrantedBy   string         `json:"grantedBy"`
-	GrantedAt   *time.Time     `json:"grantedAt"`
-	Expires     *time.Time     `json:"expires"`
-	Revision    string         `json:"revision"`
+	GridManager  bool           `json:"gridManager"`
+	GridOperator bool           `json:"gridOperator"`
+	CustomRoles  pq.StringArray `json:"customRoles"`
+	Name         string         `json:"name"`
+	Grid         string         `json:"grid"`
+	Configured   bool           `json:"configured"`
+	Registered   bool           `json:"registered"`
+	Active       bool           `json:"active"`
+	GrantedBy    string         `json:"grantedBy"`
+	GrantedAt    *time.Time     `json:"grantedAt"`
+	Expires      *time.Time     `json:"expires"`
+	Revision     string         `json:"revision"`
 }
 
 func (a *application) listAdminUsers(ctx context.Context, query string) ([]adminUser, error) {
@@ -83,6 +85,10 @@ func (a *application) listAdminUsers(ctx context.Context, query string) ([]admin
 			return nil, err
 		}
 		u.Grid = grid.role(u.Name)
+		if grid != nil {
+			u.GridManager = grid.managers[u.Name]
+			u.GridOperator = grid.operators[u.Name]
+		}
 		u.Configured = a.adminUsers[u.Name]
 		users = append(users, u)
 	}
@@ -182,7 +188,7 @@ func (a *application) serveAdminUsers(w http.ResponseWriter, r *http.Request, ow
 			failure()
 			return
 		}
-		writeJSON(w, 200, map[string]any{"customRoles": roles, "users": users[:min(100, len(users))], "more": len(users) > 100})
+		writeJSON(w, 200, map[string]any{"gridRoleActions": a.gridRoleEnabled(owner) && a.roles.Load().role(owner) == "manager", "customRoles": roles, "users": users[:min(100, len(users))], "more": len(users) > 100})
 		return
 	}
 	var in struct {

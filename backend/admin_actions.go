@@ -31,11 +31,12 @@ const (
 )
 
 type adminActions struct {
-	queueChanges bool
-	engine       *gridEngine
-	busy         sync.Mutex
-	mu           sync.Mutex
-	pending      map[[32]byte]adminConfirmation
+	gridRoleChanges bool
+	queueChanges    bool
+	engine          *gridEngine
+	busy            sync.Mutex
+	mu              sync.Mutex
+	pending         map[[32]byte]adminConfirmation
 }
 
 type adminConfirmation struct {
@@ -117,6 +118,25 @@ func (a *application) lockAdminAction(ctx context.Context) (func(), error) {
 		return nil, err
 	}
 	return func() { tx.Rollback() }, nil
+}
+
+// Keep the cluster lock through revalidation, execution and read-back.
+func (a *application) takeAdminConfirmation(w http.ResponseWriter, ctx context.Context, key [32]byte, ticket string) ([]byte, func()) {
+	unlock, err := a.lockAdminAction(ctx)
+	if err == nil && unlock != nil {
+		var prior []byte
+		prior, err = a.consumeAdminPreview(ctx, key, sha256.Sum256([]byte(ticket)))
+		if err == nil && prior != nil {
+			return prior, unlock
+		}
+		unlock()
+	}
+	if err != nil {
+		haUnavailable(w)
+	} else {
+		writeError(w, 409, "admin_preview_changed", "Повторите предварительную проверку.")
+	}
+	return nil, nil
 }
 
 // Require one login per line. Never interpret a diagnostic sentence as
@@ -349,6 +369,10 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	node := form.Get("node")
 	ticket := form.Get("confirmation")
 	action := form.Get("action")
+	if op, ok := gridRoleOperations[action]; ok {
+		a.serveGridRoleAction(w, r, owner, token, op)
+		return
+	}
 	if form.Get("batch") == "jobs" {
 		a.serveJobBatch(w, r, owner, token)
 		return
@@ -476,25 +500,12 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	}
 	var prior []byte
 	if confirm {
-		unlock, err := a.lockAdminAction(ctx)
-		if err != nil {
-			haUnavailable(w)
-			return
-		}
+		var unlock func()
+		prior, unlock = a.takeAdminConfirmation(w, ctx, key, ticket)
 		if unlock == nil {
-			conflict()
 			return
 		}
 		defer unlock()
-		prior, err = a.consumeAdminPreview(ctx, key, sha256.Sum256([]byte(ticket)))
-		if err != nil {
-			haUnavailable(w)
-			return
-		}
-		if prior == nil {
-			conflict()
-			return
-		}
 	}
 	var ac access
 	authorize := func() bool {

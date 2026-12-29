@@ -19,6 +19,10 @@ const status = view.querySelector("#audit-status");
 const list = view.querySelector("#audit-list");
 const [previous, next] = view.querySelectorAll("#audit-pages > button");
 const actions = {
+  "add-manager.preview": "gridAddManager", "remove-manager.preview": "gridRemoveManager",
+  "add-operator.preview": "gridAddOperator", "remove-operator.preview": "gridRemoveOperator",
+  "add-manager.confirm": "gridAddManager", "remove-manager.confirm": "gridRemoveManager",
+  "add-operator.confirm": "gridAddOperator", "remove-operator.confirm": "gridRemoveOperator",
   roles: "roleCustom", "roles.create": "roleCreate", "roles.assign": "roleAssign", "roles.remove": "roleRemove",
   sessions: "activeSessions", "sessions.end": "endSession", "sessions.others": "endOthers", "sessions.all": "endAllSessions",
   users: "adminUsers", "users.grant": "userGrant", "users.extend": "userExtend", "users.revoke": "userRevoke", announcements: "announcements", "announcements.save": "announcements", "announcements.remind": "annRemind",
@@ -56,10 +60,15 @@ const dateRange = mountDateRangeCalendar(view.querySelector("#audit-calendar"),
     if (!view.hidden) apply();
   });
 
+function auditLabel(id, key) {
+  const label = key ? t(key) : id;
+  return /-(manager|operator)\.preview$/.test(id) ? t("adminPreview") + " · " + label : label;
+}
+
 function options(select, choices) {
   const value = select.value;
   select.replaceChildren(new Option(t("inboxAll"), ""));
-  for (const [id, key] of Object.entries(choices)) select.add(new Option(t(key), id));
+  for (const [id, key] of Object.entries(choices)) select.add(new Option(auditLabel(id, key), id));
   select.value = value;
 }
 
@@ -87,7 +96,7 @@ function render() {
     row.append(summary);
     cell(summary, format.format(e.time * 1000));
     cell(summary, e.user);
-    cell(summary, actions[e.action] ? t(actions[e.action]) : e.action);
+    cell(summary, auditLabel(e.action, actions[e.action]));
     cell(summary, e.object);
     cell(summary, t(results[e.result])).className = "audit-" + e.result;
     const dl = document.createElement("dl");

@@ -1,7 +1,7 @@
 import { adminSessionPanel } from "./active-sessions.js";
 import { can, renderPermissionGroups } from "./permissions.js";
 import { t } from "./i18n.js";
-import { dateFormat, timeZone, wallSeconds } from "./time-zone.js";
+import { dateFormat, profile, timeZone, wallSeconds } from "./time-zone.js";
 
 const panel = document.querySelector("#user-admin");
 const form = panel.querySelector("form");
@@ -204,12 +204,94 @@ function roleForm(user, roles) {
   return editor;
 }
 
-function card(user, roles) {
+const gridLabels = {
+  "add-manager": "gridAddManager", "remove-manager": "gridRemoveManager",
+  "add-operator": "gridAddOperator", "remove-operator": "gridRemoveOperator",
+};
+
+function membershipLabel(membership) {
+  const roles = ["manager", "operator"].filter(key => membership[key]);
+  return roles.length ? roles.map(key => t("profileRole_" + key)).join(", ") : t("profileRole_user");
+}
+
+function gridControls(user) {
+  const group = node("div", "");
+  group.className = "grid-membership";
+  group.append(node("strong", "Grid Engine · " + user.name));
+  for (const [role, member] of [["operator", user.gridOperator], ["manager", user.gridManager]]) {
+    const action = (member ? "remove-" : "add-") + role;
+    const button = node("button", t(gridLabels[action]));
+    button.className = "settings-action";
+    button.type = "button";
+    button.dataset.gridAction = action;
+    button.onclick = () => gridChange(user.name, action);
+    group.append(button);
+  }
+  return group;
+}
+
+function editableLogin(name) {
+  return profile?.user && name !== profile.user && name.toLowerCase() !== "root" &&
+    /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,254}$/.test(name);
+}
+
+async function gridChange(user, action, confirmation) {
+  const id = ++version;
+  const body = new URLSearchParams({ action, user });
+  if (confirmation) body.set("confirmation", confirmation);
+  const phase = confirmation ? "confirm" : "preview";
+  status.textContent = t("catalogLoading");
+  list.inert = true;
+  form.inert = true;
+  try {
+    const response = await fetch("/api/admin/actions/" + phase, {
+      method: "POST", body, signal: AbortSignal.timeout(33000)
+    });
+    if (id !== version) return;
+    if (!response.ok) {
+      const key = response.status === 403 ? "accessDenied" : response.status === 409 ? "adminChanged"
+        : confirmation ? "gridRoleUncertain" : "gridRoleFailed";
+      if (confirmation || response.status === 409) await load(null, key);
+      else status.textContent = t(key);
+      return;
+    }
+    if (confirmation) {
+      await load(null, "gridRoleSaved");
+      return;
+    }
+    const plan = await response.json();
+    if (id !== version) return;
+    if (!plan.confirmation || plan.user !== user || plan.action !== action) throw new Error();
+    status.textContent = "";
+    const title = node("h2", t(gridLabels[action]));
+    title.id = "user-preview-title";
+    const cancel = node("button", t("cancel"));
+    const apply = node("button", t(gridLabels[action]));
+    cancel.className = apply.className = "settings-action";
+    cancel.autofocus = true;
+    cancel.onclick = () => preview.close();
+    apply.onclick = () => {
+      preview.close();
+      if (id === version) gridChange(user, action, plan.confirmation);
+    };
+    preview.replaceChildren(title, node("strong", "Grid Engine · " + user),
+      node("p", membershipLabel(plan.before) + " → " + membershipLabel(plan.after)),
+      node("p", t("gridRoleWarning")), cancel, apply);
+    preview.showModal();
+  } catch {
+    if (id === version) status.textContent = t(confirmation ? "gridRoleUncertain" : "gridRoleFailed");
+  } finally {
+    if (id === version) list.inert = form.inert = false;
+  }
+}
+
+function card(user, roles, gridActions) {
   const details = document.createElement("details");
   const summary = document.createElement("summary");
   const role = t(user.configured || user.active ? "profileAdministrator" : "profileRole_user");
   summary.append(node("strong", user.name), node("span", "AgeUI · " + [role, ...(user.customRoles || [])].join(", ")),
-    node("span", "Grid Engine · " + t("profileRole_" + user.grid)));
+    node("span", "Grid Engine · " + (user.gridManager && user.gridOperator
+      ? membershipLabel({ manager: true, operator: true }) : t("profileRole_" + user.grid))));
   details.append(summary);
   if (user.configured) details.append(node("p", "AGEUI_ADMIN_USERS / --admin-users"));
   if (user.grantedAt) {
@@ -235,6 +317,7 @@ function card(user, roles) {
   }
   const choices = user.registered ? roles : user.customRoles;
   if (choices?.length && can("admin.roles.manage")) details.append(roleForm(user, choices));
+  if (gridActions && editableLogin(user.name)) details.append(gridControls(user));
   details.append(permissionPanel(user));
   if (can("admin.sessions.manage")) details.append(adminSessionPanel(user.name));
   details.ontoggle = () => {
@@ -243,7 +326,8 @@ function card(user, roles) {
   return details;
 }
 
-async function load(change) {
+async function load(change, message = "") {
+  list.inert = form.inert = false;
   const id = ++version;
   preview.close();
   list.replaceChildren();
@@ -265,10 +349,15 @@ async function load(change) {
     if (!response.ok) throw new Error();
     const page = await response.json();
     if (id !== version) return;
-    list.replaceChildren(...page.users.map(user => card(user, page.customRoles)));
-    status.textContent = page.more ? t("usersMore") : !page.users.length ? t("searchEmpty") : change ? t("userUpdated") : "";
+    list.replaceChildren(...page.users.map(user => card(user, page.customRoles, page.gridRoleActions)));
+    if (page.gridRoleActions && editableLogin(query) && !page.users.some(user => user.name === query)) {
+      const manual = node("details", "");
+      manual.append(node("summary", t("gridExactLogin", { name: query })), gridControls({ name: query }));
+      list.append(manual);
+    }
+    status.textContent = message ? t(message) : page.more ? t("usersMore") : !page.users.length ? t("searchEmpty") : change ? t("userUpdated") : "";
   } catch {
-    if (id === version) status.textContent = t("usersError");
+    if (id === version) status.textContent = t(message === "gridRoleUncertain" ? message : "usersError");
   } finally {
     if (id === version) form.querySelector("button").disabled = false;
   }
