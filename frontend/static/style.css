@@ -3275,10 +3275,10 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 .ann-form .events-calendar { max-width: 24rem; }
 .ann-rows > div { padding: .4rem; border-bottom: 1px solid var(--field-border); }
 
-#user-admin form, #user-admin label:not([hidden]) {
+:is(#user-admin, #role-matrix) form, :is(#user-admin, #role-matrix) label:not([hidden]) {
   display: flex; flex-wrap: wrap; align-items: center; gap: .6rem;
 }
-#user-admin :is(input, select, label) { max-width: 100%; min-width: 0; }
+:is(#user-admin, #role-matrix) :is(input, select, label) { max-width: 100%; min-width: 0; }
 #user-admin .user-term { margin-block: .8rem; }
 #user-admin .user-term input { box-sizing: border-box; }
 .grid-membership {
@@ -3292,7 +3292,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 .grid-membership strong { min-width: 0; }
 .user-list details { border-top: 1px solid var(--field-border); padding-block: .8rem; }
 .user-list summary { cursor: pointer; }
-#user-admin :is(.create-role, .custom-role) { margin-block: .8rem; }
+#role-matrix .create-role, #user-admin .custom-role { margin-block: .8rem; }
 .create-role small { flex-basis: 100%; color: var(--muted); }
 .user-list summary > * { overflow-wrap: anywhere; display: inline-block; vertical-align: top; width: 31%; }
 .user-list summary span, #user-admin > p { color: var(--muted); }

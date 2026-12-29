@@ -449,7 +449,6 @@ export function showUsers(open) {
   version++;
   preview.close();
   panel.hidden = !open;
-  resetMatrix(open);
   list.replaceChildren();
   form.reset();
   query = "";
@@ -471,7 +470,7 @@ const builtins = ["user", "operator", "manager", "administrator"];
 const roleTitle = role => builtins.includes(role)
   ? t(role === "administrator" ? "profileAdministrator" : "profileRole_" + role) : role;
 
-function createRoleForm(body, toggle) {
+function createRoleForm(body) {
   const editor = node("form", "");
   editor.className = "create-role";
   const label = node("label", t("roleCustom"));
@@ -498,8 +497,7 @@ function createRoleForm(body, toggle) {
         name.setCustomValidity(t(result.status === 400 || result.status === 409 ? "roleInvalid" : "usersError"));
         return;
       }
-      load();
-      await loadMatrix(body, toggle, role, t("matrixSaved"));
+      await loadMatrix(body, role, t("matrixSaved"));
     } catch {
       name.setCustomValidity(t("usersError"));
     } finally {
@@ -510,28 +508,19 @@ function createRoleForm(body, toggle) {
   return editor;
 }
 
-function resetMatrix(open) {
-  matrix.hidden = !open || !can("admin.roles.manage");
+export function showRoles(open) {
+  matrix.hidden = !open;
   matrix.replaceChildren();
-  if (matrix.hidden) return;
-  const toggle = node("button", t("matrixTitle"));
-  toggle.className = "settings-action";
-  toggle.setAttribute("aria-expanded", "false");
+  if (!open) return;
   const body = node("div", "");
-  toggle.onclick = () => {
-    const expand = toggle.getAttribute("aria-expanded") !== "true";
-    toggle.setAttribute("aria-expanded", String(expand));
-    body.replaceChildren();
-    if (expand) loadMatrix(body, toggle);
-  };
-  matrix.append(toggle, body);
+  matrix.append(body);
+  loadMatrix(body);
 }
 
-async function loadMatrix(body, toggle, role = "user", message = "") {
+async function loadMatrix(body, role = "user", message = "") {
   const status = node("p", t("catalogLoading"));
   status.setAttribute("role", "status");
   body.replaceChildren(status);
-  toggle.disabled = true;
   try {
     const response = await fetch(matrixURL, { cache: "no-store" });
     if (!response.ok) throw new Error();
@@ -546,7 +535,7 @@ async function loadMatrix(body, toggle, role = "user", message = "") {
     }
     roles.value = role;
     const rules = node("div", "");
-    body.append(createRoleForm(body, toggle), mappingPanel(custom), node("p", t("matrixHint")), roles, rules);
+    body.append(createRoleForm(body), mappingPanel(custom), node("p", t("matrixHint")), roles, rules);
     const render = () => {
       let resetPending;
       rules.replaceChildren();
@@ -575,7 +564,6 @@ async function loadMatrix(body, toggle, role = "user", message = "") {
           const value = select.value;
           const role = roles.value;
           const lines = [roleTitle(role), title, t("matrix_" + previous) + " → " + t("matrix_" + value)];
-          toggle.disabled = true;
           try {
             if (!builtins.includes(role)) {
               body.inert = true;
@@ -601,13 +589,11 @@ async function loadMatrix(body, toggle, role = "user", message = "") {
               body: JSON.stringify({ role, permission, previous, value }) });
             if (!body.isConnected) return;
             if (!result.ok && result.status !== 409) throw new Error();
-            for (const section of list.querySelectorAll(".user-permissions[open]")) section.open = false;
-            await loadMatrix(body, toggle, role, t(result.ok ? "matrixSaved" : "matrixStale"));
+            await loadMatrix(body, role, t(result.ok ? "matrixSaved" : "matrixStale"));
           } catch {
             status.textContent = t("permissionsUnavailable");
           } finally {
             body.inert = false;
-            toggle.disabled = false;
             if (save.isConnected) save.focus();
           }
         };
@@ -624,13 +610,11 @@ async function loadMatrix(body, toggle, role = "user", message = "") {
     if (message) roles.focus();
   } catch {
     status.textContent = t("permissionsUnavailable");
-  } finally {
-    toggle.disabled = false;
   }
 }
 
 document.addEventListener("languagechange", () => {
-  if (!panel.hidden) resetMatrix(true);
+  if (!matrix.hidden) showRoles(true);
 });
 
 const mappingURL = "/api/admin/role-mappings";
@@ -720,7 +704,6 @@ function mappingPanel(custom) {
         if (!result.ok) throw new Error();
         await refresh(t("matrixSaved"));
         panel.querySelector("summary").focus();
-        await load();
       } catch {
         error.textContent = t("usersError");
       } finally {

@@ -1,5 +1,6 @@
 export default {
-  "adminUsers": "Корисници и улоге",
+  "adminUsers": "Корисници",
+  "adminRoles": "Улоге и дозволе",
   "gridExactLogin": "Grid Engine · Користи тачно корисничко име {name}",
   "gridAddManager": "Додај менаџера",
   "gridRemoveManager": "Уклони менаџера",

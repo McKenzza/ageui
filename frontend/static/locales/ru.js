@@ -1,5 +1,6 @@
 export default {
-  "adminUsers": "Пользователи и роли",
+  "adminUsers": "Пользователи",
+  "adminRoles": "Роли и разрешения",
   "gridExactLogin": "Grid Engine · Указать точный логин {name}",
   "gridAddManager": "Назначить менеджером",
   "gridRemoveManager": "Снять роль менеджера",

@@ -1,6 +1,6 @@
 import { openMaintenance, closeMaintenance } from "./maintenance.js";
 import { bindFilterReset } from "./filter-picker.js";
-import { showUsers } from "./admin-users.js";
+import { showRoles, showUsers } from "./admin-users.js";
 import { showAnnouncements } from "./announcements.js";
 import { canAdministerQueues, showQueueAdmin } from "./queue-admin.js";
 import { showSystem } from "./system.js";
@@ -191,15 +191,17 @@ function labels() {
 }
 
 const notices = document.querySelector("#admin-announcements");
+const roles = document.querySelector("#admin-roles");
 const users = document.querySelector("#admin-users");
 const maintenance = document.querySelector("#admin-maintenance");
-const tabs = [nodes, maintenance, queues, system, users, notices, audit];
+const tabs = [nodes, maintenance, queues, system, users, roles, notices, audit];
 
 function showTab(tab, selection) {
   for (const button of tabs) button.setAttribute("aria-current", String(button === tab));
   showQueueAdmin(tab === queues ? selection ?? "" : undefined);
   showSystem(tab === system);
   showUsers(tab === users);
+  showRoles(tab === roles);
   showAnnouncements(tab === notices);
   closeAdminCheck();
   closeMaintenance();
@@ -227,6 +229,7 @@ function showTab(tab, selection) {
 }
 
 export function openAdministration(selectedNode, selectedQueue) {
+  roles.hidden = !can("admin.roles.manage");
   users.hidden = !can("admin.users.manage");
   notices.hidden = !profile?.announcements || !can("admin.announcements.manage");
   audit.hidden = !can("admin.audit.read");
@@ -234,7 +237,7 @@ export function openAdministration(selectedNode, selectedQueue) {
   queues.hidden = !canAdministerQueues();
   maintenance.hidden = !(profile?.adminActions && profile?.adminQueueActions && profile?.adminDrain &&
     can("nodes.read") && can("queues.read") && can("nodes.manage") && can("admin.announcements.manage"));
-  nav.hidden = users.hidden && notices.hidden && audit.hidden && system.hidden && queues.hidden && maintenance.hidden;
+  nav.hidden = users.hidden && roles.hidden && notices.hidden && audit.hidden && system.hidden && queues.hidden && maintenance.hidden;
   nodes.hidden = !profile?.adminActions;
   nodes.dataset.i18n = !queues.hidden || !maintenance.hidden ? "nodesTab" : profile?.adminQueueActions ? "adminManage" : "auditConfirm";
   nodes.textContent = t(nodes.dataset.i18n);
@@ -246,6 +249,7 @@ export function closeAdministration() {
   showQueueAdmin();
   showSystem(false);
   showUsers(false);
+  showRoles(false);
   showAnnouncements(false);
   clearTimeout(inputTimer);
   request?.abort();

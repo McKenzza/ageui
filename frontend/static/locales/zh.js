@@ -1,5 +1,6 @@
 export default {
-  "adminUsers": "用户和角色",
+  "adminUsers": "用户",
+  "adminRoles": "角色和权限",
   "gridExactLogin": "Grid Engine · 使用准确登录名 {name}",
   "gridAddManager": "添加管理员",
   "gridRemoveManager": "移除管理员",

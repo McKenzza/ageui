@@ -7,7 +7,7 @@ const capture = new URLSearchParams(location.search).get("capture");
 if (capture) localStorage.setItem("ageui.language", new URLSearchParams(location.search).get("lang"));
 let systemRequests = 0;
 const systemTest = location.search.endsWith("system");
-const auditTest = systemTest || location.search.endsWith("audit");
+const auditTest = systemTest || capture === "users" || location.search.endsWith("audit");
 const adminCheck = location.search.endsWith("admin-check") || capture === "maintenance";
 if ((adminCheck || auditTest) && !capture && innerWidth < 500) {
   localStorage.setItem("ageui.language", "ru");
@@ -1069,7 +1069,7 @@ window.addEventListener("load", async () => {
         assert(page.scrollWidth <= page.clientWidth + 1, "system overflow");
         if (capture) { await realFetch("/capture-ready"); return; }
       }
-      if (!capture) {
+      if (!capture || capture === "users") {
         get("#admin-users").click();
         await waitFor(() => get("#user-admin details"), "user registry");
         if (matchMedia("(min-width: 72rem)").matches) {
@@ -1077,7 +1077,15 @@ window.addEventListener("load", async () => {
             "user registry below tabs");
         }
         assert(!get("#user-admin details").querySelector("button"), "protected administrator");
-        get("#role-matrix button").click();
+        assert(get("#role-matrix").hidden && !get("#role-matrix button"), "roles loaded on users tab");
+        if (capture) {
+          get("#user-admin summary").click();
+          await document.fonts.ready;
+          await realFetch("/capture-ready");
+          return;
+        }
+        get("#admin-roles").click();
+        assert(get("#user-admin").hidden && !get("#role-matrix").hidden, "roles tab visibility");
         await waitFor(() => get(".matrix-rule select"), "matrix missing");
         get(".role-mappings summary").click();
         await waitFor(() => get(".role-mappings form"), "mapping form");
@@ -1122,7 +1130,8 @@ window.addEventListener("load", async () => {
         get(".matrix-rule button").click();
         await waitFor(() => customValue === "deny" && get(".matrix-rule select")?.value === "deny", "custom override");
         window.confirm = originalConfirm;
-        get("#role-matrix button").click();
+        get("#admin-users").click();
+        assert(get("#role-matrix").hidden && !get("#user-admin").hidden, "users tab visibility");
         get("#user-admin input").value = "bob";
         get("#user-admin form").requestSubmit();
         await waitFor(() => get("#user-admin details strong")?.textContent === "bob", "user search");
@@ -1582,6 +1591,7 @@ window.addEventListener("load", async () => {
       const submit = form.querySelector('[type="submit"]');
       const status = form.querySelector('[role="status"]');
       await waitFor(() => !form.hidden && !submit.disabled, "node selection");
+      assert(get("#admin-users").hidden && get("#admin-roles").hidden, "user administration without permissions");
       const calendar = get("#maintenance");
       const calendarTab = get("#admin-maintenance");
       assert(calendar.hidden && !calendarTab.hidden, "maintenance tab unavailable");

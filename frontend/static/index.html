@@ -770,12 +770,12 @@
         <button type="button" id="admin-nodes" data-i18n="auditConfirm">Verify node</button>
         <button type="button" id="admin-maintenance" aria-controls="maintenance" data-i18n="maintenance" hidden>Maintenance calendar</button>
         <button type="button" id="admin-queues" data-i18n="queuesTab" hidden>Queues</button>
-        <button type="button" id="admin-users" data-i18n="adminUsers" hidden>Users and roles</button>
+        <button type="button" id="admin-users" aria-controls="user-admin" data-i18n="adminUsers" hidden>Users</button>
+        <button type="button" id="admin-roles" aria-controls="role-matrix" data-i18n="adminRoles" hidden>Roles and permissions</button>
         <button type="button" id="admin-announcements" data-i18n="announcements" hidden>Announcements</button>
         <button type="button" id="admin-audit" data-i18n="auditTitle">Audit log</button>
       </nav>
       <section id="user-admin" class="panel" aria-labelledby="admin-users" hidden>
-        <div id="role-matrix" hidden></div>
         <form>
           <label><span data-i18n="username">Username</span> <input type="search" maxlength="255"></label>
           <button type="submit" class="settings-action" data-i18n="globalSearch">Search</button>
@@ -785,6 +785,7 @@
         <div class="user-list"></div>
         <dialog id="user-preview" aria-labelledby="user-preview-title"></dialog>
       </section>
+      <section id="role-matrix" class="panel" aria-labelledby="admin-roles" hidden></section>
       <section id="announcement-admin" class="panel" aria-labelledby="admin-announcements" hidden></section>
       <section id="queue-administration" class="panel" aria-labelledby="admin-queues" hidden>
         <label><span data-i18n="queue">Queue</span> <select id="admin-queue-name"></select></label>

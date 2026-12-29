@@ -1,5 +1,6 @@
 export default {
-  "adminUsers": "उपयोगकर्ता और भूमिकाएँ",
+  "adminUsers": "उपयोगकर्ता",
+  "adminRoles": "भूमिकाएँ और अनुमतियाँ",
   "gridExactLogin": "Grid Engine · सटीक लॉगिन {name} का उपयोग करें",
   "gridAddManager": "प्रबंधक जोड़ें",
   "gridRemoveManager": "प्रबंधक हटाएँ",
