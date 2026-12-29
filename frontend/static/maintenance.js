@@ -12,7 +12,7 @@ let weekly = false;
 const filters = { node: "", queue: "", state: "" };
 const states = { planned: "annScheduled", active: "annActive", failed: "maintenanceFailed", cancelled: "maintenanceCancelled", done: "annEnded" };
 const dates = ["warn", "drain", "start", "end"];
-const fields = ["node", "annTitle", "annBody", "annStart", "maintenanceDrain", "maintenanceStart", "maintenanceEnd"];
+const fields = ["annTitle", "annBody", "annStart", "maintenanceDrain", "maintenanceStart", "maintenanceEnd"];
 
 function el(tag, text = "") {
   const item = document.createElement(tag);
@@ -28,16 +28,65 @@ function button(key, action) {
   return b;
 }
 
+const resources = m => m.targets?.length ? m.targets : [m];
+const names = m => resources(m).map(target => target.node).join(", ");
+
+function targetPicker(m) {
+  const box = el("div");
+  box.className = "maintenance-targets";
+  const add = button("maintenanceAdd", () => append({}));
+  box.append(add);
+  function refresh() {
+    const selectors = [...box.querySelectorAll("select")];
+    const used = new Set(selectors.map(s => s.value));
+    for (const select of selectors) {
+      for (const option of select.options) option.disabled = option.value !== select.value && used.has(option.value);
+      select.closest("fieldset").querySelector("button").hidden = selectors.length === 1;
+    }
+    add.disabled = selectors.length >= Math.min(64, nodes.length);
+  }
+  function append(target) {
+    const row = el("fieldset");
+    const legend = el("legend", t("node"));
+    const select = el("select");
+    select.required = true;
+    select.setAttribute("aria-label", t("node"));
+    const used = new Set([...box.querySelectorAll("select")].map(s => s.value));
+    for (const n of nodes) select.add(new Option(n.name, n.name));
+    select.value = target.node || nodes.find(n => !used.has(n.name))?.name || "";
+    const choices = el("div");
+    const remove = button("queueHostRemove", () => { row.remove(); refresh(); });
+    function populate(saved) {
+      choices.replaceChildren();
+      const current = nodes.find(n => n.name === select.value);
+      if (!current) {
+        choices.textContent = target.node + " · " + t("nodeSnapshotUnavailable");
+        return;
+      }
+      for (const q of current.queues) {
+        const label = el("label");
+        const check = el("input");
+        check.type = "checkbox";
+        check.value = q.name;
+        check.checked = !saved || saved.includes(q.name);
+        label.append(check, q.name);
+        choices.append(label);
+      }
+    }
+    select.onchange = () => { populate(); refresh(); };
+    populate(target.queues);
+    row.append(legend, select, choices, remove);
+    box.insertBefore(row, add);
+    refresh();
+  }
+  for (const target of resources(m)) append(target);
+  return box;
+}
+
 function edit(m = {}) {
-  const node = el("select");
-  for (const n of nodes) node.add(new Option(n.name, n.name));
-  if (m.node) node.value = m.node;
-  const queues = el("p");
-  node.onchange = () => {
-    queues.textContent = nodes.find(n => n.name === node.value)?.queues.map(q => q.name).join(", ") || "";
-  };
-  node.onchange();
-  const inputs = [node, el("input"), el("textarea")];
+  const picker = targetPicker(m);
+  const inputs = [picker, el("input"), el("textarea")];
+  inputs[1].type = "text";
   inputs[1].value = m.title || "";
   inputs[2].value = m.body || "";
   const now = Date.now();
@@ -47,13 +96,12 @@ function edit(m = {}) {
     input.value = wallTime(m[key] ? m[key] * 1000 : now + [0, 60, 120, 180][i] * 60000).slice(0, 16);
     inputs.push(input);
   }
-  form.replaceChildren(el("strong", timeZone));
-  inputs.forEach((input, i) => {
+  form.replaceChildren(el("strong", timeZone), picker);
+  inputs.slice(1).forEach((input, i) => {
     const label = el("label");
     label.append(el("span", t(fields[i])), input);
     input.required = true;
     form.append(label);
-    if (!i) form.append(queues);
   });
   const save = button("matrixSave", null);
   save.type = "submit";
@@ -65,12 +113,25 @@ function edit(m = {}) {
       status.textContent = t("maintenanceError");
       return;
     }
-    const selected = nodes.find(n => n.name === node.value);
-    update({ action: "save", id: m.id, revision: m.revision, node: node.value,
-      queues: selected.queues.map(q => q.name), title: inputs[1].value, body: inputs[2].value, warn, drain, start, end });
+    const targets = [...picker.querySelectorAll("fieldset")].map(row => {
+      const queues = [...row.querySelectorAll("input:checked")].map(check => check.value);
+      return { node: row.querySelector("select").value, queues, partial: queues.length < row.querySelectorAll("input").length };
+    });
+    if (targets.some(target => !target.node || !target.queues.length)) {
+      status.textContent = t("maintenanceChoose");
+      return;
+    }
+    const overlap = records.find(other => (!m.id || other.id !== m.id) && ["active", "planned"].includes(other.state) &&
+      drain < other.end && other.drain < end && resources(other).some(o => targets.some(t => t.node === o.node)));
+    if (overlap) {
+      status.textContent = t("maintenanceOverlap") + " · " + names(overlap) + " · " + overlap.title;
+      return;
+    }
+    update({ action: "save", id: m.id, revision: m.revision, targets,
+      title: inputs[1].value, body: inputs[2].value, warn, drain, start, end });
   };
   form.hidden = false;
-  node.focus();
+  picker.querySelector("select").focus();
 }
 
 function render() {
@@ -88,8 +149,8 @@ function render() {
     select.onchange = () => { filters[key] = select.value; render(); };
     return select;
   };
-  const visible = records.filter(m => (!filters.node || filters.node === m.node) &&
-    (!filters.queue || m.queues.includes(filters.queue)) && (!filters.state || filters.state === m.state));
+  const visible = records.filter(m => resources(m).some(r => (!filters.node || filters.node === r.node) &&
+    (!filters.queue || r.queues.includes(filters.queue))) && (!filters.state || filters.state === m.state));
   const month = el("input");
   month.type = weekly ? "date" : "month";
   month.value = (day || wallTime(Date.now())).slice(0, weekly ? 10 : 7);
@@ -97,8 +158,8 @@ function render() {
   tools.replaceChildren(month, button("maintenanceAll", () => { day = undefined; weekly = false; render(); }),
     button("maintenanceNew", () => edit()), button("refreshNow", () => update()),
     button(weekly ? "eventsMonth" : "reportWeek", () => { weekly = !weekly; day ||= wallTime(Date.now()).slice(0, 10); render(); }),
-    filter("node", "allNodes", records.map(m => m.node)),
-    filter("queue", "allQueues", records.flatMap(m => m.queues)),
+    filter("node", "allNodes", records.flatMap(resources).map(r => r.node)),
+    filter("queue", "allQueues", records.flatMap(resources).flatMap(r => r.queues)),
     filter("state", "status", Object.keys(states)));
   month.setAttribute("aria-label", t("maintenance"));
   days.replaceChildren();
@@ -121,7 +182,7 @@ function render() {
     const matches = intervals.filter(({ m, from, to }) => m.state !== "cancelled" && from <= date && to >= date).map(x => x.m);
     if (matches.length) {
       b.className = "scheduled";
-      b.title = matches.map(m => m.node + " · " + m.title).join("\n");
+      b.title = matches.map(m => names(m) + " · " + m.title).join("\n");
     }
     b.setAttribute("aria-pressed", String(day === date));
     b.onclick = () => { day = date; weekly = false; render(); };
@@ -133,22 +194,25 @@ function render() {
   for (const { m, from, to } of intervals) {
     if (begin && (from > end || to < begin)) continue;
     const card = el("article");
-    const p = m.progress;
-    let key = m.state === "active" ? null : states[m.state];
-    if (!key) key = !p || !p.disabled || Date.now() / 1000 - p.checked > 60 ? "drainIncomplete" :
-      p.jobs || p.slots ? "drainWaiting" : "drainReady";
-    card.append(el("strong", t(key) + " · " + m.node + " · " + m.title),
-      el("p", m.queues.join(", ") + " · " + m.owner), el("p", m.body),
+    card.append(el("strong", t(states[m.state]) + " · " + m.title), el("p", m.owner + " · " + m.body),
       el("p", t("annStart") + " " + stamp(m.warn) + " · Drain " + stamp(m.drain)),
-      el("p", stamp(m.start) + " — " + stamp(m.end) + " · " + timeZone),
-      el("small", m.actor + " · " + stamp(m.changed)));
-    if (m.state === "active") {
-      if (p) card.append(el("p", t("drainJobs") + " " + p.jobs + " · " + t("slots") + " " + p.slots));
-      card.append(el("p", t("maintenanceRestore")));
+      el("p", stamp(m.start) + " — " + stamp(m.end) + " · " + timeZone));
+    for (const target of resources(m)) {
+      const line = el("p", target.node + " · " + target.queues.join(", "));
+      if (m.state === "active") {
+        const p = target.progress;
+        const key = target.restored ? "annEnded" : !p || !p.disabled || Date.now() / 1000 - p.checked > 60 ?
+          "drainIncomplete" : p.jobs || p.slots ? "drainWaiting" : target.partial ? "maintenanceQueuesReady" : "drainReady";
+        line.append(el("br"), el("strong", t(key)));
+        if (p) line.append(" · " + t("drainJobs") + " " + p.jobs + " · " + t("slots") + " " + p.slots);
+      }
+      card.append(line);
     }
+    card.append(el("small", m.actor + " · " + stamp(m.changed)));
+    if (m.state === "active") card.append(el("p", t("maintenanceRestore")));
     if (["planned", "failed"].includes(m.state)) {
       card.append(button("annEdit", () => edit(m)), button("cancel", () => {
-        if (confirm(t("cancel") + " · " + m.node + " · " + m.title + "?"))
+        if (confirm(t("cancel") + " · " + names(m) + " · " + m.title + "?"))
           update({ action: "cancel", id: m.id, revision: m.revision, node: m.node });
       }));
     }
@@ -170,6 +234,10 @@ async function update(data) {
     const path = "/api/admin/maintenance";
     if (data) {
       const result = await fetch(path, { ...options, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+      if (result.status === 409) {
+        status.textContent = t("maintenanceError");
+        return;
+      }
       if (!result.ok) throw new Error();
       form.hidden = true;
       day = undefined;
@@ -219,7 +287,13 @@ document.addEventListener("languagechange", () => {
   if (!form.hidden) {
     form.querySelector("p:last-of-type").textContent = t("maintenanceHint");
     form.querySelector('[type="submit"]').textContent = t("matrixSave");
-    form.querySelector('[type="button"]').textContent = t("cancel");
+    form.lastElementChild.textContent = t("cancel");
+    form.querySelector(".maintenance-targets > button").textContent = t("maintenanceAdd");
+    for (const row of form.querySelectorAll("fieldset")) {
+      row.querySelector("legend").textContent = t("node");
+      row.querySelector("select").setAttribute("aria-label", t("node"));
+      row.querySelector("button").textContent = t("queueHostRemove");
+    }
   }
   form.querySelectorAll("label span").forEach((span, i) => { span.textContent = t(fields[i]); });
 });

@@ -38,8 +38,9 @@ function showDrain() {
   const state = drain.cancelling ? "drainCancelling" :
     !p && Date.now() - drain.started * 1000 < 60000 ? "catalogLoading" :
     !p || Date.now() - p.checked * 1000 > 60000 ? "nodeSnapshotUnavailable" :
-    !p.disabled ? "drainIncomplete" : p.jobs || p.slots ? "drainWaiting" : "drainReady";
+    !p.disabled ? "drainIncomplete" : p.jobs || p.slots ? "drainWaiting" : p.queues?.length ? "maintenanceQueuesReady" : "drainReady";
   const parts = [t(state), drain.owner, format.format(drain.started * 1000), drain.reason];
+  if (p?.queues) parts.push(p.queues.join(", "));
   if (p) parts.push(t("drainJobs") + " " + p.jobs, t("slots") + " " + p.slots, format.format(p.checked * 1000));
   progress.textContent = parts.join(" · ");
 }

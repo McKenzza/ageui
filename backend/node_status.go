@@ -87,6 +87,7 @@ type nodeResource struct {
 }
 
 type nodeQueue struct {
+	jobCount int
 	hasJobs  bool
 	Name     string  `json:"name"`
 	State    *string `json:"state"`
@@ -234,7 +235,7 @@ func parseNodeStatus(output []byte, extraComplexes []string) ([]nodeStatus, erro
 			if entry.Name == "" {
 				continue
 			}
-			queue := nodeQueue{Name: entry.Name, hasJobs: len(entry.Jobs) > 0 || len(host.Jobs) > 0}
+			queue := nodeQueue{Name: entry.Name, jobCount: len(entry.Jobs), hasJobs: len(entry.Jobs) > 0 || len(host.Jobs) > 0}
 			for _, field := range entry.Values {
 				value := strings.TrimSpace(field.Value)
 				switch field.Name {

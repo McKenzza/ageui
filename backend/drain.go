@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -19,10 +20,11 @@ const drainSchema = `CREATE TABLE IF NOT EXISTS ageui_drain(
  progress TEXT NOT NULL DEFAULT 'null', PRIMARY KEY(cluster_id,node))`
 
 type drainProgress struct {
-	Checked  int64 `json:"checked"`
-	Jobs     int   `json:"jobs"`
-	Slots    int   `json:"slots"`
-	Disabled bool  `json:"disabled"`
+	Queues   []string `json:"queues,omitempty"`
+	Checked  int64    `json:"checked"`
+	Jobs     int      `json:"jobs"`
+	Slots    int      `json:"slots"`
+	Disabled bool     `json:"disabled"`
 }
 type nodeDrain struct {
 	ID         string         `json:"id"`
@@ -133,18 +135,36 @@ func (a *application) watchDrains(parent context.Context) {
 
 func (a *application) refreshDrains(ctx context.Context) error {
 	s := a.shares
-	rows, err := s.db.QueryContext(ctx, `SELECT node,run_id,owner FROM ageui_drain WHERE cluster_id=$1 AND NOT cancelling`, s.cluster)
+	rows, err := s.db.QueryContext(ctx, `SELECT d.node,d.run_id,d.owner,m.content FROM ageui_drain d
+ LEFT JOIN ageui_maintenance m ON m.cluster_id=d.cluster_id AND m.id=d.run_id
+ WHERE d.cluster_id=$1 AND NOT d.cancelling`, s.cluster)
 	if err != nil {
 		return err
 	}
-	type active struct{ id, owner string }
+	type active struct {
+		id, owner string
+		queues    []string
+	}
 	runs := map[string]active{}
 	for rows.Next() {
 		var node string
 		var run active
-		if err := rows.Scan(&node, &run.id, &run.owner); err != nil {
+		var raw sql.NullString
+		if err := rows.Scan(&node, &run.id, &run.owner, &raw); err != nil {
 			rows.Close()
 			return err
+		}
+		if raw.Valid {
+			var m maintenance
+			if err := json.Unmarshal([]byte(raw.String), &m); err != nil {
+				rows.Close()
+				return err
+			}
+			for _, t := range m.Targets {
+				if t.Node == node && t.Partial {
+					run.queues = t.Queues
+				}
+			}
 		}
 		runs[node] = run
 	}
@@ -161,14 +181,25 @@ func (a *application) refreshDrains(ctx context.Context) error {
 		if !ok || len(n.Queues) == 0 || i > 0 && nodes[i-1].Name == n.Name || i+1 < len(nodes) && nodes[i+1].Name == n.Name {
 			continue
 		}
-		progress := drainProgress{Checked: time.Now().Unix(), Jobs: n.jobCount, Disabled: true}
+		progress := drainProgress{Checked: time.Now().Unix(), Jobs: n.jobCount, Disabled: true, Queues: run.queues}
+		matched := 0
 		for j, q := range n.Queues {
+			// Unattributed host jobs remain a conservative barrier. Exclude only
+			// jobs explicitly reported under an unselected queue.
+			if len(run.queues) > 0 && !slices.Contains(run.queues, q.Name) {
+				progress.Jobs -= q.jobCount
+				continue
+			}
+			matched++
 			if q.State == nil || q.Used == nil || q.Total == nil || j > 0 && n.Queues[j-1].Name == q.Name {
 				progress.Disabled = false
 				break
 			}
 			progress.Slots += *q.Used
 			progress.Disabled = progress.Disabled && strings.Contains(*q.State, "d") && !strings.ContainsAny(*q.State, "uE")
+		}
+		if len(run.queues) > 0 && matched != len(run.queues) {
+			progress.Disabled = false
 		}
 		if err := s.saveProgress(ctx, n.Name, run.id, run.owner, progress); err != nil {
 			return err
@@ -202,8 +233,14 @@ func (s *jobShareStore) saveProgress(ctx context.Context, node, id, owner string
 			return err
 		}
 		if count == 1 {
-			details, _ := json.Marshal(map[string]string{"name": node})
-			if err = s.insertInbox(ctx, tx, owner, inboxItem{Category: "node", Kind: "drain-ready", Severity: "info", Details: details}, p.Checked); err != nil {
+			kind := "drain-ready"
+			info := map[string]string{"name": node}
+			if len(p.Queues) > 0 {
+				kind = "queues-ready"
+				info["queues"] = strings.Join(p.Queues, ", ")
+			}
+			details, _ := json.Marshal(info)
+			if err = s.insertInbox(ctx, tx, owner, inboxItem{Category: "node", Kind: kind, Severity: "info", Details: details}, p.Checked); err != nil {
 				return err
 			}
 		}

@@ -77,6 +77,10 @@ echo '<qhost><host name="n1.example.org"><queue name="a.q"><queuevalue name="slo
 			call("save", 403)
 			a.adminUsers["alice"] = true
 			call("save", 200)
+			// Existing P8.1 data used the full node name as reservation.
+			if _, err = s.db.ExecContext(ctx, "UPDATE ageui_maintenance SET reservation=$1 WHERE cluster_id=$2", m.Node, s.cluster); err != nil {
+				t.Fatal(err)
+			}
 			call("save", 409)
 			original := m
 			m = call("", 200)[0]
@@ -126,6 +130,112 @@ echo '<qhost><host name="n1.example.org"><queue name="a.q"><queuevalue name="slo
 				if item.State != "cancelled" && item.State != "done" {
 					t.Fatal(item)
 				}
+			}
+			// A group has one announcement, independent progress and a common end.
+			host := func(name string) string {
+				return `<host name="` + name + `"><queue name="a.q"><queuevalue name="slots_used">3</queuevalue><queuevalue name="slots">16</queuevalue><queuevalue name="state_string"></queuevalue><job/></queue><queue name="b.q"><queuevalue name="slots_used">0</queuevalue><queuevalue name="slots">16</queuevalue><queuevalue name="state_string">d</queuevalue></queue></host>`
+			}
+			n1, n2 := original.Node, "n2.example.org"
+			write("qhost", "#!/bin/sh\necho '<qhost>"+host(n1)+host(n2)+"</qhost>'")
+			m = original
+			m.Targets = []maintenanceTarget{{Node: n1, Queues: []string{"b.q"}, Partial: true}, {Node: n2, Queues: []string{"a.q"}, Partial: true}}
+			group := m
+			call("save", 200)
+			first := call("", 200)[0]
+			if len(first.Targets) != 2 {
+				t.Fatal(first)
+			}
+			m = original
+			m.Node = n2
+			call("save", 409)
+			m.Drain, m.Start, m.End = original.End, original.End, original.End+300
+			call("save", 200)
+			later := call("", 200)[0]
+			m = first
+			m.End++
+			call("save", 409)
+			m = later
+			call("cancel", 200)
+			// Invalid input or a missing queue must not create part of a group.
+			m = original
+			m.Targets = []maintenanceTarget{group.Targets[0], group.Targets[0]}
+			call("save", 400)
+			m.Targets = []maintenanceTarget{{Node: n2, Queues: []string{"bogus.q"}, Partial: true}}
+			call("save", 409)
+			run := func(id string) {
+				t.Helper()
+				if _, err := s.db.ExecContext(ctx, "UPDATE ageui_maintenance SET due=1 WHERE cluster_id=$1 AND id=$2", s.cluster, id); err != nil {
+					t.Fatal(err)
+				}
+				if err := a.startDue(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write("log", "")
+			run(first.ID)
+			if log, err := os.ReadFile(filepath.Join(dir, "log")); err != nil || string(log) != "-d a.q@n2.example.org\n" {
+				t.Fatal(string(log), err)
+			}
+			if err := a.refreshDrains(ctx); err != nil {
+				t.Fatal(err)
+			}
+			active := call("", 200)[0]
+			if active.State != "active" || len(active.Targets) != 2 {
+				t.Fatal(active)
+			}
+			free, busy := active.Targets[0].Progress, active.Targets[1].Progress
+			if free == nil || !free.Disabled || free.Slots != 0 || free.Jobs != 0 || busy == nil || busy.Disabled || busy.Slots != 3 || busy.Jobs != 1 {
+				t.Fatal(free, busy)
+			}
+			if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM ageui_inbox WHERE cluster_id=$1 AND kind='queues-ready'", s.cluster).Scan(&warnings); err != nil || warnings != 1 {
+				t.Fatal(warnings, err)
+			}
+			finish := func(node string) {
+				t.Helper()
+				if err := s.finishDrain(ctx, adminPlan{Node: node, DrainID: first.ID}, "alice"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			finish(n1)
+			active = call("", 200)[0]
+			if active.State != "active" || !active.Targets[0].Restored || active.Targets[1].Restored {
+				t.Fatal(active)
+			}
+			// The second node is still draining when the adjacent window becomes due.
+			m = group
+			m.Drain, m.Start, m.End = original.End, original.End, original.End+300
+			call("save", 200)
+			next := call("", 200)[0]
+			run(next.ID)
+			if d, err := s.drain(ctx, n1); err != nil || d != nil {
+				t.Fatal("partially claimed group", d, err)
+			}
+			finish(n2)
+			for _, item := range call("", 200) {
+				if item.ID == first.ID && item.State != "done" || item.ID == next.ID && item.State != "failed" {
+					t.Fatal(item)
+				}
+			}
+			if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM ageui_announcements WHERE cluster_id=$1 AND NOT finished", s.cluster).Scan(&warnings); err != nil || warnings != 0 {
+				t.Fatal(warnings, err)
+			}
+			// Two connections racing to book the same window cannot both commit.
+			second, err := openJobShares(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer second.db.Close()
+			m = original
+			m.Owner = "alice"
+			start := make(chan struct{})
+			results := make(chan error, 2)
+			for _, store := range []*jobShareStore{s, second} {
+				go func() { <-start; results <- store.schedule(ctx, m, "save") }()
+			}
+			close(start)
+			x, y := <-results, <-results
+			if !(x == nil && y == errSchedule || y == nil && x == errSchedule) {
+				t.Fatal(x, y)
 			}
 		})
 	}

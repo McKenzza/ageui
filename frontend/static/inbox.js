@@ -64,6 +64,7 @@ function count(n) {
 }
 
 const eventLabels = {
+  "queues-ready": "maintenanceQueuesReady",
   "drain-ready": "drainReady",
   load_alarm: "notifyAlarm", load_recovered: "notifyRecovered",
   started: "notifyStarted", succeeded: "notifySucceeded", failed: "notifyFailed", errorState: "notifyErrorState",
@@ -131,6 +132,7 @@ function notificationBody(item, stamp, parent = item) {
   let params;
   if (favorite) {
     label = item.category === "node" ? shortNode(details.name) : details.name;
+    if (item.kind === "queues-ready" && details.queues) label += " · " + details.queues;
     params = new URLSearchParams({ [item.category]: details.name });
   } else if (item.job) {
     label = event + (details?.minutes ? " " + details.minutes : "") + " · #" + id;

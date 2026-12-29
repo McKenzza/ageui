@@ -3349,3 +3349,8 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 #maintenance article p { margin-block: .4rem; }
 #maintenance .settings-action { margin: .25rem; white-space: normal; }
 .maintenance-tools > * { min-width: 0; max-width: 100%; }
+.maintenance-targets fieldset { min-width: 0; border: 1px solid var(--border); border-radius: .5rem; margin: .5rem 0; }
+.maintenance-targets select { width: 100%; }
+.maintenance-targets fieldset div { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+#maintenance .maintenance-targets label { display: flex; align-items: center; gap: .4rem; width: auto; }
+#maintenance .maintenance-targets input { width: auto; flex: none; }

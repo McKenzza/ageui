@@ -230,7 +230,7 @@ window.fetch = async (input, options) => {
     case "/api/admin/maintenance":
       if (options?.method === "POST") {
         const item = JSON.parse(options.body);
-        maintenanceRows = [{ ...item, state: "planned", changed: item.warn, owner: "alice", actor: "alice" }];
+        maintenanceRows = [{ ...item, id: "window", revision: "v1", state: "planned", changed: item.warn, owner: "alice", actor: "alice" }];
         return Response.json(true);
       }
       return Response.json(maintenanceRows);
@@ -1572,13 +1572,21 @@ window.addEventListener("load", async () => {
       calendar.querySelector(".maintenance-tools button:nth-of-type(2)").click();
       assert(calendar.querySelectorAll("input[type=datetime-local]").length === 4, "maintenance dates missing");
       assert(calendar.scrollWidth <= calendar.clientWidth + 1, "calendar overflow");
-      calendar.querySelector("form input").value = "Service";
+      calendar.querySelector(".maintenance-targets > button").click();
+      calendar.querySelector("fieldset input").click();
+      assert(calendar.querySelectorAll("fieldset").length === 2, "maintenance group");
+      calendar.querySelector('form input[type="text"]').value = "Service";
       calendar.querySelector("textarea").value = "Test";
       calendar.querySelector("form button[type=submit]").click();
       await waitFor(() => calendar.querySelector("article")?.textContent.includes("Service"), "maintenance saved");
-      assert(maintenanceRows[0].queues.includes("compute.q") && maintenanceRows[0].drain > Date.now()/1000, "maintenance request");
+      assert(maintenanceRows[0].targets[0].partial && !maintenanceRows[0].targets[0].queues.includes("compute.q") && maintenanceRows[0].targets[1].node === "n2.example.org" && maintenanceRows[0].drain > Date.now()/1000, "maintenance request");
       calendar.querySelector(".maintenance-tools button:nth-of-type(4)").click();
       assert(calendar.querySelectorAll(".maintenance-days button").length === 7, "maintenance week");
+      calendar.querySelector(".maintenance-tools button:nth-of-type(2)").click();
+      calendar.querySelector('form input[type="text"]').value = "Overlap";
+      calendar.querySelector("textarea").value = "Conflict";
+      calendar.querySelector("form button[type=submit]").click();
+      assert(calendar.querySelector('[role="status"]').textContent.includes("Service") && maintenanceRows[0].title === "Service", "maintenance conflict");
       calendar.open = false;
       for (const result of ["cancel", "adminChanged", "adminVerified"]) {
         submit.click();
