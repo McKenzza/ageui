@@ -459,6 +459,10 @@ In **Administration → Maintenance calendar**, a Grid Engine manager or operato
 
 Select the queues on each node. A full-node selection requires the queue list to remain unchanged. A subset affects only the selected instances. Each node can have multiple windows. From Drain to the expected end, one window per node is allowed, even across different queues. A new window may start exactly at the previous end. The form uses the profile time zone. One UTC announcement is shown to everyone from the warning time to the expected end or earlier closure.
 
+**Reminders before Drain** lets you show the banner again 24 hours or one hour before Drain, or at both times. Set the first publication earlier than each selected reminder. Times are shown in the profile time zone. Existing and new windows default to no reminders. Each reminder marks the same announcement unread for all recipients, including those who already read it. No email is sent. Editing or ending the announcement separately stops its scheduled reminders.
+
+After downtime, only the latest missed reminder is shown before Drain. Once Drain is due, missed reminders are skipped. Cancelling or replacing a window removes its pending reminders. The API creates the reminder table automatically on SQLite and PostgreSQL. Upgrade all API instances and restart the rebuilt frontend before enabling reminders.
+
 Every 15 seconds the worker checks one due entry, revalidates the owner's permissions and all targets, and reserves the entire group before sending one Grid Engine command. If any node still has an active Drain, the next group fails without issuing that command. Edit or cancel failed entries. A command may partially succeed. Check the queues before recovery as uncertain commands are never replayed automatically.
 
 The owner receives a notification for each node when its selected queues are free. Jobs that cannot be attributed to a queue conservatively delay readiness. After work, confirm **Cancel drain** separately for each node. Only queues that were enabled at the start are restored. The group closes after the last confirmation.

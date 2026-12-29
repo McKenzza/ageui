@@ -83,6 +83,41 @@ function targetPicker(m) {
   return box;
 }
 
+const reminderOptions = [[1440, "maintenanceDay"], [60, "maintenanceHour"]];
+
+function reminderPicker(m, warning, drain) {
+  const box = el("fieldset");
+  box.className = "maintenance-reminders";
+  function caption(tag, key) {
+    const item = el(tag, t(key));
+    item.dataset.i18n = key;
+    return item;
+  }
+  box.append(caption("legend", "maintenanceReminders"));
+  for (const [minutes, key] of reminderOptions) {
+    const label = el("label");
+    const check = el("input");
+    check.type = "checkbox";
+    check.value = minutes;
+    check.checked = m.reminders?.includes(minutes) ?? false;
+    const when = el("small");
+    label.append(check, caption("span", key), when);
+    box.append(label);
+  }
+  box.append(caption("small", "maintenanceReminderHint"));
+  function refresh() {
+    const stamp = dateFormat(document.documentElement.lang, { dateStyle: "short", timeStyle: "short" });
+    for (const check of box.querySelectorAll("input")) {
+      const due = wallSeconds(drain.value) - Number(check.value) * 60;
+      check.disabled = !(due > Math.max(Date.now() / 1000, wallSeconds(warning.value)));
+      check.parentElement.querySelector("small").textContent = check.disabled ? "" : stamp.format(due * 1000);
+    }
+  }
+  warning.oninput = drain.oninput = refresh;
+  refresh();
+  return box;
+}
+
 function edit(m = {}) {
   const picker = targetPicker(m);
   const inputs = [picker, el("input"), el("textarea")];
@@ -103,6 +138,8 @@ function edit(m = {}) {
     input.required = true;
     form.append(label);
   });
+  const reminders = reminderPicker(m, inputs[3], inputs[4]);
+  form.append(reminders);
   const save = button("matrixSave", null);
   save.type = "submit";
   form.append(el("p", t("maintenanceHint")), save, button("cancel", () => { form.hidden = true; }));
@@ -127,7 +164,13 @@ function edit(m = {}) {
       status.textContent = t("maintenanceOverlap") + " · " + names(overlap) + " · " + overlap.title;
       return;
     }
-    update({ action: "save", id: m.id, revision: m.revision, targets,
+    const offsets = [...reminders.querySelectorAll("input:checked:enabled")].map(check => Number(check.value));
+    if (offsets.some(minutes => drain - minutes * 60 <= Math.max(warn, Date.now() / 1000))) {
+      inputs[4].oninput();
+      status.textContent = t("maintenanceReminderHint");
+      return;
+    }
+    update({ action: "save", id: m.id, revision: m.revision, targets, reminders: offsets,
       title: inputs[1].value, body: inputs[2].value, warn, drain, start, end });
   };
   form.hidden = false;
@@ -197,6 +240,10 @@ function render() {
     card.append(el("strong", t(states[m.state]) + " · " + m.title), el("p", m.owner + " · " + m.body),
       el("p", t("annStart") + " " + stamp(m.warn) + " · Drain " + stamp(m.drain)),
       el("p", stamp(m.start) + " — " + stamp(m.end) + " · " + timeZone));
+    if (m.reminders?.length) {
+      const times = m.reminders.map(minutes => stamp(m.drain - minutes * 60));
+      card.append(el("p", t("maintenanceReminders") + " · " + times.join(" · ")));
+    }
     for (const target of resources(m)) {
       const line = el("p", target.node + " · " + target.queues.join(", "));
       if (m.state === "active") {
@@ -289,11 +336,12 @@ document.addEventListener("languagechange", () => {
     form.querySelector('[type="submit"]').textContent = t("matrixSave");
     form.lastElementChild.textContent = t("cancel");
     form.querySelector(".maintenance-targets > button").textContent = t("maintenanceAdd");
-    for (const row of form.querySelectorAll("fieldset")) {
+    form.querySelector('input[type="datetime-local"]').oninput();
+    for (const row of form.querySelectorAll(".maintenance-targets fieldset")) {
       row.querySelector("legend").textContent = t("node");
       row.querySelector("select").setAttribute("aria-label", t("node"));
       row.querySelector("button").textContent = t("queueHostRemove");
     }
   }
-  form.querySelectorAll("label span").forEach((span, i) => { span.textContent = t(fields[i]); });
+  form.querySelectorAll(":scope > label span").forEach((span, i) => { span.textContent = t(fields[i]); });
 });

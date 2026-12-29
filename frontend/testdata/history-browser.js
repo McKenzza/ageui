@@ -1572,17 +1572,31 @@ window.addEventListener("load", async () => {
       calendar.querySelector(".maintenance-tools button:nth-of-type(2)").click();
       assert(calendar.querySelectorAll("input[type=datetime-local]").length === 4, "maintenance dates missing");
       assert(calendar.scrollWidth <= calendar.clientWidth + 1, "calendar overflow");
+      const shiftWindow = () => {
+        for (const input of [...calendar.querySelectorAll("input[type=datetime-local]")].slice(1)) {
+          input.value = new Date(Date.parse(input.value + "Z") + 3 * 86400000).toISOString().slice(0, 16);
+          input.dispatchEvent(new Event("input"));
+        }
+      };
+      assert(calendar.querySelectorAll(".maintenance-reminders input:disabled").length === 2, "short notice");
+      shiftWindow();
+      for (const check of calendar.querySelectorAll(".maintenance-reminders input")) check.click();
       calendar.querySelector(".maintenance-targets > button").click();
       calendar.querySelector("fieldset input").click();
-      assert(calendar.querySelectorAll("fieldset").length === 2, "maintenance group");
+      assert(calendar.querySelectorAll(".maintenance-targets fieldset").length === 2, "maintenance group");
       calendar.querySelector('form input[type="text"]').value = "Service";
       calendar.querySelector("textarea").value = "Test";
       calendar.querySelector("form button[type=submit]").click();
       await waitFor(() => calendar.querySelector("article")?.textContent.includes("Service"), "maintenance saved");
+      assert(maintenanceRows[0].reminders.join() === "1440,60", "maintenance reminders");
+      calendar.querySelector("article button").click();
+      assert(calendar.querySelectorAll(".maintenance-reminders input:checked").length === 2, "edit reminders");
+      calendar.querySelector("form").lastElementChild.click();
       assert(maintenanceRows[0].targets[0].partial && !maintenanceRows[0].targets[0].queues.includes("compute.q") && maintenanceRows[0].targets[1].node === "n2.example.org" && maintenanceRows[0].drain > Date.now()/1000, "maintenance request");
       calendar.querySelector(".maintenance-tools button:nth-of-type(4)").click();
       assert(calendar.querySelectorAll(".maintenance-days button").length === 7, "maintenance week");
       calendar.querySelector(".maintenance-tools button:nth-of-type(2)").click();
+      shiftWindow();
       calendar.querySelector('form input[type="text"]').value = "Overlap";
       calendar.querySelector("textarea").value = "Conflict";
       calendar.querySelector("form button[type=submit]").click();

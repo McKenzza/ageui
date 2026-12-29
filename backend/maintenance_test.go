@@ -219,12 +219,108 @@ echo '<qhost><host name="n1.example.org"><queue name="a.q"><queuevalue name="slo
 			if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM ageui_announcements WHERE cluster_id=$1 AND NOT finished", s.cluster).Scan(&warnings); err != nil || warnings != 0 {
 				t.Fatal(warnings, err)
 			}
-			// Two connections racing to book the same window cannot both commit.
+			// Reopen the store to exercise persisted deadlines.
 			second, err := openJobShares(cfg)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer second.db.Close()
+			// A group has one banner. Reading it does not suppress later reminders.
+			m = group
+			m.Drain, m.Start, m.End = now+90000, now+91000, now+92000
+			m.Reminders = []int64{60, 60}
+			call("save", 400)
+			m.Reminders = []int64{30}
+			call("save", 400)
+			m.Reminders = []int64{1440, 60}
+			m.Warn = m.Drain - 86400
+			call("save", 400)
+			m.Warn = now
+			call("save", 200)
+			m = call("", 200)[0]
+			if len(m.Reminders) != 2 {
+				t.Fatal(m)
+			}
+			if _, err = s.inboxPreferences(ctx, "alice"); err != nil {
+				t.Fatal(err)
+			}
+			publish := func(at int64) []announcement {
+				t.Helper()
+				if err := a.publishAnnouncements(ctx, clusterSnapshot{}, at); err != nil {
+					t.Fatal(err)
+				}
+				list, err := s.announcements(ctx, "alice", at)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return list
+			}
+			banner := func(at int64) announcement {
+				t.Helper()
+				items := publish(at)
+				if len(items) != 1 || items[0].ID != m.ID || !items[0].Banner {
+					t.Fatal(items)
+				}
+				return items[0]
+			}
+			read := func(n announcement) {
+				t.Helper()
+				if err := singleChange(s.db.ExecContext(ctx, "UPDATE ageui_receipts SET seen=1 WHERE cluster_id=$1 AND revision=$2 AND owner='alice'", s.cluster, n.Revision)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			initial := banner(now)
+			if initial.Reminder {
+				t.Fatal(initial)
+			}
+			read(initial)
+			day, hour := m.Drain-86400, m.Drain-3600
+			if early := banner(day - 1); early.Seen == 0 || early.Revision != initial.Revision {
+				t.Fatal(early)
+			}
+			firstReminder := banner(day)
+			if !firstReminder.Reminder || firstReminder.Seen != 0 || firstReminder.Revision == initial.Revision || firstReminder.Starts != day {
+				t.Fatal(firstReminder)
+			}
+			read(firstReminder)
+			if repeat := banner(day); repeat.Seen == 0 || repeat.Revision != firstReminder.Revision {
+				t.Fatal(repeat)
+			}
+			last := banner(hour)
+			if !last.Reminder || last.Seen != 0 || last.Revision == firstReminder.Revision || last.Starts != hour {
+				t.Fatal(last)
+			}
+			call("cancel", 200)
+			if list := publish(hour + 1); len(list) != 0 {
+				t.Fatal(list)
+			}
+			// Replace the window before either reminder. Restart after both deadlines.
+			m.ID, m.Revision = "", ""
+			call("save", 200)
+			m = call("", 200)[0]
+			m.Title = "rescheduled"
+			call("save", 200)
+			m = call("", 200)[0]
+			if err = second.ensureInbox(ctx); err != nil {
+				t.Fatal(err)
+			}
+			a.shares = second
+			if latest := banner(hour + 1); latest.Starts != hour || !latest.Reminder || latest.Title != m.Title {
+				t.Fatal(latest)
+			}
+			call("cancel", 200)
+			m.ID, m.Revision = "", ""
+			call("save", 200)
+			m = call("", 200)[0]
+			if expired := banner(m.Drain); expired.Reminder {
+				t.Fatal(expired)
+			}
+			call("cancel", 200)
+			if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM ageui_maintenance_reminders WHERE cluster_id=$1", s.cluster).Scan(&warnings); err != nil || warnings != 0 {
+				t.Fatal(warnings, err)
+			}
+			a.shares = s
+			// Two connections racing to book the same window cannot both commit.
 			m = original
 			m.Owner = "alice"
 			start := make(chan struct{})

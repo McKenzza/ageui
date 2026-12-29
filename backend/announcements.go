@@ -23,6 +23,7 @@ const receiptSchema = `CREATE TABLE IF NOT EXISTS ageui_receipts(
  pending BOOLEAN NOT NULL,PRIMARY KEY(cluster_id,revision,owner))`
 
 type announcementContent struct {
+	Reminder bool     `json:"reminder,omitempty"`
 	Title    string   `json:"title"`
 	Body     string   `json:"body"`
 	Level    string   `json:"level"`
@@ -210,6 +211,7 @@ func (a *application) serveAnnouncements(w http.ResponseWriter, r *http.Request,
 	var err error
 	switch {
 	case admin && input.Action == "save":
+		n.Reminder = false
 		if !n.valid(now) || n.Email && a.mailer == nil || n.Audience == "queues" && !validAnnouncementQueues(n.Targets, a.queues) {
 			invalid()
 			return
@@ -261,6 +263,9 @@ func (a *application) serveAnnouncements(w http.ResponseWriter, r *http.Request,
 func (a *application) publishAnnouncements(ctx context.Context, x clusterSnapshot, now int64) error {
 	s := a.shares
 	if err := s.ensureInbox(ctx); err != nil {
+		return err
+	}
+	if err := s.publishMaintenanceReminders(ctx, now); err != nil {
 		return err
 	}
 	rows, err := s.db.QueryContext(ctx, "SELECT "+announcementFields+`,0,0 FROM ageui_announcements a WHERE cluster_id=$1 AND NOT draft AND NOT finished AND starts<=$2 AND ends>$2 AND NOT published ORDER BY starts LIMIT 50`, s.cluster, now)

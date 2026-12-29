@@ -61,7 +61,7 @@ function error(parent, reason) {
 function card(n) {
   const box = element("article", "", "ann-card ann-" + n.level);
   box.append(element("small", t(levels[n.level]) + " · " + date(n.starts) + " – " + date(n.ends)),
-    element("strong", n.title), element("p", n.body));
+    element("strong", n.reminder ? t("maintenanceReminder") + " · " + n.title : n.title), element("p", n.body));
   return box;
 }
 

@@ -33,22 +33,23 @@ type maintenanceTarget struct {
 }
 
 type maintenance struct {
-	Targets  []maintenanceTarget `json:"targets,omitempty"`
-	ID       string              `json:"id"`
-	Revision string              `json:"revision"`
-	Node     string              `json:"node"`
-	Queues   []string            `json:"queues"`
-	Title    string              `json:"title"`
-	Body     string              `json:"body"`
-	Warn     int64               `json:"warn"`
-	Drain    int64               `json:"drain"`
-	Start    int64               `json:"start"`
-	End      int64               `json:"end"`
-	Owner    string              `json:"owner"`
-	State    string              `json:"state,omitempty"`
-	Changed  int64               `json:"changed,omitempty"`
-	Actor    string              `json:"actor,omitempty"`
-	Progress *drainProgress      `json:"progress,omitempty"`
+	Reminders []int64             `json:"reminders,omitempty"` // minutes before Drain
+	Targets   []maintenanceTarget `json:"targets,omitempty"`
+	ID        string              `json:"id"`
+	Revision  string              `json:"revision"`
+	Node      string              `json:"node"`
+	Queues    []string            `json:"queues"`
+	Title     string              `json:"title"`
+	Body      string              `json:"body"`
+	Warn      int64               `json:"warn"`
+	Drain     int64               `json:"drain"`
+	Start     int64               `json:"start"`
+	End       int64               `json:"end"`
+	Owner     string              `json:"owner"`
+	State     string              `json:"state,omitempty"`
+	Changed   int64               `json:"changed,omitempty"`
+	Actor     string              `json:"actor,omitempty"`
+	Progress  *drainProgress      `json:"progress,omitempty"`
 }
 
 func (m maintenance) resources() []maintenanceTarget {
@@ -83,6 +84,14 @@ func (m *maintenance) normalize() bool {
 }
 
 func (m maintenance) valid(now int64) bool {
+	if len(m.Reminders) > 2 {
+		return false
+	}
+	for i, minutes := range m.Reminders {
+		if minutes != 1440 && minutes != 60 || i > 0 && minutes == m.Reminders[0] || m.Drain-minutes*60 <= max(now, m.Warn) {
+			return false
+		}
+	}
 	return strings.TrimSpace(m.Title) != "" && len(m.Title) <= 256 && !strings.ContainsAny(m.Title, "\r\n\x00") &&
 		strings.TrimSpace(m.Body) != "" && len(m.Body) <= 4000 && !strings.ContainsRune(m.Body, 0) &&
 		m.Warn > 0 && m.Warn <= m.Drain && now < m.Drain && m.Drain <= m.Start && m.Start < m.End && m.End <= 253402300799
@@ -387,10 +396,18 @@ func (s *jobShareStore) schedule(ctx context.Context, m maintenance, action stri
 	if err != nil {
 		return err
 	}
+	for _, minutes := range m.Reminders {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO ageui_maintenance_reminders(cluster_id,id,revision,due,drain_at) VALUES($1,$2,$3,$4,$5)`, s.cluster, m.ID, m.Revision, m.Drain-minutes*60, m.Drain); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 
 func (s *jobShareStore) endWarning(ctx context.Context, tx *sql.Tx, id string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM ageui_maintenance_reminders WHERE cluster_id=$1 AND id=$2`, s.cluster, id); err != nil {
+		return err
+	}
 	_, err := tx.ExecContext(ctx, `UPDATE ageui_announcements SET finished=TRUE WHERE cluster_id=$1 AND id=$2`, s.cluster, id)
 	return err
 }
@@ -539,4 +556,90 @@ func (a *application) startDue(ctx context.Context) error {
 		return a.admin.engine.changeNodeQueues(ctx, combined)
 	}
 	return nil
+}
+
+const maintenanceReminderSchema = `CREATE TABLE IF NOT EXISTS ageui_maintenance_reminders(
+ cluster_id TEXT NOT NULL, id TEXT NOT NULL, revision TEXT NOT NULL,
+ due BIGINT NOT NULL, drain_at BIGINT NOT NULL, PRIMARY KEY(cluster_id,due,id))`
+
+// A reminder replaces the visible revision. Collapse missed reminders after
+// downtime and ignore announcements that were edited or closed independently.
+func (s *jobShareStore) publishMaintenanceReminders(ctx context.Context, now int64) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT r.id,r.revision,MAX(r.due),a.content
+ FROM ageui_maintenance_reminders r
+ JOIN ageui_maintenance m ON m.cluster_id=r.cluster_id AND m.id=r.id
+ JOIN ageui_announcements a ON a.cluster_id=r.cluster_id AND a.id=r.id AND a.revision=r.revision
+ WHERE r.cluster_id=$1 AND r.due<=$2 AND r.drain_at>$2 AND m.state='planned'
+ AND NOT a.finished AND NOT a.draft AND a.ends>$2
+ GROUP BY r.id,r.revision,a.content ORDER BY MAX(r.due) LIMIT 50`, s.cluster, now)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type reminder struct {
+		id, revision string
+		due          int64
+		raw          string
+	}
+	var batch []reminder
+	for rows.Next() {
+		var r reminder
+		if err = rows.Scan(&r.id, &r.revision, &r.due, &r.raw); err != nil {
+			return err
+		}
+		batch = append(batch, r)
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	for _, r := range batch {
+		if err = s.publishMaintenanceReminder(ctx, r.id, r.revision, r.due, r.raw); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *jobShareStore) publishMaintenanceReminder(ctx context.Context, id, previous string, due int64, raw string) error {
+	var content announcementContent
+	if err := json.Unmarshal([]byte(raw), &content); err != nil {
+		return err
+	}
+	content.Reminder = true
+	data, err := json.Marshal(content)
+	if err != nil {
+		return err
+	}
+	tx, err := workerTx(ctx, s.db)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// Use the same lock order as cancellation. Consume the deadline, rotate
+	// the revision and create unread receipts in a single fenced transaction.
+	if err = s.lockCalendar(ctx, tx); err != nil {
+		return err
+	}
+	revision := rand.Text()
+	res, err := tx.ExecContext(ctx, `UPDATE ageui_announcements SET revision=$1,content=$2,starts=$3,published=TRUE,everyone=TRUE
+ WHERE cluster_id=$4 AND id=$5 AND revision=$6 AND NOT finished AND NOT draft
+ AND EXISTS(SELECT 1 FROM ageui_maintenance WHERE cluster_id=$4 AND id=$5 AND state='planned')`,
+		revision, string(data), due, s.cluster, id, previous)
+	if err != nil {
+		return err
+	}
+	if count, err := res.RowsAffected(); err != nil || count == 0 {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO ageui_receipts(cluster_id,revision,owner,pending)
+ SELECT cluster_id,$2,owner,FALSE FROM ageui_inbox_preferences WHERE cluster_id=$1`, s.cluster, revision); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM ageui_maintenance_reminders WHERE cluster_id=$1 AND id=$2 AND due<=$3`, s.cluster, id, due); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE ageui_maintenance_reminders SET revision=$1 WHERE cluster_id=$2 AND id=$3`, revision, s.cluster, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

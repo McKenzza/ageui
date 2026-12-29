@@ -3354,3 +3354,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 .maintenance-targets fieldset div { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
 #maintenance .maintenance-targets label { display: flex; align-items: center; gap: .4rem; width: auto; }
 #maintenance .maintenance-targets input { width: auto; flex: none; }
+.maintenance-reminders { margin: .75rem 0; min-width: 0; border: 1px solid var(--border); border-radius: .5rem; }
+#maintenance .maintenance-reminders label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+#maintenance .maintenance-reminders label > * { width: auto; margin: 0; }
+.maintenance-reminders input:disabled + span { opacity: .65; }
