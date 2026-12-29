@@ -101,6 +101,14 @@
           <div class="operation-body"><p>With <code>?scope=jobs</code>, adminJobBatch and jobs.manage.all, returns up to 20 job reports for this user and cluster with scope, id, action, started, finished and results by job target. Check unknown results before retrying.</p><p>Without scope, requires adminBatch and queue management permissions. Returns up to 20 reports for this user and cluster with id, started, action, nodes, finished and results by node. Check queue states after uncertain results.</p></div>
         </details>
         <details class="operation" data-method="GET">
+          <summary><span class="verb">GET</span> <code>/api/admin/maintenance</code> <span class="description">List scheduled node maintenance and history</span></summary>
+          <div class="operation-body"><p>Requires Drain access and admin.announcements.manage. Returns up to 200 schedules including id, revision, owner, state, actor, changed and optional progress.</p></div>
+        </details>
+        <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/api/admin/maintenance</code> <span class="description">Schedule, replace or cancel node maintenance</span></summary>
+          <div class="operation-body"><p>Same permissions and trusted Origin. JSON action=save with node, queues (all names), title, body and Unix seconds warn ≤ drain ≤ start &lt; end. Include id and revision for replacement or action=cancel. Returns true or 409 on conflict.</p></div>
+        </details>
+        <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/admin/drain</code> <span class="description">Check node maintenance progress</span></summary>
           <div class="operation-body"><p>Requires adminDrain, session and queue change permissions. Supply node. Returns null or id, owner, reason, started, targets, cancelling and progress (checked, jobs, slots, disabled) with Unix seconds. Progress may be null.</p></div>
         </details>

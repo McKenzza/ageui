@@ -16,6 +16,7 @@ if ((adminCheck || auditTest) && !capture && innerWidth < 500) {
 let announcementSeen = false, announcementSaved;
 let auditQuery, userChange, staleUser = false;
 if (auditTest && !capture) localStorage.setItem("ageui.timezone.alice", "America/New_York");
+let maintenanceRows = [];
 let drainActive = false;
 let adminAttempts = 0;
 let queueSequence = "10";
@@ -226,6 +227,13 @@ window.fetch = async (input, options) => {
       return Response.json({entries: entries.filter(e => !user || e.user === user), next: user ? undefined : "5"});
     }
     case "/api/admin/batches": return Response.json(searchParams.get("scope") === "jobs" ? [jobBatchReport, {...jobBatchReport, id:"older"}] : [batchReport]);
+    case "/api/admin/maintenance":
+      if (options?.method === "POST") {
+        const item = JSON.parse(options.body);
+        maintenanceRows = [{ ...item, state: "planned", changed: item.warn, owner: "alice", actor: "alice" }];
+        return Response.json(true);
+      }
+      return Response.json(maintenanceRows);
     case "/api/admin/drain":
       return Response.json(drainActive ? {id:"run1", owner:"alice", reason:"repair", started:1798281000,
         progress:{checked:Date.now()/1000, jobs:2, slots:3, disabled:true}} : null);
@@ -372,7 +380,7 @@ window.fetch = async (input, options) => {
       if (operatorJobs) return Response.json({user:"alice",role:"operator",adminJobCancel:true,adminJobBatch:true,allowClusterJobs:true,permissions:{"jobs.read.own":true,"jobs.read.all":true,"jobs.manage.all":true,"jobs.manage.own":true}});
       if (adminCheck || auditTest) return Response.json({user:"alice", announcements:auditTest,timezone:"America/New_York",role:adminCheck ? "manager" : "operator", adminActions:true, queueConfigEdit:adminCheck, queueConfig:adminCheck || auditTest, queueState:adminCheck, adminBatch:adminCheck || auditTest, adminJobBatch:auditTest, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
         "jobs.manage.all":auditTest, "nodes.manage":adminCheck || auditTest, "queues.manage":adminCheck, "queues.configure":adminCheck,
-        "admin.open":true, "admin.sessions.manage":auditTest, "admin.roles.manage":auditTest, "admin.users.manage":auditTest, "admin.system.read":auditTest, "admin.announcements.manage":auditTest, "notifications.own":auditTest && !capture, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
+        "admin.open":true, "admin.sessions.manage":auditTest, "admin.roles.manage":auditTest, "admin.users.manage":auditTest, "admin.system.read":auditTest, "admin.announcements.manage":auditTest || adminCheck, "notifications.own":auditTest && !capture, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
       if (location.search.endsWith("revocation")) {
         const revoked = !!sessionStorage.getItem("revoked");
@@ -1558,6 +1566,20 @@ window.addEventListener("load", async () => {
       const submit = form.querySelector('[type="submit"]');
       const status = form.querySelector('[role="status"]');
       await waitFor(() => !form.hidden && !submit.disabled, "node selection");
+      const calendar = get("#maintenance");
+      calendar.open = true;
+      await waitFor(() => calendar.querySelector(".maintenance-days button"), "maintenance dates");
+      calendar.querySelector(".maintenance-tools button:nth-of-type(2)").click();
+      assert(calendar.querySelectorAll("input[type=datetime-local]").length === 4, "maintenance dates missing");
+      assert(calendar.scrollWidth <= calendar.clientWidth + 1, "calendar overflow");
+      calendar.querySelector("form input").value = "Service";
+      calendar.querySelector("textarea").value = "Test";
+      calendar.querySelector("form button[type=submit]").click();
+      await waitFor(() => calendar.querySelector("article")?.textContent.includes("Service"), "maintenance saved");
+      assert(maintenanceRows[0].queues.includes("compute.q") && maintenanceRows[0].drain > Date.now()/1000, "maintenance request");
+      calendar.querySelector(".maintenance-tools button:nth-of-type(4)").click();
+      assert(calendar.querySelectorAll(".maintenance-days button").length === 7, "maintenance week");
+      calendar.open = false;
       for (const result of ["cancel", "adminChanged", "adminVerified"]) {
         submit.click();
         await waitFor(() => form.querySelector("li")?.textContent.includes("compute.q@n1.example.org"), "missing target");

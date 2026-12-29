@@ -3336,3 +3336,16 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 .account-block form { margin-top: .6rem; }
 .account-block input { box-sizing: border-box; }
 .blocked-account { color: var(--error-text); overflow-wrap: anywhere; }
+
+#maintenance { max-width: 48rem; overflow-wrap: anywhere; }
+#maintenance summary { cursor: pointer; font-weight: 600; }
+.maintenance-tools { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: 1rem; }
+.maintenance-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; text-align: center; }
+.maintenance-days button { background: var(--page); color: inherit; border: 1px solid var(--border); border-radius: .4rem; padding: .5rem 0; cursor: pointer; }
+.maintenance-days button.scheduled { background: #245bad; color: white; font-weight: bold; }
+.maintenance-days button[aria-pressed=true] { outline: 2px solid currentColor; outline-offset: -4px; }
+#maintenance article, #maintenance form { border-top: 1px solid var(--border); padding-block: .8rem; }
+#maintenance label, #maintenance label > * { display: block; width: 100%; margin-block: .4rem; box-sizing: border-box; }
+#maintenance article p { margin-block: .4rem; }
+#maintenance .settings-action { margin: .25rem; white-space: normal; }
+.maintenance-tools > * { min-width: 0; max-width: 100%; }

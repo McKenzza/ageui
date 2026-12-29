@@ -161,6 +161,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	adminAction := r.Method == http.MethodPost && (r.URL.Path == adminPreviewPath || r.URL.Path == adminConfirmPath)
 	batchHistory := r.Method == http.MethodGet && r.URL.Path == "/api/admin/batches"
+	maintenance := (r.Method == "GET" || r.Method == "POST") && r.URL.Path == maintenancePath
 	drainStatus := r.Method == http.MethodGet && r.URL.Path == "/api/admin/drain"
 	manualRefresh := r.Method == http.MethodPost && r.URL.Path == "/api/jobs/refresh"
 	historyImport := r.Method == http.MethodGet && r.URL.Path == "/api/jobs/history/import"
@@ -209,7 +210,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		required = adminSystemRead
 	case r.Method == http.MethodGet && r.URL.Path == "/api/admin/audit":
 		required = adminAuditRead
-	case adminAction, drainStatus, batchHistory:
+	case maintenance, adminAction, drainStatus, batchHistory:
 		required = adminOpen
 	case (r.Method == http.MethodGet && r.URL.Path == "/api/jobs") || manualRefresh || jobDetailsRoute:
 		required = jobsReadOwn
@@ -244,7 +245,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case required != "":
-		adminWrite := r.Method == "POST" && (required == adminAnnouncements || required == adminUsersManage ||
+		adminWrite := r.Method == "POST" && (maintenance || required == adminAnnouncements || required == adminUsersManage ||
 			required == adminRolesManage || required == adminSessionsManage)
 		if (adminAction || jobActionRoute || adminWrite) && a.shares != nil && a.auditDays > 0 {
 			aw := a.startAudit(w, r, owner, token, jobActionID)
@@ -292,6 +293,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			} else {
 				a.serveAdminUsers(w, r, owner)
 			}
+			return
+		}
+		if maintenance {
+			a.serveMaintenance(w, r, owner, token)
 			return
 		}
 		if announcements {

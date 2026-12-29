@@ -185,30 +185,10 @@ func (a *application) authorizeAdmin(w http.ResponseWriter, r *http.Request, own
 var errAdminSession = errors.New("admin session ended")
 
 func (a *application) adminAccess(ctx context.Context, owner, token string, change bool, entry *auditEntry) (access, error) {
-	g := a.admin.engine
-	roles := gridRoles{managers: g.adminMembers(ctx, "-sm"), operators: g.adminMembers(ctx, "-so")}
-	if roles.managers == nil || roles.operators == nil {
-		return access{}, errors.New("role lookup failed")
-	}
-	if entry != nil {
-		entry.Role = roles.role(owner)
-	}
-	ac := a.gridAccess(owner, roles.role(owner))
-	if ac.roles&(managerMask|operatorMask) == 0 {
-		return access{}, nil
-	}
-	if a.permissions != nil {
-		rules, err := a.permissions.store.readPermissions(ctx)
-		if err != nil {
-			return access{}, err
-		}
-		ac.rules = rules
-	}
-	assigned, err := a.appRoles(ctx, owner)
-	if err != nil {
+	ac, err := a.gridAdminAccess(ctx, owner, entry)
+	if err != nil || ac.roles == 0 {
 		return access{}, err
 	}
-	ac = ac.withAppRoles(assigned)
 	current, ok, err := a.lookupSession(ctx, token)
 	if err != nil {
 		return access{}, err
@@ -706,4 +686,32 @@ func (p *adminPlan) selectQueues(d *nodeDrain, selected []string, reason string,
 
 func validAdminReason(reason string) bool {
 	return reason != "" && utf8.ValidString(reason) && utf8.RuneCountInString(reason) <= 256 && strings.IndexFunc(reason, unicode.IsControl) < 0
+}
+
+func (a *application) gridAdminAccess(ctx context.Context, owner string, entry *auditEntry) (access, error) {
+	g := a.admin.engine
+	roles := gridRoles{managers: g.adminMembers(ctx, "-sm"), operators: g.adminMembers(ctx, "-so")}
+	if roles.managers == nil || roles.operators == nil {
+		return access{}, errors.New("role lookup failed")
+	}
+	if entry != nil {
+		entry.Role = roles.role(owner)
+	}
+	ac := a.gridAccess(owner, roles.role(owner))
+	if ac.roles&(managerMask|operatorMask) == 0 {
+		return access{}, nil
+	}
+	if a.permissions != nil {
+		rules, err := a.permissions.store.readPermissions(ctx)
+		if err != nil {
+			return access{}, err
+		}
+		ac.rules = rules
+	}
+	assigned, err := a.appRoles(ctx, owner)
+	if err != nil {
+		return access{}, err
+	}
+	ac = ac.withAppRoles(assigned)
+	return ac, ctx.Err()
 }

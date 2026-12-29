@@ -86,6 +86,8 @@ func (a *application) startAudit(w http.ResponseWriter, r *http.Request, owner, 
 		e.Action = "permissions"
 	case "/api/admin/users", blockPath:
 		e.Action = "users"
+	case maintenancePath:
+		e.Action = "maintenance"
 	case "/api/admin/announcements":
 		e.Action = "announcements"
 	case adminPreviewPath:

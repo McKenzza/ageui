@@ -108,8 +108,7 @@ func (a *application) applyQueues(ctx context.Context, p adminPlan, owner string
 		}
 	}
 	if p.Action == "cancel-drain" {
-		_, err := s.db.ExecContext(ctx, `DELETE FROM ageui_drain WHERE cluster_id=$1 AND node=$2 AND run_id=$3`, s.cluster, p.Node, p.DrainID)
-		return err
+		return s.finishDrain(ctx, p, owner)
 	}
 	return nil
 }

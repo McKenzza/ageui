@@ -1,3 +1,4 @@
+import { openMaintenance, closeMaintenance } from "./maintenance.js";
 import { t } from "./i18n.js";
 import { can } from "./permissions.js";
 import { dateFormat, profile } from "./time-zone.js";
@@ -171,6 +172,7 @@ function reset() {
 }
 
 export function closeAdminCheck() {
+  closeMaintenance();
   request?.abort();
   node.replaceChildren();
   reason.value = "";
@@ -198,6 +200,7 @@ export async function openAdminCheck(selectedNode) {
     const names = nodes.map(item => item.name);
     if (!names.length) throw new Error();
     node.replaceChildren(...names.map(name => new Option(name, name)));
+    if (profile?.adminDrain && !controls.hidden && can("admin.announcements.manage")) openMaintenance(nodes);
     if (selectedNode) {
       node.value = selectedNode;
       if (!node.value) throw new Error();

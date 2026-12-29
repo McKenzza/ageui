@@ -230,6 +230,7 @@ func (a *application) runWorkers(ctx context.Context, cfg backendConfig, engine 
 		run("inbox", func() { a.watchInbox(ctx) })
 		if a.admin != nil && a.admin.queueChanges {
 			run("drains", func() { a.watchDrains(ctx) })
+			run("maintenance", func() { a.watchMaintenance(ctx) })
 		}
 		run("notices", func() { a.watchSystemNotices(ctx) })
 		run("retention", func() { a.shares.maintainNotifications(ctx, cfg.retention) })

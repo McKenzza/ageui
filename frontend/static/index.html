@@ -878,6 +878,11 @@
         </div>
       </section>
       <p id="admin-inactive" class="panel" data-i18n="adminInactive">Administrative checks are unavailable.</p>
+      <details class="panel" id="maintenance" hidden>
+        <summary data-i18n="maintenance">Maintenance calendar</summary>
+        <div class="maintenance-tools"></div><div class="maintenance-days"></div>
+        <p role="status"></p><form hidden></form><div class="maintenance-list"></div>
+      </details>
       <form id="admin-check" class="panel" hidden>
         <label><span data-i18n="node">Compute node</span><select name="node" required></select></label>
         <div id="queue-controls" hidden>
