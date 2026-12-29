@@ -1,3 +1,4 @@
+import { bindFilterReset } from "./filter-picker.js";
 import { showUsers } from "./admin-users.js";
 import { showAnnouncements } from "./announcements.js";
 import { canAdministerQueues, showQueueAdmin } from "./queue-admin.js";
@@ -51,7 +52,8 @@ const actions = {
   "check-node.preview": "auditPreview", "check-node.confirm": "auditConfirm" };
 const results = { success: "auditSuccess", denied: "auditDenied", failed: "auditFailure" };
 const headings = ["auditTime", "auditUser", "auditAction", "eventsObject", "auditResult"];
-let request, page, filters;
+let request, page, filters, inputTimer;
+const setResetActive = bindFilterReset(form.querySelector(".filter-reset"), () => form.reset());
 let cursors = [];
 const calendarToggle = view.querySelector("#audit-calendar-toggle");
 calendarToggle.onclick = () => {
@@ -154,7 +156,19 @@ async function load(stack, paging = false) {
   }
 }
 
+function syncFilters() {
+  let active = Boolean(dateRange.from || dateRange.to);
+  for (const field of form.querySelectorAll("input, select")) {
+    const filled = field.value.trim() !== "";
+    field.toggleAttribute("data-filter-active", filled);
+    active ||= filled;
+  }
+  setResetActive(active);
+}
+
 function apply() {
+  clearTimeout(inputTimer);
+  syncFilters();
   filters = new URLSearchParams();
   for (const [key, value] of new FormData(form)) {
     if (value.trim()) filters.set(key, value.trim());
@@ -186,6 +200,7 @@ function showTab(tab, selection) {
   showUsers(tab === users);
   showAnnouncements(tab === notices);
   closeAdminCheck();
+  clearTimeout(inputTimer);
   request?.abort();
   page = undefined;
   list.replaceChildren();
@@ -222,6 +237,7 @@ export function closeAdministration() {
   showSystem(false);
   showUsers(false);
   showAnnouncements(false);
+  clearTimeout(inputTimer);
   request?.abort();
   closeAdminCheck();
   page = undefined;
@@ -232,6 +248,15 @@ export function closeAdministration() {
 }
 
 for (const tab of tabs) tab.onclick = () => showTab(tab);
+form.oninput = event => {
+  if (!event.target.matches("input")) return;
+  syncFilters();
+  clearTimeout(inputTimer);
+  inputTimer = setTimeout(apply, 300);
+};
+form.onchange = event => {
+  if (event.target.matches("select")) apply();
+};
 form.onsubmit = event => { event.preventDefault(); apply(); };
 form.onreset = () => queueMicrotask(() => dateRange.setRange({}));
 previous.onclick = () => load(cursors.slice(0, -1), true);

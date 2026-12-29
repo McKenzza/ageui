@@ -851,13 +851,16 @@
           <p class="calendar-range-status" id="audit-calendar-status" role="status"></p>
         </div>
         <div id="audit-results" class="panel">
-          <form id="audit-filters">
-            <label><span data-i18n="auditUser">User</span><input name="user" maxlength="255"></label>
-            <label><span data-i18n="eventsObject">Object</span><input name="object" maxlength="255"></label>
+          <form id="audit-filters" class="cluster-filters mobile-filter-grid">
+            <label><span data-i18n="auditUser">User</span><input type="search" name="user" maxlength="255"></label>
+            <label><span data-i18n="eventsObject">Object</span><input type="search" name="object" maxlength="255"></label>
             <label><span data-i18n="auditAction">Action</span><select name="action"></select></label>
             <label><span data-i18n="auditResult">Result</span><select name="result"></select></label>
-            <button type="submit" class="settings-action" data-i18n="thresholdApply">Apply</button>
-            <button type="reset" class="settings-action" data-i18n="resetFilters">Reset filters</button>
+            <button type="submit" hidden></button>
+            <button type="button" class="icon-button filter-reset mobile-filter-wide"
+                    data-i18n-aria="resetFilters" aria-label="Reset filters" aria-disabled="true">
+              <span class="semantic-icon icon-eraser" aria-hidden="true"></span>
+            </button>
           </form>
           <div id="audit-batches" class="node-selection-actions" hidden>
             <strong data-i18n="batchHistory">Batch history</strong>

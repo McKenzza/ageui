@@ -1017,6 +1017,13 @@ window.addEventListener("load", async () => {
       assert(!get("#settings").open && !page.hidden && page.closest("main") &&
         get(".topbar").offsetWidth && new URLSearchParams(location.search).get("view") === "administration" &&
         !get('.cluster-nav [aria-pressed="true"]'), "administration page navigation");
+      if (matchMedia("(min-width: 72rem)").matches) {
+        const heading = get("#administration-heading");
+        const bounds = heading.getBoundingClientRect();
+        const nav = get("#admin-nav").getBoundingClientRect();
+        assert(bounds.right <= nav.left && bounds.top < nav.bottom && bounds.bottom > nav.top &&
+          bounds.height <= parseFloat(getComputedStyle(heading).lineHeight) + 1, "administration heading beside tabs");
+      }
       if (systemTest) {
         get("#admin-system").click();
         await waitFor(() => get("#system-grid").textContent.includes("qstat"), "system status missing");
@@ -1249,6 +1256,16 @@ window.addEventListener("load", async () => {
         modal.querySelector('button[type="button"]').click();
       }
       const form = get("#audit-filters");
+      const reset = form.querySelector(".filter-reset");
+      assert(reset.querySelector(".icon-eraser") && reset.ariaLabel && reset.ariaDisabled === "true", "audit eraser");
+      form.elements.user.value = "bob";
+      form.elements.user.dispatchEvent(new Event("input", { bubbles: true }));
+      await waitFor(() => auditQuery.get("user") === "bob", "audit live search");
+      form.elements.result.value = "success";
+      form.elements.result.dispatchEvent(new Event("change", { bubbles: true }));
+      await waitFor(() => auditQuery.get("result") === "success", "audit result filter");
+      reset.click();
+      await waitFor(() => !auditQuery.has("user") && !auditQuery.has("result"), "audit clear fields");
       const calendar = get("#audit-calendar");
       const toggle = get("#audit-calendar-toggle");
       if (matchMedia("(min-width: 72rem)").matches) {
@@ -1303,8 +1320,8 @@ window.addEventListener("load", async () => {
       await waitFor(() => get("#audit [data-key=auditEmpty]"), "audit empty");
       filter("error");
       await waitFor(() => get("#audit [data-key=auditFailed]"), "audit error");
-      form.reset();
-      await waitFor(() => count() === 5 && !auditQuery.has("from") && !auditQuery.has("to"), "audit reset");
+      reset.click();
+      await waitFor(() => reset.ariaDisabled === "true" && count() === 5 && !auditQuery.has("from") && !auditQuery.has("to"), "audit reset");
       get('.cluster-nav [aria-controls="my-jobs-view"]').click();
       assert(page.hidden && !get("#my-jobs-view").hidden && count() === 0 &&
         !new URLSearchParams(location.search).has("view"), "audit not cleared");

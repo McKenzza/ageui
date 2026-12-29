@@ -3045,16 +3045,21 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 .ann-period > button, #audit-calendar-toggle { display: none; }
 #audit-period, #audit-results, #audit-filters label { min-width: 0; }
 @media (min-width: 72rem) {
-  #administration-panel:has(> #audit:not([hidden]), > #announcement-admin:not([hidden]) .ann-period) {
+  #administration-panel:not([hidden]) {
     display: grid;
     max-width: none;
     row-gap: 0;
-    & #administration-heading { font-size: 1.35rem; }
+  }
+  #administration-heading {
+    font-size: clamp(1rem, 1.28vw, 1.1875rem);
+    letter-spacing: -.025em;
+    align-self: center;
+    margin-block-end: 1rem;
   }
   #admin-nav { grid-column: 2; }
+  #administration-panel > :is(section, p, form) { grid-column: 1 / -1; }
   #audit:not([hidden]), #announcement-admin:has(.ann-period):not([hidden]) {
     display: grid;
-    grid-column: 1 / -1;
     grid-template-columns: subgrid;
     align-items: start;
   }
@@ -3063,8 +3068,19 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   }
   #administration-panel .events-calendar { margin-block-start: 0; }
 }
-#audit-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; align-items: end; }
-#audit-filters button { align-self: stretch; min-height: 2.5rem; white-space: normal; }
+@media (min-width: 52rem) {
+  #audit-filters { grid-template-columns: 1fr 1fr 1.4fr 1fr auto; }
+}
+@media (40rem < width < 52rem) {
+  #audit-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #audit-filters .filter-reset { grid-column: 1 / -1; justify-self: end; }
+}
+#audit-filters input { width: 100%; }
+#audit-filters .filter-reset { inline-size: 2.5rem; block-size: 2.5rem; }
+@media (max-width: 40rem) {
+  #audit-filters :is(input, .filter-reset) { min-block-size: 2.75rem; }
+  #audit-filters .filter-reset { inline-size: 2.75rem; }
+}
 @media (width < 72rem) {
   #audit:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
   .ann-period > button, #audit-calendar-toggle { display: block; width: 100%; text-align: start; font-weight: 600; }
@@ -3076,8 +3092,6 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   .ann-period { margin-bottom: 1rem; }
   #ann-calendar, #audit-calendar { max-width: 24rem; margin-inline: auto; }
 }
-#audit-filters :is(input, select) { display: block; min-width: 0; width: 100%; margin-top: .35rem; min-height: 2.5rem; }
-#audit-filters [type=submit] { background: var(--selected); }
 #audit-list { margin-block: 1rem; overflow-wrap: anywhere; }
 #audit-list > div, #audit-list summary {
   display: grid; grid-template-columns: 1.3fr .9fr 1.25fr 1.15fr .95fr; gap: .6rem;
@@ -3101,7 +3115,6 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   #audit-list summary { grid-template-columns: 1fr 1fr; }
   #audit-list summary span:first-child { grid-column: 1 / -1; color: var(--muted); }
   #audit-list dl { grid-template-columns: 2fr 3fr; margin-inline: 0; }
-  #audit-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 #system-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: .85rem; }
