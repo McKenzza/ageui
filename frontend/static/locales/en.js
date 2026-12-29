@@ -17,6 +17,7 @@ export default {
   "userUntil": "Until a specific date",
   "userBlock": "Block sign-in",
   "userUnblock": "Unblock sign-in",
+  "userUnblocked": "Not blocked",
   "userBlocked": "Sign-in blocked",
   "blockReason": "Reason for the audit log",
   "blockPermanent": "Until manually unblocked",

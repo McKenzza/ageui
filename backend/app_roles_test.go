@@ -150,6 +150,42 @@ func TestAppRolesPostgres(t *testing.T) {
 			}
 			return w.Body.String()
 		}
+		t.Run("registry filters", func(t *testing.T) {
+			old := a.roles.Load()
+			defer a.roles.Store(old)
+			a.roles.Store(&gridRoles{managers: map[string]bool{"filter-both": true}, operators: map[string]bool{"filter-both": true, "filter-op": true}})
+			defer db.ExecContext(ctx, "DELETE FROM ageui_account_blocks WHERE cluster_id=$1 AND username LIKE 'filter-%'", cluster)
+			if _, err := db.ExecContext(ctx, `INSERT INTO ageui_account_blocks(cluster_id,username,generation,blocked,until_at)
+				SELECT $1,'filter-' || i,1,true,now()-interval '1 day' FROM generate_series(1,105) i
+				UNION ALL SELECT $1,'filter-z',1,true,NULL`, cluster); err != nil {
+				t.Fatal(err)
+			}
+			check := func(filters string, want ...string) {
+				t.Helper()
+				var page struct {
+					Users []adminUser
+					More  bool
+				}
+				if err := json.Unmarshal([]byte(call("alice", "?q=filter-&"+filters, "", 200)), &page); err != nil {
+					t.Fatal(err)
+				}
+				var got []string
+				for _, u := range page.Users {
+					got = append(got, u.Name)
+				}
+				if page.More || !slices.Equal(got, want) {
+					t.Fatal(filters, got, page.More)
+				}
+			}
+			check("state=blocked&gridRole=user", "filter-z")
+			check("state=unblocked&gridRole=manager", "filter-both")
+			check("gridRole=operator", "filter-both", "filter-op")
+			check("state=blocked&gridRole=operator")
+			call("alice", "?state=bad", "", 400)
+			call("alice", "?gridRole=bad", "", 400)
+			call("alice", "?permissions=bob&state=blocked", "", 400)
+			call("bob", "?state=blocked", "", 403)
+		})
 		t.Run("successful sign-ins", func(t *testing.T) {
 			defer db.ExecContext(ctx, "DELETE FROM ageui_login_history WHERE cluster_id=$1", cluster)
 			for i := range 11 {

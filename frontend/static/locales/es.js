@@ -17,6 +17,7 @@ export default {
   "userUntil": "Hasta una fecha concreta",
   "userBlock": "Bloquear acceso",
   "userUnblock": "Desbloquear acceso",
+  "userUnblocked": "Sin bloqueo",
   "userBlocked": "Acceso bloqueado",
   "blockReason": "Motivo para el registro de auditoría",
   "blockPermanent": "Hasta el desbloqueo manual",

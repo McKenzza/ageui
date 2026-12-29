@@ -17,6 +17,7 @@ export default {
   "userUntil": "До одређеног датума",
   "userBlock": "Блокирај пријаву",
   "userUnblock": "Дозволи пријаву",
+  "userUnblocked": "Није блокиран",
   "userBlocked": "Пријава је блокирана",
   "blockReason": "Разлог за дневник ревизије",
   "blockPermanent": "До ручног одблокирања",

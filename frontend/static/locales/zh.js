@@ -17,6 +17,7 @@ export default {
   "userUntil": "截至指定日期",
   "userBlock": "禁止登录",
   "userUnblock": "解除登录限制",
+  "userUnblocked": "未封禁",
   "userBlocked": "已禁止登录",
   "blockReason": "审计日志原因",
   "blockPermanent": "直到手动解除",

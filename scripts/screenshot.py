@@ -12,7 +12,7 @@ view = os.getenv("VIEW") or "jobs"
 locale = os.getenv("LOCALE") or "en"
 size = os.getenv("SIZE") or "1366x900"
 output = Path(os.getenv("OUT") or f"bin/{view}-{locale}.png")
-if view not in ("jobs", "history", "audit", "users", "admin-check", "maintenance", "system", "settings", "permissions", "nodes", "queues", "events", "reports", "overview"):
+if view not in ("jobs", "history", "audit", "users", "user-list", "admin-check", "maintenance", "system", "settings", "permissions", "nodes", "queues", "events", "reports", "overview"):
     raise SystemExit("Unsupported VIEW")
 if locale not in ("en", "ru", "es", "hi", "sr", "zh"):
     raise SystemExit("Unsupported LOCALE")

@@ -17,6 +17,7 @@ export default {
   "userUntil": "निर्दिष्ट तारीख तक",
   "userBlock": "लॉगिन रोकें",
   "userUnblock": "लॉगिन की अनुमति दें",
+  "userUnblocked": "अवरुद्ध नहीं है",
   "userBlocked": "लॉगिन अवरुद्ध है",
   "blockReason": "ऑडिट लॉग के लिए कारण",
   "blockPermanent": "मैन्युअल रूप से हटाने तक",

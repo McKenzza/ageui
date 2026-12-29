@@ -7,7 +7,8 @@ const capture = new URLSearchParams(location.search).get("capture");
 if (capture) localStorage.setItem("ageui.language", new URLSearchParams(location.search).get("lang"));
 let systemRequests = 0;
 const systemTest = location.search.endsWith("system");
-const auditTest = systemTest || capture === "users" || location.search.endsWith("audit");
+const usersCapture = capture === "users" || capture === "user-list";
+const auditTest = systemTest || usersCapture || location.search.endsWith("audit");
 const adminCheck = location.search.endsWith("admin-check") || capture === "maintenance";
 if ((adminCheck || auditTest) && !capture && innerWidth < 500) {
   localStorage.setItem("ageui.language", "ru");
@@ -172,7 +173,9 @@ window.fetch = async (input, options) => {
           grantedAt:userChange ? "2026-01-01T00:00:00Z" : null, grantedBy:"alice",
           expires:userChange?.action === "grant" ? "2098-01-01T00:00:00Z" : userChange?.term,
           revision:userChange?.action === "extend" ? "43" : "42"}
-      ].filter(user => user.name.includes(searchParams.get("q")))});
+      ].filter(user => user.name.includes(searchParams.get("q")) &&
+        (!searchParams.get("state") || !!user.blocked === (searchParams.get("state") === "blocked")) &&
+        (!searchParams.get("gridRole") || searchParams.get("gridRole") === user.grid))});
     case "/api/admin/announcements":
       if (options?.method === "POST") announcementSaved = JSON.parse(options.body);
       return Response.json([]);
@@ -1070,16 +1073,31 @@ window.addEventListener("load", async () => {
         assert(page.scrollWidth <= page.clientWidth + 1, "system overflow");
         if (capture) { await realFetch("/capture-ready"); return; }
       }
-      if (!capture || capture === "users") {
+      if (!capture || usersCapture) {
         get("#admin-users").click();
-        await waitFor(() => get("#user-admin details"), "user registry");
+        await waitFor(() => get(".user-row"), "user registry");
+        const registry = get(".user-search");
+        assert(get(".user-row").textContent.includes("2026") && !get(".user-sign-ins"), "compact registry");
+        if (capture === "user-list") {
+          await document.fonts.ready;
+          await realFetch("/capture-ready");
+          return;
+        }
+        registry.elements.state.value = "blocked";
+        registry.elements.state.dispatchEvent(new Event("change", { bubbles: true }));
+        const loadingUsers = get('#user-admin [role="status"]').textContent;
+        await waitFor(() => get('#user-admin [role="status"]').textContent !== loadingUsers, "blocked filter");
+        assert(!get(".user-row") && !get(".user-list details"), "unexpected blocked users");
+        registry.querySelector('[type="reset"]').click();
+        await waitFor(() => get(".user-row") && !registry.elements.state.value, "reset users");
         if (matchMedia("(min-width: 72rem)").matches) {
           assert(get("#user-admin").getBoundingClientRect().left === get("#admin-nav").getBoundingClientRect().left,
             "user registry below tabs");
         }
-        assert(!get("#user-admin details").querySelector("button"), "protected administrator");
+
         assert(get("#role-matrix").hidden && !get("#role-matrix button"), "roles loaded on users tab");
-        get("#user-admin summary").click();
+        get(".user-row").click();
+        assert(registry.hidden && !get(".account-block") && !get(".user-term"), "protected administrator");
         const latest = get(".user-sign-ins time");
         assert(latest.dateTime === "2026-01-02T12:34:56Z" && latest.textContent.includes("OIDC"), "last sign-in");
         get(".user-sign-ins summary").click();
@@ -1091,6 +1109,8 @@ window.addEventListener("load", async () => {
           await realFetch("/capture-ready");
           return;
         }
+        get(".user-back").click();
+        assert(document.activeElement === get(".user-row"), "return focus to user");
         get("#admin-roles").click();
         assert(get("#user-admin").hidden && !get("#role-matrix").hidden, "roles tab visibility");
         await waitFor(() => get(".matrix-rule select"), "matrix missing");
@@ -1139,13 +1159,15 @@ window.addEventListener("load", async () => {
         window.confirm = originalConfirm;
         get("#admin-users").click();
         assert(get("#role-matrix").hidden && !get("#user-admin").hidden, "users tab visibility");
+        registry.elements.gridRole.value = "manager";
         get("#user-admin input").value = "bob";
         get("#user-admin form").requestSubmit();
-        await waitFor(() => get("#user-admin details strong")?.textContent === "bob", "user search");
-        get("#user-admin summary").click();
+        await waitFor(() => get(".user-row strong")?.textContent === "bob", "user search");
+        get(".user-row").click();
+        const userSection = key => get('.user-tabs [data-section="' + key + '"]').click();
         assert(get(".user-sign-ins p").textContent && !get(".user-sign-ins time"), "no sign-in records");
         assert(page.scrollWidth <= page.clientWidth + 1, "users overflow");
-        get(".user-sessions summary").click();
+        userSection("activeSessions");
         const activeCards = () => document.querySelectorAll(".user-sessions .session-card");
         await waitFor(() => activeCards().length === 3, "missing admin sessions");
         assert(activeCards()[0].textContent.includes("Chrome") && activeCards()[0].textContent.includes("192.0.2.10") &&
@@ -1162,7 +1184,7 @@ window.addEventListener("load", async () => {
         get(".user-sessions ul > .session-actions .end-session").click();
         await waitFor(() => !adminSessions.length && get('.user-sessions [role="status"]').textContent ===
           (document.documentElement.lang === "ru" ? "Нет активных сессий." : "No active sessions."), "bulk revoke");
-        get(".user-sessions summary").click();
+        userSection("adminRoles");
         get(".user-permissions summary").click();
         await waitFor(() => get('.user-permissions [data-permission="nodes.manage"] .icon-check-circle'), "effective permissions");
         assert(get('.user-permissions [data-permission="nodes.manage"] small').textContent.includes("Grid Engine") &&
@@ -1184,7 +1206,6 @@ window.addEventListener("load", async () => {
           button.click();
           await previewUser(0);
           await waitFor(() => gridOperator === enabled && get('[data-grid-action="remove-manager"]'), "preserve manager after operator edit");
-          get("#user-admin summary").click();
           assert(page.scrollWidth <= page.clientWidth + 1, "grid membership overflow");
         }
         for (const assigned of [true, false]) {
@@ -1194,8 +1215,7 @@ window.addEventListener("load", async () => {
           get(".custom-role button").click();
           await previewUser(1);
           await waitFor(() => assignedRole === assigned && get(".custom-role button"), "custom role assignment");
-          assert(get("#user-admin summary").textContent.includes("reviewer") === assigned, "custom role badge");
-          get("#user-admin summary").click();
+          assert(get(".user-memberships").textContent.includes("reviewer") === assigned, "custom role badge");
         }
         const term = get(".user-term select");
         assert(term.value === "1h" && term.options.length === 6, "grant duration options");
@@ -1212,9 +1232,8 @@ window.addEventListener("load", async () => {
         assert(!userChange, "cancel preview without grant");
         get(".user-term button").click();
         await previewUser(2);
-        await waitFor(() => userChange?.action === "grant" && get("#user-admin details button"), "grant admin");
+        await waitFor(() => userChange?.action === "grant" && get(".user-term button"), "grant admin");
         assert(userChange.term === "7d", "grant duration");
-        get("#user-admin summary").click();
         const extend = get(".user-term select");
         assert(extend.options.length === 5, "finite extensions");
         extend.value = "custom";
@@ -1228,15 +1247,15 @@ window.addEventListener("load", async () => {
         until.dispatchEvent(new Event("input"));
         get(".user-term button").click();
         await previewUser(0);
-        await waitFor(() => userChange?.action === "extend" && get("#user-admin details button"), "extend admin");
+        await waitFor(() => userChange?.action === "extend" && get(".user-term button"), "extend admin");
         assert(userChange.term === "2099-01-01T17:00:00.000Z", "profile zone expiration");
-        get("#user-admin summary").click();
-        get("#user-admin details > button").click();
+        get(".user-access > button").click();
         await previewUser(2);
         await waitFor(() => userChange?.action === "revoke" && userChange.revision === "43", "revoke admin");
+        await waitFor(() => get(".user-term"), "roles after revocation");
+        userSection("overviewTab");
         await waitFor(() => get(".account-block"), "account block controls");
         for (const action of ["block", "unblock"]) {
-          get("#user-admin summary").click();
           get(".account-block summary").click();
           const reason = get(".account-block input");
           reason.value = "access review";
@@ -1263,6 +1282,10 @@ window.addEventListener("load", async () => {
           assert(blockChange.until === deadline, "block deadline in profile time zone");
           assert(blockChange.reason === "access review" && blockChange.name === "bob", "block target");
         }
+        get(".user-back").click();
+        assert(registry.elements.gridRole.value === "manager" && registry.querySelector("input").value === "bob" &&
+          document.activeElement === get(".user-row"), "return to filtered users");
+        registry.elements.gridRole.value = "";
         get("#user-admin input").value = "guest";
         get("#user-admin form").requestSubmit();
         await waitFor(() => get("#user-admin summary")?.textContent.includes("guest"), "manual Grid Engine login");

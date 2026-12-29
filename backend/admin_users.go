@@ -39,6 +39,10 @@ type adminUser struct {
 }
 
 func (a *application) listAdminUsers(ctx context.Context, query string) ([]adminUser, error) {
+	return a.filteredAdminUsers(ctx, query, "", "")
+}
+
+func (a *application) filteredAdminUsers(ctx context.Context, query, state, role string) ([]adminUser, error) {
 	s := a.shares
 	grid := a.roles.Load()
 	external := []string{}
@@ -74,6 +78,24 @@ func (a *application) listAdminUsers(ctx context.Context, query string) ([]admin
 		})
 		add(active)
 	}
+	// Apply membership before the result limit. A manager may also be an operator.
+	var members pq.StringArray
+	if role != "" {
+		if grid == nil || role != "operator" && grid.managers == nil || role != "manager" && grid.operators == nil {
+			return nil, errors.New("Grid Engine membership unavailable")
+		}
+		members = pq.StringArray{}
+		for name, enabled := range grid.managers {
+			if enabled && role != "operator" {
+				members = append(members, name)
+			}
+		}
+		for name, enabled := range grid.operators {
+			if enabled && role != "manager" {
+				members = append(members, name)
+			}
+		}
+	}
 	names, err := json.Marshal(external)
 	if err != nil {
 		return nil, err
@@ -93,7 +115,10 @@ func (a *application) listAdminUsers(ctx context.Context, query string) ([]admin
  LEFT JOIN ageui_login_history h ON h.cluster_id=$1 AND h.username=u.name
  LEFT JOIN ageui_account_blocks b ON b.cluster_id=$1 AND b.username=u.name
  LEFT JOIN ageui_inbox_preferences p ON p.cluster_id=$1 AND p.owner=u.name
- WHERE strpos(lower(u.name),lower($3))>0 ORDER BY (u.name=$3) DESC,u.name LIMIT 101`, s.cluster, string(names), query)
+ WHERE strpos(lower(u.name),lower($3))>0
+ AND ($4='' OR coalesce(b.blocked AND (b.until_at IS NULL OR b.until_at>now()),false)=($4='blocked'))
+ AND ($5='' OR (u.name=ANY($6::text[]))=($5<>'user'))
+ ORDER BY (u.name=$3) DESC,u.name LIMIT 101`, s.cluster, string(names), query, state, role, members)
 	if err != nil {
 		return nil, err
 	}
@@ -222,11 +247,14 @@ func (a *application) serveAdminUsers(w http.ResponseWriter, r *http.Request, ow
 				return
 			}
 		}
-		if len(query) > 255 {
+		state, role := r.URL.Query().Get("state"), r.URL.Query().Get("gridRole")
+		if len(query) > 255 || detail && (state != "" || role != "") ||
+			state != "" && state != "blocked" && state != "unblocked" ||
+			role != "" && role != "manager" && role != "operator" && role != "user" {
 			invalid()
 			return
 		}
-		users, err := a.listAdminUsers(ctx, query)
+		users, err := a.filteredAdminUsers(ctx, query, state, role)
 		if err != nil {
 			failure()
 			return

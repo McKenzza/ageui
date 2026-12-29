@@ -111,7 +111,7 @@ export function clearSessions() {
 reload.addEventListener("click", prepareSessions);
 
 export function adminSessionPanel(name) {
-  const section = element("details", "", "user-sessions");
+  const section = element("section", "", "user-sessions");
   const message = element("p");
   message.setAttribute("role", "status");
   const cards = element("ul");
@@ -121,7 +121,7 @@ export function adminSessionPanel(name) {
 
   async function load(body) {
     const id = ++request;
-    const active = () => id === request && section.isConnected && section.open;
+    const active = () => id === request && section.isConnected;
     refresh.disabled = true;
     message.textContent = t("sessionsLoading");
     cards.replaceChildren();
@@ -149,18 +149,7 @@ export function adminSessionPanel(name) {
     }
   }
 
-  section.append(element("summary", t("activeSessions")));
-  section.ontoggle = () => {
-    if (section.open) {
-      section.append(refresh, message, cards);
-      load();
-    } else {
-      request++;
-      cards.replaceChildren();
-      refresh.remove();
-      message.remove();
-      cards.remove();
-    }
-  };
+  section.append(refresh, message, cards);
+  load();
   return section;
 }

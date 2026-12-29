@@ -776,11 +776,28 @@
         <button type="button" id="admin-audit" data-i18n="auditTitle">Audit log</button>
       </nav>
       <section id="user-admin" class="panel" aria-labelledby="admin-users" hidden>
-        <form>
+        <form class="user-search">
           <label><span data-i18n="username">Username</span> <input type="search" maxlength="255"></label>
+          <label><span data-i18n="status">Status</span>
+            <select name="state">
+              <option value="" data-i18n="searchAll">All</option>
+              <option value="unblocked" data-i18n="userUnblocked">Not blocked</option>
+              <option value="blocked" data-i18n="userBlocked">Sign-in blocked</option>
+            </select>
+          </label>
+          <label><span data-i18n="auditRole">Grid Engine role</span>
+            <select name="gridRole">
+              <option value="" data-i18n="searchAll">All</option>
+              <option value="user" data-i18n="profileRole_user">User</option>
+              <option value="operator" data-i18n="profileRole_operator">Operator</option>
+              <option value="manager" data-i18n="profileRole_manager">Manager</option>
+            </select>
+          </label>
           <button type="submit" class="settings-action" data-i18n="globalSearch">Search</button>
+          <button type="reset" class="icon-button filter-reset" data-i18n-aria="resetFilters" aria-label="Reset filters">
+            <span class="semantic-icon icon-eraser" aria-hidden="true"></span>
+          </button>
         </form>
-        <p data-i18n="usersHint">Only registered AgeUI users can receive a database grant. Configured AgeUI grants are read-only.</p>
         <p role="status"></p>
         <div class="user-list"></div>
         <dialog id="user-preview" aria-labelledby="user-preview-title"></dialog>

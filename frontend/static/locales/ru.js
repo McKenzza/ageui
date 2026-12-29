@@ -17,6 +17,7 @@ export default {
   "userUntil": "До указанной даты",
   "userBlock": "Заблокировать вход",
   "userUnblock": "Разблокировать вход",
+  "userUnblocked": "Нет блокировки",
   "userBlocked": "Вход заблокирован",
   "blockReason": "Причина для журнала аудита",
   "blockPermanent": "До ручной разблокировки",
