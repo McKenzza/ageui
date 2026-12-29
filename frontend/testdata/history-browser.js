@@ -368,8 +368,8 @@ window.fetch = async (input, options) => {
     case "/api/profile":
       if (location.search.endsWith("denied-admin")) return Response.json({ user: "alice", permissions: { "jobs.read.own": true } });
       if (operatorJobs) return Response.json({user:"alice",role:"operator",adminJobCancel:true,adminJobBatch:true,allowClusterJobs:true,permissions:{"jobs.read.own":true,"jobs.read.all":true,"jobs.manage.all":true,"jobs.manage.own":true}});
-      if (adminCheck || auditTest) return Response.json({user:"alice", announcements:auditTest,timezone:"America/New_York",role:adminCheck ? "manager" : "operator", adminActions:true, queueConfigEdit:adminCheck, queueConfig:adminCheck || auditTest, queueState:adminCheck, adminBatch:adminCheck || (auditTest && !capture), adminJobBatch:auditTest && !capture, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
-        "jobs.manage.all":auditTest && !capture, "nodes.manage":adminCheck || (auditTest && !capture), "queues.manage":adminCheck, "queues.configure":adminCheck,
+      if (adminCheck || auditTest) return Response.json({user:"alice", announcements:auditTest,timezone:"America/New_York",role:adminCheck ? "manager" : "operator", adminActions:true, queueConfigEdit:adminCheck, queueConfig:adminCheck || auditTest, queueState:adminCheck, adminBatch:adminCheck || auditTest, adminJobBatch:auditTest, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
+        "jobs.manage.all":auditTest, "nodes.manage":adminCheck || auditTest, "queues.manage":adminCheck, "queues.configure":adminCheck,
         "admin.open":true, "admin.sessions.manage":auditTest, "admin.roles.manage":auditTest, "admin.users.manage":auditTest, "admin.system.read":auditTest, "admin.announcements.manage":auditTest, "notifications.own":auditTest && !capture, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
       if (location.search.endsWith("revocation")) {
@@ -1035,6 +1035,10 @@ window.addEventListener("load", async () => {
       if (!capture) {
         get("#admin-users").click();
         await waitFor(() => get("#user-admin details"), "user registry");
+        if (matchMedia("(min-width: 72rem)").matches) {
+          assert(get("#user-admin").getBoundingClientRect().left === get("#admin-nav").getBoundingClientRect().left,
+            "user registry below tabs");
+        }
         assert(!get("#user-admin details").querySelector("button"), "protected administrator");
         get("#role-matrix button").click();
         await waitFor(() => get(".matrix-rule select"), "matrix missing");
@@ -1269,7 +1273,13 @@ window.addEventListener("load", async () => {
       const calendar = get("#audit-calendar");
       const toggle = get("#audit-calendar-toggle");
       if (matchMedia("(min-width: 72rem)").matches) {
-        assert(calendar.getBoundingClientRect().right <= get("#admin-nav").getBoundingClientRect().left, "audit calendar sidebar");
+        const tabs = get("#admin-nav").getBoundingClientRect();
+        const results = get("#audit-results").getBoundingClientRect();
+        const menu = get("#audit-batches").getBoundingClientRect();
+        assert(calendar.getBoundingClientRect().right <= tabs.left && menu.right <= tabs.left &&
+          menu.bottom <= calendar.getBoundingClientRect().top, "audit menu and calendar sidebar");
+        assert(results.left === tabs.left && results.right === tabs.right && results.top >= tabs.bottom,
+          "audit results below tabs");
       }
       if (toggle.offsetWidth) {
         assert(!calendar.offsetWidth, "mobile calendar starts collapsed");

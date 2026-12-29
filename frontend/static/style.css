@@ -3057,9 +3057,10 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
     margin-block-end: 1rem;
   }
   #admin-nav { grid-column: 2; }
-  #administration-panel > :is(section, p, form) { grid-column: 1 / -1; }
+  #administration-panel > :is(section, p, form) { grid-column: 2; min-width: 0; }
   #audit:not([hidden]), #announcement-admin:has(.ann-period):not([hidden]) {
     display: grid;
+    grid-column: 1 / -1;
     grid-template-columns: subgrid;
     align-items: start;
   }
@@ -3223,7 +3224,9 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 }
 
 #job-batch-bar { padding: 1rem 1rem 0; }
-#audit-batches { margin-block-start: .75rem; }
+#audit-batches { margin-block-end: 1rem; }
+#audit-batches strong { flex-basis: 100%; overflow-wrap: anywhere; }
+#audit-batches button { flex: 1; min-width: 0; }
 #audit-batches, #audit-pages { padding: .5rem .75rem; }
 #audit-pages:not(:has(button:not([hidden]))) { display: none; }
 :is(#job-batch-bar, #audit-batches, #audit-pages) button { white-space: normal; }

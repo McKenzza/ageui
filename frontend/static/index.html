@@ -846,6 +846,11 @@
       </section>
       <section id="audit" aria-labelledby="admin-audit" hidden>
         <div id="audit-period" class="panel">
+          <div id="audit-batches" class="node-selection-actions" hidden>
+            <strong data-i18n="batchHistory">Batch history</strong>
+            <button type="button" id="job-batch-history" data-i18n="jobsTab" hidden>Jobs</button>
+            <button type="button" id="batch-history" data-i18n="nodesTab" hidden>Nodes</button>
+          </div>
           <button type="button" class="settings-action" id="audit-calendar-toggle" aria-controls="audit-calendar" aria-expanded="false" data-i18n="eventsDate">Event dates</button>
           <div id="audit-calendar"></div>
           <p class="calendar-range-status" id="audit-calendar-status" role="status"></p>
@@ -862,11 +867,6 @@
               <span class="semantic-icon icon-eraser" aria-hidden="true"></span>
             </button>
           </form>
-          <div id="audit-batches" class="node-selection-actions" hidden>
-            <strong data-i18n="batchHistory">Batch history</strong>
-            <button type="button" id="job-batch-history" data-i18n="jobsTab" hidden>Jobs</button>
-            <button type="button" id="batch-history" data-i18n="nodesTab" hidden>Nodes</button>
-          </div>
           <p id="audit-status" role="status"></p>
           <div id="audit-list"></div>
           <div id="audit-pages" class="node-selection-actions">
