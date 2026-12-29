@@ -800,6 +800,16 @@
         </form>
         <p role="status"></p>
         <div class="user-list"></div>
+        <dialog id="user-details" class="confirmation" aria-labelledby="user-details-heading">
+          <div class="job-details-header">
+            <h2 id="user-details-heading" tabindex="-1" autofocus></h2>
+            <button type="button" class="icon-button" data-i18n-aria="close" aria-label="Close">
+              <span class="semantic-icon icon-close" aria-hidden="true"></span>
+            </button>
+          </div>
+          <p role="status"></p>
+          <div class="job-details-content" id="user-details-content"></div>
+        </dialog>
         <dialog id="user-preview" aria-labelledby="user-preview-title"></dialog>
       </section>
       <section id="role-matrix" class="panel" aria-labelledby="admin-roles" hidden></section>

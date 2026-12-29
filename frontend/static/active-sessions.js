@@ -1,3 +1,4 @@
+import { attachTooltip } from "./tooltip.js";
 import { t } from "./i18n.js";
 import { dateFormat } from "./time-zone.js";
 
@@ -115,7 +116,16 @@ export function adminSessionPanel(name) {
   const message = element("p");
   message.setAttribute("role", "status");
   const cards = element("ul");
-  const refresh = action("refreshNow", () => load());
+  const header = element("div", "", "user-sessions-header");
+  const refresh = element("button", "", "icon-button");
+  refresh.type = "button";
+  refresh.setAttribute("aria-label", t("refreshNow"));
+  const icon = element("span", "", "semantic-icon icon-sync");
+  icon.setAttribute("aria-hidden", "true");
+  refresh.append(icon);
+  attachTooltip(refresh);
+  refresh.onclick = () => load();
+  header.append(element("h3", t("activeSessions")), refresh);
   const url = "/api/admin/sessions";
   let request = 0;
 
@@ -149,7 +159,7 @@ export function adminSessionPanel(name) {
     }
   }
 
-  section.append(refresh, message, cards);
+  section.append(header, message, cards);
   load();
   return section;
 }

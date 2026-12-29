@@ -595,13 +595,13 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   overflow-wrap: anywhere;
   cursor: pointer;
 }
-:is(#job-details, #node-details, #queue-details, #utilization-history, #job-watch-dialog, #job-share) {
+:is(#job-details, #node-details, #queue-details, #user-details, #utilization-history, #job-watch-dialog, #job-share) {
   inline-size: min(var(--details-width, 64rem), calc(100% - 2rem));
   max-block-size: calc(100dvh - 2rem);
   padding: 0;
   overflow: hidden;
 }
-:is(#job-details, #node-details, #queue-details, #utilization-history, #job-watch-dialog, #job-share)[open] { display: flex; flex-direction: column; }
+:is(#job-details, #node-details, #queue-details, #user-details, #utilization-history, #job-watch-dialog, #job-share)[open] { display: flex; flex-direction: column; }
 .job-details-header {
   display: flex;
   flex: none;
@@ -620,12 +620,13 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
   padding: 1rem;
 }
 @media (max-width: 40rem) {
+  html:has(> body.jobs-page #user-details[open]),
   html:has(> body.jobs-page #job-watch-dialog[open]),
   html:has(> body.jobs-page #job-share[open]) {
     overflow: hidden;
     scrollbar-gutter: auto;
   }
-  :is(#job-details, #node-details, #queue-details, #utilization-history, #job-watch-dialog, #job-share) {
+  :is(#job-details, #node-details, #queue-details, #user-details, #utilization-history, #job-watch-dialog, #job-share) {
     position: fixed;
     inset: 0;
     inline-size: 100%;
@@ -1332,7 +1333,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 .node-cards[hidden] { display: none; }
 .node-cards > .node-card { position: relative; border: 1px solid var(--border); padding: .8rem 1rem; }
 .node-card h2 { margin: 0 0 .45rem; font-size: 1.15rem; }
-#node-details-content h3 { margin: 0 0 .45rem; font-size: 1rem; }
+#node-details-content h3, #user-details-content h3 { margin: 0 0 .45rem; font-size: 1rem; }
 .node-detail-group {
   margin-block-start: 1rem;
   padding-block-start: .65rem;
@@ -1811,7 +1812,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 #admin-queue-name { max-width: 100%; }
 .details-events { margin-inline-start: auto; display: flex; align-items: center; gap: .4rem; }
 .job-details-header:has(.details-events) { flex-wrap: wrap; gap: .25rem .6rem; }
-#node-details-heading, #queue-details-heading { overflow-wrap: anywhere; min-inline-size: 0; }
+#node-details-heading, #queue-details-heading, #user-details-heading { overflow-wrap: anywhere; min-inline-size: 0; }
 #queue-details-hosts-heading, #queue-details-nodes-heading { margin-block-end: .3rem; }
 .queue-host-list:not([hidden]) {
   display: flex;
@@ -3291,11 +3292,10 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 }
 .grid-membership strong { min-width: 0; }
 .user-list details { border-top: 1px solid var(--field-border); padding-block: .8rem; }
-.user-list summary { cursor: pointer; }
+.user-list summary, #user-details summary { cursor: pointer; }
 #role-matrix .create-role, #user-admin .custom-role { margin-block: .8rem; }
 .create-role small { flex-basis: 100%; color: var(--muted); }
 #user-admin > p { color: var(--muted); }
-#user-admin .user-search[hidden] { display: none; }
 #user-admin .user-search { align-items: flex-end; }
 #user-admin .user-search label {
   display: grid;
@@ -3330,25 +3330,40 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 .user-list .user-row:focus-visible { outline-offset: -3px; }
 .user-columns, .user-row small { color: var(--muted); font-size: .875rem; }
 .user-row small { display: none; }
-.user-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: 1rem; }
-.user-heading h2 { margin: 0; font-size: 1.35rem; }
-.user-heading h2:focus { outline: none; }
-.user-memberships { display: flex; flex-wrap: wrap; gap: .4rem; }
-.user-memberships span { background: var(--selected); padding: .3rem .6rem; border-radius: .4rem; }
-.user-tabs { flex-wrap: wrap; margin-bottom: 1rem; }
-.user-tabs button { white-space: normal; overflow-wrap: anywhere; }
+#user-details { overflow-wrap: anywhere; }
+#user-details > [role="status"] { margin: 0; padding: .6rem 1rem; background: var(--page); }
+#user-details > [role="status"]:empty { display: none; }
+#user-details-content > section + section {
+  border-top: 1px solid var(--divider);
+  margin-top: 1rem;
+  padding-top: 1rem;
+}
+#user-details-content > section > :last-child { margin-bottom: 0; }
+.user-memberships { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-block: .75rem; }
+.user-memberships > * { background: var(--selected); padding: .3rem .6rem; border-radius: .4rem; }
 @container (max-width: 46rem) {
   .user-columns { display: none; }
   .user-list .user-row { grid-template-columns: 1fr; gap: .25rem; }
   .user-row small { display: inline; }
-  .user-tabs button { flex: 1 1 9rem; }
 }
 
 .user-sign-ins { margin-block: .8rem; }
 .user-sign-ins ol { padding-inline-start: 1.6rem; margin-bottom: 0; }
 .user-sign-ins li { padding-block: .25rem; }
 .user-sign-ins time { font-variant-numeric: tabular-nums; }
-.user-sessions > button { margin-top: .65rem; }
+#user-details-heading:focus { outline: none; }
+.user-sessions-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+#user-details-content .user-sessions-header h3 { margin: 0; }
+#user-details :is(.job-details-header, .user-sessions-header) .icon-button {
+  flex: none;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+#user-details .icon-button:enabled:hover { background: var(--selected); }
+.user-sessions-header button:disabled { opacity: .6; cursor: progress; }
 .user-sessions ul { overflow-wrap: anywhere; }
 .user-sessions, .user-permissions { margin-top: .75rem; }
 .user-permissions small { display: block; margin-top: .2rem; color: var(--muted); }

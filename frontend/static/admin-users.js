@@ -1,3 +1,5 @@
+import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
+import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { adminSessionPanel } from "./active-sessions.js";
 import { can, renderPermissionGroups } from "./permissions.js";
 import { t } from "./i18n.js";
@@ -7,11 +9,16 @@ const panel = document.querySelector("#user-admin");
 const form = panel.querySelector("form");
 const search = form.querySelector("input");
 const list = panel.querySelector(".user-list");
-const status = panel.querySelector('[role="status"]');
+const registryStatus = panel.querySelector(':scope > [role="status"]');
+const dialog = panel.querySelector("#user-details");
+const heading = dialog.querySelector("h2");
+const content = dialog.querySelector(".job-details-content");
+const cardStatus = dialog.querySelector('[role="status"]');
+const status = () => dialog.open ? cardStatus : registryStatus;
 let version = 0;
 let query = "";
 let selectedUser = "";
-let selectedTab = "overviewTab";
+
 
 function node(tag, text) {
   const item = document.createElement(tag);
@@ -94,16 +101,17 @@ async function previewRole(change) {
 }
 
 async function previewChange(user, change, title, description = "") {
+  const card = content.firstElementChild;
   const id = ++version;
-  status.textContent = t("permissionsLoading");
+  status().textContent = t("permissionsLoading");
   try {
     const data = change.role ? await previewRole(change) : await permissionsFor(user);
-    if (id !== version) return;
+    if (id !== version || !card.isConnected) return;
     if (!data) {
-      status.textContent = t("userStale");
+      status().textContent = t("userStale");
       return;
     }
-    status.textContent = "";
+    status().textContent = "";
     const heading = node("h2", title);
     heading.id = "user-preview-title";
     preview.replaceChildren(heading, node("strong", [user.name, description].filter(Boolean).join(" · ")));
@@ -128,7 +136,7 @@ async function previewChange(user, change, title, description = "") {
     preview.append(cancel, apply);
     preview.showModal();
   } catch {
-    if (id === version) status.textContent = t("permissionsUnavailable");
+    if (id === version && card.isConnected) status().textContent = t("permissionsUnavailable");
   }
 }
 
@@ -241,20 +249,20 @@ async function gridChange(user, action, confirmation) {
   const id = ++version;
   const body = new URLSearchParams({ action, user });
   if (confirmation) body.set("confirmation", confirmation);
+  const card = content.firstElementChild;
   const phase = confirmation ? "confirm" : "preview";
-  status.textContent = t("catalogLoading");
-  list.inert = true;
-  form.inert = true;
+  status().textContent = t("catalogLoading");
+  list.inert = form.inert = content.inert = true;
   try {
     const response = await fetch("/api/admin/actions/" + phase, {
       method: "POST", body, signal: AbortSignal.timeout(33000)
     });
-    if (id !== version) return;
+    if (id !== version || (card && !card.isConnected && !confirmation)) return;
     if (!response.ok) {
       const key = response.status === 403 ? "accessDenied" : response.status === 409 ? "adminChanged"
         : confirmation ? "gridRoleUncertain" : "gridRoleFailed";
       if (confirmation || response.status === 409) await load(null, key);
-      else status.textContent = t(key);
+      else status().textContent = t(key);
       return;
     }
     if (confirmation) {
@@ -262,9 +270,9 @@ async function gridChange(user, action, confirmation) {
       return;
     }
     const plan = await response.json();
-    if (id !== version) return;
+    if (id !== version || (card && !card.isConnected && !confirmation)) return;
     if (!plan.confirmation || plan.user !== user || plan.action !== action) throw new Error();
-    status.textContent = "";
+    status().textContent = "";
     const title = node("h2", t(gridLabels[action]));
     title.id = "user-preview-title";
     const cancel = node("button", t("cancel"));
@@ -281,9 +289,11 @@ async function gridChange(user, action, confirmation) {
       node("p", t("gridRoleWarning")), cancel, apply);
     preview.showModal();
   } catch {
-    if (id === version) status.textContent = t(confirmation ? "gridRoleUncertain" : "gridRoleFailed");
+    if (id === version && (!card || card.isConnected || confirmation)) {
+      status().textContent = t(confirmation ? "gridRoleUncertain" : "gridRoleFailed");
+    }
   } finally {
-    if (id === version) list.inert = form.inert = false;
+    if (id === version) list.inert = form.inert = content.inert = false;
   }
 }
 
@@ -440,65 +450,50 @@ function rolePanel(user, roles, gridActions) {
   return details;
 }
 
+function closeUser() {
+  const name = selectedUser;
+  selectedUser = "";
+  dialog.close();
+  content.replaceChildren();
+  cardStatus.textContent = "";
+  if (name && !panel.hidden) {
+    const row = [...list.querySelectorAll(".user-row")].find(item => item.dataset.user === name);
+    (row && !list.inert ? row : search).focus();
+  }
+}
+
+const closeButton = dialog.querySelector(".job-details-header button");
+attachTooltip(closeButton);
+closeButton.onclick = closeUser;
+dialog.oncancel = event => {
+  event.preventDefault();
+  closeUser();
+};
+dismissOnBackdrop(dialog, closeUser);
+
 function openUser(page, user) {
+  const scroll = dialog.open ? content.scrollTop : 0;
   selectedUser = user.name;
-  form.hidden = true;
-  status.textContent = "";
-  const back = node("button", "← " + t("adminUsers"));
-  back.className = "settings-action user-back";
-  back.onclick = () => {
-    version++;
-    selectedUser = "";
-    selectedTab = "overviewTab";
-    renderRegistry(page);
-    list.querySelectorAll(".user-row")[page.users.indexOf(user)].focus();
-  };
-  const heading = node("h2", user.name);
-  heading.tabIndex = -1;
+  heading.textContent = user.name;
+  cardStatus.textContent = "";
+  const overview = node("section", "");
   const [age, grid] = roleNames(user);
-  const title = node("div", "");
-  title.className = "user-heading";
-  title.append(heading, blockLabel(user));
-  const tabs = node("nav", "");
-  tabs.className = "job-view-tabs user-tabs";
-  tabs.setAttribute("aria-label", user.name);
-  const content = node("div", "");
-  const sections = {
-    overviewTab() {
-      const overview = node("section", "");
-      overview.append(signInHistory(user.signIns));
-      if (!user.configured && user.blockRevision) overview.append(blockForm(user));
-      return overview;
-    },
-    adminRoles: () => rolePanel(user, page.customRoles, page.gridRoleActions)
-  };
-  if (can("admin.sessions.manage")) sections.activeSessions = () => adminSessionPanel(user.name);
-  function select(key) {
-    selectedTab = key;
-    status.textContent = "";
-    for (const button of tabs.children) button.setAttribute("aria-pressed", String(button.dataset.section === key));
-    content.replaceChildren(sections[key]());
-  }
-  for (const key of Object.keys(sections)) {
-    const button = node("button", t(key));
-    button.dataset.section = key;
-    button.onclick = () => {
-      if (key === selectedTab) return;
-      version++; // Ignore a pending preview for the section we are leaving.
-      select(key);
-    };
-    tabs.append(button);
-  }
   const memberships = node("p", "");
   memberships.className = "user-memberships";
-  memberships.append(node("span", "AgeUI · " + age), node("span", "Grid Engine · " + grid));
-  list.replaceChildren(back, title, memberships, tabs, content);
-  select(selectedTab in sections ? selectedTab : "overviewTab");
-  heading.focus();
+  memberships.append(node("span", "AgeUI · " + age), node("span", "Grid Engine · " + grid), blockLabel(user));
+  overview.append(node("h3", t("overviewTab")), memberships, signInHistory(user.signIns));
+  if (!user.configured && user.blockRevision) overview.append(blockForm(user));
+
+  const access = rolePanel(user, page.customRoles, page.gridRoleActions);
+  access.prepend(node("h3", t("adminRoles")));
+  dismissTooltipWithin(content);
+  content.replaceChildren(overview, access);
+  if (can("admin.sessions.manage")) content.append(adminSessionPanel(user.name));
+  if (!dialog.open) dialog.showModal();
+  content.scrollTop = scroll;
 }
 
 function renderRegistry(page) {
-  form.hidden = false;
   list.replaceChildren();
   const labels = [t("username"), "AgeUI", "Grid Engine", t("lastSignIn") + " · " + timeZone, t("status")];
   const format = dateFormat(document.documentElement.lang, { dateStyle: "medium", timeStyle: "short" });
@@ -511,6 +506,9 @@ function renderRegistry(page) {
   for (const user of page.users) {
     const row = node("button", "");
     row.className = "user-row";
+    row.dataset.user = user.name;
+    row.setAttribute("aria-haspopup", "dialog");
+    row.setAttribute("aria-controls", dialog.id);
     const latest = user.signIns?.[0];
     const last = latest ? format.format(new Date(latest.at)) : t("noSignIns");
     const cells = [node("strong", user.name), ...roleNames(user).map(role => node("span", role)),
@@ -532,16 +530,16 @@ function renderRegistry(page) {
     manual.append(node("summary", t("gridExactLogin", { name: query })), gridControls({ name: query }));
     list.append(manual);
   }
-  status.textContent = page.more ? t("usersMore") : !page.users.length ? t("searchEmpty") : "";
+  registryStatus.textContent = page.more ? t("usersMore") : !page.users.length ? t("searchEmpty") : "";
 }
 
 async function load(change, message = "") {
-  list.inert = form.inert = false;
   const id = ++version;
   preview.close();
-  form.hidden = !!selectedUser;
-  list.replaceChildren();
-  status.textContent = t("catalogLoading");
+  form.inert = false;
+  list.inert = content.inert = dialog.open;
+  if (!dialog.open) list.replaceChildren();
+  status().textContent = t("catalogLoading");
   form.querySelector("button").disabled = !!change;
   try {
     if (change) {
@@ -551,7 +549,7 @@ async function load(change, message = "") {
       });
       if (id !== version) return;
       if (result.status === 409) {
-        status.textContent = t("userStale");
+        status().textContent = t("userStale");
         return;
       }
       if (!result.ok) throw new Error();
@@ -563,20 +561,19 @@ async function load(change, message = "") {
     if (!response.ok) throw new Error();
     const page = await response.json();
     if (id !== version) return;
-    const user = page.users.find(item => item.name === selectedUser);
-    if (user) openUser(page, user);
-    else {
-      selectedUser = "";
-      selectedTab = "overviewTab";
-      renderRegistry(page);
+    renderRegistry(page);
+    if (dialog.open) {
+      const user = page.users.find(item => item.name === selectedUser);
+      if (user) openUser(page, user);
+      else closeUser();
     }
-    if (message || change) status.textContent = t(message || "userUpdated");
+    if (message || change) status().textContent = t(message || "userUpdated");
   } catch {
-    if (id === version) status.textContent = t(message === "gridRoleUncertain" ? message : "usersError");
+    if (id === version) status().textContent = t(message === "gridRoleUncertain" ? message : "usersError");
   } finally {
     if (id === version) {
       form.querySelector("button").disabled = false;
-      if (!list.childElementCount) form.hidden = false;
+      list.inert = content.inert = false;
     }
   }
 }
@@ -586,8 +583,7 @@ export function showUsers(open) {
   preview.close();
   panel.hidden = !open;
   list.replaceChildren();
-  selectedUser = "";
-  selectedTab = "overviewTab";
+  if (dialog.open) closeUser();
   form.reset();
   query = "";
   if (open) load();
@@ -604,8 +600,6 @@ form.querySelector('[type="reset"]').onclick = event => {
 };
 form.onsubmit = event => {
   event.preventDefault();
-  selectedUser = "";
-  selectedTab = "overviewTab";
   query = search.value.trim();
   load();
 };

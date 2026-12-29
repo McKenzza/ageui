@@ -111,6 +111,7 @@ window.fetch = async (input, options) => {
         adminSessions = adminSessions.filter(item => target !== "others" && target !== item.id);
         return new Response(null, {status:204});
       }
+      if (searchParams.get("name") === "alice") return Response.json({current:"current", sessions:[]});
       if (searchParams.get("name") !== "bob") return new Response(null, {status:400});
       return Response.json({current:"current", sessions:adminSessions});
     case "/api/admin/role-mappings":
@@ -1097,7 +1098,28 @@ window.addEventListener("load", async () => {
 
         assert(get("#role-matrix").hidden && !get("#role-matrix button"), "roles loaded on users tab");
         get(".user-row").click();
-        assert(registry.hidden && !get(".account-block") && !get(".user-term"), "protected administrator");
+        const userDialog = get("#user-details");
+        const userContent = get("#user-details-content");
+        const closeUser = get("#user-details .job-details-header button");
+        assert(userDialog.matches(":modal") && !registry.hidden && get(".user-row") &&
+          !get(".account-block") && !get(".user-term"), "modal for protected administrator");
+        assert(get("#user-details-heading").textContent === "alice" && !get("#user-details nav") &&
+          userContent.querySelectorAll(":scope > section h3").length === 3, "user card sections");
+        const refreshSessions = get(".user-sessions-header button");
+        await waitFor(() => !refreshSessions.disabled, "load user sessions");
+        for (const [button, icon] of [[closeUser, "close"], [refreshSessions, "sync"]]) {
+          assert(button.ariaLabel && !button.textContent.trim() && button.querySelector(".icon-" + icon + '[aria-hidden="true"]'),
+            "user dialog icon " + icon);
+          if (!capture) {
+            button.focus();
+            assert(userDialog.querySelector(".table-tooltip:not([hidden])")?.textContent === button.ariaLabel, "icon tooltip " + icon);
+            button.blur();
+            assert(!userDialog.querySelector(".table-tooltip:not([hidden])"), "tooltip on blur " + icon);
+          }
+        }
+        refreshSessions.click();
+        assert(refreshSessions.disabled && userDialog.open, "refresh sessions in place");
+        await waitFor(() => !refreshSessions.disabled, "session refresh completed");
         const latest = get(".user-sign-ins time");
         assert(latest.dateTime === "2026-01-02T12:34:56Z" && latest.textContent.includes("OIDC"), "last sign-in");
         get(".user-sign-ins summary").click();
@@ -1109,8 +1131,13 @@ window.addEventListener("load", async () => {
           await realFetch("/capture-ready");
           return;
         }
-        get(".user-back").click();
-        assert(document.activeElement === get(".user-row"), "return focus to user");
+        assert(userContent.scrollWidth <= userContent.clientWidth + 1, "user dialog overflow");
+        if (innerWidth > 640) clickBackdrop(userDialog);
+        else closeUser.click();
+        assert(!userDialog.open && document.activeElement === get(".user-row"), "return focus to user");
+        get(".user-row").click();
+        userDialog.dispatchEvent(new Event("cancel", {cancelable:true}));
+        assert(!userDialog.open && !get(".user-access"), "cancel user dialog");
         get("#admin-roles").click();
         assert(get("#user-admin").hidden && !get("#role-matrix").hidden, "roles tab visibility");
         await waitFor(() => get(".matrix-rule select"), "matrix missing");
@@ -1164,10 +1191,10 @@ window.addEventListener("load", async () => {
         get("#user-admin form").requestSubmit();
         await waitFor(() => get(".user-row strong")?.textContent === "bob", "user search");
         get(".user-row").click();
-        const userSection = key => get('.user-tabs [data-section="' + key + '"]').click();
+        assert(userDialog.open && get(".user-access") && get(".user-sessions") && get(".account-block"),
+          "all user sections available together");
         assert(get(".user-sign-ins p").textContent && !get(".user-sign-ins time"), "no sign-in records");
         assert(page.scrollWidth <= page.clientWidth + 1, "users overflow");
-        userSection("activeSessions");
         const activeCards = () => document.querySelectorAll(".user-sessions .session-card");
         await waitFor(() => activeCards().length === 3, "missing admin sessions");
         assert(activeCards()[0].textContent.includes("Chrome") && activeCards()[0].textContent.includes("192.0.2.10") &&
@@ -1184,7 +1211,6 @@ window.addEventListener("load", async () => {
         get(".user-sessions ul > .session-actions .end-session").click();
         await waitFor(() => !adminSessions.length && get('.user-sessions [role="status"]').textContent ===
           (document.documentElement.lang === "ru" ? "Нет активных сессий." : "No active sessions."), "bulk revoke");
-        userSection("adminRoles");
         get(".user-permissions summary").click();
         await waitFor(() => get('.user-permissions [data-permission="nodes.manage"] .icon-check-circle'), "effective permissions");
         assert(get('.user-permissions [data-permission="nodes.manage"] small').textContent.includes("Grid Engine") &&
@@ -1194,7 +1220,12 @@ window.addEventListener("load", async () => {
         async function previewUser(count, cancel = false) {
           await waitFor(() => preview.open, "user preview");
           assert(preview.querySelectorAll("li").length === count && preview.scrollWidth <= preview.clientWidth + 1, "permission changes");
+          const inCard = userDialog.open;
           preview.querySelector(cancel ? "button" : "button:last-child").click();
+          if (inCard) {
+            assert(userDialog.open, "preview closed the user card");
+            await waitFor(() => !userContent.inert, "user card update");
+          }
         }
         assert(get('[data-grid-action="remove-manager"]') && !get('[data-grid-action="add-manager"]'), "manager membership");
         for (const enabled of [true, false]) {
@@ -1222,7 +1253,7 @@ window.addEventListener("load", async () => {
         term.value = "7d";
         staleUser = true;
         get(".user-term button").click();
-        const userStatus = get('#user-admin [role="status"]');
+        const userStatus = get('#user-details > [role="status"]');
         const loading = userStatus.textContent;
         await waitFor(() => userStatus.textContent && userStatus.textContent !== loading, "stale assignment");
         assert(!preview.open && !userChange, "no stale preview");
@@ -1253,7 +1284,6 @@ window.addEventListener("load", async () => {
         await previewUser(2);
         await waitFor(() => userChange?.action === "revoke" && userChange.revision === "43", "revoke admin");
         await waitFor(() => get(".user-term"), "roles after revocation");
-        userSection("overviewTab");
         await waitFor(() => get(".account-block"), "account block controls");
         for (const action of ["block", "unblock"]) {
           get(".account-block summary").click();
@@ -1282,7 +1312,8 @@ window.addEventListener("load", async () => {
           assert(blockChange.until === deadline, "block deadline in profile time zone");
           assert(blockChange.reason === "access review" && blockChange.name === "bob", "block target");
         }
-        get(".user-back").click();
+        assert(userContent.scrollWidth <= userContent.clientWidth + 1, "editable user overflow");
+        closeUser.click();
         assert(registry.elements.gridRole.value === "manager" && registry.querySelector("input").value === "bob" &&
           document.activeElement === get(".user-row"), "return to filtered users");
         registry.elements.gridRole.value = "";
@@ -1292,7 +1323,7 @@ window.addEventListener("load", async () => {
         get("#user-admin summary").click();
         get('[data-grid-action="add-manager"]').click();
         await previewUser(0);
-        await waitFor(() => userStatus.textContent.includes("Grid Engine") && gridAttempts === 1, "unverified change warning");
+        await waitFor(() => get('#user-admin > [role="status"]').textContent.includes("Grid Engine") && gridAttempts === 1, "unverified change warning");
         assert(!preview.open && !get('[data-grid-action="remove-manager"]'), "unverified role must not be shown as granted");
         get("#admin-announcements").click();
         const refresh = get(".ann-toolbar .icon-button");
