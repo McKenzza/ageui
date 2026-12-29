@@ -8,14 +8,14 @@ if (capture) localStorage.setItem("ageui.language", new URLSearchParams(location
 let systemRequests = 0;
 const systemTest = location.search.endsWith("system");
 const auditTest = systemTest || location.search.endsWith("audit");
-const adminCheck = location.search.endsWith("admin-check");
+const adminCheck = location.search.endsWith("admin-check") || capture === "maintenance";
 if ((adminCheck || auditTest) && !capture && innerWidth < 500) {
   localStorage.setItem("ageui.language", "ru");
   localStorage.setItem("ageui.theme", "dark");
 }
 let announcementSeen = false, announcementSaved;
 let auditQuery, userChange, staleUser = false;
-if (auditTest && !capture) localStorage.setItem("ageui.timezone.alice", "America/New_York");
+if ((auditTest || adminCheck) && !capture) localStorage.setItem("ageui.timezone.alice", "America/New_York");
 let maintenanceRows = [];
 let drainActive = false;
 let adminAttempts = 0;
@@ -1053,6 +1053,7 @@ window.addEventListener("load", async () => {
         assert(bounds.right <= nav.left && bounds.top < nav.bottom && bounds.bottom > nav.top &&
           bounds.height <= parseFloat(getComputedStyle(heading).lineHeight) + 1, "administration heading beside tabs");
       }
+      assert(get("#admin-maintenance").hidden, "maintenance tab without Drain");
       if (systemTest) {
         get("#admin-system").click();
         await waitFor(() => get("#system-grid").textContent.includes("qstat"), "system status missing");
@@ -1582,8 +1583,80 @@ window.addEventListener("load", async () => {
       const status = form.querySelector('[role="status"]');
       await waitFor(() => !form.hidden && !submit.disabled, "node selection");
       const calendar = get("#maintenance");
-      calendar.open = true;
-      await waitFor(() => calendar.querySelector(".maintenance-days button"), "maintenance dates");
+      const calendarTab = get("#admin-maintenance");
+      assert(calendar.hidden && !calendarTab.hidden, "maintenance tab unavailable");
+      if (capture === "admin-check") {
+        calendarTab.click();
+        assert(form.hidden && !calendar.hidden && calendarTab.getAttribute("aria-current") === "true", "maintenance tab selection");
+        await waitFor(() => calendar.querySelector(".maintenance-days button"), "maintenance dates");
+      } else {
+        const nowSeconds = Math.floor(Date.now() / 1000);
+        const sample = (state, node, from, to, queue = "compute.q") => ({
+          id: state + node, state, title: "SRV-42", owner: "alice", actor: "alice", body: "BIOS",
+          node, queues: [queue], warn: nowSeconds - 86400, drain: nowSeconds + from * 3600,
+          start: nowSeconds + from * 3600 + 300, end: nowSeconds + to * 3600, changed: nowSeconds
+        });
+        maintenanceRows = [sample("active", "n1.example.org", -8, 8), sample("planned", "n2.example.org", 0, 30, "gpu.q"),
+          sample("active", "n3.example.org", -40, -2), sample("failed", "n4.example.org", -1, 2),
+          sample("done", "n2.example.org", -96, -86), sample("cancelled", "n1.example.org", -56, -50)];
+        maintenanceRows[0].targets = [
+          {node:"n1.example.org", queues:["compute.q"], progress:{checked:nowSeconds, jobs:2, slots:8, disabled:true}},
+          {node:"n5.example.org", queues:["gpu.q"], restored:true}
+        ];
+        calendarTab.click();
+        assert(form.hidden && !calendar.hidden && calendarTab.getAttribute("aria-current") === "true", "maintenance tab selection");
+        await waitFor(() => calendar.querySelector(".maintenance-days button"), "maintenance dates");
+        const tracks = () => [...calendar.querySelectorAll(".maintenance-track")];
+        assert(tracks().length === 3 && tracks().some(b => b.dataset.phase === "overdue"), "resource timelines");
+        assert(calendar.querySelectorAll('.maintenance-days [aria-current] [data-phase]').length >= 3, "mixed statuses");
+        const todayButton = () => calendar.querySelector('.maintenance-days [aria-current]');
+        todayButton().click();
+        assert(calendar.querySelectorAll(".maintenance-axis small").length === 4, "day timeline");
+        if (capture === "maintenance") {
+          await document.fonts.ready;
+          if (calendar.clientWidth < 500) calendar.querySelector(".maintenance-tools button:nth-of-type(4)").click();
+          await new Promise(resolve => setTimeout(resolve, 300));
+          window.scrollTo(0, 0);
+          await realFetch("/capture-ready");
+          return;
+        }
+        assert(calendar.scrollWidth <= calendar.clientWidth + 1, "timeline overflow");
+        tracks()[0].click();
+        assert(document.activeElement.matches('article[data-phase="active"]'), "timeline card focus");
+        const filterQueue = calendar.querySelectorAll(".maintenance-tools select")[1];
+        filterQueue.value = "gpu.q";
+        filterQueue.dispatchEvent(new Event("change"));
+        assert(tracks().length === 1 && tracks()[0].textContent.includes("n2.example.org"), "queue timeline filter");
+        const resetQueue = calendar.querySelectorAll(".maintenance-tools select")[1];
+        resetQueue.value = "";
+        resetQueue.dispatchEvent(new Event("change"));
+        const statusFilter = calendar.querySelector('[data-filter="state"]');
+        statusFilter.value = "overdue";
+        statusFilter.dispatchEvent(new Event("change"));
+        assert(tracks().length === 1 && tracks()[0].dataset.phase === "overdue", "overdue timeline filter");
+        const clearState = calendar.querySelector('[data-filter="state"]');
+        clearState.value = "";
+        clearState.dispatchEvent(new Event("change"));
+        const startDST = Date.parse("2026-03-08T05:00:00Z") / 1000;
+        maintenanceRows = Array.from({length: 9}, (_, i) => ({
+          ...sample("planned", "node" + i + ".example.org", 0, 23), drain: startDST, end: startDST + 23 * 3600,
+          targets: [{node: "node" + i + ".example.org", queues: ["compute.q"]}]
+        }));
+        calendar.querySelector(".maintenance-tools button:nth-of-type(3)").click();
+        await waitFor(() => !calendar.querySelector('[role="status"]').textContent, "DST windows");
+        const march = calendar.querySelector("input[type=month]");
+        march.value = "2026-03";
+        march.dispatchEvent(new Event("change"));
+        assert(!calendar.querySelector('[data-date="2026-03-09"] [data-phase]'), "exclusive end at midnight");
+        calendar.querySelector('[data-date="2026-03-08"]').click();
+        assert(tracks().length === 8 && tracks()[0].querySelector("i").style.width === "100%", "DST day coverage");
+        calendar.querySelector(".maintenance-pages button:last-child").click();
+        assert(tracks().length === 1 && document.activeElement === tracks()[0], "timeline page focus");
+        maintenanceRows = [];
+        calendar.querySelector(".maintenance-tools button:nth-of-type(3)").click();
+        await waitFor(() => !tracks().length && !calendar.querySelector("article"), "timeline reset");
+        calendar.querySelector(".maintenance-tools button").click();
+      }
       calendar.querySelector(".maintenance-tools button:nth-of-type(2)").click();
       assert(calendar.querySelectorAll("input[type=datetime-local]").length === 4, "maintenance dates missing");
       assert(calendar.scrollWidth <= calendar.clientWidth + 1, "calendar overflow");
@@ -1635,7 +1708,11 @@ window.addEventListener("load", async () => {
       extension.querySelector('[type="submit"]').click();
       await waitFor(() => maintenanceRows[0].end > oldEnd && maintenanceAction("extend") && !maintenanceAction("extend").hidden, "extension failed");
       window.confirm = confirmWindow;
-      calendar.open = false;
+      calendar.querySelectorAll("article p button")[1].click();
+      await waitFor(() => calendar.hidden && !form.hidden && !submit.disabled &&
+        form.elements.node.value === "n2.example.org" && get("#admin-nodes").getAttribute("aria-current") === "true", "return to node");
+      form.elements.node.value = "n1.example.org";
+      form.elements.node.dispatchEvent(new Event("change"));
       for (const result of ["cancel", "adminChanged", "adminVerified"]) {
         submit.click();
         await waitFor(() => form.querySelector("li")?.textContent.includes("compute.q@n1.example.org"), "missing target");

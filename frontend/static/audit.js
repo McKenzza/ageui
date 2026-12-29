@@ -1,3 +1,4 @@
+import { openMaintenance, closeMaintenance } from "./maintenance.js";
 import { bindFilterReset } from "./filter-picker.js";
 import { showUsers } from "./admin-users.js";
 import { showAnnouncements } from "./announcements.js";
@@ -191,7 +192,8 @@ function labels() {
 
 const notices = document.querySelector("#admin-announcements");
 const users = document.querySelector("#admin-users");
-const tabs = [nodes, queues, system, users, notices, audit];
+const maintenance = document.querySelector("#admin-maintenance");
+const tabs = [nodes, maintenance, queues, system, users, notices, audit];
 
 function showTab(tab, selection) {
   for (const button of tabs) button.setAttribute("aria-current", String(button === tab));
@@ -200,6 +202,7 @@ function showTab(tab, selection) {
   showUsers(tab === users);
   showAnnouncements(tab === notices);
   closeAdminCheck();
+  closeMaintenance();
   clearTimeout(inputTimer);
   request?.abort();
   page = undefined;
@@ -215,6 +218,11 @@ function showTab(tab, selection) {
     document.querySelector("#audit-batches").hidden = jobHistory.hidden && nodeHistory.hidden;
     labels();
     apply();
+  } else if (tab === maintenance && !maintenance.hidden) {
+    openMaintenance(name => {
+      showTab(nodes, name);
+      nodes.focus();
+    });
   } else if (tab === nodes || !tab) void openAdminCheck(selection);
 }
 
@@ -224,9 +232,11 @@ export function openAdministration(selectedNode, selectedQueue) {
   audit.hidden = !can("admin.audit.read");
   system.hidden = !can("admin.system.read");
   queues.hidden = !canAdministerQueues();
-  nav.hidden = users.hidden && notices.hidden && audit.hidden && system.hidden && queues.hidden;
+  maintenance.hidden = !(profile?.adminActions && profile?.adminQueueActions && profile?.adminDrain &&
+    can("nodes.read") && can("queues.read") && can("nodes.manage") && can("admin.announcements.manage"));
+  nav.hidden = users.hidden && notices.hidden && audit.hidden && system.hidden && queues.hidden && maintenance.hidden;
   nodes.hidden = !profile?.adminActions;
-  nodes.dataset.i18n = !queues.hidden ? "nodesTab" : profile?.adminQueueActions ? "adminManage" : "auditConfirm";
+  nodes.dataset.i18n = !queues.hidden || !maintenance.hidden ? "nodesTab" : profile?.adminQueueActions ? "adminManage" : "auditConfirm";
   nodes.textContent = t(nodes.dataset.i18n);
   if (selectedQueue && !queues.hidden) showTab(queues, selectedQueue);
   else showTab(tabs.find(button => !button.hidden), selectedNode);
@@ -240,6 +250,7 @@ export function closeAdministration() {
   clearTimeout(inputTimer);
   request?.abort();
   closeAdminCheck();
+  closeMaintenance();
   page = undefined;
   list.replaceChildren();
   view.hidden = true;

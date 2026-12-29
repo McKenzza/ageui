@@ -1,3 +1,4 @@
+import { loadAdminNodes } from "./admin-actions.js";
 import { t } from "./i18n.js";
 import { dateFormat, timeZone, wallSeconds, wallTime } from "./time-zone.js";
 
@@ -7,10 +8,9 @@ const days = panel.querySelector(".maintenance-days");
 const status = panel.querySelector('[role="status"]');
 const list = panel.querySelector(".maintenance-list");
 const form = panel.querySelector("form");
-let nodes, request, records = [], timer, day;
-let weekly = false;
+let nodes = [], openNode, request, records = [], timer, day;
+let weekly = false, selectedMonth;
 const filters = { node: "", queue: "", state: "" };
-const states = { planned: "annScheduled", active: "annActive", failed: "maintenanceFailed", cancelled: "maintenanceCancelled", done: "annEnded" };
 const dates = ["warn", "drain", "start", "end"];
 const fields = ["annTitle", "annBody", "annStart", "maintenanceDrain", "maintenanceStart", "maintenanceEnd"];
 
@@ -239,67 +239,220 @@ function windowActions(card, m, stamp) {
   card.append(open, editor);
 }
 
+const legend = panel.querySelector(".maintenance-legend");
+const timeline = panel.querySelector(".maintenance-timeline");
+const symbols = { planned: "◆", active: "●", overdue: "▲", failed: "!", done: "✓", cancelled: "×" };
+const labels = {
+  planned: "maintenancePlanned", active: "maintenanceActive", overdue: "maintenanceOverdue",
+  failed: "maintenanceFailed", done: "maintenanceDone", cancelled: "maintenanceCancelled"
+};
+const phase = (m, now) => m.state === "active" && m.end <= now ? "overdue" : m.state;
+const matchesTarget = r => (!filters.node || filters.node === r.node) && (!filters.queue || r.queues.includes(filters.queue));
+const dateKey = date => date.toISOString().slice(0, 10);
+
+function marker(state, withText = true) {
+  const item = el("span");
+  item.dataset.phase = state;
+  const icon = el("b", symbols[state]);
+  icon.setAttribute("aria-hidden", "true");
+  item.append(icon);
+  if (withText) item.append(t(labels[state]));
+  else item.setAttribute("aria-hidden", "true");
+  return item;
+}
+
+// Use local midnights for each boundary. A civil day can span 23 or 25 hours.
+function drawTimeline(intervals, first, count, now, stamp, cards) {
+  timeline.replaceChildren();
+  timeline.hidden = true;
+  const boundary = i => wallSeconds(dateKey(new Date(first.getTime() + i * 86400000)) + "T00:00", true);
+  const start = boundary(0), end = boundary(count);
+  if (!(start < end)) return;
+  const position = time => 100 * (time - start) / (end - start);
+  const rows = [];
+  for (const { m, state } of intervals) {
+    if (m.state !== "planned" && m.state !== "active") continue;
+    const until = state === "overdue" ? now : m.end;
+    if (m.drain >= end || until < start || (until === start && state !== "overdue")) continue;
+    for (const target of resources(m)) {
+      if (!target.restored && matchesTarget(target)) rows.push({ m, target, state, until });
+    }
+  }
+  if (!rows.length) return;
+  rows.sort((a, b) => a.target.node.localeCompare(b.target.node) || a.m.drain - b.m.drain);
+  const lang = document.documentElement.lang;
+  const dayNumber = dateFormat(lang, { day: "numeric" });
+  const hour = dateFormat(lang, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const date = dateFormat(lang, { day: "numeric", month: "short" });
+  const heading = el("header");
+  const total = new Set(rows.map(r => r.target.node)).size;
+  heading.append(el("strong", t("maintenanceOccupancy")), el("small", t("nodesTab") + " · " + total.toLocaleString(lang)));
+  timeline.append(heading, el("small", date.format(start * 1000) + (count > 1 ? " – " + date.format((end - 1) * 1000) : "") + " · " + timeZone));
+  const axis = el("div");
+  axis.className = "maintenance-axis";
+  const ticks = count === 7 ? 7 : count === 1 ? 4 : 5;
+  for (let i = 0; i < ticks; i++) {
+    const time = count === 1 ? start + (end - start) * i / ticks : boundary(Math.floor(i * count / ticks));
+    const label = el("small", count === 1 ? hour.format(time * 1000) : dayNumber.format(time * 1000));
+    label.style.left = position(time) + "%";
+    axis.append(label);
+  }
+  timeline.append(axis);
+  const tracks = el("div");
+  const pages = el("div");
+  pages.className = "maintenance-pages";
+  timeline.append(tracks, pages);
+  const size = 8;
+  function show(offset) {
+    tracks.replaceChildren();
+    for (const { m, target, state, until } of rows.slice(offset, offset + size)) {
+      const row = el("button");
+      row.type = "button";
+      row.className = "maintenance-track";
+      row.dataset.phase = state;
+      const title = el("span");
+      title.append(marker(state, false), el("strong", target.node), el("small", filters.queue || target.queues.join(", ")));
+      const range = el("small", stamp(m.drain) + " – " + stamp(m.end));
+      const bar = el("span");
+      bar.className = "maintenance-bar";
+      bar.setAttribute("aria-hidden", "true");
+      const fill = el("i");
+      const left = position(Math.max(m.drain, start));
+      fill.style.left = "min(" + left + "%, 100% - 4px)";
+      fill.style.width = (position(Math.min(until, end)) - left) + "%";
+      bar.append(fill);
+      if (now >= start && now < end) {
+        const cursor = el("b");
+        cursor.style.left = position(now) + "%";
+        bar.append(cursor);
+      }
+      row.append(title, range, bar);
+      row.title = [m.title, t(labels[state]), target.node, filters.queue || target.queues.join(", "), range.textContent, timeZone].join(" · ");
+      row.setAttribute("aria-label", row.title);
+      row.onclick = () => {
+        const card = cards.get(m);
+        card.focus({ preventScroll: true });
+        card.scrollIntoView({ block: "nearest" });
+      };
+      tracks.append(row);
+    }
+    pages.replaceChildren();
+    if (rows.length <= size) return;
+    const move = to => {
+      show(to);
+      tracks.firstElementChild.focus();
+    };
+    const prev = button("historyPrevious", () => move(offset - size));
+    const next = button("historyNext", () => move(offset + size));
+    prev.disabled = offset === 0;
+    next.disabled = offset + size >= rows.length;
+    pages.append(prev, el("small", (offset + 1) + "–" + Math.min(rows.length, offset + size) + " / " + rows.length), next);
+  }
+  timeline.hidden = false;
+  show(0);
+}
+
 function render() {
+  const now = Math.floor(Date.now() / 1000);
+  const today = wallTime(now * 1000).slice(0, 10);
   const lang = document.documentElement.lang;
   const format = dateFormat(lang, { dateStyle: "short", timeStyle: "short" });
   const stamp = seconds => format.format(seconds * 1000);
   const filter = (key, label, values) => {
     const select = el("select");
+    select.dataset.filter = key;
     select.setAttribute("aria-label", t(label));
     select.add(new Option(t(label), ""));
     for (const value of [...new Set(values)].sort()) {
-      select.add(new Option(key === "state" ? t(states[value]) : value, value));
+      select.add(new Option(key === "state" ? t(labels[value]) : value, value));
     }
     select.value = filters[key];
-    select.onchange = () => { filters[key] = select.value; render(); };
+    select.onchange = () => {
+      filters[key] = select.value;
+      render();
+      tools.querySelector('[data-filter="' + key + '"]').focus({ preventScroll: true });
+    };
     return select;
   };
-  const visible = records.filter(m => resources(m).some(r => (!filters.node || filters.node === r.node) &&
-    (!filters.queue || r.queues.includes(filters.queue))) && (!filters.state || filters.state === m.state));
+  const visible = records.filter(m => resources(m).some(matchesTarget) && (!filters.state || filters.state === phase(m, now)));
   const month = el("input");
   month.type = weekly ? "date" : "month";
-  month.value = (day || wallTime(Date.now())).slice(0, weekly ? 10 : 7);
-  month.onchange = () => { day = month.value ? month.value + (weekly ? "" : "-01") : undefined; render(); };
-  tools.replaceChildren(month, button("maintenanceAll", () => { day = undefined; weekly = false; render(); }),
-    button("maintenanceNew", () => edit()), button("refreshNow", () => update()),
-    button(weekly ? "eventsMonth" : "reportWeek", () => { weekly = !weekly; day ||= wallTime(Date.now()).slice(0, 10); render(); }),
+  month.value = weekly ? day : (day || selectedMonth || today).slice(0, 7);
+  month.onchange = () => {
+    if (weekly) day = month.value || today;
+    else { selectedMonth = month.value; day = undefined; }
+    render();
+  };
+  const create = button("maintenanceNew", () => edit());
+  create.disabled = !nodes.length;
+  tools.replaceChildren(month, button("maintenanceAll", () => { selectedMonth = day = undefined; weekly = false; render(); }),
+    create, button("refreshNow", () => update(null, true)),
+    button(weekly ? "eventsMonth" : "reportWeek", () => { weekly = !weekly;
+      if (weekly) day ||= selectedMonth ? selectedMonth + "-01" : today;
+      else { selectedMonth = day.slice(0, 7); day = undefined; }
+      render(); }),
     filter("node", "allNodes", records.flatMap(resources).map(r => r.node)),
     filter("queue", "allQueues", records.flatMap(resources).flatMap(r => r.queues)),
-    filter("state", "status", Object.keys(states)));
+    filter("state", "status", Object.keys(labels)));
   month.setAttribute("aria-label", t("maintenance"));
   days.replaceChildren();
   const first = new Date(month.value + (weekly ? "" : "-01") + "T00:00:00Z");
   if (weekly) first.setUTCDate(first.getUTCDate() - (first.getUTCDay() + 6) % 7);
   const weekday = new Intl.DateTimeFormat(lang, { weekday: "short", timeZone: "UTC" });
   for (let i = 0; i < 7; i++) days.append(el("small", weekday.format(Date.UTC(2024, 0, i + 1))));
-  const stampDay = date => date.toISOString().slice(0, 10);
-  const intervals = visible.map(m => ({ m, from: wallTime(m.drain * 1000).slice(0, 10),
-    to: wallTime((m.end - 1) * 1000).slice(0, 10) }));
+  const count = weekly ? 7 : new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  const intervals = visible.map(m => {
+    const state = phase(m, now);
+    const from = wallTime(m.drain * 1000).slice(0, 10);
+    const to = wallTime((state === "overdue" ? now : m.end - 1) * 1000).slice(0, 10);
+    return { m, state, from, to };
+  });
   const at = i => new Date(first.getTime() + i * 86400000);
-  for (let i = 0; i < (weekly ? 7 : 31); i++) {
+  for (let i = 0; i < count; i++) {
     const current = at(i);
-    if (!weekly && current.getUTCMonth() !== first.getUTCMonth()) break;
-    const date = stampDay(current);
+    const date = dateKey(current);
     const b = el("button", current.getUTCDate());
     b.setAttribute("aria-label", date);
     b.type = "button";
     if (!i) b.style.gridColumnStart = (first.getUTCDay() + 6) % 7 + 1;
-    const matches = intervals.filter(({ m, from, to }) => m.state !== "cancelled" && from <= date && to >= date).map(x => x.m);
+    const matches = intervals.filter(({ from, to }) => from <= date && to >= date);
+    const marks = el("span");
+    marks.className = "maintenance-marks";
+    for (const state of new Set(matches.map(item => item.state))) marks.append(marker(state, false));
+    b.append(marks);
     if (matches.length) {
-      b.className = "scheduled";
-      b.title = matches.map(m => names(m) + " · " + m.title).join("\n");
+      b.title = matches.map(({ m, state }) => t(labels[state]) + " · " + names(m) + " · " + m.title).join("\n");
+      b.setAttribute("aria-label", date + " · " + b.title);
     }
-    b.setAttribute("aria-pressed", String(day === date));
-    b.onclick = () => { day = date; weekly = false; render(); };
+    if (date === today) b.setAttribute("aria-current", "date");
+    b.dataset.date = date;
+    b.setAttribute("aria-pressed", String(!weekly && day === date));
+    b.onclick = () => {
+      selectedMonth = date.slice(0, 7);
+      day = !weekly && day === date ? undefined : date;
+      weekly = false;
+      render();
+      days.querySelector('[data-date="' + date + '"]')?.focus({ preventScroll: true });
+    };
     days.append(b);
   }
+  const periodStart = dateKey(first), periodEnd = dateKey(at(count - 1));
+  const period = intervals.filter(item => item.from <= periodEnd && item.to >= periodStart);
+  const present = new Set(period.map(item => item.state));
+  legend.replaceChildren(...Object.keys(symbols).filter(key => present.has(key)).map(key => marker(key)));
   list.replaceChildren();
-  const begin = weekly ? stampDay(first) : day;
-  const end = weekly ? stampDay(at(6)) : day;
-  for (const { m, from, to } of intervals) {
+  const cards = new Map();
+  const zoom = !weekly && day;
+  const scoped = weekly || selectedMonth || day;
+  const begin = scoped && (zoom || periodStart);
+  const end = scoped && (zoom || periodEnd);
+  for (const { m, from, to, state } of intervals) {
     if (begin && (from > end || to < begin)) continue;
     const card = el("article");
-    card.append(el("strong", t(states[m.state]) + " · " + m.title), el("p", m.owner + " · " + m.body),
+    cards.set(m, card);
+    card.tabIndex = -1;
+    card.dataset.phase = state;
+    card.append(marker(state), el("strong", m.title), el("p", m.owner + " · " + m.body),
       el("p", t("annStart") + " " + stamp(m.warn) + " · Drain " + stamp(m.drain)),
       el("p", stamp(m.start) + " — " + stamp(m.end) + " · " + timeZone));
     if (m.reminders?.length) {
@@ -309,6 +462,12 @@ function render() {
     for (const target of resources(m)) {
       const line = el("p", target.node + " · " + target.queues.join(", "));
       if (m.state === "active") {
+        if (!target.restored) {
+          const link = button("nodesTab", () => openNode(target.node));
+          link.textContent = target.node;
+          link.setAttribute("aria-label", t("nodesTab") + " · " + target.node);
+          line.replaceChildren(link, " · " + target.queues.join(", "));
+        }
         const p = target.progress;
         const key = target.restored ? "annEnded" : !p || !p.disabled || Date.now() / 1000 - p.checked > 60 ?
           "drainIncomplete" : p.jobs || p.slots ? "drainWaiting" : target.partial ? "maintenanceQueuesReady" : "drainReady";
@@ -320,7 +479,9 @@ function render() {
     card.append(el("small", m.actor + " · " + stamp(m.changed)));
     if (m.state === "active") card.append(el("p", t("maintenanceRestore")));
     if (["planned", "failed"].includes(m.state)) {
-      card.append(button("annEdit", () => edit(m)), button("cancel", () => {
+      const change = button("annEdit", () => edit(m));
+      change.disabled = !nodes.length;
+      card.append(change, button("cancel", () => {
         if (confirm(t("cancel") + " · " + names(m) + " · " + m.title + "?"))
           update({ action: "cancel", id: m.id, revision: m.revision, node: m.node });
       }));
@@ -328,11 +489,12 @@ function render() {
     windowActions(card, m, stamp);
     list.append(card);
   }
+  drawTimeline(period, zoom ? new Date(day + "T00:00:00Z") : first, zoom ? 1 : count, now, stamp, cards);
   if (!list.childElementCount) list.append(el("p", t("maintenanceEmpty")));
 }
 
-async function update(data) {
-  if (panel.hidden || !panel.open) return;
+async function update(data, refreshNodes = false) {
+  if (panel.hidden) return;
   if (request) {
     if (data) status.textContent = t("catalogLoading");
     return;
@@ -345,6 +507,7 @@ async function update(data) {
     const path = "/api/admin/maintenance";
     if (data) {
       const result = await fetch(path, { ...options, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+      if (controller.signal.aborted) return;
       if (result.status === 409) {
         status.textContent = t("maintenanceError");
         return;
@@ -352,17 +515,22 @@ async function update(data) {
       if (result.status === 502 && data.confirm) uncertain = true;
       else if (!result.ok) throw new Error();
       form.hidden = true;
-      day = undefined;
+      selectedMonth = day = undefined;
       weekly = false;
       filters.node = filters.queue = filters.state = "";
     }
-    const response = await fetch(path, options);
+    const [response, available] = await Promise.all([
+      fetch(path, options),
+      form.hidden && (refreshNodes || !nodes.length) ? loadAdminNodes(controller.signal).catch(() => []) : nodes,
+    ]);
+    if (controller.signal.aborted) return;
+    if (form.hidden) nodes = available;
     if (!response.ok) throw new Error();
     const rows = await response.json();
     if (controller.signal.aborted) return;
     records = rows;
     render();
-    status.textContent = uncertain ? t("adminUncertain") : "";
+    status.textContent = uncertain ? t("adminUncertain") : nodes.length ? "" : t("nodeSnapshotUnavailable");
   } catch {
     if (!controller.signal.aborted) {
       records = [];
@@ -379,16 +547,21 @@ export function closeMaintenance() {
   request?.abort();
   request = null;
   panel.hidden = form.hidden = true;
+  nodes = [];
+  openNode = undefined;
+  form.replaceChildren();
   records = [];
   list.replaceChildren();
   days.replaceChildren();
+  legend.replaceChildren();
+  timeline.replaceChildren();
+  timeline.hidden = true;
   tools.replaceChildren();
 }
 
-export function openMaintenance(snapshot) {
-  nodes = snapshot;
+export function openMaintenance(onNode) {
+  openNode = onNode;
   panel.hidden = false;
-  panel.ontoggle = () => { if (panel.open) update(); };
   timer = setInterval(() => { if (form.hidden && !list.querySelector("form:not([hidden])") && !panel.contains(document.activeElement)) update(); }, 60000);
   update();
 }

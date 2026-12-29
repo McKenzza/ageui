@@ -1,4 +1,3 @@
-import { openMaintenance, closeMaintenance } from "./maintenance.js";
 import { t } from "./i18n.js";
 import { can } from "./permissions.js";
 import { dateFormat, profile } from "./time-zone.js";
@@ -173,7 +172,6 @@ function reset() {
 }
 
 export function closeAdminCheck() {
-  closeMaintenance();
   request?.abort();
   node.replaceChildren();
   reason.value = "";
@@ -182,6 +180,13 @@ export function closeAdminCheck() {
   operation.value = "check-node";
   queues();
   reset();
+}
+
+export async function loadAdminNodes(signal) {
+  const response = await fetch("/api/nodes/status", { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) });
+  if (!response.ok) throw new Error();
+  const snapshot = await response.json();
+  return snapshot.nodes.filter(item => item.queues?.length);
 }
 
 export async function openAdminCheck(selectedNode) {
@@ -193,15 +198,12 @@ export async function openAdminCheck(selectedNode) {
   const controller = request = new AbortController();
   message("catalogLoading");
   try {
-    const response = await fetch("/api/nodes/status", { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]) });
-    if (!response.ok) throw new Error();
-    const snapshot = await response.json();
+    const available = await loadAdminNodes(controller.signal);
     if (controller.signal.aborted) return;
-    nodes = snapshot.nodes.filter(item => item.queues?.length);
+    nodes = available;
     const names = nodes.map(item => item.name);
     if (!names.length) throw new Error();
     node.replaceChildren(...names.map(name => new Option(name, name)));
-    if (profile?.adminDrain && !controls.hidden && can("admin.announcements.manage")) openMaintenance(nodes);
     if (selectedNode) {
       node.value = selectedNode;
       if (!node.value) throw new Error();

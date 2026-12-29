@@ -768,6 +768,7 @@
       <nav id="admin-nav" class="job-view-tabs" aria-labelledby="administration-heading" hidden>
         <button type="button" id="admin-system" data-i18n="systemTitle">System status</button>
         <button type="button" id="admin-nodes" data-i18n="auditConfirm">Verify node</button>
+        <button type="button" id="admin-maintenance" aria-controls="maintenance" data-i18n="maintenance" hidden>Maintenance calendar</button>
         <button type="button" id="admin-queues" data-i18n="queuesTab" hidden>Queues</button>
         <button type="button" id="admin-users" data-i18n="adminUsers" hidden>Users and roles</button>
         <button type="button" id="admin-announcements" data-i18n="announcements" hidden>Announcements</button>
@@ -878,11 +879,11 @@
         </div>
       </section>
       <p id="admin-inactive" class="panel" data-i18n="adminInactive">Administrative checks are unavailable.</p>
-      <details class="panel" id="maintenance" hidden>
-        <summary data-i18n="maintenance">Maintenance calendar</summary>
+      <section class="panel" id="maintenance" aria-labelledby="admin-maintenance" hidden>
         <div class="maintenance-tools"></div><div class="maintenance-days"></div>
+        <div class="maintenance-legend"></div><section class="maintenance-timeline" hidden></section>
         <p role="status"></p><form hidden></form><div class="maintenance-list"></div>
-      </details>
+      </section>
       <form id="admin-check" class="panel" hidden>
         <label><span data-i18n="node">Compute node</span><select name="node" required></select></label>
         <div id="queue-controls" hidden>
