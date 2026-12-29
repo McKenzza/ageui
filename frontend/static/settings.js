@@ -417,11 +417,17 @@ function showRoles() {
     settings.querySelector("#profile-grid-role").hidden = false;
   }
   settings.querySelector("#profile-admin-role").hidden = !profile?.ageuiAdmin;
-  const labels = [];
+  const sources = settings.querySelector("#profile-role-sources");
+  sources.replaceChildren();
+  function addSource(source, roles) {
+    const badge = document.createElement("span");
+    badge.className = "profile-role";
+    badge.textContent = source + " · " + roles.map(title).join(", ");
+    sources.append(badge);
+  }
   const title = role => role === "administrator" ? t("profileAdministrator") : role === "user" ? t("profileRole_user") : role;
-  if (profile?.directRoles?.length) labels.push(t("mappingDirect") + " · " + profile.directRoles.map(title).join(", "));
-  for (const rule of profile?.mappedRoles || []) labels.push(rule.source + " · " + rule.name + " → " + rule.roles.map(title).join(", "));
-  settings.querySelector("#profile-role-sources").textContent = labels.join("\n");
+  if (profile?.directRoles?.length) addSource(t("mappingDirect"), profile.directRoles);
+  for (const rule of profile?.mappedRoles || []) addSource(rule.source + " · " + rule.name, rule.roles);
   admin.hidden = !canOpenAdministration();
 }
 showRoles();

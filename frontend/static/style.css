@@ -522,6 +522,7 @@ html:has(> body.jobs-page) { scrollbar-gutter: stable; }
 }
 .settings-menu .settings-panel-header > div { min-width: 0; }
 .profile-identity { display: flex; flex-wrap: wrap; align-items: center; column-gap: .5rem; }
+#profile-email { flex-basis: 100%; }
 .profile-role { margin-top: .2rem; padding: .12rem .45rem; border-radius: .35rem; background: var(--page); border: 1px solid var(--border); color: var(--table-label); font-size: .75rem; font-weight: 600; }
 :is(#profile-auth, #profile-email):not([hidden]) { display: block; margin-top: .2rem; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
 #forget-option:not([hidden]) { display: flex; align-items: center; gap: .55rem; cursor: pointer; }
@@ -3317,8 +3318,8 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 .role-mappings summary { cursor: pointer; font-weight: 600; }
 .role-mappings form { padding-block: .75rem; border-top: 1px solid var(--border); }
 .role-mappings input:not([type]) { flex: 1 1 16rem; box-sizing: border-box; }
-#profile-role-sources { white-space: pre-line; overflow-wrap: anywhere; min-width: 0; }
-#profile-role-sources:empty { display: none; }
+#profile-role-sources { display: contents; }
+#profile-role-sources .profile-role { min-width: 0; overflow-wrap: anywhere; }
 .account-block { margin-block: .8rem; }
 .account-block form { margin-top: .6rem; }
 .account-block input { box-sizing: border-box; }

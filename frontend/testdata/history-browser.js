@@ -441,7 +441,11 @@ window.fetch = async (input, options) => {
         "jobs.read.own": true, "notifications.own": true, "notifications.data": true,
         "notifications.infrastructure": true, "notifications.certificates": true, "admin.open": true,
       }} : {};
-      return Response.json({ ...serviceGrants, user: "alice", ageuiAdmin: /test=(zone|inbox)$/.test(location.search), role: location.search.endsWith("inbox") ? "manager" : location.search.endsWith("layout") ? "operator" : "user", allowClusterJobs: location.search.endsWith("job-scope"), inboxNotifications: JSON.parse(sessionStorage.getItem("fixture-inbox")) || {failed:true}, notifications: JSON.parse(sessionStorage.getItem("fixture-notifications")) || {}, profileEmail: "alice@example.org", email: fixtureZone || location.search.endsWith("watch") ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
+      const directAdmin = capture === "settings" || /test=(zone|inbox)$/.test(location.search);
+      return Response.json({ ...serviceGrants, user: "alice", ageuiAdmin: directAdmin,
+        directRoles: directAdmin ? ["administrator"] : [],
+        mappedRoles: directAdmin ? [{source:"oidc.groups", name:"support", roles:["reviewer"]}] : [],
+        role: capture === "settings" || location.search.endsWith("inbox") ? "manager" : location.search.endsWith("layout") ? "operator" : "user", allowClusterJobs: location.search.endsWith("job-scope"), inboxNotifications: JSON.parse(sessionStorage.getItem("fixture-inbox")) || {failed:true}, notifications: JSON.parse(sessionStorage.getItem("fixture-notifications")) || {}, profileEmail: "alice@example.org", email: fixtureZone || location.search.endsWith("watch") ? { address: "alice@example.org", source: "oidc" } : undefined, authMethod: "oidc", authProvider: "Keycloak", logoutMode: "optional", layout: JSON.parse(sessionStorage.getItem("fixture-layout")), startTab: sessionStorage.getItem("fixture-tab") || "last", timezone: fixtureZone, persistent: !localFavorites && !localDensity, compact, filterSets, favorites: fixtureFavorites });
     case "/api/events":
       if (location.search.endsWith("overview") && !searchParams.has("view")) {
         feedRequests++;
@@ -2006,6 +2010,12 @@ window.addEventListener("load", async () => {
       const admin = get('[data-open-panel="administration"]');
       assert(get("#profile-admin-role").hidden === !/test=(zone|inbox)$/.test(location.search), "AgeUI administrator badge");
       assert(!get("#profile-grid-role").hidden && get("#profile-role").textContent, "Grid Engine role badge");
+      const sources = document.querySelectorAll("#profile-role-sources .profile-role");
+      if (get("#profile-admin-role").hidden) assert(!sources.length, "unexpected role sources");
+      else {
+        assert(sources.length === 2 && sources[0].textContent.endsWith(" · " + get("#profile-admin-role span").textContent) &&
+          sources[1].textContent === "oidc.groups · support · reviewer", "role source badges");
+      }
       assert(admin.hidden === location.search.endsWith("overview"), "administration role visibility");
       if (!admin.hidden) {
         admin.click();

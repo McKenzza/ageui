@@ -47,7 +47,7 @@ export default {
   "mappingName": "समूह या भूमिका का सटीक नाम",
   "mappingChoose": "कम से कम एक भूमिका चुनें।",
   "mappingActive": "सक्रिय सत्रों के नियम",
-  "mappingDirect": "सीधे दी गई भूमिका",
+  "mappingDirect": "सीधे असाइन किया गया",
   "mappingHint": "सहेजते ही पुराना नियम हट जाएगा। नए अधिकार लॉगिन करने या नया OIDC ID टोकन मिलने पर लागू होंगे।",
   "roleCreate": "भूमिका बनाएँ",
   "roleAssign": "भूमिका सौंपें",

@@ -47,7 +47,7 @@ export default {
   "mappingName": "Тачно име групе или улоге",
   "mappingChoose": "Изаберите бар једну улогу.",
   "mappingActive": "Правила у активним сесијама",
-  "mappingDirect": "Директна додела",
+  "mappingDirect": "Додељено директно",
   "mappingHint": "Чување одмах замењује старо правило. Нова права важе од пријаве или пријема новог OIDC ID токена.",
   "roleCreate": "Направи улогу",
   "roleAssign": "Додели улогу",
