@@ -112,7 +112,7 @@ func TestOIDCLogin(t *testing.T) {
 					subject = "subject"
 				}
 				now := time.Now()
-				raw, _ := json.Marshal(map[string]any{"iss": issuer, "aud": "ageui", "sub": subject, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix()})
+				raw, _ := json.Marshal(map[string]any{"iss": issuer, "aud": "ageui", "sub": subject, "roles": []string{"review"}, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix()})
 				obj, _ := signer.Sign(raw)
 				signed, _ := obj.CompactSerialize()
 				writeJSON(w, 200, map[string]any{"access_token": "access", "id_token": signed})
@@ -416,8 +416,12 @@ func TestOIDCLogin(t *testing.T) {
 				t.Fatal("missing replacement", err)
 			}
 		}
+		entry := load()
+		entry.mappingIDs = "1"
+		a.sessions.entries.Store(token, entry)
 		force("valid")
-		if _, ok, err := a.lookupSession(t.Context(), token); err != nil || !ok {
+		var matched sessionMappings
+		if _, ok, err := a.readMappedSession(t.Context(), token, true, &matched); err != nil || !ok || matched.ids != "" || load().mappingIDs != "" {
 			t.Fatal("valid ID token rejected", err)
 		}
 		force("offline")
@@ -554,6 +558,33 @@ func TestOIDCLogin(t *testing.T) {
 		}
 		if rotations.Load() != before+1 {
 			t.Fatal("HA rotation count")
+		}
+		// Switch membership on the request doing the rotation, then read on its peer.
+		if _, err := db.Exec("INSERT INTO ageui_role_mappings(cluster_id,source,external_name,roles,enabled) VALUES('test','oidc.roles','review','{user}',true)"); err != nil {
+			t.Fatal(err)
+		}
+		cookie := res.Cookies()[1].Value
+		var entry session
+		if err := db.QueryRow("SELECT username,oidc_sub,coalesce(oidc_sid,''),refresh_data FROM ageui_ha_session").Scan(&entry.username, &entry.binding.subject, &entry.binding.sid, &entry.refresh); err != nil {
+			t.Fatal(err)
+		}
+		grant, err := a.sso.openGrant(cookie, entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		grant.Token = "valid"
+		grant.Due = time.Now().Add(-time.Second)
+		if err := a.sso.sealGrant(cookie, &entry, grant); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec("UPDATE ageui_ha_session SET refresh_at=$1,refresh_data=$2", entry.refreshAt, entry.refresh); err != nil {
+			t.Fatal(err)
+		}
+		for _, instance := range []*application{b, a} {
+			var current sessionMappings
+			if _, ok, err := instance.readMappedSession(t.Context(), cookie, true, &current); err != nil || !ok || current.ids != "2" {
+				t.Fatal("refreshed HA mapping", current, err)
+			}
 		}
 		if get(a, path, c).Header.Get("Location") != "/login?sso=invalid_state" {
 			t.Fatal("HA replay")

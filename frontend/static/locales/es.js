@@ -48,7 +48,7 @@ export default {
   "mappingChoose": "Selecciona al menos un rol.",
   "mappingActive": "Reglas en sesiones activas",
   "mappingDirect": "Asignación directa",
-  "mappingHint": "Al guardar se sustituye la regla anterior de inmediato. Los nuevos permisos se aplican al volver a iniciar sesión.",
+  "mappingHint": "Al guardar se sustituye la regla anterior de inmediato. Los nuevos permisos se aplican al iniciar sesión o al recibir un nuevo token de identidad OIDC.",
   "roleCreate": "Crear rol",
   "roleAssign": "Asignar rol",
   "roleRemove": "Quitar rol",

@@ -43,7 +43,7 @@ func (a *application) readMappedSession(ctx context.Context, token string, renew
 		}
 		m.ids = entry.mappingIDs
 		if renew && entry.due() {
-			return a.refreshSession(ctx, token)
+			return a.refreshSession(ctx, token, m)
 		}
 		if entry.info != nil {
 			entry.info.last.Store(time.Now().Unix())
@@ -57,7 +57,7 @@ func (a *application) readMappedSession(ctx context.Context, token string, renew
 	var due, seen sql.NullTime
 	err := a.ha.db.QueryRowContext(dbCtx, `SELECT username,refresh_at,last_seen,coalesce(mapping_ids,'') FROM ageui_ha_session WHERE cluster=$1 AND digest=$2 AND expires>now()`, a.ha.cluster, digest[:]).Scan(&owner, &due, &seen, &m.ids)
 	if err == nil && renew && due.Valid && !time.Now().Before(due.Time) {
-		return a.refreshSession(ctx, token)
+		return a.refreshSession(ctx, token, m)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil

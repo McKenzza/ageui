@@ -85,11 +85,11 @@ func (s *oidcLogin) openGrant(cookie string, e session) (refreshGrant, error) {
 var errRefreshUnavailable = errors.New("OIDC refresh temporarily unavailable")
 var errRefreshRejected = errors.New("OIDC refresh rejected")
 
-func (s *oidcLogin) renewGrant(ctx context.Context, e session, g *refreshGrant) error {
+func (s *oidcLogin) renewGrant(ctx context.Context, e session, g *refreshGrant) (memberships, error) {
 	ctx = oidc.ClientContext(ctx, s.client)
 	config, verify, err := s.discover(ctx)
 	if err != nil {
-		return errRefreshUnavailable
+		return nil, errRefreshUnavailable
 	}
 	// Avoid OAuth auto-detection replaying a rotating token on a network failure.
 	if config.Endpoint.AuthStyle == oauth2.AuthStyleAutoDetect {
@@ -105,40 +105,42 @@ func (s *oidcLogin) renewGrant(ctx context.Context, e session, g *refreshGrant) 
 	if err != nil {
 		var failure *oauth2.RetrieveError
 		if errors.As(err, &failure) && failure.ErrorCode == "invalid_grant" {
-			return errRefreshRejected
+			return nil, errRefreshRejected
 		}
-		return errRefreshUnavailable
+		return nil, errRefreshUnavailable
 	}
 	// OIDC permits refresh responses without a new ID token. If present it
 	// must still describe the original identity and client.
 	var expiry time.Time
+	var groups memberships
 	if value := token.Extra("id_token"); value != nil {
 		raw, _ := value.(string)
 		id, err := verify.Verify(ctx, raw)
 		if err != nil || id.Issuer != s.cfg.issuer || id.IssuedAt.IsZero() || id.IssuedAt.After(time.Now().Add(time.Minute)) || s.identifier("sub", id.Subject) != e.binding.subject || id.Nonce != "" && id.Nonce != g.Nonce {
-			return errRefreshRejected
+			return nil, errRefreshRejected
 		}
 		slices.Sort(id.Audience)
 		slices.Sort(g.Audience)
 		if !slices.Equal(id.Audience, g.Audience) || id.AccessTokenHash != "" && id.VerifyAccessToken(token.AccessToken) != nil {
-			return errRefreshRejected
+			return nil, errRefreshRejected
 		}
 		var claims map[string]any
 		if id.Claims(&claims) != nil {
-			return errRefreshRejected
+			return nil, errRefreshRejected
 		}
 		if azp, ok := claims["azp"]; ok != g.HasAZP || ok && azp != s.cfg.clientID {
-			return errRefreshRejected
+			return nil, errRefreshRejected
 		}
 		if user, ok := claims[s.cfg.claim]; ok && user != e.username {
-			return errRefreshRejected
+			return nil, errRefreshRejected
 		}
 		if sid, ok := claims["sid"]; ok {
 			value, _ := sid.(string)
 			if value == "" || s.identifier("sid", value) != e.binding.sid {
-				return errRefreshRejected
+				return nil, errRefreshRejected
 			}
 		}
+		groups = oidcMemberships(claims, s.cfg.clientID)
 		expiry = id.Expiry
 	}
 	g.Due = refreshDeadline(token.Expiry, expiry)
@@ -146,11 +148,11 @@ func (s *oidcLogin) renewGrant(ctx context.Context, e session, g *refreshGrant) 
 		g.Due = time.Now().Add(5 * time.Minute)
 	}
 	if !g.Due.After(time.Now()) {
-		return errRefreshRejected
+		return nil, errRefreshRejected
 	}
 	g.Token = token.RefreshToken
 	g.Retry = time.Time{}
-	return nil
+	return groups, nil
 }
 
 type refreshFlight struct {
@@ -160,7 +162,7 @@ type refreshFlight struct {
 
 // Complete an in-flight rotation even if the initiating browser request is
 // cancelled. Other requests for this session share the result.
-func (a *application) refreshSession(ctx context.Context, token string) (string, bool, error) {
+func (a *application) refreshSession(ctx context.Context, token string, m *sessionMappings) (string, bool, error) {
 	flight := &refreshFlight{done: make(chan struct{})}
 	current, waiting := a.sessions.refreshing.LoadOrStore(token, flight)
 	if waiting {
@@ -180,7 +182,7 @@ func (a *application) refreshSession(ctx context.Context, token string) (string,
 	if flight.err != nil {
 		return "", false, flight.err
 	}
-	return a.readSession(ctx, token, false)
+	return a.readMappedSession(ctx, token, false, m)
 }
 
 func (a *application) rotateGrant(ctx context.Context, token string) error {
@@ -204,7 +206,7 @@ func (a *application) rotateGrant(ctx context.Context, token string) error {
 		if _, err = tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1)", int64(binary.BigEndian.Uint64(digest[:]))); err != nil {
 			return err
 		}
-		err = tx.QueryRowContext(ctx, `SELECT username,expires,oidc_sub,COALESCE(oidc_sid,''),refresh_at,refresh_data FROM ageui_ha_session WHERE cluster=$1 AND digest=$2 AND expires>now() AND refresh_at IS NOT NULL`, a.ha.cluster, digest[:]).Scan(&old.username, &old.expiresAt, &old.binding.subject, &old.binding.sid, &old.refreshAt, &old.refresh)
+		err = tx.QueryRowContext(ctx, `SELECT username,expires,oidc_sub,COALESCE(oidc_sid,''),refresh_at,refresh_data,coalesce(mapping_ids,'') FROM ageui_ha_session WHERE cluster=$1 AND digest=$2 AND expires>now() AND refresh_at IS NOT NULL`, a.ha.cluster, digest[:]).Scan(&old.username, &old.expiresAt, &old.binding.subject, &old.binding.sid, &old.refreshAt, &old.refresh, &old.mappingIDs)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -222,7 +224,22 @@ func (a *application) rotateGrant(ctx context.Context, token string) error {
 			if time.Now().Before(grant.Retry) {
 				return errRefreshUnavailable
 			}
-			result = s.renewGrant(ctx, old, &grant)
+			var groups memberships
+			groups, result = s.renewGrant(ctx, old, &grant)
+			// A missing ID token carries no membership update. A verified
+			// ID token without matching claims clears all previous matches.
+			if result == nil && groups != nil {
+				var rules []roleMapping
+				if tx != nil && a.shares != nil && a.shares.postgres {
+					rules, err = a.shares.queryMappings(ctx, tx, "")
+				} else {
+					rules, err = a.shares.mappings(ctx, "")
+				}
+				if err != nil {
+					return err
+				}
+				next.mappingIDs = groups.match(rules)
+			}
 			if result == errRefreshUnavailable {
 				grant.Retry = time.Now().Add(10 * time.Second)
 			}
@@ -244,7 +261,7 @@ func (a *application) rotateGrant(ctx context.Context, token string) error {
 		if result == errRefreshRejected {
 			_, err = tx.ExecContext(ctx, "DELETE FROM ageui_ha_session WHERE cluster=$1 AND digest=$2", a.ha.cluster, digest[:])
 		} else {
-			_, err = tx.ExecContext(ctx, "UPDATE ageui_ha_session SET refresh_at=$3,refresh_data=$4 WHERE cluster=$1 AND digest=$2", a.ha.cluster, digest[:], next.refreshAt, next.refresh)
+			_, err = tx.ExecContext(ctx, "UPDATE ageui_ha_session SET refresh_at=$3,refresh_data=$4,mapping_ids=NULLIF($5,'') WHERE cluster=$1 AND digest=$2", a.ha.cluster, digest[:], next.refreshAt, next.refresh, next.mappingIDs)
 		}
 		if err != nil {
 			return err

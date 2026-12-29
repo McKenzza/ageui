@@ -48,7 +48,7 @@ export default {
   "mappingChoose": "Select at least one role.",
   "mappingActive": "Mappings in active sessions",
   "mappingDirect": "Direct assignment",
-  "mappingHint": "Saving replaces the old rule immediately. New grants apply at next sign-in.",
+  "mappingHint": "Saving replaces the old rule immediately. New grants apply at sign-in or when OIDC issues a new ID token.",
   "roleCreate": "Create role",
   "roleAssign": "Assign role",
   "roleRemove": "Remove role",

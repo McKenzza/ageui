@@ -30,17 +30,23 @@ type roleMapping struct {
 }
 
 func (s *jobShareStore) mappings(ctx context.Context, ids string) ([]roleMapping, error) {
-	result := []roleMapping{}
 	if s == nil || !s.postgres {
-		return result, nil
+		return []roleMapping{}, nil
 	}
+	return s.queryMappings(ctx, s.db, ids)
+}
+
+func (s *jobShareStore) queryMappings(ctx context.Context, db interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, ids string) ([]roleMapping, error) {
+	result := []roleMapping{}
 	query := `SELECT id,source,external_name,roles,enabled FROM ageui_role_mappings WHERE cluster_id=$1`
 	args := []any{s.cluster}
 	if ids != "" {
 		query += ` AND enabled AND id=ANY(string_to_array($2, ',')::bigint[])`
 		args = append(args, ids)
 	}
-	rows, err := s.db.QueryContext(ctx, query+" ORDER BY source,external_name", args...)
+	rows, err := db.QueryContext(ctx, query+" ORDER BY source,external_name", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +100,7 @@ func (groups memberships) match(rules []roleMapping) string {
 	return strings.Join(ids, ",")
 }
 
-// Only IDs matched at login travel with the session. Replacing a rule rotates
+// Only IDs matched at login or refresh travel with the session. Replacing a rule rotates
 // its ID, so stale membership cannot authorize an edited or re-enabled rule.
 type mappingKey struct{}
 type sessionMappings struct{ owner, ids string }

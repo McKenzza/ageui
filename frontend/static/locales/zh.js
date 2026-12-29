@@ -48,7 +48,7 @@ export default {
   "mappingChoose": "请至少选择一个角色。",
   "mappingActive": "活动会话中的规则",
   "mappingDirect": "直接分配",
-  "mappingHint": "保存后旧规则立即失效。新权限在下次登录时生效。",
+  "mappingHint": "保存后旧规则立即失效。新权限在登录或收到新的 OIDC ID 令牌时生效。",
   "roleCreate": "创建角色",
   "roleAssign": "分配角色",
   "roleRemove": "移除角色",
