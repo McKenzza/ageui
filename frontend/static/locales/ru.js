@@ -1136,6 +1136,7 @@ export default {
   "jobCancel": "Отменить задачу",
   "jobCancelDescription": "Отменить задачу {name} (№ {id})?",
   "jobActionAccepted": "Grid Engine принял действие для задачи № {id}.",
+  "jobActionUncertain": "Результат неизвестен. Перед повтором проверьте состояние задачи.",
   "jobActionFailed": "Grid Engine не подтвердил действие.",
   "jobActionChanged": "Задача изменилась или недоступна. Проверьте обновлённый список.",
   "jobID": "ID",

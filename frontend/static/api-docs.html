@@ -161,7 +161,7 @@
         <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/api/jobs/{id}/actions</code> <span class="description">Hold, resume or cancel a job</span></summary>
           <div class="operation-body">
-            <p>Send JSON with <code>action</code> (hold, resume or cancel), <code>name</code> and the original <code>submission_time</code> and <code>start_time</code> values when present. For arrays, include a tasks string (3, 2-6, 1-9:2 or all) and a timestamp from a selected row. Missing array selections return 409. The backend verifies ownership and checks every selected task.</p>
+            <p>A 502 with <code>job_action_uncertain</code> means the agent did not confirm the change. Verify the job before retrying. Send JSON with <code>action</code> (hold, resume or cancel), <code>name</code> and the original <code>submission_time</code> and <code>start_time</code> values when present. For arrays, include a tasks string (3, 2-6, 1-9:2 or all) and a timestamp from a selected row. Missing array selections return 409. The backend verifies ownership and checks every selected task.</p>
           </div>
         </details>
       </section>
@@ -430,7 +430,7 @@
         </details>
         <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/v1/health</code> <span class="description">Inspect private Grid Engine agent readiness</span></summary>
-          <div class="operation-body"><p>Same agent mTLS port, JSON body and identity checks as <code>/v1/live</code>. Inspect <code>ready</code> and <code>qmaster</code> on 200. Includes process and agent IDs, versions, operations, limits, clients, configuration, accounting and certificate expiry. Busy agents return 503 and probe timeouts return 504.</p></div>
+          <div class="operation-body"><p>Same agent mTLS port, JSON body and identity checks as <code>/v1/live</code>. Inspect <code>ready</code> and <code>qmaster</code> on 200. Multi-agent clients echo the <code>AgeUI-Agent-Run</code> response header on subsequent requests. A different run returns 409 before dispatch. Includes process and agent IDs, versions, operations, limits, clients, configuration, accounting and certificate expiry. Busy agents return 503 and probe timeouts return 504.</p></div>
         </details>
         <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/healthz</code> <span class="description">Check process health</span></summary>

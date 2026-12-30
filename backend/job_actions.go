@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -173,6 +174,14 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 		notice.Severity = "error"
 		a.notifyJobAction(ctx, owner, notice, request.Name)
 		logger.WarnContext(r.Context(), "grid_engine_job_action", "result", "command_failed", "timeout", ctx.Err() == context.DeadlineExceeded)
+		if errors.Is(err, errAgentUncertain) {
+			observed := a.reconcileJob(ctx, adminJobPlan{Owner: owner, ID: id, Tasks: request.Tasks, Name: request.Name, Submitted: request.SubmissionTime})
+			if aw != nil {
+				aw.entry.After = observed
+			}
+			writeError(w, 502, "job_action_uncertain", "Результат неизвестен. Проверьте состояние задачи перед повтором.")
+			return
+		}
 		writeError(w, http.StatusBadGateway, "job_action_failed", "Grid Engine не подтвердил действие над задачей.")
 		return
 	}
@@ -238,4 +247,35 @@ func (a *application) acquireJobAction(ctx context.Context, id int) (func(), err
 		return func() { tx.Rollback(); release() }, nil
 	}
 	return release, nil
+}
+
+// Read back the target even if the caller disconnected. An observed state
+// cannot establish whether this particular command caused it.
+func (a *application) reconcileJob(parent context.Context, plan adminJobPlan) string {
+	a.jobs.markChanged()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), gridEngineTimeout)
+	defer cancel()
+	if plan.Action == "set-job-priority" {
+		value, err := a.admin.engine.assignedPriority(ctx, plan)
+		if err != nil {
+			return "unknown"
+		}
+		return strconv.Itoa(value)
+	}
+	live, err := a.liveJobs(ctx, plan.Owner)
+	if err != nil {
+		return "unknown"
+	}
+	rows, _ := selectedJobs(live[plan.Owner], plan.ID, plan.Tasks)
+	if len(rows) == 0 && !slices.ContainsFunc(live[plan.Owner], func(j job) bool { return j.ID == plan.ID }) {
+		return "absent"
+	}
+	state := "unknown"
+	for i, j := range rows {
+		if j.Name != plan.Name || plan.Submitted != "" && plan.Submitted != j.SubmissionTime || i != 0 && state != j.Status {
+			return "unknown"
+		}
+		state = j.Status
+	}
+	return state
 }

@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"os/exec"
 	"path/filepath"
@@ -608,9 +609,53 @@ func (a *application) serveAdminAction(w http.ResponseWriter, r *http.Request, o
 	}{plan, ticket, c.expires.Unix()})
 }
 
+// A read-back can show a partial change across queue instances.
+func (plan adminPlan) observedQueueChanges(nodes []nodeStatus) int {
+	states := make(map[string]nodeQueue)
+	for _, node := range nodes {
+		for _, queue := range node.Queues {
+			states[queue.Name+"@"+node.Name] = queue
+		}
+	}
+	matched := 0
+	for _, target := range plan.Targets {
+		q, ok := states[target.Name]
+		if !ok || q.State == nil {
+			continue
+		}
+		var applied bool
+		switch plan.Action {
+		case "set-queue-slots":
+			applied = q.Total != nil && *q.Total == plan.Slots
+		case "clear-queue-errors":
+			applied = !strings.Contains(*q.State, "E")
+		case "suspend-queues":
+			applied = strings.Contains(*q.State, "s")
+		case "resume-queues":
+			applied = !strings.Contains(*q.State, "s")
+		case "disable-queues", "drain":
+			applied = strings.Contains(*q.State, "d")
+		case "enable-queues", "cancel-drain":
+			applied = !strings.Contains(*q.State, "d")
+		}
+		if applied {
+			matched++
+		}
+	}
+	return matched
+}
+
 // A single bounded invocation avoids interleaving requests. A nonzero
 // exit may mean partial application, so never retry the command automatically.
-func (g *gridEngine) changeNodeQueues(parent context.Context, plan adminPlan) error {
+func (g *gridEngine) changeNodeQueues(parent context.Context, plan adminPlan) (result error) {
+	defer func() {
+		if errors.Is(result, errAgentUncertain) {
+			check, cancel := context.WithTimeout(context.WithoutCancel(parent), gridEngineTimeout)
+			defer cancel()
+			nodes, err := g.drainNodes(check)
+			slog.Warn("agent_queue_outcome_unknown", "read_back", err == nil, "targets", len(plan.Targets), "matching", plan.observedQueueChanges(nodes))
+		}
+	}()
 	ctx, cancel := context.WithTimeout(parent, gridEngineTimeout)
 	defer cancel()
 	if plan.Action == "set-queue-slots" {

@@ -50,7 +50,24 @@ export SGE_CELL=default
 bin/ageui-backend
 ```
 
-The backend needs no Grid Engine binaries or shared filesystem. It contacts the agent at startup and checks cluster and cell on every request. It uses the installation path reported by the agent for history and notification checkpoints. If you also set `SGE_ROOT` on the backend, it must match. Preserve the existing source path and cluster ID when migrating. In HA, use the same agent endpoint on all replicas. There is no automatic failover between agents. If the agent is unavailable, the backend never runs commands locally. To return to local mode, restore local access, unset the four agent connection settings, set `AGEUI_GRIDENGINE_MODE=local` and restart.
+The backend needs no Grid Engine binaries or shared filesystem. It contacts the agent at startup and checks cluster and cell on every request. It uses the installation path reported by the agent for history and notification checkpoints. If you also set `SGE_ROOT` on the backend, it must match. Preserve the existing source path and cluster ID when migrating. In HA, configure the same agent order on every replica. If the agent is unavailable, the backend never runs commands locally. To return to local mode, restore local access, unset the agent connection settings, set `AGEUI_GRIDENGINE_MODE=local` and restart.
+
+## Agent failover
+
+Set `AGEUI_AGENT_URLS` or `--agent-urls` on the backend instead of `AGEUI_AGENT_URL`. Setting both is invalid. This example configures two addresses for one cell.
+
+```sh
+unset AGEUI_AGENT_URL
+export AGEUI_AGENT_URLS=https://primary.example.org:9443,https://backup.example.org:9443
+```
+
+Upgrade all agents first. Give each a distinct ID and a certificate covering its DNS name. Use the same trust chain, cluster, cell, `SGE_ROOT` path, extra complexes, `--allow-writes` grants and readable accounting file. Only the first agent may be `active`. Set the others to `standby` or `passive`. On failover the backend issues direct requests and never enables another collector. Keep the single origin setting for older agents.
+
+Each replica selects the first ready address in order. At cold start the first available agent establishes the operation set and accounting boundary. These are trusted inputs, so verify all endpoints before deployment. The backend checks mTLS, protocol v1, process identity, cluster, cell and qmaster readiness. Switching requires the same installation path, matching grants and matching bytes up to 4096 bytes before the last verified file boundary. A lagging agent must catch up. This check cannot prove the entire file is identical. Open ranges stay bound to the original agent. The importer revalidates the stored checkpoint.
+
+Replicas probe every 30 seconds. On a read failure the backend can check alternatives in parallel and retry the read once. Selection takes up to 4 seconds within a 10-second request budget. A switch starts a 5-second cooldown. The next periodic check restores a recovered primary. If all agents are unavailable, cached data remains visible with stale warnings. Look for `grid_engine_agent_selected` in backend logs.
+
+Mutations are never retried automatically. If acknowledgement is lost, the outcome remains unknown. The backend requests current state. Verify the job, queue or role in Grid Engine before submitting another change.
 
 ## Permissions and limits
 

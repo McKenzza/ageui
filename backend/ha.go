@@ -220,16 +220,19 @@ func (a *application) runWorkers(ctx context.Context, cfg backendConfig, engine 
 	} else {
 		run("sessions", func() { a.sessions.cleanup(ctx) })
 	}
-	if engine.prepared {
-		run("jobs", func() { a.jobs.watchPrepared(ctx, engine) })
-	} else {
-		run("jobs", func() {
-			if a.ha != nil {
-				a.jobs.waitForRefresh(ctx)
-			}
-			a.jobs.refreshInBackground(ctx)
-		})
+	runPoll := func(name string, work func(context.Context, bool)) {
+		run(name, func() { engine.followAgent(ctx, work) })
 	}
+	runPoll("jobs", func(ctx context.Context, prepared bool) {
+		if prepared {
+			a.jobs.watchPrepared(ctx, engine)
+			return
+		}
+		if a.ha != nil || engine.remote != nil && engine.remote.pool != nil {
+			a.jobs.waitForRefresh(ctx)
+		}
+		a.jobs.refreshInBackground(ctx)
+	})
 	if a.shares != nil {
 		run("shares", func() { a.shares.maintain(ctx) })
 		run("inbox", func() { a.watchInbox(ctx) })
@@ -251,22 +254,36 @@ func (a *application) runWorkers(ctx context.Context, cfg backendConfig, engine 
 		run("metrics", func() { a.metrics.maintain(ctx) })
 	}
 	if a.historyArchive != nil {
-		run("accounting", func() { a.historyArchive.maintain(ctx, a.accountingFile, &a.accounting, &a.events) })
+		runPoll("accounting", func(ctx context.Context, _ bool) {
+			a.historyArchive.maintain(ctx, a.accountingFile, &a.accounting, &a.events)
+		})
 		run("active", func() { a.historyArchive.maintainActive(ctx, a.jobs) })
 		if a.historyArchive.postgres {
 			run("rollups", func() { a.historyArchive.maintainRollups(ctx) })
 			run("postgres", func() { a.historyArchive.maintainPostgres(ctx) })
 		}
 	}
-	if engine.prepared {
-		run("queues", func() { a.watchUsage(ctx, engine.remote, queues) })
-		run("nodes", func() { a.watchNodes(ctx, engine.remote, cfg.nodeExtraComplexes, nodes) })
-		run("hosts", func() { a.watchHosts(ctx, engine.remote) })
-	} else {
-		run("queues", func() { a.queueUsage.refresh(ctx, engine, queues, &a.events) })
-		run("hosts", func() { a.queueHosts.refresh(ctx, cfg.sgeRoot, cfg.sgeCell) })
-		run("nodes", func() { a.nodeStatus.refresh(ctx, engine, cfg.nodeExtraComplexes, nodes, &a.events) })
-	}
+	runPoll("queues", func(ctx context.Context, prepared bool) {
+		if prepared {
+			a.watchUsage(ctx, engine.remote, queues)
+		} else {
+			a.queueUsage.refresh(ctx, engine, queues, &a.events)
+		}
+	})
+	runPoll("nodes", func(ctx context.Context, prepared bool) {
+		if prepared {
+			a.watchNodes(ctx, engine.remote, cfg.nodeExtraComplexes, nodes)
+		} else {
+			a.nodeStatus.refresh(ctx, engine, cfg.nodeExtraComplexes, nodes, &a.events)
+		}
+	})
+	runPoll("hosts", func(ctx context.Context, prepared bool) {
+		if prepared {
+			a.watchHosts(ctx, engine.remote)
+		} else {
+			a.queueHosts.refresh(ctx, cfg.sgeRoot, cfg.sgeCell)
+		}
+	})
 	group.Wait()
 }
 

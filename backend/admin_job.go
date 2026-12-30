@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -262,6 +263,14 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 	notified, err := a.applyAdminJob(ctx, plan, target.SubmittedAt)
 	a.limits.securityLog(r).InfoContext(ctx, "admin_job_action", "cluster", a.clusterID, "user", actor, "owner", plan.Owner, "job_id", id, "action", plan.Action, "success", err == nil)
 	if err != nil {
+		if errors.Is(err, errAgentUncertain) {
+			observed := a.reconcileJob(ctx, plan)
+			if aw != nil {
+				aw.entry.After = observed
+			}
+			writeError(w, 502, "job_action_uncertain", "Результат неизвестен. Проверьте состояние задачи перед повтором.")
+			return
+		}
 		writeError(w, 502, "job_action_failed", "Grid Engine не подтвердил действие над задачей.")
 		return
 	}

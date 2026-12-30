@@ -24,6 +24,10 @@ func TestPostgresHA(t *testing.T) {
 	if dsn == "" {
 		t.Skip("set AGEUI_TEST_HA_DSN to a disposable PostgreSQL database")
 	}
+	t.Run("local", func(t *testing.T) { runPostgresHA(t, dsn, false) })
+	t.Run("agents", func(t *testing.T) { runPostgresHA(t, dsn, true) })
+}
+func runPostgresHA(t *testing.T, dsn string, agents bool) {
 	db, err := sql.Open("postgres", dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -64,6 +68,11 @@ func TestPostgresHA(t *testing.T) {
 if [ "$*" = '-xml -u *' ]; then echo jobs >> "$SGE_ROOT/polls"; fi
 exec "$0.orig" "$@"
 `, 0755)
+	var remote []string
+	var stopPrimary func()
+	if agents {
+		remote, stopPrimary = startHAAgents(t, root, schema)
+	}
 	client := &http.Client{Timeout: 4 * time.Second}
 	defer client.CloseIdleConnections()
 	metrics := map[string]string{}
@@ -71,11 +80,12 @@ exec "$0.orig" "$@"
 		addr := serviceAddress(t)
 		monitor := serviceAddress(t)
 		metrics["http://"+addr] = monitor
-		stop, _ := start(t, backend, "--prometheus-enable", "--prometheus-listen", monitor, "--listen", addr, "--access-url", allowedOrigin,
+		args := []string{"--prometheus-enable", "--prometheus-listen", monitor, "--listen", addr, "--access-url", allowedOrigin,
 			"--ldap-uri", ldap, "--ldap-user-dn", "uid={username},ou=people,dc=example,dc=org", "--use-tls=false",
 			"--sge-root", root, "--sge-cell", "default", "--db-driver=postgres", "--ha-enable",
 			"--admin-actions", "--admin-queue-actions", "--admin-users=maintainer",
-			"--reports-per-user=1", "--metrics-write", "--history-archive-dir", archive, "--metrics-cluster-id", schema)
+			"--reports-per-user=1", "--metrics-write", "--history-archive-dir", archive, "--metrics-cluster-id", schema}
+		stop, _ := start(t, backend, append(args, remote...)...)
 		return "http://" + addr, stop
 	}
 	var cookie *http.Cookie
@@ -215,6 +225,9 @@ exec "$0.orig" "$@"
 	file.Close()
 	// Keep the due window visible but prevent the outgoing leader from claiming it.
 	release := holdDueWindow(t, db, schema, "node1.example.com")
+	if agents {
+		stopPrimary()
+	}
 	before := time.Now()
 	stopA()
 	release()

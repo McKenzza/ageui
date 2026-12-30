@@ -99,3 +99,39 @@ func startGridAgent(t *testing.T, root string) []string {
 	}
 	return []string{"--gridengine-mode=remote", "--agent-url", origin, "--agent-ca", dir + "/ca.pem", "--agent-cert", dir + "/backend.test.pem", "--agent-key", dir + "/backend.test.key"}
 }
+
+// Both agents see one synthetic cluster and the same append-only accounting.
+func startHAAgents(t *testing.T, root, cluster string) ([]string, func()) {
+	t.Helper()
+	dir, _, roots := testTLS(t)
+	pair, err := tls.LoadX509KeyPair(dir+"/backend.test.pem", dir+"/backend.test.key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, Certificates: []tls.Certificate{pair}}}}
+	defer client.CloseIdleConnections()
+	writeFixture(t, root, "default/common/bootstrap", "qmaster_spool_dir spool/qmaster\n", 0600)
+	writeFixture(t, root, "bin/lx-amd64/qconf", `#!/bin/sh
+case "$1" in
+ -sm|-so) echo maintainer ;;
+ -sc|-shgrpl) exit 0 ;;
+ -sql) echo compute.q ;;
+ -sq) printf 'qname compute.q\nhostlist node1.example.com node2.example.com\n' ;;
+ *) exit 1 ;;
+esac
+`, 0755)
+	binary := build(t, "agent")
+	var origins []string
+	var stopPrimary func()
+	for _, mode := range []string{"active", "standby"} {
+		addr := serviceAddress(t)
+		stop, _ := start(t, binary, "--sge-root", root, "--sge-cell=default", "--listen", addr, "--ca", dir+"/ca.pem", "--cert", dir+"/cert.pem", "--key", dir+"/key.pem", "--client-name=backend.test", "--cluster-id", cluster, "--agent-id", mode, "--collector-mode", mode, "--allow-writes=queues", "--node-extra-complexes=gpu,license_eda")
+		if mode == "active" {
+			stopPrimary = stop
+		}
+		origin := "https://" + addr
+		waitForHTTPWithClient(t, client, origin+"/v1/root", 404)
+		origins = append(origins, origin)
+	}
+	return []string{"--node-extra-complexes=gpu,license_eda", "--gridengine-mode=remote", "--agent-urls", strings.Join(origins, ","), "--agent-ca", dir + "/ca.pem", "--agent-cert", dir + "/backend.test.pem", "--agent-key", dir + "/backend.test.key"}, stopPrimary
+}

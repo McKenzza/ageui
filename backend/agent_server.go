@@ -149,6 +149,11 @@ func (a *gridAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUpgradeRequired)
 		return
 	}
+	w.Header().Set(agentRunHeader, a.runID)
+	if run := r.Header.Get(agentRunHeader); run != "" && run != a.runID {
+		w.WriteHeader(http.StatusConflict)
+		return
+	}
 	op := strings.TrimPrefix(r.URL.Path, "/v1/")
 	if op != "live" {
 		select {

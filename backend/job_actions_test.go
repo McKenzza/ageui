@@ -32,10 +32,12 @@ func TestJobActionsCheckSessionAndLiveJob(t *testing.T) {
 		{"job without user hold cannot be resumed", "resume", "alice", localOrigin, map[string][]job{"alice": {waiting}}, 409},
 		{"place hold", "hold", "alice", localOrigin, map[string][]job{"alice": {waiting}}, 204},
 		{"release user hold", "resume", "alice", localOrigin, map[string][]job{"alice": {resumable}}, 204},
+		{"lost confirmation", "cancel", "alice", localOrigin, map[string][]job{"alice": {running}}, 502},
 		{"cancel running job", "cancel", "alice", localOrigin, map[string][]job{"alice": {running}}, 204},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			invoked := false
+			lookups := 0
 			app := &application{
 				origin: localOrigin,
 				jobs:   &jobCache{byOwner: map[string][]job{"alice": {waiting}}},
@@ -43,10 +45,17 @@ func TestJobActionsCheckSessionAndLiveJob(t *testing.T) {
 					if user != "alice" {
 						t.Fatalf("unexpected lookup owner %q", user)
 					}
+					lookups++
 					return tc.live, nil
 				},
 				changeJob: func(_ context.Context, action string, id int, tasks string) error {
+					if invoked {
+						t.Fatal("replayed mutation")
+					}
 					invoked = true
+					if tc.want == 502 {
+						return errAgentUncertain
+					}
 					if action != tc.action || id != 42 {
 						t.Fatalf("unexpected action: %s %d", action, id)
 					}
@@ -65,7 +74,10 @@ func TestJobActionsCheckSessionAndLiveJob(t *testing.T) {
 			}
 			response := httptest.NewRecorder()
 			app.ServeHTTP(response, req)
-			if response.Code != tc.want || invoked != (tc.want == http.StatusNoContent) {
+			if tc.want == 502 && (lookups != 2 || !strings.Contains(response.Body.String(), "job_action_uncertain")) {
+				t.Fatal(lookups, response.Body)
+			}
+			if response.Code != tc.want || invoked != (tc.want == http.StatusNoContent || tc.want == 502) {
 				t.Fatalf("status=%d, invoked=%t, want status %d: %s", response.Code, invoked, tc.want, response.Body)
 			}
 		})

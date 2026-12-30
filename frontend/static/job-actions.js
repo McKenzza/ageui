@@ -72,14 +72,16 @@ export function createJobActions(refresh, openPriority) {
         await refresh();
       } else {
         const changed = response.status === 404 || response.status === 409;
-        const key = changed ? "jobActionChanged" : "jobActionFailed";
+        const uncertain = response.status === 502 && (await response.json()).code === "job_action_uncertain";
+        const key = changed ? "jobActionChanged" : uncertain ? "jobActionUncertain" : "jobActionFailed";
         if (action === "cancel" && dialog.open) errorKey = key;
         else feedback = { key, id: job.id, error: true };
-        if (changed) await refresh();
+        if (changed || uncertain) await refresh();
       }
     } catch {
-      if (action === "cancel" && dialog.open) errorKey = "jobActionFailed";
-      else feedback = { key: "jobActionFailed", id: job.id, error: true };
+      if (action === "cancel" && dialog.open) errorKey = "jobActionUncertain";
+      else feedback = { key: "jobActionUncertain", id: job.id, error: true };
+      await refresh().catch(() => {});
     } finally {
       pending.delete(job.id);
       for (const button of buttonsFor(job.id)) button.disabled = false;
@@ -244,8 +246,8 @@ export function createJobActions(refresh, openPriority) {
       if (response.status === 401) return location.replace("/login");
       if (!response.ok) {
         showMessage(response.status === 403 ? "accessDenied" : response.status === 409 ? "jobOperatorRetry" :
-          confirming ? "adminUncertain" : "jobActionFailed");
-        if (response.status === 409) await refresh();
+          confirming ? "jobActionUncertain" : "jobActionFailed");
+        if (response.status === 409 || (confirming && response.status === 502)) await refresh();
         return;
       }
       if (confirming) {
@@ -280,7 +282,7 @@ export function createJobActions(refresh, openPriority) {
       apply.disabled = false;
       timer = setTimeout(() => { apply.disabled = true; showMessage("adminChanged"); }, 60000);
     } catch {
-      if (preview === current) showMessage(confirming ? "adminUncertain" : "jobActionFailed");
+      if (preview === current) showMessage(confirming ? "jobActionUncertain" : "jobActionFailed");
     } finally {
       if (preview === current || !operator.open) dismiss.disabled = false;
     }

@@ -761,7 +761,7 @@ func runBackend() {
 		os.Exit(1)
 	}
 	if app.metrics != nil {
-		app.metrics.agentSamples = engine.prepared
+		app.metrics.agentSamples = engine.prepared || engine.remote != nil && engine.remote.pool != nil
 	}
 	var certificate *tls.Certificate
 	if cfg.tlsCert != "" {
@@ -793,6 +793,9 @@ func runBackend() {
 	}
 	if app.permissions != nil {
 		go app.permissions.watch(ctx, permissionInterval)
+	}
+	if engine.remote != nil && engine.remote.pool != nil {
+		go engine.remote.pool.monitor(ctx)
 	}
 	go engine.watchRoles(ctx, &app.roles, cfg.adminGridRoleActions)
 	if app.shares != nil {

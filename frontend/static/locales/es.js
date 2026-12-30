@@ -1136,6 +1136,7 @@ export default {
   "jobCancel": "Cancelar trabajo",
   "jobCancelDescription": "¿Cancelar {name} (n.º {id})?",
   "jobActionAccepted": "Grid Engine aceptó la acción para el trabajo n.º {id}.",
+  "jobActionUncertain": "Resultado desconocido. Compruebe el estado del trabajo antes de repetir.",
   "jobActionFailed": "Grid Engine no confirmó la acción.",
   "jobActionChanged": "El trabajo cambió o ya no está disponible. Consulte la lista actualizada.",
   "jobID": "ID",

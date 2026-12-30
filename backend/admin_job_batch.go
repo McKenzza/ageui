@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -290,6 +291,9 @@ func (a *application) runJobBatchItem(parent context.Context, e *auditEntry, tok
 	}
 	notified, err := a.applyAdminJob(ctx, p, item.submitted)
 	if err != nil {
+		if errors.Is(err, errAgentUncertain) {
+			e.After += " · " + a.reconcileJob(ctx, p)
+		}
 		e.Result = "failed"
 		return "jobBatchUncertain"
 	}

@@ -1136,6 +1136,7 @@ export default {
   "jobCancel": "取消作业",
   "jobCancelDescription": "取消 {name}（#{id}）？",
   "jobActionAccepted": "Grid Engine 已接受对作业 #{id} 的操作。",
+  "jobActionUncertain": "结果未知。重试前请检查作业状态。",
   "jobActionFailed": "Grid Engine 未确认该操作。",
   "jobActionChanged": "作业状态已更改或作业已不可用，请查看更新后的列表。",
   "jobID": "ID",

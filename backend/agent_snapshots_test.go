@@ -19,7 +19,7 @@ import (
 func snapshotClient(t testing.TB, h http.Handler) *agentClient {
 	server := httptest.NewTLSServer(h)
 	t.Cleanup(server.Close)
-	return &agentClient{server.Client(), server.URL, "test", "default"}
+	return &agentClient{http: server.Client(), origin: server.URL, cluster: "test", cell: "default"}
 }
 
 func TestAgentSnapshotCursor(t *testing.T) {

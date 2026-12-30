@@ -8,13 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -29,11 +29,12 @@ type agentRequest struct {
 	Generation string
 }
 
-type agentConfig struct{ mode, url, ca, cert, key string }
+type agentConfig struct{ mode, url, urls, ca, cert, key string }
 
 func (c *agentConfig) register(f *flag.FlagSet) {
 	f.StringVar(&c.mode, "gridengine-mode", envDefault("AGEUI_GRIDENGINE_MODE", "local"), "Grid Engine access: local or remote")
 	f.StringVar(&c.url, "agent-url", os.Getenv("AGEUI_AGENT_URL"), "HTTPS origin of the Grid Engine agent")
+	f.StringVar(&c.urls, "agent-urls", os.Getenv("AGEUI_AGENT_URLS"), "Ordered comma-separated HTTPS agent origins")
 	f.StringVar(&c.ca, "agent-ca", os.Getenv("AGEUI_AGENT_CA"), "Agent CA PEM")
 	f.StringVar(&c.cert, "agent-cert", os.Getenv("AGEUI_AGENT_CERT"), "Backend mTLS certificate PEM")
 	f.StringVar(&c.key, "agent-key", os.Getenv("AGEUI_AGENT_KEY"), "Backend mTLS private key PEM")
@@ -46,12 +47,39 @@ func envDefault(name, fallback string) string {
 	return fallback
 }
 
+func (c agentConfig) origins() []string {
+	if c.urls == "" {
+		return []string{c.url}
+	}
+	return strings.Split(c.urls, ",")
+}
+
 func (c agentConfig) validate() error {
+	if c.urls != "" {
+		if c.url != "" || len(c.origins()) > 8 || c.mode != "remote" {
+			return errors.New("use either --agent-url or --agent-urls (up to eight origins) in remote mode")
+		}
+		seen := map[string]bool{}
+		for _, origin := range c.origins() {
+			key := strings.ToLower(strings.TrimSuffix(origin, "/"))
+			if seen[key] {
+				return errors.New("duplicate agent origin")
+			}
+			seen[key] = true
+			single := c
+			single.urls = ""
+			single.url = origin
+			if err := single.validate(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	if c.mode == "local" && c.url == "" && c.ca == "" && c.cert == "" && c.key == "" {
 		return nil
 	}
 	u, err := url.Parse(c.url)
-	if c.mode != "remote" || err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Path != "" && u.Path != "/" || u.RawQuery != "" || u.Fragment != "" || c.ca == "" || c.cert == "" || c.key == "" {
+	if c.mode != "remote" || err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Path != "" && u.Path != "/" || u.ForceQuery || u.RawQuery != "" || u.Fragment != "" || c.ca == "" || c.cert == "" || c.key == "" {
 		return errors.New("remote Grid Engine requires --gridengine-mode=remote, HTTPS --agent-url and --agent-ca, --agent-cert, --agent-key")
 	}
 	return nil
@@ -76,6 +104,8 @@ func agentTLS(ca, cert, key string) (*tls.Config, error) {
 type agentClient struct {
 	http                  *http.Client
 	origin, cluster, cell string
+	pool                  *agentPool
+	runID                 string
 }
 
 func newAgentClient(c agentConfig, cluster, cell string) (*agentClient, error) {
@@ -87,8 +117,16 @@ func newAgentClient(c agentConfig, cluster, cell string) (*agentClient, error) {
 		return nil, err
 	}
 	client := &http.Client{Transport: &http.Transport{TLSClientConfig: conf, DisableCompression: true, IdleConnTimeout: time.Minute}, Timeout: gridEngineTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	u, _ := url.Parse(c.url)
-	return &agentClient{client, "https://" + u.Host, cluster, cell}, nil
+	origins := c.origins()
+	for i, origin := range origins {
+		u, _ := url.Parse(origin)
+		origins[i] = "https://" + u.Host
+	}
+	result := &agentClient{http: client, origin: origins[0], cluster: cluster, cell: cell}
+	if len(origins) > 1 {
+		result.pool = newAgentPool(*result, origins)
+	}
+	return result, nil
 }
 
 func (c *agentClient) call(ctx context.Context, op string, in agentRequest, limit int) ([]byte, error) {
@@ -96,6 +134,9 @@ func (c *agentClient) call(ctx context.Context, op string, in agentRequest, limi
 }
 
 func (c *agentClient) request(ctx context.Context, op string, in agentRequest, limit int, headers *http.Header) ([]byte, error) {
+	if c.pool != nil {
+		return c.pool.request(ctx, op, in, limit, headers)
+	}
 	in.Cluster, in.Cell = c.cluster, c.cell
 	body, err := json.Marshal(in)
 	if err != nil {
@@ -107,11 +148,17 @@ func (c *agentClient) request(ctx context.Context, op string, in agentRequest, l
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(agentProtocolHeader, agentProtocol)
+	if c.runID != "" {
+		req.Header.Set(agentRunHeader, c.runID)
+	}
 	res, err := c.http.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer res.Body.Close()
+	if c.runID != "" && (res.Header.Get(agentRunHeader) != c.runID || res.Header.Get(agentProtocolHeader) != agentProtocol) {
+		return nil, errAgentChanged
+	}
 	if !compatibleAgentProtocol(res.Header) {
 		return nil, errors.New("incompatible agent protocol")
 	}
@@ -119,7 +166,7 @@ func (c *agentClient) request(ctx context.Context, op string, in agentRequest, l
 		*headers = res.Header
 	}
 	if res.StatusCode != 200 {
-		return nil, fmt.Errorf("agent %s: HTTP %d", op, res.StatusCode)
+		return nil, &agentHTTPError{op, res.StatusCode}
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, int64(limit)+1))
 	if len(data) > limit {
@@ -169,6 +216,14 @@ func configuredEngine(ctx context.Context, cfg *backendConfig) (*gridEngine, err
 }
 
 func (c *agentClient) connect(ctx context.Context, cfg *backendConfig) (*gridEngine, error) {
+	if c.pool != nil {
+		route, err := c.pool.start(ctx, cfg.sgeRoot)
+		if err != nil {
+			return nil, err
+		}
+		cfg.sgeRoot = c.pool.root
+		return &gridEngine{prepared: route.prepared, remote: c, qstat: "/remote/qstat", commands: make(chan struct{}, cfg.api.gridMax)}, nil
+	}
 	var root string
 	var header http.Header
 	data, err := c.request(ctx, "root", agentRequest{}, agentMaxOutput, &header)

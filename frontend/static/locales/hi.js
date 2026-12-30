@@ -1136,6 +1136,7 @@ export default {
   "jobCancel": "जॉब रद्द करें",
   "jobCancelDescription": "{name} (#{id}) रद्द करें?",
   "jobActionAccepted": "Grid Engine ने जॉब #{id} के लिए कार्रवाई स्वीकार की।",
+  "jobActionUncertain": "नतीजा अज्ञात है। दोबारा प्रयास करने से पहले जॉब की स्थिति जाँचें।",
   "jobActionFailed": "Grid Engine ने कार्रवाई की पुष्टि नहीं की।",
   "jobActionChanged": "जॉब बदल गया है या अब उपलब्ध नहीं है। अपडेट की गई सूची देखें।",
   "jobID": "आईडी",

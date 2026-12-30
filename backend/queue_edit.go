@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -133,12 +134,22 @@ func (g *gridEngine) applyQueueEdit(ctx context.Context, edit queueEdit, value s
 	cmd := exec.CommandContext(run, filepath.Join(filepath.Dir(g.qstat), "qconf"), operation, "queue", edit.Field, value, edit.Queue)
 	cmd.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
 	if err := g.run(run, cmd); err != nil {
+		if errors.Is(err, errAgentUncertain) {
+			verify, stop := context.WithTimeout(context.WithoutCancel(ctx), gridEngineTimeout)
+			defer stop()
+			observed, readErr := g.queueConfig(verify, edit.Queue)
+			slog.Warn("agent_queue_edit_outcome_unknown", "read_back", readErr == nil, "matches", readErr == nil && edit.matchesSettings(observed))
+		}
 		return false
 	}
 	updated, err := g.queueConfig(ctx, edit.Queue)
 	if err != nil {
 		return false
 	}
+	return edit.matchesSettings(updated)
+}
+
+func (edit queueEdit) matchesSettings(updated []queueSetting) bool {
 	// qconf can wrap the same list at different commas after a length change.
 	actual := queueSettingValue(updated, edit.Field)
 	if edit.Field == "hostlist" {

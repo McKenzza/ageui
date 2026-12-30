@@ -22,6 +22,7 @@ type accountingHandle interface {
 
 type agentInfo struct {
 	Generation string
+	source     *agentRoute
 	Bytes      int64
 	Modified   time.Time
 }
@@ -41,7 +42,7 @@ func (i agentInfo) Sys() any { return nil }
 func sameAccounting(x, y os.FileInfo) bool {
 	if a, ok := x.(agentInfo); ok {
 		b, ok := y.(agentInfo)
-		return ok && a.Generation == b.Generation
+		return ok && a.source == b.source && a.Generation == b.Generation
 	}
 	return os.SameFile(x, y)
 }
@@ -69,7 +70,7 @@ func (a *gridAgent) accounting(op string, in agentRequest) ([]byte, error) {
 	id := a.generation
 	a.mu.Unlock()
 	if op == "accounting-stat" {
-		return json.Marshal(agentInfo{id, info.Size(), info.ModTime()})
+		return json.Marshal(agentInfo{Generation: id, Bytes: info.Size(), Modified: info.ModTime()})
 	}
 	if in.Generation != id || in.Offset < 0 || in.Length <= 0 || in.Length > agentChunk || in.Offset > info.Size()-int64(in.Length) {
 		return nil, errAgentDenied
@@ -89,6 +90,27 @@ type agentFile struct {
 func (c *agentClient) stat(ctx context.Context, path string) (os.FileInfo, error) {
 	if c == nil {
 		return os.Stat(path)
+	}
+	if c.pool != nil {
+		route := c.pool.current.Load()
+		if route == nil || route.blocked.Load() {
+			return nil, errNoAgent
+		}
+		info, err := route.client.stat(ctx, path)
+		if err != nil {
+			next, fail := c.pool.selectRoute(ctx, route, true)
+			if fail != nil {
+				return nil, err
+			}
+			route = next
+			info, err = route.client.stat(ctx, path)
+			if err != nil {
+				return nil, err
+			}
+		}
+		pinned := info.(agentInfo)
+		pinned.source = route
+		return pinned, nil
 	}
 	var info agentInfo
 	if err := c.get(ctx, "accounting-stat", &info); err != nil {
@@ -127,9 +149,19 @@ func (f *agentFile) ReadAt(p []byte, off int64) (int, error) {
 			return n, io.EOF
 		}
 		size := int(min(int64(len(p)-n), agentChunk, f.info.Bytes-off))
-		data, err := f.client.call(f.ctx, "accounting-read", agentRequest{Generation: f.info.Generation, Offset: off, Length: size}, size)
+		client := f.client
+		if route := f.info.source; route != nil {
+			if client.pool.current.Load() != route || route.blocked.Load() {
+				return n, errAgentChanged
+			}
+			client = &route.client
+		}
+		data, err := client.call(f.ctx, "accounting-read", agentRequest{Generation: f.info.Generation, Offset: off, Length: size}, size)
 		if err != nil {
 			return n, err
+		}
+		if f.info.source != nil && f.client.pool.current.Load() != f.info.source {
+			return n, errAgentChanged
 		}
 		if len(data) != size {
 			return n, io.ErrUnexpectedEOF

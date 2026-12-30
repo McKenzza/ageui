@@ -1136,6 +1136,7 @@ export default {
   "jobCancel": "Откажи посао",
   "jobCancelDescription": "Отказати посао {name} (бр. {id})?",
   "jobActionAccepted": "Grid Engine је прихватио радњу за посао бр. {id}.",
+  "jobActionUncertain": "Исход није познат. Проверите стање посла пре поновног покушаја.",
   "jobActionFailed": "Grid Engine није потврдио радњу.",
   "jobActionChanged": "Посао је промењен или више није доступан. Проверите освежену листу.",
   "jobID": "ID",

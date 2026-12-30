@@ -61,25 +61,27 @@ func (g *gridEngine) roleList(parent context.Context, flag string) map[string]bo
 
 // Each API replica serves profiles locally, including standby instances.
 func (g *gridEngine) watchRoles(ctx context.Context, dst *atomic.Pointer[gridRoles], editable bool) {
-	if g.prepared {
-		watchPreparedRoles(ctx, g.remote, dst)
-		return
-	}
-	for ctx.Err() == nil {
-		previous := dst.Load()
-		roles := &gridRoles{managers: g.roleList(ctx, "-sm"), operators: g.roleList(ctx, "-so")}
-		// A management request may have published a newer read-back during the poll.
-		dst.CompareAndSwap(previous, roles)
-		interval := 5 * time.Minute
-		if editable {
-			interval = 30 * time.Second
-		} else if roles.managers == nil || roles.operators == nil {
-			interval = time.Minute
-		}
-		select {
-		case <-ctx.Done():
+	g.followAgent(ctx, func(ctx context.Context, prepared bool) {
+		if prepared {
+			watchPreparedRoles(ctx, g.remote, dst)
 			return
-		case <-time.After(interval):
 		}
-	}
+		for ctx.Err() == nil {
+			previous := dst.Load()
+			roles := &gridRoles{managers: g.roleList(ctx, "-sm"), operators: g.roleList(ctx, "-so")}
+			// A management request may have published a newer read-back during the poll.
+			dst.CompareAndSwap(previous, roles)
+			interval := 5 * time.Minute
+			if editable {
+				interval = 30 * time.Second
+			} else if roles.managers == nil || roles.operators == nil {
+				interval = time.Minute
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(interval):
+			}
+		}
+	})
 }

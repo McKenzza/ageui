@@ -47,7 +47,8 @@ LDAP is the default. Choose `AGEUI_AUTH_MODE=oidc` or `both` for SSO. [Keycloak 
 | `AGEUI_ADMIN_QUEUE_ACTIONS` | `--admin-queue-actions` | No | `false` | Allow queue instance changes including suspension, resumption and clearing errors. Requires `--admin-actions`. |
 | `SGE_ROOT` | `--sge-root` | Local only | `/opt/gridengine` | Absolute installation path. In remote mode the agent supplies it. |
 | `AGEUI_GRIDENGINE_MODE` | `--gridengine-mode` | No | `local` | Use `local` or `remote`. See [Grid Engine agent](agent.md). |
-| `AGEUI_AGENT_URL` | `--agent-url` | Remote only | `https://agent.example.org:9443` | HTTPS origin without a path. |
+| `AGEUI_AGENT_URL` | `--agent-url` | Remote only | `https://agent.example.org:9443` | Choose this origin or the list below. |
+| `AGEUI_AGENT_URLS` | `--agent-urls` | Remote only | — | Ordered comma-separated HTTPS origins, up to eight. See [agent failover](agent.md#agent-failover). |
 | `AGEUI_AGENT_CA` | `--agent-ca` | Remote only | — | Agent CA PEM file. |
 | `AGEUI_AGENT_CERT` | `--agent-cert` | Remote only | — | Backend client certificate PEM file. |
 | `AGEUI_AGENT_KEY` | `--agent-key` | Remote only | — | Backend client private key PEM file. |
@@ -715,7 +716,7 @@ export AGEUI_ACCESS_URL=https://ageui.example.org
 ```
 
 1. Use one writable PostgreSQL 14+ primary with permission to create tables and indexes. Advisory locks require session affinity to PostgreSQL. Avoid transaction pooling. Set `connect_timeout` in the DSN. Use a unique cluster ID per cluster and authentication domain.
-2. In remote mode use the same agent on all replicas. In local mode mount the same read-only `accounting` source at the same path on every replica. PostgreSQL stores the full history. Stop all older replicas before starting the new version.
+2. In remote mode use the same agent or ordered list on every replica. In local mode mount the same read-only `accounting` source at the same path on every replica. PostgreSQL stores the full history. Stop all older replicas before starting the new version.
 3. Balance multiple frontend/backend pairs behind one public origin or point `AGEUI_BACKEND_URL` at an API load balancer. Route to both `200` responses from `GET /api/readyz` (`{"leader":true}` and `{"leader":false}`). Remove replicas returning `503`. Avoid automatic retries of mutations. Configure trusted proxies according to the source addresses visible to the frontend.
 4. Match limits, session TTL, resource settings and metrics configuration on all replicas. API and login quotas are shared across replicas. Concurrency caps remain per process. PostgreSQL stores token digests, expiration times, usernames and snapshots. Sign in again when switching from standalone mode.
 

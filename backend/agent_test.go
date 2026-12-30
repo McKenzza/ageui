@@ -84,7 +84,7 @@ func TestAgentAccounting(t *testing.T) {
 	a := &gridAgent{root: root, cell: "default", cluster: "test", slots: make(chan struct{}, 1)}
 	server := httptest.NewTLSServer(a)
 	defer server.Close()
-	c := &agentClient{server.Client(), server.URL, "test", "default"}
+	c := &agentClient{http: server.Client(), origin: server.URL, cluster: "test", cell: "default"}
 	f, err := c.open(t.Context(), "ignored")
 	if err != nil {
 		t.Fatal(err)

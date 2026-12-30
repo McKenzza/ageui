@@ -123,6 +123,10 @@ func (g *gridEngine) initialJobs(ctx context.Context, s *snapshotCursor) (collec
 		case <-ctx.Done():
 			return collectedJobs{}, err
 		case <-time.After(500 * time.Millisecond):
+			if g.remote.pool != nil && !g.remote.pool.current.Load().prepared {
+				jobs, err := g.jobs(ctx)
+				return collectedJobs{ByOwner: jobs}, err
+			}
 		}
 	}
 }
