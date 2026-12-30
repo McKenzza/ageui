@@ -10,6 +10,9 @@ Arrows point from the caller to the service or storage it accesses. Responses tr
 | [2. Local history](../architecture/02-local-history.svg) | Retain history, metrics and shared links | Data stays on disk. Users must sign in again after restart. |
 | [3. Two pairs](../architecture/03-ha-pairs.svg) | Keep serving users after losing one application server | The load balancer routes requests to the surviving pair. |
 | [4. Independent pools](../architecture/04-scale.svg) | Scale the frontend and backend separately | The remaining ready replicas serve API requests. |
+| [5. Remote agent](../architecture/05-agent.svg) | Run the backend outside trusted Grid Engine hosts | Other ready replicas serve requests in HA. With a single backend the API becomes unavailable. |
+
+Diagrams 1–4 show the default `local` mode. In any of these layouts the backend can access Grid Engine through the agent in diagram 5 instead.
 
 ## 1. Single server without a database
 
@@ -41,6 +44,18 @@ Point `AGEUI_BACKEND_URL` on each frontend at the API load balancer. Use the sam
 
 Adding backend replicas increases API capacity. One leader continues to poll Grid Engine, collect metrics and import history. Provide redundancy separately for the load balancers, PostgreSQL with a single writable primary, the accounting source, LDAP and Grid Engine. Store backups outside the working volume.
 
+## 5. Remote access through a Grid Engine agent
+
+![The backend connects over mTLS to an agent that runs Grid Engine commands and reads spool and accounting files on a trusted host.](../architecture/05-agent.svg)
+
+Run [ageui-agent](agent.md) on a trusted host with Grid Engine clients. Set `AGEUI_GRIDENGINE_MODE=remote` and `AGEUI_AGENT_URL` on the backend. For a separate host, set the agent's `--listen` to a reachable private address and issue a certificate for the hostname in the URL. The default listener is loopback only at `127.0.0.1:9443`.
+
+The backend initiates requests, checks user permissions, schedules polls, parses snapshots and persists metrics and history when storage is configured. The agent checks the backend certificate, cluster, cell, operation and arguments. Changes require explicit `--allow-writes` grants and corresponding Grid Engine privileges. The backend needs no local clients or cluster file mounts.
+
+All replicas for one cluster use one agent endpoint. If the agent fails, new data and commands become unavailable. The backend never falls back to local execution. Agent failover and autonomous collection are on the [roadmap](../../TODO.md#агенты-grid-engine).
+
 ## Test coverage
 
 Failover tests used local AgeUI processes, LDAP and Grid Engine fixtures and a dedicated PostgreSQL instance. The tests did not cover external load balancers, database failover or distributed storage. Deployments 3 and 4 require a build with HA support, introduced after v1.3.0.
+
+Integration tests exercised the frontend, backend and agent with fixtures. The Docker test ran the backend client and agent in the qmaster container with two Grid Engine 8.1.9 execution hosts. It did not cover Kubernetes or agent failover.

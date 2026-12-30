@@ -45,6 +45,8 @@ Agree on the protocol and port for each internal connection. The built-in HTTP s
 
 ## Grid Engine requirements
 
+The following requirements describe `local` mode. With [remote access](../architecture/05-agent.svg), client installation, host permissions and file access apply to the [agent](agent.md). Verify mTLS connectivity from every replica. A single agent remains a point of failure even with redundant API servers.
+
 - Configure all three backends as submit hosts with identical `SGE_ROOT`, `SGE_CELL`, client utilities and service account permissions. On each host, run `qstat -xml -u '*'`, `qstat -g c`, `qhost`, `qconf -sm` and `qconf -so` as the service account. Agree separately on permissions for job actions.
 - Make the same `$SGE_ROOT/$SGE_CELL/common/accounting` file readable at the same path after a leadership change. Verify that every host sees newly appended lines. With classic spooling, check read access to the `cqueues` and `exec_hosts` directories under the path specified in `common/bootstrap`. Keep the database off the shared accounting volume.
 - Schedule the initial import outside peak hours. Measure the impact of a full scan on the Grid Engine file service. Additional backends do not parallelize the import of a single file. Compare the import checkpoint with the byte offset after the last complete line processed and verify that new jobs appear after the initial load.

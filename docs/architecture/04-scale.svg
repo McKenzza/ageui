@@ -5,7 +5,7 @@
 <rect x="0" y="0" width="1200" height="119" rx="0" fill="#112c47" stroke="none" stroke-width="1.5"/>
 <text x="36" y="37" text-anchor="start" font-size="16" fill="#7be0cd" font-weight="700">AgeUI   /   ARCHITECTURE</text>
 <text x="36" y="90" text-anchor="start" font-size="34" fill="white" font-weight="700">Independent scaling and high availability</text>
-<text x="1160" y="79" text-anchor="end" font-size="23" fill="#b1c9df" font-weight="700">04  /  04</text>
+<text x="1160" y="79" text-anchor="end" font-size="23" fill="#b1c9df" font-weight="700">04  /  05</text>
 <rect x="215" y="152" width="196" height="370" rx="14" fill="#e7eef6" stroke="#cedbeb" stroke-width="1.5"/>
 <text x="232" y="179" text-anchor="start" font-size="15" fill="#455f75" font-weight="700">FRONTEND × N</text>
 <rect x="648" y="152" width="218" height="370" rx="14" fill="#e7eef6" stroke="#cedbeb" stroke-width="1.5"/>
