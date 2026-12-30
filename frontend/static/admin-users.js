@@ -1,3 +1,4 @@
+import { showUserJobs } from "./jobs.js";
 import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { adminSessionPanel } from "./active-sessions.js";
@@ -450,7 +451,104 @@ function rolePanel(user, roles, gridActions) {
   return details;
 }
 
+let activityRequest;
+
+function activityPanel(name) {
+  activityRequest = new AbortController();
+  const { signal } = activityRequest;
+  const section = node("section", "");
+  section.className = "user-activity";
+  const header = node("div", "");
+  header.className = "user-activity-header";
+  const jobs = node("button", t("userOpenJobs"));
+  jobs.className = "settings-action";
+  jobs.disabled = true;
+  jobs.onclick = () => {
+    closeUser();
+    showUserJobs(name);
+  };
+  const refresh = node("button", "");
+  refresh.className = "icon-button";
+  refresh.setAttribute("aria-label", t("refreshNow"));
+  const icon = node("span", "");
+  icon.className = "semantic-icon icon-sync";
+  icon.setAttribute("aria-hidden", "true");
+  refresh.append(icon);
+  attachTooltip(refresh);
+  header.append(node("h3", t("userActivity")), jobs, refresh);
+  const body = node("div", "");
+  const note = node("small", t("catalogLoading"));
+  note.setAttribute("role", "status");
+  section.append(header, body, note);
+
+  function render(data) {
+    const number = new Intl.NumberFormat(document.documentElement.lang);
+    const metrics = node("dl", "");
+    metrics.className = "activity-metrics";
+    const metric = (label, value) => {
+      const item = node("div", "");
+      item.append(node("dt", t(label)), node("dd", number.format(value)));
+      metrics.append(item);
+    };
+    for (const key of ["running", "pending", "held", "suspended", "error", "unknown"]) {
+      if ((key === "error" || key === "unknown") && !data.counts[key]) continue;
+      metric(key, data.counts[key] ?? 0);
+    }
+    metric("queueDetailsUsedSlots", data.slots);
+    const expanded = new Set([...body.querySelectorAll("details[open]")].map(row => row.dataset.resource));
+    body.replaceChildren(metrics);
+    for (const [label, values] of [["queuesTab", data.queues], ["nodesTab", data.nodes]]) {
+      if (!values.length) continue;
+      const row = node(values.length > 5 ? "details" : "p", "");
+      if (values.length > 5) {
+        row.dataset.resource = label;
+        row.open = expanded.has(label);
+      }
+      row.append(node(values.length > 5 ? "summary" : "strong", t(label) + " · " + number.format(values.length)),
+        "  " + values.join(", "));
+      body.append(row);
+    }
+    const format = dateFormat(document.documentElement.lang, { dateStyle: "medium", timeStyle: "medium" });
+    note.textContent = t(data.stale ? "nodeSnapshotStale" : "nodeSnapshotUpdated",
+      { time: format.format(new Date(data.updatedAt)) + " · " + timeZone });
+    note.classList.toggle("activity-stale", data.stale);
+  }
+
+  async function update() {
+    if (refresh.disabled) return;
+    refresh.disabled = true;
+    try {
+      const response = await fetch("/api/admin/users/activity?" + new URLSearchParams({ name }),
+        { cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]) });
+      if (signal.aborted) return;
+      if (response.status === 403) {
+        activityRequest.abort();
+        section.remove();
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (signal.aborted) return;
+      if (data.name !== name) throw new Error();
+      render(data);
+      jobs.disabled = false;
+    } catch {
+      if (signal.aborted) return;
+      body.replaceChildren();
+      note.textContent = t("userActivityFailed");
+      jobs.disabled = true;
+    } finally {
+      refresh.disabled = false;
+    }
+  }
+  refresh.onclick = update;
+  document.addEventListener("jobsupdated", update, { signal });
+  update();
+  return section;
+}
+
 function closeUser() {
+  activityRequest?.abort();
   const name = selectedUser;
   selectedUser = "";
   dialog.close();
@@ -486,8 +584,13 @@ function openUser(page, user) {
 
   const access = rolePanel(user, page.customRoles, page.gridRoleActions);
   access.prepend(node("h3", t("adminRoles")));
+  activityRequest?.abort();
   dismissTooltipWithin(content);
-  content.replaceChildren(overview, access);
+  content.replaceChildren(overview);
+  if (can(user.name === profile.user ? "jobs.read.own" : "jobs.read.all")) {
+    content.append(activityPanel(user.name));
+  }
+  content.append(access);
   if (can("admin.sessions.manage")) content.append(adminSessionPanel(user.name));
   if (!dialog.open) dialog.showModal();
   content.scrollTop = scroll;

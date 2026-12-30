@@ -200,7 +200,8 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		required = adminSessionsManage
 	case (r.Method == "GET" || r.Method == "POST") && (r.URL.Path == "/api/admin/permissions" || r.URL.Path == "/api/admin/roles" || r.URL.Path == mappingsPath):
 		required = adminRolesManage
-	case (r.Method == "GET" || r.Method == "POST") && r.URL.Path == "/api/admin/users", r.Method == "POST" && r.URL.Path == blockPath:
+	case r.Method == "GET" && r.URL.Path == userActivityPath,
+		(r.Method == "GET" || r.Method == "POST") && r.URL.Path == "/api/admin/users", r.Method == "POST" && r.URL.Path == blockPath:
 		required = adminUsersManage
 	case announcements && r.URL.Path == "/api/admin/announcements":
 		required = adminAnnouncements
@@ -288,7 +289,9 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if required == adminUsersManage {
-			if r.URL.Path == blockPath {
+			if r.URL.Path == userActivityPath {
+				a.serveUserActivity(w, r, owner)
+			} else if r.URL.Path == blockPath {
 				a.serveBlock(w, r, owner)
 			} else {
 				a.serveAdminUsers(w, r, owner)

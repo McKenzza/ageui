@@ -522,6 +522,10 @@ In **Overview**, review sign-ins and manage account blocks. In the card’s **Ro
 
 The API creates `ageui_login_history` automatically on startup. Upgrade all API instances and restart the rebuilt frontend. Only updated instances record new sign-ins. Earlier sessions are not backfilled.
 
+**Current activity** shows the user's job counts by status. A grouped array range counts as one row, just as in **Jobs**. Used slots, queues and full node names come from running and suspended jobs. The section requires `jobs.read.own` for your own activity and `jobs.read.all` for another user. Enable cluster job lists to grant the latter permission.
+
+The section refreshes with the jobs view. The refresh icon reads the latest server snapshot without starting a Grid Engine query. The timestamp uses your profile time zone. A warning marks stale data. **Open jobs** clears the current job filters and opens **My jobs** for your login or **All jobs** filtered to the selected owner. Upgrade the API instances before enabling the rebuilt frontend.
+
 Scroll to **Active sessions** in a user card to see the sign-in method, IP at sign-in, approximate browser and OS, sign-in time, last request and expiry. Automatic refresh counts as a request. HA shares sessions across API instances in the cluster and updates last activity at most once per minute. Without HA only local sessions are visible. Confirm ending one session or all sessions for that login. Your current session is protected. When enabled, audit records the actor, target login and number of sessions ended. Users can sign in again. The provider session and running Grid Engine jobs are unaffected.
 
 Expand **Permissions** under **Roles and permissions** in the user card to see effective permissions and the reason for each decision. Review both gains and losses before confirming a grant or revocation. A matrix denial for administrators can remove permissions when granting the role. Extensions only change the expiry. The preview reflects the time of the request. Individual operations still check object access, Grid Engine roles and server settings.

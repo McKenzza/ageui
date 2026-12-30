@@ -625,14 +625,28 @@ function clearJobFilters() {
 }
 
 export function showClusterJobs() {
-  if (scopeControl.hidden) return;
+  openActiveJobs(true);
+}
+
+export function showUserJobs(name) {
+  const own = name === profile.user;
+  openActiveJobs(!own, own ? "" : name);
+}
+
+function openActiveJobs(cluster, owner = "") {
+  if (cluster && scopeControl.hidden) return;
+  if (!cluster) useOwnJobs();
   clearJobFilters();
   queueFilter.reset();
   ownerFilter.reset();
+  if (owner) {
+    ownerFilter.selected.add(owner);
+    saveSelection("job-owner", ownerFilter.selected);
+  }
   document.querySelector('.cluster-nav [aria-controls="my-jobs-view"]').click();
   document.querySelector("#show-active-jobs").click();
   render();
-  if (!requestCluster) {
+  if (cluster && !requestCluster) {
     requestCluster = true;
     if (!refreshing) void refreshJobs();
   }

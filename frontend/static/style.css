@@ -3352,9 +3352,9 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 .user-sign-ins li { padding-block: .25rem; }
 .user-sign-ins time { font-variant-numeric: tabular-nums; }
 #user-details-heading:focus { outline: none; }
-.user-sessions-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
-#user-details-content .user-sessions-header h3 { margin: 0; }
-#user-details :is(.job-details-header, .user-sessions-header) .icon-button {
+.user-activity-header, .user-sessions-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+#user-details-content :is(.user-activity-header, .user-sessions-header) h3 { margin: 0; }
+#user-details :is(.job-details-header, .user-activity-header, .user-sessions-header) .icon-button {
   flex: none;
   inline-size: 2.75rem;
   block-size: 2.75rem;
@@ -3363,7 +3363,23 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   border-color: var(--border);
 }
 #user-details .icon-button:enabled:hover { background: var(--selected); }
-.user-sessions-header button:disabled { opacity: .6; cursor: progress; }
+.user-activity-header { flex-wrap: wrap; }
+.user-activity-header .settings-action { margin-inline-start: auto; }
+.user-activity small { display: block; color: var(--muted); margin-top: .6rem; }
+.user-activity small.activity-stale { color: var(--error-text); }
+.user-activity p { margin: .4rem 0; }
+.user-activity strong { margin-inline-end: .6rem; }
+.activity-metrics {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: .5rem; margin-block: .6rem;
+}
+.activity-metrics div {
+  padding: .6rem .75rem; background: var(--page); border-radius: .45rem;
+  display: flex; flex-direction: column; justify-content: space-between;
+}
+.activity-metrics dt { color: var(--muted); font-size: .875rem; }
+.activity-metrics dd { margin: .2rem 0 0; font-size: 1.2rem; font-weight: 600; }
+.user-activity-header button:disabled, .user-sessions-header button:disabled { opacity: .6; cursor: progress; }
 .user-sessions ul { overflow-wrap: anywhere; }
 .user-sessions, .user-permissions { margin-top: .75rem; }
 .user-permissions small { display: block; margin-top: .2rem; color: var(--muted); }

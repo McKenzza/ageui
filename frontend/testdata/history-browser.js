@@ -6,6 +6,8 @@ let customValue, assignedRole = false;
 const capture = new URLSearchParams(location.search).get("capture");
 if (capture) localStorage.setItem("ageui.language", new URLSearchParams(location.search).get("lang"));
 let systemRequests = 0;
+const ownActivityOnly = location.search.includes("view=administration");
+let activityFailure = false, activitySignal;
 const systemTest = location.search.endsWith("system");
 const usersCapture = capture === "users" || capture === "user-list";
 const auditTest = systemTest || usersCapture || location.search.endsWith("audit");
@@ -154,6 +156,16 @@ window.fetch = async (input, options) => {
     case "/api/admin/users/block":
       blockChange = JSON.parse(options.body);
       return new Response(null, {status:204});
+    case "/api/admin/users/activity": {
+      activitySignal = options.signal;
+      const name = searchParams.get("name");
+      if (activityFailure) return new Response(null, {status:503});
+      const updatedAt = "2026-01-02T12:34:56Z";
+      if (name === "alice" && !capture) return Response.json({ name, updatedAt, counts:{}, slots:0, queues:[], nodes:[] });
+      return Response.json({ name, updatedAt, stale: !capture,
+        counts:{running:5, pending:3, held:1, suspended:2, error:1}, slots:28,
+        queues:["batch.q","compute.q"], nodes:["n1.example.net","n1.example.org"] });
+    }
     case "/api/admin/users":
       if (options?.method === "POST") {
         userChange = JSON.parse(options.body);
@@ -399,7 +411,7 @@ window.fetch = async (input, options) => {
       if (location.search.endsWith("denied-admin")) return Response.json({ user: "alice", permissions: { "jobs.read.own": true } });
       if (operatorJobs) return Response.json({user:"alice",role:"operator",adminJobCancel:true,adminJobBatch:true,allowClusterJobs:true,permissions:{"jobs.read.own":true,"jobs.read.all":true,"jobs.manage.all":true,"jobs.manage.own":true}});
       if (adminCheck || auditTest) return Response.json({user:"alice", announcements:auditTest,timezone:"America/New_York",role:adminCheck ? "manager" : "operator", adminActions:true, queueConfigEdit:adminCheck, queueConfig:adminCheck || auditTest, queueState:adminCheck, adminBatch:adminCheck || auditTest, adminJobBatch:auditTest, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
-        "jobs.manage.all":auditTest, "nodes.manage":adminCheck || auditTest, "queues.manage":adminCheck, "queues.configure":adminCheck,
+        "jobs.read.all":auditTest && !ownActivityOnly, "jobs.manage.all":auditTest, "nodes.manage":adminCheck || auditTest, "queues.manage":adminCheck, "queues.configure":adminCheck,
         "admin.open":true, "admin.sessions.manage":auditTest, "admin.roles.manage":auditTest, "admin.users.manage":auditTest, "admin.system.read":auditTest, "admin.announcements.manage":auditTest || adminCheck, "notifications.own":auditTest && !capture, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
       if (location.search.endsWith("revocation")) {
@@ -1104,7 +1116,7 @@ window.addEventListener("load", async () => {
         assert(userDialog.matches(":modal") && !registry.hidden && get(".user-row") &&
           !get(".account-block") && !get(".user-term"), "modal for protected administrator");
         assert(get("#user-details-heading").textContent === "alice" && !get("#user-details nav") &&
-          userContent.querySelectorAll(":scope > section h3").length === 3, "user card sections");
+          userContent.querySelectorAll(":scope > section h3").length === 4, "user card sections");
         const refreshSessions = get(".user-sessions-header button");
         await waitFor(() => !refreshSessions.disabled, "load user sessions");
         for (const [button, icon] of [[closeUser, "close"], [refreshSessions, "sync"]]) {
@@ -1120,6 +1132,16 @@ window.addEventListener("load", async () => {
         refreshSessions.click();
         assert(refreshSessions.disabled && userDialog.open, "refresh sessions in place");
         await waitFor(() => !refreshSessions.disabled, "session refresh completed");
+        await waitFor(() => get(".activity-metrics"), "activity loaded");
+        if (!capture) {
+          assert([...userContent.querySelectorAll(".activity-metrics dd")].every(cell => cell.textContent === "0"), "empty user activity");
+          activityFailure = true;
+          document.dispatchEvent(new Event("jobsupdated"));
+          await waitFor(() => !get(".activity-metrics") && get(".user-activity .settings-action").disabled, "unavailable activity");
+          activityFailure = false;
+          get(".user-activity .icon-button").click();
+          await waitFor(() => get(".activity-metrics"), "activity retry");
+        }
         const latest = get(".user-sign-ins time");
         assert(latest.dateTime === "2026-01-02T12:34:56Z" && latest.textContent.includes("OIDC"), "last sign-in");
         get(".user-sign-ins summary").click();
@@ -1132,9 +1154,14 @@ window.addEventListener("load", async () => {
           return;
         }
         assert(userContent.scrollWidth <= userContent.clientWidth + 1, "user dialog overflow");
+        document.dispatchEvent(new Event("jobsupdated"));
+        const pendingActivity = activitySignal;
+        assert(!pendingActivity.aborted && get(".user-activity .icon-button").disabled, "refresh in progress");
         if (innerWidth > 640) clickBackdrop(userDialog);
         else closeUser.click();
         assert(!userDialog.open && document.activeElement === get(".user-row"), "return focus to user");
+        document.dispatchEvent(new Event("jobsupdated"));
+        assert(pendingActivity.aborted && activitySignal === pendingActivity, "stop activity requests on close");
         get(".user-row").click();
         userDialog.dispatchEvent(new Event("cancel", {cancelable:true}));
         assert(!userDialog.open && !get(".user-access"), "cancel user dialog");
@@ -1193,6 +1220,14 @@ window.addEventListener("load", async () => {
         get(".user-row").click();
         assert(userDialog.open && get(".user-access") && get(".user-sessions") && get(".account-block"),
           "all user sections available together");
+        if (ownActivityOnly) assert(!get(".user-activity"), "foreign activity without job access");
+        else {
+          await waitFor(() => get(".activity-stale"), "stale job snapshot warning");
+          const activity = get(".user-activity");
+          assert(activity.textContent.includes("n1.example.net") && activity.textContent.includes("n1.example.org") &&
+            activity.textContent.includes("batch.q") && activity.querySelector("dd").textContent === "5" &&
+            activity.querySelector("dl").textContent.includes("28"), "assigned nodes, queues and slots");
+        }
         assert(get(".user-sign-ins p").textContent && !get(".user-sign-ins time"), "no sign-in records");
         assert(page.scrollWidth <= page.clientWidth + 1, "users overflow");
         const activeCards = () => document.querySelectorAll(".user-sessions .session-card");
@@ -1454,7 +1489,18 @@ window.addEventListener("load", async () => {
       await waitFor(() => get("#audit [data-key=auditFailed]"), "audit error");
       reset.click();
       await waitFor(() => reset.ariaDisabled === "true" && count() === 5 && !auditQuery.has("from") && !auditQuery.has("to"), "audit reset");
-      get('.cluster-nav [aria-controls="my-jobs-view"]').click();
+      get("#admin-users").click();
+      await waitFor(() => get(".user-row"), "return to registry");
+      const login = ownActivityOnly ? "alice" : "bob";
+      get('.user-row[data-user="' + login + '"]').click();
+      await waitFor(() => get(".user-activity .settings-action:enabled"), "open activity jobs");
+      get(".user-activity .settings-action").click();
+      await waitFor(() => !get("#user-details").open && !get("#active-jobs-view").hidden, "activity navigation");
+      if (ownActivityOnly) assert(get("#job-scope").hidden && get("#jobs").rows.length > 0, "own jobs");
+      else {
+        await waitFor(() => get('#job-owner-filter input[value="bob"]:checked'), "owner filter");
+        assert(get("#jobs").rows.length === 1 && get("#jobs .job-cell-jobFieldOwner .job-cell-value").textContent === "bob", "only selected owner");
+      }
       assert(page.hidden && !get("#my-jobs-view").hidden && count() === 0 &&
         !new URLSearchParams(location.search).has("view"), "audit not cleared");
       document.body.dataset.browserResult = "passed";

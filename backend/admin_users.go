@@ -6,12 +6,73 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/lib/pq"
 )
+
+const userActivityPath = "/api/admin/users/activity"
+
+type userActivity struct {
+	Name      string         `json:"name"`
+	UpdatedAt time.Time      `json:"updatedAt"`
+	Stale     bool           `json:"stale"`
+	Counts    map[string]int `json:"counts"`
+	Slots     int64          `json:"slots"`
+	Queues    []string       `json:"queues"`
+	Nodes     []string       `json:"nodes"`
+}
+
+func (a *application) serveUserActivity(w http.ResponseWriter, r *http.Request, owner string) {
+	names := r.URL.Query()["name"]
+	if len(names) != 1 || names[0] == "" || len(names[0]) > 255 {
+		writeError(w, 400, "invalid_user", "Укажите логин пользователя.")
+		return
+	}
+	name := names[0]
+	required := jobsReadOwn
+	if name != owner {
+		required = jobsReadAll
+	}
+	if !a.requirePermission(w, r, owner, required) {
+		return
+	}
+	var rows []job
+	result := userActivity{Name: name, Counts: map[string]int{}}
+	if a.jobs != nil {
+		rows, result.Stale, result.UpdatedAt, _ = a.jobs.forOwner(name)
+	}
+	if result.UpdatedAt.IsZero() {
+		writeError(w, 503, "jobs_unavailable", "Список задач недоступен.")
+		return
+	}
+	queues, nodes := map[string]bool{}, map[string]bool{}
+	for _, j := range rows {
+		// Match the Jobs table, including grouped array ranges as one row.
+		result.Counts[j.Status]++
+		if j.Status != "running" && j.Status != "suspended" {
+			continue
+		}
+		if j.Slots > 0 {
+			result.Slots += int64(j.Slots)
+		}
+		if j.Queue != nil {
+			queues[*j.Queue] = true
+		}
+		if j.Node != nil {
+			nodes[*j.Node] = true
+		}
+	}
+	result.Queues = slices.AppendSeq([]string{}, maps.Keys(queues))
+	slices.Sort(result.Queues)
+	result.Nodes = slices.AppendSeq([]string{}, maps.Keys(nodes))
+	slices.Sort(result.Nodes)
+	writeJSON(w, 200, result)
+}
 
 type signInEvent struct {
 	At     time.Time `json:"at"`

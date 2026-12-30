@@ -150,6 +150,49 @@ func TestAppRolesPostgres(t *testing.T) {
 			}
 			return w.Body.String()
 		}
+		t.Run("user activity", func(t *testing.T) {
+			oldJobs, oldScope := a.jobs, a.allowClusterJobs
+			defer func() { a.jobs, a.allowClusterJobs = oldJobs, oldScope }()
+			a.allowClusterJobs = false
+			call("alice", "/activity", "", 400)
+			call("alice", "/activity?name=bob&name=alice", "", 400)
+			call("alice", "/activity?name=bob", "", 403)
+			call("alice", "/activity?name=alice", "", 503)
+			queue, n1, n2 := "compute.q", "n1.example.org", "n1.example.net"
+			stamp := time.Now().UTC()
+			a.jobs = &jobCache{updatedAt: stamp, stale: true, byOwner: map[string][]job{
+				"alice": {{Status: "running", Slots: 99}},
+				"bob": {
+					{Status: "running", Queue: &queue, Node: &n2, Slots: 4, Name: "private-name"},
+					{Status: "suspended", Queue: &queue, Node: &n1, Slots: 2},
+					{Status: "running", Queue: &queue, Node: &n2, Slots: 1},
+					{Status: "pending", Tasks: "1-50", Slots: 200},
+					{Status: "held", Slots: 10}, {Status: "error"}, {Status: "unknown"},
+				},
+			}}
+			if !strings.Contains(call("alice", "/activity?name=alice", "", 200), `"slots":99`) {
+				t.Fatal("own activity")
+			}
+			a.allowClusterJobs = true
+			call("bob", "/activity?name=bob", "", 403)
+			read := func(name string) userActivity {
+				t.Helper()
+				raw := call("alice", "/activity?name="+name, "", 200)
+				var got userActivity
+				if err := json.Unmarshal([]byte(raw), &got); err != nil || got.Name != name || strings.Contains(raw, "private-name") {
+					t.Fatal(raw, err)
+				}
+				return got
+			}
+			got := read("bob")
+			if !got.Stale || !got.UpdatedAt.Equal(stamp) || got.Slots != 7 || !slices.Equal(got.Nodes, []string{n2, n1}) || !slices.Equal(got.Queues, []string{queue}) ||
+				!maps.Equal(got.Counts, map[string]int{"running": 2, "pending": 1, "suspended": 1, "held": 1, "error": 1, "unknown": 1}) {
+				t.Fatal(got)
+			}
+			if empty := read("Bob"); len(empty.Counts) != 0 || empty.Slots != 0 || len(empty.Nodes) != 0 || len(empty.Queues) != 0 {
+				t.Fatal(empty)
+			}
+		})
 		t.Run("registry filters", func(t *testing.T) {
 			old := a.roles.Load()
 			defer a.roles.Store(old)
