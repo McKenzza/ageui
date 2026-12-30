@@ -4,7 +4,9 @@ package tests
 
 import (
 	"crypto/tls"
+	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +17,7 @@ func startGridAgent(t *testing.T, root string) []string {
 	dir, _, roots := testTLS(t)
 	addr := serviceAddress(t)
 	origin := "https://" + addr
-	start(t, build(t, "agent"), "--sge-root", root, "--sge-cell=default", "--listen", addr, "--ca", dir+"/ca.pem", "--cert", dir+"/cert.pem", "--key", dir+"/key.pem", "--client-name=backend.test", "--cluster-id=integration")
+	start(t, build(t, "agent"), "--sge-root", root, "--sge-cell=default", "--listen", addr, "--ca", dir+"/ca.pem", "--cert", dir+"/cert.pem", "--key", dir+"/key.pem", "--client-name=backend.test", "--cluster-id=integration", "--agent-id=fixture-1")
 	client := func(name string) *http.Client {
 		conf := &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13}
 		if name != "" {
@@ -30,12 +32,14 @@ func startGridAgent(t *testing.T, root string) []string {
 	trusted := client("backend.test")
 	waitForHTTPWithClient(t, trusted, origin+"/v1/root", 404)
 	for _, identity := range []string{"", "other.test"} {
-		if res, err := client(identity).Get(origin + "/v1/root"); err == nil {
+		if res, err := client(identity).Post(origin+"/v1/health", "application/json", strings.NewReader(`{"Cluster":"integration","Cell":"default"}`)); err == nil {
 			res.Body.Close()
 			t.Fatalf("agent accepted %q", identity)
 		}
 	}
 	for op, payload := range map[string]string{
+		"health": `{"Cluster":"other","Cell":"default"}`,
+		"live":   `{"Cluster":"integration","Cell":"other"}`,
 		"jobs":   `{"Cluster":"other","Cell":"default","Args":["*"]}`,
 		"root":   `{"Cluster":"integration","Cell":"other"}`,
 		"cancel": `{"Cluster":"integration","Cell":"default","Args":["42"]}`,
@@ -49,6 +53,30 @@ func startGridAgent(t *testing.T, root string) []string {
 		res.Body.Close()
 		if res.StatusCode != 403 {
 			t.Fatalf("%s: got %d", op, res.StatusCode)
+		}
+	}
+	for _, op := range []string{"live", "health"} {
+		res, err := trusted.Post(origin+"/v1/"+op, "application/json", strings.NewReader(`{"Cluster":"integration","Cell":"default"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var status struct {
+			Alive, Ready, Qmaster            bool
+			ID                               string `json:"agent_id"`
+			RunID                            string `json:"run_id"`
+			Version, Protocol, Cluster, Cell string
+			Operations                       []string
+			ClientExpires                    time.Time `json:"client_expires"`
+			ServerExpires                    time.Time `json:"server_expires"`
+		}
+		err = json.NewDecoder(res.Body).Decode(&status)
+		res.Body.Close()
+		if err != nil || res.StatusCode != 200 || !status.Alive || res.Header.Get("AgeUI-Agent-Protocol") != "1" {
+			t.Fatalf("%s: %v %+v", op, err, status)
+		}
+		// The fixture omits qconf and a live qmaster. Legacy v1 reads still work.
+		if op == "health" && (status.Ready || status.Qmaster || status.ID != "fixture-1" || status.RunID == "" || status.Version == "" || status.Protocol != "1" || status.Cluster != "integration" || status.Cell != "default" || status.ClientExpires.IsZero() || status.ServerExpires.IsZero() || !slices.Contains(status.Operations, "jobs") || slices.Contains(status.Operations, "cancel")) {
+			t.Fatalf("health: %+v", status)
 		}
 	}
 	return []string{"--gridengine-mode=remote", "--agent-url", origin, "--agent-ca", dir + "/ca.pem", "--agent-cert", dir + "/backend.test.pem", "--agent-key", dir + "/backend.test.key"}

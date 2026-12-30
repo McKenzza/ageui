@@ -22,6 +22,14 @@ func TestGridEngineDocker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var health agentHealth
+	if err := engine.remote.get(ctx, "health", &health); err != nil {
+		t.Fatal(err)
+	}
+	if !health.Ready || !health.Alive || !health.Qmaster || health.ClientVersion == "" || health.Protocol != "1" || health.ID != "qmaster" || health.RunID == "" {
+		t.Fatalf("unexpected agent health: %+v", health)
+	}
+	t.Logf("agent ready with %s", health.ClientVersion)
 	read := func(path string) []byte {
 		t.Helper()
 		data, err := os.ReadFile(path)

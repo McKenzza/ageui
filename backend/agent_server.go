@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -21,6 +23,9 @@ import (
 )
 
 type gridAgent struct {
+	id, runID           string
+	certificate         *x509.Certificate
+	probing             sync.Mutex
 	root, cell, cluster string
 	clients             *gridengine.Installation
 	grants              map[string]bool
@@ -35,6 +40,7 @@ func serveAgent() error {
 		return nil
 	}
 	f := flag.NewFlagSet("ageui-agent", flag.ContinueOnError)
+	id := f.String("agent-id", os.Getenv("AGEUI_AGENT_ID"), "Stable agent ID (defaults to hostname)")
 	addr := f.String("listen", "127.0.0.1:9443", "mTLS listen address")
 	root := f.String("sge-root", os.Getenv("SGE_ROOT"), "Grid Engine installation")
 	cell := f.String("sge-cell", envDefault("SGE_CELL", "default"), "Grid Engine cell")
@@ -52,6 +58,10 @@ func serveAgent() error {
 	}
 	if *cluster == "" {
 		*cluster = *cell
+	}
+	agentID, err := resolveAgentID(*id)
+	if err != nil {
+		return err
 	}
 	grants := map[string]bool{}
 	if *writes != "" {
@@ -83,9 +93,13 @@ func serveAgent() error {
 	if err != nil {
 		return err
 	}
-	handler := &gridAgent{root: *root, cell: *cell, cluster: *cluster, clients: clients, grants: grants, slots: make(chan struct{}, 8)}
+	leaf, err := x509.ParseCertificate(conf.Certificates[0].Certificate[0])
+	if err != nil {
+		return err
+	}
+	handler := &gridAgent{id: agentID, runID: rand.Text(), certificate: leaf, root: *root, cell: *cell, cluster: *cluster, clients: clients, grants: grants, slots: make(chan struct{}, 8)}
 	server := http.Server{Addr: *addr, Handler: handler, TLSConfig: conf, ReadTimeout: 5 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 8192}
-	slog.Info("agent listening", "address", *addr, "cluster", *cluster, "writes", *writes)
+	slog.Info("agent listening", "agent_id", handler.id, "run_id", handler.runID, "address", *addr, "cluster", *cluster, "writes", *writes)
 	return server.ListenAndServeTLS("", "")
 }
 
@@ -94,15 +108,24 @@ func (a *gridAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		return
 	}
-	select {
-	case a.slots <- struct{}{}:
-		defer func() { <-a.slots }()
-	default:
-		w.WriteHeader(503)
+	w.Header().Set(agentProtocolHeader, agentProtocol)
+	w.Header().Set("Cache-Control", "no-store")
+	if !compatibleAgentProtocol(r.Header) {
+		w.WriteHeader(http.StatusUpgradeRequired)
 		return
 	}
+	op := strings.TrimPrefix(r.URL.Path, "/v1/")
+	if op != "live" {
+		select {
+		case a.slots <- struct{}{}:
+			defer func() { <-a.slots }()
+		default:
+			w.WriteHeader(503)
+			return
+		}
+	}
 	var in agentRequest
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128<<10))
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, agentRequestLimit))
 	d.DisallowUnknownFields()
 	if d.Decode(&in) != nil || d.Decode(new(any)) != io.EOF {
 		w.WriteHeader(400)
@@ -112,9 +135,17 @@ func (a *gridAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
+	switch op {
+	case "live":
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"alive":true}`)
+		return
+	case "health":
+		a.serveHealth(w, r)
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), gridEngineTimeout)
 	defer cancel()
-	op := strings.TrimPrefix(r.URL.Path, "/v1/")
 	data, err := a.dispatch(ctx, op, in)
 	if err != nil {
 		if errors.Is(err, errAgentDenied) {

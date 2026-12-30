@@ -416,6 +416,14 @@
       </section>
       <section class="api-group" aria-labelledby="group-health">
         <h2 id="group-health">health <span>Service status</span></h2>
+        <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/v1/live</code> <span class="description">Check the private Grid Engine agent process</span></summary>
+          <div class="operation-body"><p>Use the agent’s mTLS port with the configured backend identity. Send <code>application/json</code> with <code>Cluster</code> and <code>Cell</code>. Returns <code>{"alive":true}</code> without checking dependencies. Invalid JSON returns 400, a cluster or cell mismatch 403 and an incompatible protocol 426.</p></div>
+        </details>
+        <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/v1/health</code> <span class="description">Inspect private Grid Engine agent readiness</span></summary>
+          <div class="operation-body"><p>Same agent mTLS port, JSON body and identity checks as <code>/v1/live</code>. Inspect <code>ready</code> and <code>qmaster</code> on 200. Includes process and agent IDs, versions, operations, limits, clients, configuration, accounting and certificate expiry. Busy agents return 503 and probe timeouts return 504.</p></div>
+        </details>
         <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/healthz</code> <span class="description">Check process health</span></summary>
           <div class="operation-body">

@@ -65,3 +65,22 @@ To permit changes, add only the required categories to the agent's `--allow-writ
 The private protocol accepts named operations. It does not accept a shell command or caller-selected file path. The agent admits eight concurrent requests. Commands have a 10-second deadline and a 32 MiB output limit. Accounting reads transfer up to 1 MiB per range and reject a changed file generation. Check the actual cluster state after a failed write before trying again.
 
 Run `make test-integration` for the frontend, backend and agent with synthetic data. Run `make test-gridengine` for real jobs and accounting on the disposable two-node Docker cluster.
+
+## Agent diagnostics
+
+Set a unique, stable ID with `--agent-id` or `AGEUI_AGENT_ID` on the agent. The flag takes precedence. The default is the hostname. Use 1–128 ASCII letters, digits, underscores, dots or hyphens, starting with a letter, digit or underscore. Set an explicit ID if hostnames change or several agents share a host. Each start generates a fresh `run_id`.
+
+Use the agent port and a client certificate accepted by `--client-name`. Both checks require the configured cluster and cell. For a process-only check, replace `health` with `live`.
+
+```sh
+curl --cacert /etc/ageui/ca.crt --cert /etc/ageui/backend.crt --key /etc/ageui/backend.key \
+  -H 'Content-Type: application/json' -H 'AgeUI-Agent-Protocol: 1' \
+  -d '{"Cluster":"research","Cell":"default"}' https://agent.example.org:9443/v1/health
+```
+
+- `POST /v1/live` returns `{"alive":true}` even when all command slots are busy. It does not run Grid Engine clients.
+- `POST /v1/health` returns HTTP 200 for a completed check. Inspect `ready` before routing traffic. Check `qmaster` separately. The read-only `qconf -sm` probe has 1.5 seconds. The whole check has 3 seconds. A concurrent check or full pool returns 503, a probe deadline returns 504.
+- `clients` checks executables needed by the enabled operations. `configuration` checks that the cell's `common/bootstrap` is readable and nonempty. `accounting` is `readable` (including empty), `absent` or `unavailable`. Only the last blocks readiness. Missing clients, configuration failures, invalid certificates or an unreachable qmaster also block readiness.
+- `server_expires` and `client_expires` are UTC expiry times of the active leaf certificates. `expiring_soon` warns within 30 days. `client_version` uses the first version line of `qstat -help` or an empty string if unknown. `operations` lists permitted operations after service grants. `limits` reports concurrency, byte limits and deadlines in seconds.
+
+The v1 request and response header `AgeUI-Agent-Protocol` may be absent on older peers. An explicit mismatch is rejected (426 on the agent). The backend checks responses starting with `root`. Different application builds can use v1 together. An old agent may return 403 for diagnostics. Keep the existing backend checks during rollout. To avoid a service gap, start a replacement agent in parallel with a separate ID and address, verify readiness, then switch HA backends one at a time. Drain the old endpoint before stopping it. A single process restart can interrupt service. Never retry a write automatically.

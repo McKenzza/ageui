@@ -102,11 +102,15 @@ func (c *agentClient) call(ctx context.Context, op string, in agentRequest, limi
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(agentProtocolHeader, agentProtocol)
 	res, err := c.http.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer res.Body.Close()
+	if !compatibleAgentProtocol(res.Header) {
+		return nil, errors.New("incompatible agent protocol")
+	}
 	if res.StatusCode != 200 {
 		return nil, fmt.Errorf("agent %s: HTTP %d", op, res.StatusCode)
 	}

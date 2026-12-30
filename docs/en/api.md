@@ -6,6 +6,8 @@ Probes require no authentication. `GET` and `HEAD` on either `healthz` route byp
 - `GET /api/healthz` checks the backend. Through the frontend it follows the API proxy path and returns `502` if the backend connection fails.
 - `GET /api/readyz` checks readiness in HA mode. Use this endpoint for load balancing. Route to both roles on `200` and remove replicas on `503`.
 
+The [private Grid Engine agent](agent.md#agent-diagnostics) accepts `POST /v1/live` and `POST /v1/health` on its own mTLS port. Send JSON with `Cluster` and `Cell`. Check `alive` for liveness, `ready` for readiness and `qmaster` for connectivity. The detailed response includes identity, versions, operations, limits, clients, configuration, accounting and certificate expiry times. A completed check returns 200 even if degraded. Invalid JSON returns 400, a cluster or cell mismatch 403, incompatible protocol 426, saturation 503 and probe timeout 504.
+
 For troubleshooting, use the `X-Request-ID` response header to find the corresponding `request_id` in the logs. The frontend generates the ID and passes it to the backend.
 
 API throttling or exhausted history capacity returns `429 api_rate_limited` with `Retry-After` in seconds. History and report timeouts return `504 history_timeout`.
