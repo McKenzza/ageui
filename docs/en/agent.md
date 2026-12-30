@@ -8,6 +8,22 @@ Build with `make agent` and copy `bin/ageui-agent` to an existing Grid Engine cl
 
 Use separate certificates for the agent and backend. Issue a server certificate for the DNS name in the agent URL and a client certificate with client authentication usage and the exact DNS SAN in `--client-name`. Use a dedicated client CA, restrict private key permissions and allow inbound connections only from backends. Restart the processes after replacing certificates. Both peers require TLS 1.3.
 
+## Issue and renew certificates
+
+The [script](../../scripts/agent-certs.py) requires Python 3 and `cryptography` 40 or later. Use it for a dedicated AgeUI CA. Run the commands from the repository root and keep the output in a private location outside the repository.
+
+```sh
+scripts/agent-certs.py init "$HOME/ageui-certs" --host agent.example.org --client-name backend.example.org
+scripts/agent-certs.py check "$HOME/ageui-certs"
+scripts/agent-certs.py renew "$HOME/ageui-certs" "$HOME/ageui-next" --days 90
+```
+
+Without `--host`, the agent SANs are `localhost` and `127.0.0.1`. Repeat `--host` for several addresses. The default `--client-name` is `ageui-backend`. Leaf validity defaults to 90 days (`--days`), new CA validity to 365 days (`--ca-days`).
+
+The `renew` command preserves SANs and unencrypted RSA keys of at least 2048 bits, verifies signatures and writes to a new directory. Add `--renew-ca` to renew the CA or repair duplicate Basic Constraints. In that case update the trusted CA on both sides. No CSRs are required.
+
+Keep the full set and `ca.key` on a protected issuance machine. Give the agent only `ca.crt`, `agent.crt`, `agent.key` and the backend only `ca.crt`, `backend.crt`, `backend.key`. Adjust the paths below accordingly. Both agent `--ca` and backend `AGEUI_AGENT_CA` use copies of the same `ca.crt`. Restart both processes after deployment.
+
 ## Start the agent
 
 ```sh

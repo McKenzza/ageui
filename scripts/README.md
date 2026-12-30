@@ -2,6 +2,8 @@
 
 Run from the repository root with GNU Make. Go targets use the compiler version required by the Makefile. For normal tests, keep external test DSNs unset unless they point to disposable databases.
 
+For mTLS, see [agent certificate issuance and renewal](../docs/en/agent.md). Run `python3 scripts/test_agent_certs.py` to test the CLI with temporary keys.
+
 | Command | Scope |
 | --- | --- |
 | `make check-summary` | Summarize package tests, vet, and Git whitespace checks separately |
