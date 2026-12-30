@@ -42,7 +42,7 @@ func (p *adminJobPlan) matches(j *job) bool {
 	}
 	p.Status = j.Status
 	if p.Action == "cancel-job" && p.Started == "" {
-		return (j.waiting() || j.Status == "error" && j.StartTime == "") && j.SubmissionTime == p.Submitted
+		return (j.Waiting() || j.Status == "error" && j.StartTime == "") && j.SubmissionTime == p.Submitted
 	}
 	if executionJobAction(p.Action) || p.Action == "cancel-job" {
 		if p.Started != j.StartTime || j.StartedAt <= 0 || j.Queue == nil || j.Node == nil {
@@ -53,7 +53,7 @@ func (p *adminJobPlan) matches(j *job) bool {
 			return (j.Status == "running" && j.ExecutionAction == "suspend-job") || (j.Status == "suspended" && j.ExecutionAction == "resume-job")
 		}
 		if p.Action == "reschedule-job" {
-			return j.canReschedule()
+			return canReschedule(j)
 		}
 		if j.ExecutionAction != p.Action {
 			return false
@@ -61,9 +61,9 @@ func (p *adminJobPlan) matches(j *job) bool {
 		return (p.Action == "suspend-job" && j.Status == "running") || (p.Action == "resume-job" && j.Status == "suspended")
 	}
 	if p.Action == "job-priority" || p.Action == "set-job-priority" {
-		return j.waiting() && j.SubmissionTime == p.Submitted
+		return j.Waiting() && j.SubmissionTime == p.Submitted
 	}
-	if !j.waiting() || j.SubmissionTime != p.Submitted || (j.Status == "held" && j.OperatorHold == nil) {
+	if !j.Waiting() || j.SubmissionTime != p.Submitted || (j.Status == "held" && j.OperatorHold == nil) {
 		return false
 	}
 	return (j.OperatorHold != nil && *j.OperatorHold) == (p.Action == "release-job")

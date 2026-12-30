@@ -5,6 +5,7 @@ package main
 import (
 	"io"
 	"os"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -29,6 +30,10 @@ func TestGridEngineDocker(t *testing.T) {
 		}
 		return data
 	}
+	local, err := newGridEngine(ctx, os.Getenv("SGE_ROOT"), "default", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
 	expected := map[int]string{}
 	for _, host := range []string{"execd-01", "execd-02"} {
 		id, err := strconv.Atoi(strings.TrimSpace(string(read("/tmp/" + host + ".id"))))
@@ -51,6 +56,13 @@ func TestGridEngineDocker(t *testing.T) {
 		}
 		if err != nil {
 			t.Fatal(err)
+		}
+		other, err := local.jobs(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(jobs, other) {
+			t.Fatalf("%s snapshots differ: remote=%+v local=%+v", state, jobs, other)
 		}
 		seen := map[int]bool{}
 		for _, j := range jobs["tester"] {

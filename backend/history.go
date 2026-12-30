@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"ageui/internal/gridengine"
 	"ageui/internal/logging"
 )
 
@@ -71,11 +72,7 @@ type historyPage struct {
 }
 
 func accountingSeconds(value int64) int64 {
-	// UGE installations can write Unix timestamps in milliseconds.
-	if value >= 100_000_000_000 {
-		return value / 1000
-	}
-	return value
+	return gridengine.AccountingSeconds(value)
 }
 
 func parseAccountingRecord(line string) (historyJob, string, bool) {

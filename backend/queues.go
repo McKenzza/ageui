@@ -125,18 +125,3 @@ func readGridEngineFields(path string, names ...string) (map[string]string, erro
 	}
 	return fields, scanner.Err()
 }
-
-func splitQueueInstance(instance *string) (queue, node *string) {
-	if instance == nil {
-		return nil, nil
-	}
-	name, host, _ := strings.Cut(*instance, "@")
-	name, host = strings.TrimSpace(name), strings.TrimSpace(host)
-	if name != "" {
-		queue = &name
-	}
-	if host != "" && !strings.HasPrefix(host, "@") {
-		node = &host
-	}
-	return queue, node
-}

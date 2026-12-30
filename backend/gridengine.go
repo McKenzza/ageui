@@ -2,12 +2,12 @@ package main
 
 import (
 	"context"
-	"encoding/xml"
 	"fmt"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
+
+	"ageui/internal/gridengine"
 )
 
 type gridEngine struct {
@@ -70,20 +70,6 @@ func (g *gridEngine) output(ctx context.Context, cmd *exec.Cmd) ([]byte, error) 
 	return data, err
 }
 
-type qstatJob struct {
-	Tasks          string  `xml:"tasks"`
-	TaskID         string  `xml:"JAT_task_number"`
-	Category       string  `xml:"state,attr"`
-	State          string  `xml:"state"`
-	ID             int     `xml:"JB_job_number"`
-	Name           string  `xml:"JB_name"`
-	Owner          string  `xml:"JB_owner"`
-	Queue          *string `xml:"queue_name"`
-	Slots          int     `xml:"slots"`
-	StartTime      string  `xml:"JAT_start_time"`
-	SubmissionTime string  `xml:"JB_submission_time"`
-}
-
 func (g *gridEngine) jobs(ctx context.Context) (map[string][]job, error) {
 	return g.jobsFor(ctx, "*")
 }
@@ -97,7 +83,7 @@ func (g *gridEngine) queryJobs(ctx context.Context, user string, options ...stri
 		return nil, fmt.Errorf("run Grid Engine qstat: %w", err)
 	}
 
-	return parseJobSnapshot(output, g.adminJobActions)
+	return gridengine.ParseJobs(output, g.adminJobActions)
 }
 
 func (g *gridEngine) jobsFor(ctx context.Context, user string) (map[string][]job, error) {
@@ -146,7 +132,7 @@ func (g *gridEngine) markHolds(ctx context.Context, user string, jobs map[string
 		}
 		budget = maxActionTasks
 		for i := range list {
-			if list[i].waiting() {
+			if list[i].Waiting() {
 				_, held := byID[list[i].ID]
 				if list[i].Tasks != "" {
 					if list[i].Status == "pending" {
@@ -171,96 +157,5 @@ func (g *gridEngine) markHolds(ctx context.Context, user string, jobs map[string
 				}
 			}
 		}
-	}
-}
-
-func parseGridEngineJobs(output []byte) (map[string][]job, error) {
-	return parseJobSnapshot(output, false)
-}
-
-func parseJobSnapshot(output []byte, adminJobActions bool) (map[string][]job, error) {
-	var report struct {
-		XMLName xml.Name   `xml:"job_info"`
-		Queued  []qstatJob `xml:"job_info>job_list"`
-		Active  []qstatJob `xml:"queue_info>job_list"`
-		Queues  []struct {
-			Name string     `xml:"name"`
-			Jobs []qstatJob `xml:"job_list"`
-		} `xml:"queue_info>Queue-List"`
-	}
-	if err := xml.Unmarshal(output, &report); err != nil {
-		return nil, fmt.Errorf("decode Grid Engine jobs XML: %w", err)
-	}
-
-	for _, queue := range report.Queues {
-		for _, entry := range queue.Jobs {
-			if entry.Queue == nil && queue.Name != "" {
-				entry.Queue = &queue.Name
-			}
-			report.Active = append(report.Active, entry)
-		}
-	}
-
-	byOwner := make(map[string][]job)
-	for _, entries := range [][]qstatJob{report.Active, report.Queued} {
-		for _, entry := range entries {
-			if entry.Owner == "" || entry.ID <= 0 {
-				return nil, fmt.Errorf("Grid Engine job XML is missing its owner or job number")
-			}
-			queue, node := splitQueueInstance(entry.Queue)
-			if entry.Tasks == "" {
-				entry.Tasks = entry.TaskID
-			}
-			current := job{Tasks: entry.Tasks,
-				ID: entry.ID, Name: entry.Name, Status: jobStatus(entry.State, entry.Category),
-				Queue: queue, Node: node, Slots: entry.Slots,
-				StartTime: entry.StartTime, StartedAt: gridEngineStartTime(entry.StartTime), SubmissionTime: entry.SubmissionTime, SubmittedAt: shareSubmissionTime(entry.SubmissionTime),
-				OnHold: strings.ContainsAny(entry.State, "hH"), Deleting: strings.ContainsRune(entry.State, 'd'),
-			}
-			// Do not infer manual suspension from the display status. Queue
-			// suspension (S), thresholds (T) and transfers (t) are distinct.
-			if adminJobActions && current.StartedAt > 0 && queue != nil && node != nil {
-				switch entry.State {
-				case "r", "Rr":
-					current.ExecutionAction = "suspend-job"
-				case "s", "Rs", "rs", "Rrs":
-					current.ExecutionAction = "resume-job"
-				}
-			}
-			if current.Status == "pending" {
-				userHold := false
-				current.UserHold = &userHold
-			}
-			byOwner[entry.Owner] = append(byOwner[entry.Owner], current)
-		}
-	}
-	return byOwner, nil
-}
-
-func gridEngineStartTime(value string) int64 {
-	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05"} {
-		if stamp, err := time.ParseInLocation(layout, strings.TrimSpace(value), time.Local); err == nil && stamp.Unix() > 0 {
-			return stamp.Unix()
-		}
-	}
-	return 0
-}
-
-func jobStatus(state, category string) string {
-	switch {
-	case strings.ContainsRune(state, 'E'):
-		return "error"
-	case strings.ContainsAny(state, "sST"):
-		return "suspended"
-	case strings.ContainsAny(state, "rt"):
-		return "running"
-	case strings.ContainsAny(state, "hH"):
-		return "held"
-	case strings.ContainsAny(state, "wq"):
-		return "pending"
-	case category == "running" || category == "pending":
-		return category
-	default:
-		return "unknown"
 	}
 }

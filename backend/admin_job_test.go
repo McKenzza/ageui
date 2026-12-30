@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"ageui/internal/gridengine"
 )
 
 func TestAdminActionsJobFlags(t *testing.T) {
@@ -184,7 +186,7 @@ echo "$*" >> "$FIXTURE/changes"`)
 
 	queue, node := "compute.q", "n1.example.org"
 	started := "2026-12-10T12:05:00"
-	j = job{ID: 42, Name: "test", Status: "running", StartTime: started, StartedAt: gridEngineStartTime(started), Queue: &queue, Node: &node, ExecutionAction: "suspend-job"}
+	j = job{ID: 42, Name: "test", Status: "running", StartTime: started, StartedAt: gridengine.StartTime(started), Queue: &queue, Node: &node, ExecutionAction: "suspend-job"}
 	suspend := "action=suspend-job&id=42&name=test&owner=bob&start_time=" + url.QueryEscape(started)
 	resume := strings.Replace(suspend, "suspend-job", "resume-job", 1)
 	request(adminPreviewPath, strings.Replace(suspend, "start_time", "submission_time", 1), 400)
@@ -355,8 +357,8 @@ func TestAdminActionsJobExecutionStates(t *testing.T) {
 		{"r", "<tasks>1-10</tasks>", "suspend-job"}, {"s", "<JAT_task_number>2</JAT_task_number>", "resume-job"},
 	} {
 		xml := `<job_info><queue_info><job_list state="running"><JB_job_number>42</JB_job_number><JB_owner>bob</JB_owner><queue_name>compute.q@n1.example.org</queue_name><JAT_start_time>2026-12-10T12:05:00</JAT_start_time><state>` + tc.state + `</state>` + tc.extra + `</job_list></queue_info></job_info>`
-		jobs, err := parseJobSnapshot([]byte(xml), true)
-		if err != nil || len(jobs["bob"]) != 1 || jobs["bob"][0].ExecutionAction != tc.want || jobs["bob"][0].canReschedule() != (tc.want == "suspend-job") {
+		jobs, err := gridengine.ParseJobs([]byte(xml), true)
+		if err != nil || len(jobs["bob"]) != 1 || jobs["bob"][0].ExecutionAction != tc.want || canReschedule(&jobs["bob"][0]) != (tc.want == "suspend-job") {
 			t.Fatal(tc, jobs, err)
 		}
 	}

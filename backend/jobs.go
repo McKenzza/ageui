@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"ageui/internal/gridengine"
 )
 
 const (
@@ -14,28 +16,7 @@ const (
 	gridEngineTimeout            = 10 * time.Second
 )
 
-type job struct {
-	Tasks           string  `json:"tasks,omitempty"`
-	ID              int     `json:"id"`
-	Name            string  `json:"name"`
-	Status          string  `json:"status"`
-	Queue           *string `json:"queue"`
-	Node            *string `json:"node"`
-	Slots           int     `json:"slots"`
-	StartTime       string  `json:"start_time,omitempty"`
-	StartedAt       int64   `json:"started_at,omitempty"`
-	SubmittedAt     int64   `json:"submitted_at,omitempty"`
-	SubmissionTime  string  `json:"submission_time,omitempty"`
-	OnHold          bool    `json:"on_hold,omitempty"`
-	ExecutionAction string  `json:"execution_action,omitempty"`
-	OperatorHold    *bool   `json:"operator_hold,omitempty"`
-	UserHold        *bool   `json:"user_hold,omitempty"`
-	Deleting        bool    `json:"deleting,omitempty"`
-}
-
-func (j job) waiting() bool {
-	return j.Status == "pending" || j.Status == "held"
-}
+type job = gridengine.Job
 
 type jobCache struct {
 	mu          sync.RWMutex
@@ -67,7 +48,7 @@ func (c *jobCache) forOwner(owner string) ([]job, bool, time.Time, int) {
 	return jobs, c.stale, c.updatedAt, c.activeCount
 }
 
-func (j *job) canReschedule() bool {
+func canReschedule(j *job) bool {
 	return j.Status == "running" && j.ExecutionAction == "suspend-job" && !j.Deleting &&
 		j.Queue != nil && j.Node != nil && j.StartTime != "" && j.StartedAt > 0
 }
@@ -115,7 +96,7 @@ func (c *jobCache) list(owner string, all, manageAll bool) (any, bool, time.Time
 			if user != owner {
 				row.UserHold = nil
 			}
-			result = append(result, clusterJob{job: row, Owner: user, CanReschedule: row.canReschedule()})
+			result = append(result, clusterJob{job: row, Owner: user, CanReschedule: canReschedule(&row)})
 		}
 	}
 	return result, stale, at, count

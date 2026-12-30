@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"ageui/internal/gridengine"
 )
 
 type sharedJob struct {
@@ -40,22 +42,7 @@ type jobShareTarget struct {
 }
 
 func shareSubmissionTime(value string) int64 {
-	value = strings.TrimSpace(value)
-	if raw, err := strconv.ParseInt(value, 10, 64); err == nil {
-		if stamp := accountingSeconds(raw); stamp > 0 && stamp < 253_402_300_800 {
-			return stamp
-		}
-		return 0
-	}
-	if stamp := gridEngineStartTime(value); stamp > 0 {
-		return stamp
-	}
-	for _, layout := range []string{"1/2/2006 15:04:05", "2006-01-02 15:04:05", time.ANSIC} {
-		if stamp, err := time.ParseInLocation(layout, value, time.Local); err == nil && stamp.Unix() > 0 {
-			return stamp.Unix()
-		}
-	}
-	return 0
+	return gridengine.SubmissionTime(value)
 }
 
 func (a *application) findSharedJob(ctx context.Context, key jobShareKey) (*sharedJob, error) {
@@ -89,7 +76,7 @@ func (a *application) findSharedJob(ctx context.Context, key jobShareKey) (*shar
 					ID: key.id, Name: current.Name, SubmitCommand: &command, Status: current.Status, Queue: current.Queue, Node: current.Node,
 					Slots: &current.Slots, Submitted: submitted, Started: current.StartedAt,
 				}
-				if current.waiting() {
+				if current.Waiting() {
 					result.WaitingReasons = summarizeJobWaiting(schedulingInfo(fields), current.Status == "held")
 				}
 				return result, nil

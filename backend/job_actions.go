@@ -39,7 +39,7 @@ func (request jobActionRequest) allowed(job job) bool {
 	if request.Action == "cancel" {
 		return true
 	}
-	return job.waiting() && job.UserHold != nil && *job.UserHold == (request.Action == "resume")
+	return job.Waiting() && job.UserHold != nil && *job.UserHold == (request.Action == "resume")
 }
 
 func (g *gridEngine) changeJob(ctx context.Context, action string, id int, tasks string) error {

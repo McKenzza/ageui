@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"ageui/internal/gridengine"
 )
 
 func TestGridEngineRunsQstatAsBackendUser(t *testing.T) {
@@ -45,4 +47,8 @@ func TestGridEngineStartTimeInJobs(t *testing.T) {
 	if got := jobs["alice"]; len(got) != 2 || got[0].StartedAt != 1796626800 || got[1].StartedAt != 0 {
 		t.Fatalf("unexpected start times: %+v", got)
 	}
+}
+
+func parseGridEngineJobs(output []byte) (map[string][]job, error) {
+	return gridengine.ParseJobs(output, false)
 }
