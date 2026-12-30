@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"time"
+
+	"ageui/internal/gridengine"
 )
 
 // Capture only aggregates. The cluster feed must never include job IDs or owners.
@@ -71,7 +73,7 @@ func (f *eventFeed) attachContext(events []clusterEvent, nodes []nodeStatus, at 
 		c.CPU, c.Processors = node.CPUPercent, node.Processors
 		c.RAM = eventPercent(node.MemoryUsed, node.MemoryTotal)
 		c.Swap = eventPercent(node.Complexes["swap_used"], node.Complexes["swap_total"])
-		if load, ok := parseNodeLoad(node.Load); ok {
+		if load, ok := gridengine.ParseNodeLoad(node.Load); ok {
 			c.Load = &load
 		}
 		if total, ok := configuredSlots(node.Queues); ok {

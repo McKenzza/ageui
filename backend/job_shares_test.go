@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"ageui/internal/gridengine"
 )
 
 func TestJobShareRetention(t *testing.T) {
@@ -103,7 +105,7 @@ func TestJobShareAuthorizationAndAccountingFallback(t *testing.T) {
 	// Use a server-local qstat wall time that matches the accounting timestamp.
 	submitted := time.Unix(1_796_510_000, 0).Local().Format("1/2/2006 15:04:05.000")
 	app.jobDetails = func(context.Context, int) ([]jobDetailField, error) {
-		return parseJobDetails("job_number: 42\nowner: alice\nsubmission_time: " + submitted + "\nsubmit_cmd: secret-command\ncwd: /secret/path\nscheduling info: queue instance \"compute.q@private-node\" dropped because it is full\n    private diagnostic\n"), nil
+		return gridengine.ParseJobDetails("job_number: 42\nowner: alice\nsubmission_time: " + submitted + "\nsubmit_cmd: secret-command\ncwd: /secret/path\nscheduling info: queue instance \"compute.q@private-node\" dropped because it is full\n    private diagnostic\n"), nil
 	}
 	app.sessions.start("owner", "alice", time.Now().Add(time.Hour))
 	app.sessions.start("viewer", "bob", time.Now().Add(time.Hour))
@@ -162,7 +164,7 @@ func TestJobShareAuthorizationAndAccountingFallback(t *testing.T) {
 
 	// A reused ID must never expose the new job. History is still visible by the original timestamp.
 	app.jobDetails = func(context.Context, int) ([]jobDetailField, error) {
-		return parseJobDetails("job_number: 42\nowner: alice\nsubmission_time: 1796510100\n"), nil
+		return gridengine.ParseJobDetails("job_number: 42\nowner: alice\nsubmission_time: 1796510100\n"), nil
 	}
 	app.jobs.byOwner["alice"][0].Name = "reused-id"
 	columns := make([]string, 53)
@@ -216,7 +218,7 @@ func TestExistingJobShareKeepsSubmissionCommandPrivate(t *testing.T) {
 		shares: store, origin: localOrigin,
 		jobs: &jobCache{byOwner: map[string][]job{"alice": {{ID: 42, Name: "simulation", Status: "pending"}}}},
 		jobDetails: func(context.Context, int) ([]jobDetailField, error) {
-			return parseJobDetails("job_number: 42\nowner: alice\nsubmission_time: 1796510000\nsubmit_cmd: qsub private"), nil
+			return gridengine.ParseJobDetails("job_number: 42\nowner: alice\nsubmission_time: 1796510000\nsubmit_cmd: qsub private"), nil
 		},
 	}
 	app.sessions.start("viewer", "bob", time.Now().Add(time.Hour))

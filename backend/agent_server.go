@@ -136,11 +136,11 @@ func (a *gridAgent) dispatch(ctx context.Context, name string, in agentRequest) 
 	case "root":
 		return json.Marshal(a.root)
 	case "catalog-queues":
-		return encodeCatalog(readGridEngineQueues(a.root, a.cell))
+		return encodeCatalog(gridengine.ReadQueues(a.root, a.cell))
 	case "catalog-nodes":
-		return encodeCatalog(readGridEngineNodes(a.root, a.cell))
+		return encodeCatalog(gridengine.ReadNodes(a.root, a.cell))
 	case "membership":
-		return encodeCatalog(readQueueHostMembership(a.root, a.cell))
+		return encodeCatalog(gridengine.ReadQueueHostMembership(a.root, a.cell))
 	case "accounting-stat", "accounting-read":
 		return a.accounting(name, in)
 	}

@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"time"
+
+	"ageui/internal/gridengine"
 )
 
 type queueMetric struct {
@@ -56,7 +58,7 @@ func (a *application) collectNodeMetrics(ctx context.Context, at time.Time, node
 		if node.MemoryFree != nil {
 			data.MemoryFreeBytes = metricMemory(node.MemoryFree.Value)
 		}
-		if load, ok := parseNodeLoad(node.Load); ok {
+		if load, ok := gridengine.ParseNodeLoad(node.Load); ok {
 			data.Load = &load
 		}
 		rows = append(rows, metricRow[nodeMetric]{name: node.Name, data: data})

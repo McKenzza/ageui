@@ -34,6 +34,31 @@ func TestGridEngineDocker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Both jobs are still held, so allocations and queue slots are stable.
+	// Load and memory can change between the two qhost invocations.
+	allocations := func(g *gridEngine) map[string][]nodeQueue {
+		t.Helper()
+		nodes, err := g.drainNodes(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		queues := make(map[string][]nodeQueue)
+		for _, n := range nodes {
+			queues[n.Name] = n.Queues
+		}
+		return queues
+	}
+	if a, b := allocations(local), allocations(engine); len(a) < 2 || !reflect.DeepEqual(a, b) {
+		t.Fatalf("qhost queues differ: local=%+v remote=%+v", a, b)
+	}
+	slots, err := local.queueUsage(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherSlots, err := engine.queueUsage(ctx)
+	if err != nil || slots["all.q"].Total != 2 || !reflect.DeepEqual(slots, otherSlots) {
+		t.Fatalf("queue slots: local=%+v remote=%+v err=%v", slots, otherSlots, err)
+	}
 	expected := map[int]string{}
 	for _, host := range []string{"execd-01", "execd-02"} {
 		id, err := strconv.Atoi(strings.TrimSpace(string(read("/tmp/" + host + ".id"))))

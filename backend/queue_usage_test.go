@@ -4,10 +4,12 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+
+	"ageui/internal/gridengine"
 )
 
 func TestParseQueueUsage(t *testing.T) {
-	slots, err := parseQueueUsage(`CLUSTER QUEUE                   CQLOAD   USED    RES  AVAIL  TOTAL aoACDS cdsuE
+	slots, err := gridengine.ParseQueueUsage(`CLUSTER QUEUE                   CQLOAD   USED    RES  AVAIL  TOTAL aoACDS cdsuE
 --------------------------------------------------------------------------------
 compute.q                         0.41     12      2     10     24      0     0
 idle.q                             -NA-      0      0      0      0      0     0
@@ -33,7 +35,7 @@ idle.q                             -NA-      0      0      0      0      0     0
 	if fresh.UpdatedAt == nil || fresh.Stale || !stale.Stale || stale.UpdatedAt != fresh.UpdatedAt || stale.Slots.Used != 12 {
 		t.Fatal("queue snapshot was not preserved after a failed refresh")
 	}
-	if _, err := parseQueueUsage("CLUSTER QUEUE CQLOAD USED TOTAL\nq 0 broken 12"); err == nil {
+	if _, err := gridengine.ParseQueueUsage("CLUSTER QUEUE CQLOAD USED TOTAL\nq 0 broken 12"); err == nil {
 		t.Fatal("invalid slot counts were accepted")
 	}
 }

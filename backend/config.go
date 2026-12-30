@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"ageui/internal/gridengine"
 	"ageui/internal/logging"
 	"ageui/internal/monitoring"
 )
@@ -68,7 +69,7 @@ type backendConfig struct {
 	nodeExtraComplexes                    []string
 }
 
-var complexNamePattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
+var complexNamePattern = regexp.MustCompile(gridengine.NamePattern)
 
 func parseNodeExtraComplexes(value string) ([]string, error) {
 	var names []string

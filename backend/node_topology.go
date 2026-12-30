@@ -6,13 +6,6 @@ import (
 	"strings"
 )
 
-func topologyValue(value string) string {
-	if value == "-" || strings.EqualFold(value, "-NA-") || strings.EqualFold(value, "NONE") {
-		return ""
-	}
-	return value
-}
-
 func (a *application) serveNodeTopology(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("name")
 	if name == "" || len(name) > 255 {
@@ -20,8 +13,8 @@ func (a *application) serveNodeTopology(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	snapshot := a.nodeStatus.current(a.nodes)
-	if node, ok := findTopologyNode(snapshot.Nodes, name); ok && node.topology.CPU != "" {
-		writeJSON(w, http.StatusOK, node.topology)
+	if node, ok := findTopologyNode(snapshot.Nodes, name); ok && node.Topology.CPU != "" {
+		writeJSON(w, http.StatusOK, node.Topology)
 		return
 	}
 	writeError(w, http.StatusNotFound, "node_topology_unavailable", "Топология узла недоступна.")

@@ -181,13 +181,13 @@ func (a *application) refreshDrains(ctx context.Context) error {
 		if !ok || len(n.Queues) == 0 || i > 0 && nodes[i-1].Name == n.Name || i+1 < len(nodes) && nodes[i+1].Name == n.Name {
 			continue
 		}
-		progress := drainProgress{Checked: time.Now().Unix(), Jobs: n.jobCount, Disabled: true, Queues: run.queues}
+		progress := drainProgress{Checked: time.Now().Unix(), Jobs: n.JobCount, Disabled: true, Queues: run.queues}
 		matched := 0
 		for j, q := range n.Queues {
 			// Unattributed host jobs remain a conservative barrier. Exclude only
 			// jobs explicitly reported under an unselected queue.
 			if len(run.queues) > 0 && !slices.Contains(run.queues, q.Name) {
-				progress.Jobs -= q.jobCount
+				progress.Jobs -= q.JobCount
 				continue
 			}
 			matched++

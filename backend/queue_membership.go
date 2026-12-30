@@ -158,7 +158,7 @@ func (a *application) checkMembership(ctx context.Context, queue string, hosts [
 			if q.Name != queue {
 				continue
 			}
-			if !removing || found || q.hasJobs || q.State == nil || strings.ContainsAny(*q.State, "uoc") {
+			if !removing || found || q.HasJobs || q.State == nil || strings.ContainsAny(*q.State, "uoc") {
 				return errHostConflict
 			}
 			if q.Used == nil || *q.Used != 0 || q.Reserved == nil || *q.Reserved != 0 {

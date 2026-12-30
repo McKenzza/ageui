@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"ageui/internal/gridengine"
 )
 
 func TestJobDetailsFiltersFieldsAndChecksLiveOwnership(t *testing.T) {
@@ -43,7 +45,7 @@ script_file: /work/job.sh
 			if id != 42 {
 				t.Fatalf("queried unauthorized job %d", id)
 			}
-			return parseJobDetails(output), nil
+			return gridengine.ParseJobDetails(output), nil
 		},
 	}
 	app.sessions.start("session", "alice", time.Now().Add(defaultSessionTTL))
@@ -92,7 +94,7 @@ script_file: /work/job.sh
 		"job_number: 42\nsubmit_cmd: secret",
 	} {
 		app.jobDetails = func(_ context.Context, _ int) ([]jobDetailField, error) {
-			return parseJobDetails(invalid), nil
+			return gridengine.ParseJobDetails(invalid), nil
 		}
 		if rec := request("/api/jobs/42", "session"); rec.Code != http.StatusNotFound {
 			t.Fatalf("invalid live record was accepted: %d %s", rec.Code, rec.Body.String())
@@ -104,7 +106,7 @@ func TestJobDetailsNormalizesSchedulingInfo(t *testing.T) {
 	for _, name := range []string{"scheduling info", "scheduling_info"} {
 		input := name + ": Job is in hold state\n    queue instance \"compute.q@node1\" dropped because it is full"
 		want := []jobDetailField{{Name: "scheduling info", Value: "Job is in hold state\nqueue instance \"compute.q@node1\" dropped because it is full"}}
-		if got := parseJobDetails(input); !reflect.DeepEqual(got, want) {
+		if got := gridengine.ParseJobDetails(input); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: got %+v, want %+v", name, got, want)
 		}
 	}

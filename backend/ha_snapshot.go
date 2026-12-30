@@ -74,7 +74,7 @@ func (a *application) installSnapshot(s clusterSnapshot) {
 	a.queueHosts.membership, a.queueHosts.stale = s.Hosts, s.HostsStale
 	a.queueHosts.mu.Unlock()
 	for i, node := range s.Nodes.Nodes {
-		s.Nodes.Nodes[i].topology = s.Topology[node.Name]
+		s.Nodes.Nodes[i].Topology = s.Topology[node.Name]
 	}
 	resources, total := summarizeQueueResources(s.Nodes.Nodes)
 	a.nodeStatus.mu.Lock()
@@ -104,8 +104,8 @@ func (a *application) publishSnapshots(ctx context.Context) {
 		if v != last {
 			s.Topology = make(map[string]nodeTopology)
 			for _, node := range s.Nodes.Nodes {
-				if node.topology.CPU != "" {
-					s.Topology[node.Name] = node.topology
+				if node.Topology.CPU != "" {
+					s.Topology[node.Name] = node.Topology
 				}
 			}
 			start := time.Now()

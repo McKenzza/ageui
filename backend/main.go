@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"ageui/internal/buildinfo"
+	"ageui/internal/gridengine"
 	"ageui/internal/health"
 	"ageui/internal/logging"
 	"ageui/internal/weborigin"
@@ -705,13 +706,13 @@ func runBackend() {
 	}
 	logger.Info("grid_engine_checked", "sge_root", cfg.sgeRoot)
 
-	queues, err := engine.catalog(ctx, cfg.sgeRoot, cfg.sgeCell, "catalog-queues", readGridEngineQueues)
+	queues, err := engine.catalog(ctx, cfg.sgeRoot, cfg.sgeCell, "catalog-queues", gridengine.ReadQueues)
 	queueCatalogOK := err == nil
 	if err != nil {
 		logger.Warn("grid_engine_queue_files_unavailable", "error", err)
 		queues = []string{}
 	}
-	nodes, err := engine.catalog(ctx, cfg.sgeRoot, cfg.sgeCell, "catalog-nodes", readGridEngineNodes)
+	nodes, err := engine.catalog(ctx, cfg.sgeRoot, cfg.sgeCell, "catalog-nodes", gridengine.ReadNodes)
 	if err != nil {
 		logger.Warn("grid_engine_node_files_unavailable", "error", err)
 	}

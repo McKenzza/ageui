@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"ageui/internal/gridengine"
 )
 
 func TestReadGridEngineQueues(t *testing.T) {
@@ -25,7 +27,7 @@ func TestReadGridEngineQueues(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	queues, err := readGridEngineQueues(root, cell)
+	queues, err := gridengine.ReadQueues(root, cell)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +59,7 @@ func TestReadQueueHostMembership(t *testing.T) {
 		}
 	}
 
-	got, err := readQueueHostMembership(root, "default")
+	got, err := gridengine.ReadQueueHostMembership(root, "default")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,13 +7,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"unicode/utf8"
+
+	"ageui/internal/gridengine"
 )
 
-type queueSetting struct {
-	Name  string `json:"name"`
-	Value string `json:"value"`
-}
+type queueSetting = gridengine.QueueSetting
 
 type configOutput struct{ strings.Builder }
 
@@ -22,45 +20,6 @@ func (b *configOutput) Write(p []byte) (int, error) {
 		return 0, errors.New("queue configuration too large")
 	}
 	return b.Builder.Write(p)
-}
-
-// Preserve unknown attributes, command arguments, and the order of overrides.
-func parseQueueConfig(name, raw string) ([]queueSetting, error) {
-	invalid := errors.New("invalid queue configuration")
-	if !utf8.ValidString(raw) || strings.ContainsRune(raw, 0) {
-		return nil, invalid
-	}
-	seen := map[string]bool{}
-	var settings []queueSetting
-	var line strings.Builder
-	for part := range strings.Lines(raw) {
-		part = strings.TrimSpace(part)
-		if part == "" || strings.HasPrefix(part, "#") {
-			continue
-		}
-		text, more := strings.CutSuffix(part, "\\")
-		line.WriteString(text)
-		if more {
-			line.WriteByte(' ')
-			continue
-		}
-		field := line.String()
-		line.Reset()
-		i := strings.IndexAny(field, " \t")
-		if i < 1 || len(settings) >= 1024 {
-			return nil, invalid
-		}
-		key, value := field[:i], strings.TrimSpace(field[i:])
-		if !complexNamePattern.MatchString(key) || seen[key] || value == "" || key == "qname" && value != name {
-			return nil, invalid
-		}
-		seen[key] = true
-		settings = append(settings, queueSetting{key, value})
-	}
-	if line.Len() != 0 || !seen["qname"] || !seen["hostlist"] {
-		return nil, invalid
-	}
-	return settings, nil
 }
 
 func (g *gridEngine) queueConfig(ctx context.Context, name string) ([]queueSetting, error) {
@@ -73,7 +32,7 @@ func (g *gridEngine) queueConfig(ctx context.Context, name string) ([]queueSetti
 	if err := g.run(ctx, cmd); err != nil {
 		return nil, err
 	}
-	return parseQueueConfig(name, output.String())
+	return gridengine.ParseQueueConfig(name, output.String())
 }
 
 func (a *application) serveQueueConfig(w http.ResponseWriter, r *http.Request, owner, token string) {

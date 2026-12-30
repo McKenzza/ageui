@@ -114,7 +114,7 @@ func (a *application) batchPlan(ctx context.Context, s batchSpec, host string) (
 	for _, name := range p.Nodes {
 		item := batchItem{Status: "batchReady"}
 		if matches := index[name]; len(matches) == 1 {
-			item.Jobs = matches[0].jobCount
+			item.Jobs = matches[0].JobCount
 		}
 		item.adminPlan, err = planForNode(index[name], name)
 		item.Action = s.Action

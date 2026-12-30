@@ -4,14 +4,11 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"ageui/internal/gridengine"
 )
 
-type jobWaitingReason struct {
-	Key         string            `json:"key"`
-	Count       int               `json:"count,omitempty"`
-	Environment string            `json:"environment,omitempty"`
-	Values      map[string]string `json:"values,omitempty"`
-}
+type jobWaitingReason = gridengine.JobWaitingReason
 
 type waitingRule struct {
 	key     string

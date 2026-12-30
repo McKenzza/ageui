@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"ageui/internal/gridengine"
 )
 
 func TestPermissionOverrides(t *testing.T) {
@@ -179,7 +181,7 @@ func TestPermissionRevokeDuringLookup(t *testing.T) {
 	}
 	a.jobDetails = func(context.Context, int) ([]jobDetailField, error) {
 		revoke(jobsShareOwn)
-		return parseJobDetails("job_number: 42\nowner: alice\nsubmission_time: 1796510000\n"), nil
+		return gridengine.ParseJobDetails("job_number: 42\nowner: alice\nsubmission_time: 1796510000\n"), nil
 	}
 	permissionRequest(t, &a, "POST", "/api/jobs/42/actions", `{"action":"hold","name":"simulation","submission_time":"1796510000"}`, 403)
 	permissionRequest(t, &a, "POST", "/api/job-shares", `{"id":42,"submission_time":"1796510000"}`, 403)

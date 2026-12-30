@@ -4,10 +4,12 @@ import (
 	"errors"
 	"slices"
 	"testing"
+
+	"ageui/internal/gridengine"
 )
 
 func TestParseNodeStatus(t *testing.T) {
-	nodes, err := parseNodeStatus([]byte(`<?xml version="1.0"?>
+	nodes, err := gridengine.ParseNodeStatus([]byte(`<?xml version="1.0"?>
 <qhost>
   <host name="global"/>
   <host name="node1.example.com">
@@ -80,7 +82,7 @@ func TestNodeStatusKeepsLastSuccessfulSnapshot(t *testing.T) {
 }
 
 func TestNodeLoadSources(t *testing.T) {
-	nodes, err := parseNodeStatus([]byte(`<qhost>
+	nodes, err := gridengine.ParseNodeStatus([]byte(`<qhost>
   <host name="from-host">
     <hostvalue name="load_avg">0</hostvalue>
     <resourcevalue name="load_avg" dominance="hl">1.2</resourcevalue>
@@ -126,16 +128,16 @@ unrelated other INT
 m_gpu mgpu INT`
 	extras := []string{"m_gpu", "license", "absent"}
 	want := []string{"cpu", "m_gpu", "m_mem_total_n12", "m_mem_free_n0", "docker_images", "license"}
-	if got := nodeQueryResources(catalog, extras); !slices.Equal(got, want) {
+	if got := gridengine.NodeQueryResources(catalog, extras); !slices.Equal(got, want) {
 		t.Fatalf("catalog: %v", got)
 	}
-	if got := nodeQueryResources("", extras); !slices.Equal(got, append(slices.Clone(nodeResourceNames), extras...)) {
+	if got := gridengine.NodeQueryResources("", extras); !slices.Equal(got, append(slices.Clone(nodeResourceNames), extras...)) {
 		t.Fatalf("fallback: %v", got)
 	}
 }
 
 func TestNodeDetailResources(t *testing.T) {
-	nodes, err := parseNodeStatus([]byte(`<qhost><host name="node">
+	nodes, err := gridengine.ParseNodeStatus([]byte(`<qhost><host name="node">
  <resourcevalue name="m_gpu" dominance="hl">0</resourcevalue>
  <resourcevalue name="m_mem_used_n12">24G</resourcevalue>
  <resourcevalue name="docker_images">-NA-</resourcevalue>

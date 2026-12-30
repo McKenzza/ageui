@@ -7,20 +7,15 @@ import (
 	"os/exec"
 	"slices"
 	"sort"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
+
+	"ageui/internal/gridengine"
 )
 
 const queueUsageInterval = time.Minute
 
-type queueSlots struct {
-	Used      int  `json:"used_slots"`
-	Total     int  `json:"total_slots"`
-	Available *int `json:"available_slots,omitempty"`
-	Reserved  *int `json:"reserved_slots,omitempty"`
-}
+type queueSlots = gridengine.QueueSlots
 
 type queueUsageRow struct {
 	Name      string         `json:"name"`
@@ -83,55 +78,7 @@ func (g *gridEngine) queueUsage(ctx context.Context) (map[string]queueSlots, err
 	if err != nil {
 		return nil, fmt.Errorf("run Grid Engine qstat -g c: %w", err)
 	}
-	return parseQueueUsage(string(output))
-}
-
-func parseQueueUsage(output string) (map[string]queueSlots, error) {
-	result := make(map[string]queueSlots)
-	output = strings.TrimSpace(output)
-	if output == "" {
-		return result, nil
-	}
-	header, rows, _ := strings.Cut(output, "\n")
-	columns := strings.Fields(header)
-	if len(columns) < 2 || columns[0] != "CLUSTER" || columns[1] != "QUEUE" {
-		return nil, fmt.Errorf("unexpected qstat cluster queue header")
-	}
-	// The first two header words describe a single field in each row.
-	used := slices.Index(columns[2:], "USED") + 1
-	total := slices.Index(columns[2:], "TOTAL") + 1
-	available := slices.Index(columns[2:], "AVAIL") + 1
-	reserved := slices.Index(columns[2:], "RES") + 1
-	if used == 0 || total == 0 {
-		return nil, fmt.Errorf("qstat cluster queue header is missing slot columns")
-	}
-	for _, line := range strings.Split(rows, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.Trim(line, "- \t") == "" {
-			continue
-		}
-		fields := strings.Fields(line)
-		if len(fields) <= max(used, total) {
-			return nil, fmt.Errorf("incomplete qstat cluster queue row")
-		}
-		busy, busyErr := strconv.Atoi(fields[used])
-		capacity, capacityErr := strconv.Atoi(fields[total])
-		if busyErr != nil || capacityErr != nil || busy < 0 || capacity < 0 {
-			return nil, fmt.Errorf("invalid qstat cluster queue slot counts")
-		}
-		slots := queueSlots{Used: busy, Total: capacity}
-		slots.Available = optionalQueueCount(fields, available)
-		slots.Reserved = optionalQueueCount(fields, reserved)
-		result[fields[0]] = slots
-	}
-	return result, nil
-}
-
-func optionalQueueCount(fields []string, column int) *int {
-	if column <= 0 || column >= len(fields) {
-		return nil
-	}
-	return nonnegativeInt(fields[column])
+	return gridengine.ParseQueueUsage(string(output))
 }
 
 func (cache *queueUsageCache) record(slots map[string]queueSlots, err error) {

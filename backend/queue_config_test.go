@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"ageui/internal/gridengine"
 )
 
 func TestQueueConfig(t *testing.T) {
@@ -76,7 +78,7 @@ esac`
 func TestQueueConfigInvalid(t *testing.T) {
 	const base = "qname q\nhostlist @all\n"
 	for _, s := range []string{"", "qname other\nhostlist @all", base + "slots 8\\", base + "qname q", base + "bad", base + "value \xff"} {
-		if _, err := parseQueueConfig("q", s); err == nil {
+		if _, err := gridengine.ParseQueueConfig("q", s); err == nil {
 			t.Fatal(s)
 		}
 	}

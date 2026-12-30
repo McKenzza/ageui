@@ -2,10 +2,11 @@ package main
 
 import (
 	"context"
-	"encoding/xml"
 	"fmt"
 	"os/exec"
 	"strconv"
+
+	"ageui/internal/gridengine"
 )
 
 // qstat -j -xml reports the internal unsigned priority, offset by BASE_PRIORITY.
@@ -17,19 +18,10 @@ func (g *gridEngine) assignedPriority(ctx context.Context, p adminJobPlan) (int,
 	if err != nil {
 		return 0, err
 	}
-	var result struct {
-		Jobs []struct {
-			ID        int    `xml:"JB_job_number"`
-			Owner     string `xml:"JB_owner"`
-			Name      string `xml:"JB_job_name"`
-			Submitted string `xml:"JB_submission_time"`
-			Priority  *int   `xml:"JB_priority"`
-		} `xml:"djob_info>element"`
+	j, err := gridengine.ParsePriorityDetails(data)
+	if err != nil {
+		return 0, err
 	}
-	if xml.Unmarshal(data, &result) != nil || len(result.Jobs) != 1 {
-		return 0, fmt.Errorf("invalid job details")
-	}
-	j := result.Jobs[0]
 	submitted := shareSubmissionTime(p.Submitted)
 	if j.ID != p.ID || j.Owner != p.Owner || j.Name != p.Name ||
 		submitted == 0 || shareSubmissionTime(j.Submitted) != submitted ||
