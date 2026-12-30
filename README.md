@@ -217,6 +217,8 @@ docker compose -f tests/docker-compose.yml run --build --rm tests
 
 The [image](tests/Dockerfile) includes the current sources. The build downloads dependencies. The test container runs offline and creates a disposable PostgreSQL cluster. Append `make test-ui` to run only the browser tests.
 
+Run `make test-gridengine` separately to start the [Grid Engine profile](tests/gridengine/test.sh) in Docker. It creates a private Grid Engine 8.1.9 cluster with one master and two execution hosts. The test submits one held job per host, releases both and checks how AgeUI parses the queue, host, slot count and exit status from live `qstat` snapshots and `accounting` records. Compose removes the containers and network after the run. The test does not connect to your cluster or start the AgeUI web services.
+
 [Security checks](.github/workflows/security.yml) run on pull requests, pushes to `main`, every Monday at 04:17 UTC and on manual dispatch.
 
 [GitLab CI](.gitlab-ci.yml) runs the same checks for merge requests, pushes to the default branch, manual pipelines and scheduled pipelines. Use a runner with Docker or Kubernetes support and access to Go modules and the vulnerability database. To match the GitHub schedule, [create a GitLab pipeline schedule](https://docs.gitlab.com/ci/pipelines/schedules/) on the default branch with cron `17 4 * * 1` and timezone UTC.

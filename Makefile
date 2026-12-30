@@ -113,6 +113,10 @@ docs-check:
 locales-check: check-go
 	$(GO) test $(TEST_FLAGS) -count=1 -run '^TestLocalesMatchEnglishKeysAndPlaceholders$$' ./frontend
 
+.PHONY: test-gridengine
+test-gridengine:
+	@bash tests/gridengine/test.sh
+
 test-integration: check-go
 	$(GO) test $(TEST_FLAGS) -count=1 -tags=integration ./tests
 

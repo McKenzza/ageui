@@ -14,3 +14,31 @@ services:
     environment:
       GOPROXY: "off"
       RUN: ${RUN:-InBrowser}
+
+  qmaster:
+    profiles: [gridengine]
+    image: ageui-gridengine-test
+    build:
+      context: ..
+      dockerfile: tests/gridengine/Dockerfile
+    hostname: qmaster
+    init: true
+    networks: [gridengine]
+    command: ["qmaster"]
+
+  execd-01: &worker
+    profiles: [gridengine]
+    image: ageui-gridengine-test
+    pull_policy: never
+    hostname: execd-01
+    init: true
+    networks: [gridengine]
+    command: ["execd"]
+
+  execd-02:
+    <<: *worker
+    hostname: execd-02
+
+networks:
+  gridengine:
+    internal: true
