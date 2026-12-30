@@ -427,3 +427,21 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, agent: one, role: client}
             exp_annotations: {summary: 'Backend certificate seen by agent one expires within 14 days or has expired'}
+
+  - name: Active snapshots use their source intervals, including a failed cold start
+    interval: 15s
+    input_series:
+      - series: 'ageui_agent_snapshot_timestamp_seconds{cluster="lab",cell="main",agent="a",source="queues"}'
+        values: '1x24'
+      - series: 'ageui_agent_snapshot_stale{cluster="lab",cell="main",agent="a",source="queues"}'
+        values: '0x24'
+      - series: 'ageui_agent_snapshot_stale{cluster="lab",cell="main",agent="b",source="queues"}'
+        values: '1x24'
+      - series: 'ageui_agent_snapshot_stale{cluster="lab",cell="main",agent="a",source="roles"}'
+        values: '1x24'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: AgeUIAgentSnapshotStale
+        exp_alerts:
+          - exp_labels: {severity: warning, cluster: lab, cell: main, source: roles}
+            exp_annotations: {summary: 'Stale roles snapshot for lab/main'}

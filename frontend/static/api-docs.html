@@ -417,6 +417,14 @@
       <section class="api-group" aria-labelledby="group-health">
         <h2 id="group-health">health <span>Service status</span></h2>
         <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/v1/snapshot</code> <span class="description">Read an active agent’s latest snapshot</span></summary>
+          <div class="operation-body"><p>Use the private mTLS agent port. Send JSON with <code>Cluster</code>, <code>Cell</code> and <code>Args</code> containing one source (jobs, nodes, usage, roles, queues, groups or resources). A 200 response contains source, agent_id, run_id, cluster, cell, sequence, collected_at, duration_ms, stale and data. A cold cache or busy agent returns 503. Invalid scope, source or mode returns 403.</p></div>
+        </details>
+        <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/v1/refresh</code> <span class="description">Request one active agent refresh</span></summary>
+          <div class="operation-body"><p>Same mTLS identity and JSON body as <code>/v1/snapshot</code>. Returns 202 for a queued or shared refresh, 429 during cooldown, 403 for invalid scope, source or mode, and 503 when busy. Check the snapshot sequence and stale flag for the result.</p></div>
+        </details>
+        <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/v1/live</code> <span class="description">Check the private Grid Engine agent process</span></summary>
           <div class="operation-body"><p>Use the agent’s mTLS port with the configured backend identity. Send <code>application/json</code> with <code>Cluster</code> and <code>Cell</code>. Returns <code>{"alive":true}</code> without checking dependencies. Invalid JSON returns 400, a cluster or cell mismatch 403 and an incompatible protocol 426.</p></div>
         </details>

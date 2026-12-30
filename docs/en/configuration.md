@@ -402,6 +402,8 @@ In remote mode the [agent](agent.md) executes Grid Engine commands and reads spo
 
 Set `--agent-id` or `AGEUI_AGENT_ID` on the agent for a stable identity across restarts. The default is the hostname. See [agent diagnostics](agent.md#agent-diagnostics) for the private mTLS probes.
 
+Set `--collector-mode` or `AGEUI_COLLECTOR_MODE` on the agent to `passive` (default), `active` or `standby`. See [background collection](agent.md#background-collection) for interval overrides and resource selection.
+
 In local mode the backend detects the architecture with `$SGE_ROOT/util/arch` and runs `qstat -xml -u '*'` using the same system account as the backend process. That account needs access to the Grid Engine job list. Source `settings.sh` if needed to configure the qmaster port and Grid Engine libraries.
 
 **With HA disabled.** The initial snapshot loads at startup. On failure or a 10-second timeout, the backend logs `grid_engine_check_failed` and exits. Each replica then refreshes one shared snapshot every 30 seconds. On transient failures, the API serves the last available result with a warning.

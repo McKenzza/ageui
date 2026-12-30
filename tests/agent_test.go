@@ -40,13 +40,15 @@ func startGridAgent(t *testing.T, root string) []string {
 		}
 	}
 	for op, payload := range map[string]string{
-		"health": `{"Cluster":"other","Cell":"default"}`,
-		"live":   `{"Cluster":"integration","Cell":"other"}`,
-		"jobs":   `{"Cluster":"other","Cell":"default","Args":["*"]}`,
-		"root":   `{"Cluster":"integration","Cell":"other"}`,
-		"cancel": `{"Cluster":"integration","Cell":"default","Args":["42"]}`,
-		"exec":   `{"Cluster":"integration","Cell":"default"}`,
-		"queue":  `{"Cluster":"integration","Cell":"default","Args":["-help"]}`,
+		"snapshot": `{"Cluster":"integration","Cell":"default","Args":["jobs"]}`,
+		"refresh":  `{"Cluster":"integration","Cell":"default","Args":["jobs"]}`,
+		"health":   `{"Cluster":"other","Cell":"default"}`,
+		"live":     `{"Cluster":"integration","Cell":"other"}`,
+		"jobs":     `{"Cluster":"other","Cell":"default","Args":["*"]}`,
+		"root":     `{"Cluster":"integration","Cell":"other"}`,
+		"cancel":   `{"Cluster":"integration","Cell":"default","Args":["42"]}`,
+		"exec":     `{"Cluster":"integration","Cell":"default"}`,
+		"queue":    `{"Cluster":"integration","Cell":"default","Args":["-help"]}`,
 	} {
 		res, err := trusted.Post(origin+"/v1/"+op, "application/json", strings.NewReader(payload))
 		if err != nil {
@@ -64,6 +66,7 @@ func startGridAgent(t *testing.T, root string) []string {
 		}
 		var status struct {
 			Alive, Ready, Qmaster            bool
+			Mode                             string `json:"collector_mode"`
 			ID                               string `json:"agent_id"`
 			RunID                            string `json:"run_id"`
 			Version, Protocol, Cluster, Cell string
@@ -77,7 +80,7 @@ func startGridAgent(t *testing.T, root string) []string {
 			t.Fatalf("%s: %v %+v", op, err, status)
 		}
 		// The fixture omits qconf and a live qmaster. Legacy v1 reads still work.
-		if op == "health" && (status.Ready || status.Qmaster || status.ID != "fixture-1" || status.RunID == "" || status.Version == "" || status.Protocol != "1" || status.Cluster != "integration" || status.Cell != "default" || status.ClientExpires.IsZero() || status.ServerExpires.IsZero() || !slices.Contains(status.Operations, "jobs") || slices.Contains(status.Operations, "cancel")) {
+		if op == "health" && (status.Mode != "passive" || status.Ready || status.Qmaster || status.ID != "fixture-1" || status.RunID == "" || status.Version == "" || status.Protocol != "1" || status.Cluster != "integration" || status.Cell != "default" || status.ClientExpires.IsZero() || status.ServerExpires.IsZero() || !slices.Contains(status.Operations, "jobs") || slices.Contains(status.Operations, "cancel")) {
 			t.Fatalf("health: %+v", status)
 		}
 	}

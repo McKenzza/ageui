@@ -81,6 +81,10 @@ func (g *gridEngine) markHolds(ctx context.Context, user string, jobs map[string
 	if err != nil {
 		return
 	}
+	applyHolds(jobs, held, filter)
+}
+
+func applyHolds(jobs, held map[string][]job, filter string) {
 	for owner, list := range jobs {
 		byID := make(map[int]struct{}, len(held[owner]))
 		indices := make(map[int]taskSet)

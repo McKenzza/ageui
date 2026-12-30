@@ -8,6 +8,8 @@ Probes require no authentication. `GET` and `HEAD` on either `healthz` route byp
 
 The [private Grid Engine agent](agent.md#agent-diagnostics) accepts `POST /v1/live` and `POST /v1/health` on its own mTLS port. Send JSON with `Cluster` and `Cell`. Check `alive` for liveness, `ready` for readiness and `qmaster` for connectivity. The detailed response includes identity, versions, operations, limits, clients, configuration, accounting and certificate expiry times. A completed check returns 200 even if degraded. Invalid JSON returns 400, a cluster or cell mismatch 403, incompatible protocol 426, saturation 503 and probe timeout 504.
 
+On the same private mTLS port, active agents accept `POST /v1/snapshot` and `POST /v1/refresh`. Send `Cluster`, `Cell` and an `Args` array with one [source](agent.md#background-collection). A read returns 200 with `source`, `agent_id`, `run_id`, `cluster`, `cell`, `sequence`, `collected_at` (UTC), `duration_ms`, `stale` and `data`, or 503 before the first success. Refresh returns 202 for a queued or shared attempt and 429 during cooldown. Both operations return 403 for an invalid mode, scope or source and 503 on overload.
+
 For troubleshooting, use the `X-Request-ID` response header to find the corresponding `request_id` in the logs. The frontend generates the ID and passes it to the backend.
 
 API throttling or exhausted history capacity returns `429 api_rate_limited` with `Retry-After` in seconds. History and report timeouts return `504 history_timeout`.

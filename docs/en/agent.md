@@ -88,3 +88,25 @@ The v1 request and response header `AgeUI-Agent-Protocol` may be absent on older
 ## Prometheus
 
 Enable `--prometheus-enable` for a separate, unauthenticated HTTP listener at `127.0.0.1:9093/metrics`. Restrict it to the monitoring network. See [agent metrics and background checks](monitoring.md#grid-engine-agents).
+
+## Background collection
+
+Set `--collector-mode` or `AGEUI_COLLECTOR_MODE` on the agent and restart. Flags override environment variables. Use `passive` (default) for existing on-demand operation. A `standby` agent also checks readiness every 30 seconds, even with Prometheus disabled. Both modes accept direct requests and keep no snapshots. Only `active` starts the seven collectors. Assign one active agent per cluster and cell. There is no automatic election or promotion. Stop the old collector before enabling a replacement.
+
+The backend still issues direct commands, including permission and target checks. Enabling collection adds load until backends consume snapshots. The cache is in memory only. Restarting clears it and changes the run ID. Inspect `collector_mode`, `interval_seconds` and `operations` in the health response.
+
+| Source | Default | Snapshot contents |
+| --- | --- | --- |
+| `jobs` | 30s | Jobs by owner with hold types, active job count and per-queue job counts and mean slots |
+| `nodes` | 60s | Hosts, topology, CPU, memory, selected resources and number of hosts reporting each extra resource |
+| `usage` | 60s | Queue slots and total used and configured slots |
+| `roles` | 60s | Explicit managers and operators for display |
+| `queues` | 300s | Queue settings in source order |
+| `groups` | 300s | Resolved hosts by group |
+| `resources` | 300s | Complex catalog and resource names for qhost |
+
+Set `--collect-<source>-interval` or `AGEUI_COLLECT_<SOURCE>_INTERVAL` using a duration from `5s` to `24h`, for example `--collect-jobs-interval=45s` or `AGEUI_COLLECT_NODES_INTERVAL=2m`. Configure additional resources with `--node-extra-complexes=gpu,license_eda` or `AGEUI_NODE_EXTRA_COMPLEXES`. The first node poll waits for resource discovery. Each interval starts when the previous attempt finishes.
+
+At most two collectors run concurrently within the eight agent slots. Each attempt has 10 seconds for all commands and parsing. Snapshot responses are limited to approximately 32 MiB. Listing queues or groups takes one command plus one per entry. Held jobs require two extra commands. In one two-node Grid Engine 8.1.9 Docker run with one queue, no groups and two held jobs, the initial seven polls used 11 client invocations excluding probes. Each source took 7–24 ms. Measure your own load with `ageui_agent_command_duration_seconds_count` and the duration histogram.
+
+Use the same mTLS credentials as for diagnostics. Send `{"Cluster":"research","Cell":"default","Args":["jobs"]}` to `POST /v1/snapshot` to read the latest complete result or `POST /v1/refresh` to request an asynchronous refresh. Publication is atomic per source. Simultaneous refreshes share one attempt. After success, manual requests wait half the interval up to 30 seconds. After failure, the full interval applies. The last success retains its data, timestamp and sequence. A failed refresh or two elapsed intervals mark it stale. Compare sequence numbers only within the same source, agent and run. See the [API reference](api.md) for status codes.

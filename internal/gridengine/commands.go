@@ -60,7 +60,39 @@ func (slots Slots) Run(ctx context.Context, run func() error) error {
 // LimitedOutput runs a previously authorized client with a bounded stdout buffer.
 // The caller selects the program and validates operands before invoking it.
 func (i *Installation) LimitedOutput(ctx context.Context, limit int, program string, args ...string) ([]byte, error) {
+	return i.output(ctx, limit, nil, program, args...)
+}
+
+// QconfList recognizes the exact C-locale diagnostics for empty SGE lists.
+// All other failures must preserve the previous snapshot, including role data.
+func (i *Installation) QconfList(ctx context.Context, limit int, option string) ([]byte, error) {
+	var empty string
+	switch option {
+	case "-sql":
+		empty = "no cqueue list defined"
+	case "-shgrpl":
+		empty = "no host group list defined"
+	case "-so":
+		empty = "no operator defined"
+	case "-sm":
+		empty = "no manager defined"
+	default:
+		return nil, errors.New("unsupported qconf list")
+	}
+	diagnostic := &limitedOutput{limit: 4096}
+	data, err := i.output(ctx, limit, diagnostic, "qconf", option)
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 && ctx.Err() == nil && len(data) == 0 && strings.TrimSpace(diagnostic.buf.String()) == empty {
+		return []byte{}, nil
+	}
+	return data, err
+}
+
+func (i *Installation) output(ctx context.Context, limit int, diagnostic *limitedOutput, program string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, filepath.Join(i.Bin, program), args...)
+	if diagnostic != nil {
+		cmd.Stderr = diagnostic
+	}
 	cmd.Env = append(i.Env[:len(i.Env):len(i.Env)], "LC_ALL=C")
 	cmd.WaitDelay = time.Second
 	out := limitedOutput{limit: limit}

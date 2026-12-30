@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -24,6 +25,8 @@ import (
 )
 
 type gridAgent struct {
+	mode                string
+	collector           *agentCollector
 	metrics             *agentMetrics
 	id, runID           string
 	certificate         *x509.Certificate
@@ -42,6 +45,7 @@ func serveAgent() error {
 		return nil
 	}
 	f := flag.NewFlagSet("ageui-agent", flag.ContinueOnError)
+	resolveCollectors := registerCollectors(f)
 	var prom monitoring.Config
 	prom.Register(f, "127.0.0.1:9093")
 	id := f.String("agent-id", os.Getenv("AGEUI_AGENT_ID"), "Stable agent ID (defaults to hostname)")
@@ -55,6 +59,10 @@ func serveAgent() error {
 	identity := f.String("client-name", "", "Required DNS SAN on backend certificates")
 	writes := f.String("allow-writes", "", "Comma-separated optional grants: jobs,queues,roles")
 	if err := f.Parse(os.Args[1:]); err != nil {
+		return err
+	}
+	collection, err := resolveCollectors()
+	if err != nil {
 		return err
 	}
 	if err := prom.Resolve(f); err != nil {
@@ -105,16 +113,29 @@ func serveAgent() error {
 		return err
 	}
 	handler := &gridAgent{id: agentID, runID: rand.Text(), certificate: leaf, root: *root, cell: *cell, cluster: *cluster, clients: clients, grants: grants, slots: make(chan struct{}, 8)}
+	listener, err := net.Listen("tcp", *addr)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	serviceCtx, stop := context.WithCancel(context.Background())
+	defer stop()
+	handler.mode = collection.mode
+	handler.collector = newCollector(serviceCtx, handler, collection)
 	if prom.Enabled {
-		monitorCtx, stop := context.WithCancel(context.Background())
-		defer stop()
-		if err := handler.startMonitoring(monitorCtx, prom.Listen, &conf.Certificates[0]); err != nil {
+		if err := handler.startMonitoring(serviceCtx, prom.Listen, &conf.Certificates[0]); err != nil {
 			return err
 		}
 	}
+	if handler.collector != nil {
+		handler.collector.start()
+	}
+	if !prom.Enabled && handler.mode == "standby" {
+		go handler.watchHealth(serviceCtx)
+	}
 	server := http.Server{Addr: *addr, Handler: handler, TLSConfig: conf, ReadTimeout: 5 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 8192}
-	slog.Info("agent listening", "agent_id", handler.id, "run_id", handler.runID, "address", *addr, "cluster", *cluster, "writes", *writes)
-	return server.ListenAndServeTLS("", "")
+	slog.Info("agent listening", "collector_mode", handler.mode, "agent_id", handler.id, "run_id", handler.runID, "address", *addr, "cluster", *cluster, "writes", *writes)
+	return server.ServeTLS(listener, "", "")
 }
 
 func (a *gridAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -156,6 +177,9 @@ func (a *gridAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "live":
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, `{"alive":true}`)
+		return
+	case "snapshot", "refresh":
+		a.serveSnapshot(w, op, in)
 		return
 	case "health":
 		a.serveHealth(w, r)

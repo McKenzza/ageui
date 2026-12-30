@@ -252,7 +252,11 @@ groups:
           summary: 'No agent can reach qmaster for {{ $labels.cluster }}/{{ $labels.cell }}'
 
       - alert: AgeUIAgentSnapshotStale
-        expr: ageui_cluster:snapshot_age_seconds > 180
+        expr: |
+          min by (cluster, cell, source) (ageui_agent_snapshot_stale) == 1
+          or
+          ((ageui_cluster:snapshot_age_seconds > 180)
+            unless on (cluster, cell, source) ageui_agent_snapshot_stale)
         for: 1m
         labels: {severity: warning}
         annotations:

@@ -14,7 +14,7 @@ When Prometheus runs on another host or in a separate container, set `--promethe
 
 Enable the separate HTTP listener on each agent with `--prometheus-enable` or `AGEUI_PROMETHEUS_ENABLE=true`. The default address is `127.0.0.1:9093`. Set `--prometheus-listen` or `AGEUI_PROMETHEUS_LISTEN` to change it. Add each address to the empty `ageui-agent` target list in the example. Keep this unauthenticated port private. The agent's mTLS port only serves the service protocol.
 
-When enabled, the agent checks its dependencies immediately and every 30 seconds. Each check occupies one available command slot and runs `qstat -help` and `qconf -sm` when available. A full command pool skips that poll. After 90 seconds without a successful readiness check, `ageui_ready` drops to zero. Scrapes read cached results and calculate elapsed time without invoking clients. With export disabled, no monitoring poll runs.
+When enabled, the agent checks its dependencies immediately and every 30 seconds. Each check occupies one available command slot and runs `qstat -help` and `qconf -sm` when available. A full command pool skips that poll. After 90 seconds without a successful readiness check, `ageui_ready` drops to zero. Scrapes read cached results and calculate elapsed time without invoking clients. Standby agents keep the readiness probe even with export disabled. Active collection runs independently of export.
 
 Agent series carry `cluster`, `cell` and `agent`. Assign distinct stable agent IDs. Prometheus adds `job` and `instance`.
 
@@ -22,10 +22,10 @@ Agent series carry `cluster`, `cell` and `agent`. Assign distinct stable agent I
 | --- | --- |
 | `command_duration_seconds`, `command_errors_total` | Execution histogram and failures by fixed operation name, including diagnostic commands. Arguments, users and job IDs are excluded. |
 | `qmaster_up`, `last_success_timestamp_seconds` | Latest background qmaster result and last successful contact as Unix time. Zero timestamp means no success yet. |
-| `snapshot_timestamp_seconds`, `snapshot_age_seconds` | Last successful full command by source (`jobs` for all users, `nodes`, `usage`). These measure on-demand output, before backend parsing. Before first success the timestamp is zero and age is NaN. |
+| `snapshot_timestamp_seconds`, `snapshot_age_seconds` | In active mode, time of the last successful publication for each of the [seven sources](agent.md#background-collection). In passive and standby modes, time of the last successful full command (`jobs` for all users, `nodes`, `usage`) before backend parsing. Before first success the timestamp is zero and age is NaN. |
 | `certificate_remaining_seconds` | Seconds left for the loaded server leaf or the most recently observed backend leaf (`role` is `server` or `client`). Client lifetime is NaN before a verified request. |
 
-The Grafana **Grid Engine agents** row includes two cluster-wide panels independent of instance filters. `ageui_cluster:qmaster_up` counts a cluster and cell as reachable if at least one observer has a successful current result under 90 seconds old. `ageui_cluster:snapshot_age_seconds` uses the freshest successful timestamp per source. Never sum observers of the same state. A previously observed source older than 180 seconds for one minute triggers a warning. A deliberately idle on-demand installation can silence this alert. Check `AgeUIInstanceDown` for unreachable agents, including loss of all targets.
+The Grafana **Grid Engine agents** row includes two cluster-wide panels independent of instance filters. `ageui_cluster:qmaster_up` counts a cluster and cell as reachable if at least one observer has a successful current result under 90 seconds old. `ageui_cluster:snapshot_age_seconds` uses the freshest successful timestamp per source. Never sum observers of the same state. An active source sets `ageui_agent_snapshot_stale` to 1 before first success, after failure or after twice its interval. A warning fires when all active observers report stale for one minute. Without active observers, the warning uses a 180-second threshold on previously observed sources for one minute. A deliberately idle on-demand installation can silence this alert. Check `AgeUIInstanceDown` for unreachable agents, including loss of all targets.
 
 ### Multiple replicas
 

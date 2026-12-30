@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
@@ -31,6 +32,7 @@ func TestGridEngineDocker(t *testing.T) {
 		t.Fatalf("unexpected agent health: %+v", health)
 	}
 	t.Logf("agent ready with %s", health.ClientVersion)
+	checkCollectorStartup(t, engine.remote, health)
 	read := func(path string) []byte {
 		t.Helper()
 		data, err := os.ReadFile(path)
@@ -177,7 +179,65 @@ func checkAgentMetrics(t *testing.T) {
 	const labels = `agent="qmaster",cell="default",cluster="default"`
 	for _, sample := range []string{"ageui_ready 1", "ageui_agent_qmaster_up{" + labels + "} 1", "ageui_agent_command_errors_total{" + labels + `,operation="jobs"} 0`} {
 		if !strings.Contains(string(data), "\n"+sample+"\n") {
+			for line := range strings.Lines(string(data)) {
+				if strings.HasPrefix(line, "ageui_ready") || strings.HasPrefix(line, "ageui_agent_last_success_timestamp_seconds") {
+					t.Log(strings.TrimSpace(line))
+				}
+			}
 			t.Errorf("missing %s", sample)
+		}
+	}
+}
+
+func checkCollectorStartup(t *testing.T, c *agentClient, health agentHealth) {
+	t.Helper()
+	if health.Mode != "active" || len(health.Intervals) != len(collectionDefaults) {
+		t.Fatalf("missing collector settings: %+v", health)
+	}
+	deadline := time.Now().Add(12 * time.Second)
+	for _, name := range []string{"jobs", "usage", "nodes", "resources", "roles", "queues", "groups"} {
+		var snapshot agentSnapshot
+		for {
+			raw, err := c.call(t.Context(), "snapshot", agentRequest{Args: []string{name}}, agentMaxOutput)
+			if err == nil {
+				if err = json.Unmarshal(raw, &snapshot); err != nil {
+					t.Fatal(err)
+				}
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Errorf("cold start %s: %v", name, err)
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		if snapshot.Sequence == 0 {
+			continue
+		}
+		if snapshot.Source != name || snapshot.RunID != health.RunID || snapshot.Sequence != 1 || snapshot.Stale {
+			t.Fatalf("invalid initial snapshot for %s", name)
+		}
+		t.Logf("cold start %s: %d ms", name, snapshot.DurationMS)
+		if name == "jobs" {
+			var jobs collectedJobs
+			if err := json.Unmarshal(snapshot.Data, &jobs); err != nil || len(jobs.ByOwner["tester"]) != 2 {
+				t.Fatal("missing held jobs", err)
+			}
+		}
+	}
+	client := http.Client{Timeout: 3 * time.Second}
+	res, err := client.Get("http://127.0.0.1:9093/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.Lines(string(data)) {
+		if strings.HasPrefix(line, "ageui_agent_command_duration_seconds_count") || strings.HasPrefix(line, "ageui_ready") {
+			t.Log(strings.TrimSpace(line))
 		}
 	}
 }

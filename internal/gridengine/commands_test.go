@@ -52,3 +52,28 @@ func TestSlotsReleaseOnError(t *testing.T) {
 		t.Fatalf("err=%v slots=%d", err, len(slots))
 	}
 }
+
+func TestQconfEmptyLists(t *testing.T) {
+	dir := t.TempDir()
+	clients := Installation{Bin: dir}
+	for _, tc := range []struct {
+		option, diagnostic string
+		empty              bool
+	}{
+		{"-sql", "no cqueue list defined", true},
+		{"-shgrpl", "no host group list defined", true},
+		{"-so", "no operator defined", true},
+		{"-so", "no operator defined: permission denied", false},
+		{"-sm", "no operator defined", false},
+		{"-so", "unable to contact qmaster", false},
+		{"-d", "no operator defined", false},
+	} {
+		if err := os.WriteFile(filepath.Join(dir, "qconf"), []byte("#!/bin/sh\necho '"+tc.diagnostic+"' >&2\nexit 1\n"), 0755); err != nil {
+			t.Fatal(err)
+		}
+		data, err := clients.QconfList(t.Context(), 4096, tc.option)
+		if (err == nil) != tc.empty || len(data) != 0 {
+			t.Errorf("%+v output=%q err=%v", tc, data, err)
+		}
+	}
+}
