@@ -132,17 +132,17 @@ func TestGridCommandCapacity(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
-		done <- g.execute(context.Background(), func() error { close(started); <-release; return nil })
+		done <- g.commands.Run(context.Background(), func() error { close(started); <-release; return nil })
 	}()
 	<-started
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer cancel()
-	err := g.execute(ctx, func() error { t.Error("ran command while full"); return nil })
+	err := g.commands.Run(ctx, func() error { t.Error("ran command while full"); return nil })
 	close(release)
 	if !errors.Is(err, context.DeadlineExceeded) || <-done != nil {
 		t.Fatal(err)
 	}
-	if err := g.execute(context.Background(), func() error { return nil }); err != nil {
+	if err := g.commands.Run(context.Background(), func() error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 }

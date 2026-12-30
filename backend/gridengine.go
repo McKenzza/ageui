@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
-	"strings"
 
 	"ageui/internal/gridengine"
 )
@@ -14,46 +13,17 @@ type gridEngine struct {
 	remote          *agentClient
 	adminJobActions bool
 	monitor         *backendMetrics
-	commands        chan struct{}
+	commands        gridengine.Slots
 	qstat           string
 	env             []string
 }
 
 func newGridEngine(ctx context.Context, root, cell string, maxCommands int) (*gridEngine, error) {
-	if !filepath.IsAbs(root) {
-		return nil, fmt.Errorf("SGE_ROOT must be an absolute path")
-	}
-
-	archCommand := exec.CommandContext(ctx, filepath.Join(root, "util", "arch"))
-	archCommand.Env = append(archCommand.Environ(), "SGE_ROOT="+root, "SGE_CELL="+cell)
-	output, err := archCommand.Output()
+	installation, err := gridengine.Discover(ctx, root, cell)
 	if err != nil {
-		return nil, fmt.Errorf("run SGE_ROOT/util/arch: %w", err)
+		return nil, err
 	}
-
-	arch := strings.TrimSpace(string(output))
-	if !filepath.IsLocal(arch) || filepath.Base(arch) != arch || arch == "." {
-		return nil, fmt.Errorf("SGE_ROOT/util/arch returned an invalid architecture")
-	}
-
-	return &gridEngine{commands: make(chan struct{}, maxCommands), qstat: filepath.Join(root, "bin", arch, "qstat"), env: archCommand.Env}, nil
-}
-
-// Bound the processes shared by background polls and interactive requests.
-// The caller's deadline covers both waiting for capacity and execution.
-func (g *gridEngine) execute(ctx context.Context, run func() error) error {
-	if g.commands != nil {
-		select {
-		case g.commands <- struct{}{}:
-			defer func() { <-g.commands }()
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	return run()
+	return &gridEngine{commands: make(gridengine.Slots, maxCommands), qstat: filepath.Join(installation.Bin, "qstat"), env: installation.Env}, nil
 }
 
 func (g *gridEngine) output(ctx context.Context, cmd *exec.Cmd) ([]byte, error) {

@@ -83,7 +83,7 @@ func (m *backendMetrics) share(op string) {
 func (g *gridEngine) runCommand(ctx context.Context, path string, run func() error) error {
 	m := g.monitor
 	if m == nil {
-		return g.execute(ctx, run)
+		return g.commands.Run(ctx, run)
 	}
 	command := filepath.Base(path)
 	switch command {
@@ -94,7 +94,7 @@ func (g *gridEngine) runCommand(ctx context.Context, path string, run func() err
 	start := time.Now()
 	m.waiting.Inc()
 	admitted := false
-	err := g.execute(ctx, func() error {
+	err := g.commands.Run(ctx, func() error {
 		admitted = true
 		m.waiting.Dec()
 		m.active.Inc()

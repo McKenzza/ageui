@@ -7,7 +7,7 @@
 ## Точки входа
 
 - **Запуск бэкенда, маршрутизация HTTP и параметры** — [backend/main.go](../../backend/main.go), [backend/config.go](../../backend/config.go), [backend/metrics_config.go](../../backend/metrics_config.go).
-- **Агент Grid Engine и mTLS** — [client](../../backend/agent_client.go), [server](../../backend/agent_server.go), [operations](../../backend/agent_operations.go), [accounting](../../backend/agent_accounting.go), [integration](../../tests/agent_test.go), [Docker](../../backend/gridengine_docker_test.go).
+- **Агент Grid Engine и mTLS** — [client](../../backend/agent_client.go), [server](../../backend/agent_server.go), [commands](../../internal/gridengine/commands.go), [tests](../../internal/gridengine/commands_test.go), [operations](../../backend/agent_operations.go), [accounting](../../backend/agent_accounting.go), [integration](../../tests/agent_test.go), [Docker](../../backend/gridengine_docker_test.go).
 - **Сервер фронтенда, прокси и маршруты страниц** — [frontend/main.go](../../frontend/main.go), [frontend/config.go](../../frontend/config.go), [frontend/errors.go](../../frontend/errors.go), [frontend/security.go](../../frontend/security.go).
 - **Навигация, загрузка модулей и верстка** — [frontend/static/index.html](../../frontend/static/index.html), [frontend/static/cluster-views.js](../../frontend/static/cluster-views.js), [frontend/static/style.css](../../frontend/static/style.css).
 - **Страница администрирования** — `/?view=administration`, [cluster-views](../../frontend/static/cluster-views.js), [settings](../../frontend/static/settings.js), [audit](../../frontend/static/audit.js).

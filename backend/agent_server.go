@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -12,22 +11,23 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"ageui/internal/buildinfo"
+	"ageui/internal/gridengine"
 )
 
 type gridAgent struct {
-	root, cell, cluster, bin string
-	grants                   map[string]bool
-	slots                    chan struct{}
-	mu                       sync.Mutex
-	last                     os.FileInfo
-	generation               string
+	root, cell, cluster string
+	clients             *gridengine.Installation
+	grants              map[string]bool
+	slots               chan struct{}
+	mu                  sync.Mutex
+	last                os.FileInfo
+	generation          string
 }
 
 func serveAgent() error {
@@ -79,23 +79,14 @@ func serveAgent() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), gridEngineTimeout)
 	defer cancel()
-	engine, err := newGridEngine(ctx, *root, *cell, 8)
+	clients, err := gridengine.Discover(ctx, *root, *cell)
 	if err != nil {
 		return err
 	}
-	handler := &gridAgent{root: *root, cell: *cell, cluster: *cluster, bin: filepath.Dir(engine.qstat), grants: grants, slots: engine.commands}
+	handler := &gridAgent{root: *root, cell: *cell, cluster: *cluster, clients: clients, grants: grants, slots: make(chan struct{}, 8)}
 	server := http.Server{Addr: *addr, Handler: handler, TLSConfig: conf, ReadTimeout: 5 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 8192}
 	slog.Info("agent listening", "address", *addr, "cluster", *cluster, "writes", *writes)
 	return server.ListenAndServeTLS("", "")
-}
-
-type agentOutput struct{ buf bytes.Buffer }
-
-func (b *agentOutput) Write(p []byte) (int, error) {
-	if b.buf.Len()+len(p) > agentMaxOutput {
-		return 0, errors.New("output limit")
-	}
-	return b.buf.Write(p)
 }
 
 func (a *gridAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -160,16 +151,12 @@ func (a *gridAgent) dispatch(ctx context.Context, name string, in agentRequest) 
 		if !op.valid(in.Args) || op.grant != "" && !a.grants[op.grant] {
 			return nil, errAgentDenied
 		}
-		cmd := exec.CommandContext(ctx, filepath.Join(a.bin, op.program), append(strings.Fields(op.prefix), in.Args...)...)
-		cmd.Env = append(os.Environ(), "SGE_ROOT="+a.root, "SGE_CELL="+a.cell, "LC_ALL=C")
-		cmd.WaitDelay = time.Second
-		var out agentOutput
-		cmd.Stdout = &out
-		err := cmd.Run()
+		args := append(strings.Fields(op.prefix), in.Args...)
+		data, err := a.clients.LimitedOutput(ctx, agentMaxOutput, op.program, args...)
 		if op.grant != "" || err != nil {
 			slog.InfoContext(ctx, "agent operation", "operation", name, "cluster", a.cluster, "success", err == nil)
 		}
-		return out.buf.Bytes(), err
+		return data, err
 	}
 	return nil, errAgentDenied
 }
