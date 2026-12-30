@@ -63,11 +63,15 @@ func validQueueEdit(form url.Values) bool {
 		name, value, ok := strings.Cut(raw, "=")
 		return ok && len(name) <= 255 && complexNamePattern.MatchString(name) && len(value) <= 32 && thresholdLiteral.MatchString(value)
 	}
+	return validQueueNumber(form.Get("field"), raw)
+}
+
+func validQueueNumber(field, raw string) bool {
 	n, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil || strconv.FormatInt(n, 10) != raw {
 		return false
 	}
-	switch form.Get("field") {
+	switch field {
 	case "seq_no":
 		return n >= 0 && n <= 4294967295
 	case "slots":
@@ -128,7 +132,7 @@ func (g *gridEngine) applyQueueEdit(ctx context.Context, edit queueEdit, value s
 	}
 	cmd := exec.CommandContext(run, filepath.Join(filepath.Dir(g.qstat), "qconf"), operation, "queue", edit.Field, value, edit.Queue)
 	cmd.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
-	if err := g.runCommand(run, cmd.Path, cmd.Run); err != nil {
+	if err := g.run(run, cmd); err != nil {
 		return false
 	}
 	updated, err := g.queueConfig(ctx, edit.Queue)

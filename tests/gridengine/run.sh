@@ -43,16 +43,24 @@ for host in execd-01 execd-02; do
     runuser -u tester -- qsub -terse -h -N "$host" -q "all.q@$host" \
         -o /dev/null -e /dev/null -b y /bin/sleep 12 > "$host.id"
 done
-runuser -u tester -- qstat -xml -u tester >held.xml
-runuser -u tester -- qrls "$(cat execd-01.id)" "$(cat execd-02.id)"
-for i in {1..40}; do
-    runuser -u tester -- qstat -xml -u tester >running.xml
-    if [[ $(grep -c '<state>r</state>' running.xml) == 2 ]]; then break; fi
-    sleep 1
+# Keys exist only in this disposable container. Both processes run as tester.
+install -d -o tester -m 700 /tmp/agent
+cd /tmp/agent
+runuser -u tester -- bash -eu <<'CERTS'
+openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=test-ca -keyout ca.key -out ca.pem
+for name in server client; do
+    openssl req -new -newkey ed25519 -nodes -subj "/CN=$name" -keyout "$name.key" -out "$name.csr"
+    if [[ $name == server ]]; then
+        printf 'subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' > extensions
+    else
+        printf 'subjectAltName=DNS:backend.test\nextendedKeyUsage=clientAuth\n' > extensions
+    fi
+    openssl x509 -req -in "$name.csr" -CA ca.pem -CAkey ca.key -CAcreateserial -days 1 -extfile extensions -out "$name.pem"
 done
-qstat -f -u tester
-grep -q '<state>r</state>' running.xml
-ln -s "$SGE_ROOT/default/common/accounting" accounting
-until [[ -s accounting && $(grep -c '^all.q:' accounting) == 2 ]]; do sleep 1; done
+CERTS
+runuser -u tester -- /ageui-agent --client-name backend.test --allow-writes jobs \
+    --ca ca.pem --cert server.pem --key server.key &
+until openssl s_client -connect 127.0.0.1:9443 -cert client.pem -key client.key \
+    -CAfile ca.pem -verify_return_error </dev/null >/dev/null 2>&1; do sleep 1; done
 runuser -u tester -- /backend.test -test.run '^TestGridEngineDocker$' -test.v | tee result.log
 grep -q '^--- PASS: TestGridEngineDocker ' result.log

@@ -44,6 +44,7 @@ type ownerHistory struct {
 }
 
 type accountingIndex struct {
+	remote   *agentClient
 	initGate sync.Once
 	gate     chan struct{}
 	// Metadata describes the open file as of the most recent successful update.
@@ -84,7 +85,7 @@ func (idx *accountingIndex) readSnapshot(ctx context.Context, path string, limit
 			return errHistoryCursor
 		}
 	}
-	file, err := os.Open(path)
+	file, err := idx.remote.open(ctx, path)
 	if err != nil {
 		return err
 	}
@@ -131,7 +132,7 @@ func (idx *accountingIndex) update(ctx context.Context, file io.ReaderAt, info o
 	if !info.Mode().IsRegular() {
 		return errors.New("accounting is not a regular file")
 	}
-	sameFile := idx.info != nil && idx.byteLimit == limit && os.SameFile(idx.info, info)
+	sameFile := idx.info != nil && idx.byteLimit == limit && sameAccounting(idx.info, info)
 	retained := limit
 	if sameFile {
 		retained = max(retained, idx.info.Size()-idx.window)

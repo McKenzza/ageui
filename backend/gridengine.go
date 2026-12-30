@@ -11,6 +11,7 @@ import (
 )
 
 type gridEngine struct {
+	remote          *agentClient
 	adminJobActions bool
 	monitor         *backendMetrics
 	commands        chan struct{}
@@ -59,7 +60,11 @@ func (g *gridEngine) output(ctx context.Context, cmd *exec.Cmd) ([]byte, error) 
 	var data []byte
 	err := g.runCommand(ctx, cmd.Path, func() error {
 		var err error
-		data, err = cmd.Output()
+		if g.remote != nil {
+			data, err = g.remote.command(ctx, cmd)
+		} else {
+			data, err = cmd.Output()
+		}
 		return err
 	})
 	return data, err

@@ -70,7 +70,7 @@ func (g *gridEngine) queueConfig(ctx context.Context, name string) ([]queueSetti
 	cmd.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
 	var output configOutput
 	cmd.Stdout = &output
-	if err := g.runCommand(ctx, cmd.Path, cmd.Run); err != nil {
+	if err := g.run(ctx, cmd); err != nil {
 		return nil, err
 	}
 	return parseQueueConfig(name, output.String())
@@ -141,7 +141,7 @@ func (g *gridEngine) queueCatalog(ctx context.Context, args ...string) (string, 
 	cmd.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
 	var output configOutput
 	cmd.Stdout = &output
-	if err := g.runCommand(ctx, cmd.Path, cmd.Run); err != nil {
+	if err := g.run(ctx, cmd); err != nil {
 		return "", err
 	}
 	return output.String(), nil

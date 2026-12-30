@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -172,7 +171,7 @@ func (a *application) serveJobWatch(w http.ResponseWriter, r *http.Request, owne
 	}
 	var offset int64
 	if channels.Inbox || channels.Email {
-		info, err := os.Stat(a.accountingFile)
+		info, err := a.accounting.remote.stat(ctx, a.accountingFile)
 		if err != nil || !info.Mode().IsRegular() {
 			haUnavailable(w)
 			return

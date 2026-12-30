@@ -1,0 +1,182 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"ageui/internal/buildinfo"
+)
+
+type gridAgent struct {
+	root, cell, cluster, bin string
+	grants                   map[string]bool
+	slots                    chan struct{}
+	mu                       sync.Mutex
+	last                     os.FileInfo
+	generation               string
+}
+
+func serveAgent() error {
+	if buildinfo.PrintVersion(os.Args[1:], buildRevision) {
+		return nil
+	}
+	f := flag.NewFlagSet("ageui-agent", flag.ContinueOnError)
+	addr := f.String("listen", "127.0.0.1:9443", "mTLS listen address")
+	root := f.String("sge-root", os.Getenv("SGE_ROOT"), "Grid Engine installation")
+	cell := f.String("sge-cell", envDefault("SGE_CELL", "default"), "Grid Engine cell")
+	cluster := f.String("cluster-id", "", "Backend metrics cluster ID (defaults to cell)")
+	ca := f.String("ca", "", "Dedicated backend client CA PEM")
+	cert := f.String("cert", "", "Server certificate PEM")
+	key := f.String("key", "", "Server private key PEM")
+	identity := f.String("client-name", "", "Required DNS SAN on backend certificates")
+	writes := f.String("allow-writes", "", "Comma-separated optional grants: jobs,queues,roles")
+	if err := f.Parse(os.Args[1:]); err != nil {
+		return err
+	}
+	if f.NArg() != 0 || *identity == "" || *addr == "" || !filepath.IsLocal(*cell) || filepath.Base(*cell) != *cell || *cell == "." {
+		return errors.New("invalid agent arguments or missing --client-name")
+	}
+	if *cluster == "" {
+		*cluster = *cell
+	}
+	grants := map[string]bool{}
+	if *writes != "" {
+		for _, grant := range strings.Split(*writes, ",") {
+			switch grant {
+			case "jobs", "queues", "roles":
+				grants[grant] = true
+			default:
+				return errors.New("unknown agent grant")
+			}
+		}
+	}
+	conf, err := agentTLS(*ca, *cert, *key)
+	if err != nil {
+		return err
+	}
+	conf.ClientCAs, conf.ClientAuth = conf.RootCAs, tls.RequireAndVerifyClientCert
+	conf.VerifyConnection = func(cs tls.ConnectionState) error {
+		for _, name := range cs.PeerCertificates[0].DNSNames {
+			if name == *identity && !strings.Contains(name, "*") {
+				return nil
+			}
+		}
+		return errors.New("unexpected backend identity")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), gridEngineTimeout)
+	defer cancel()
+	engine, err := newGridEngine(ctx, *root, *cell, 8)
+	if err != nil {
+		return err
+	}
+	handler := &gridAgent{root: *root, cell: *cell, cluster: *cluster, bin: filepath.Dir(engine.qstat), grants: grants, slots: engine.commands}
+	server := http.Server{Addr: *addr, Handler: handler, TLSConfig: conf, ReadTimeout: 5 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 8192}
+	slog.Info("agent listening", "address", *addr, "cluster", *cluster, "writes", *writes)
+	return server.ListenAndServeTLS("", "")
+}
+
+type agentOutput struct{ buf bytes.Buffer }
+
+func (b *agentOutput) Write(p []byte) (int, error) {
+	if b.buf.Len()+len(p) > agentMaxOutput {
+		return 0, errors.New("output limit")
+	}
+	return b.buf.Write(p)
+}
+
+func (a *gridAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "POST" || r.Header.Get("Content-Type") != "application/json" || !strings.HasPrefix(r.URL.Path, "/v1/") {
+		w.WriteHeader(404)
+		return
+	}
+	select {
+	case a.slots <- struct{}{}:
+		defer func() { <-a.slots }()
+	default:
+		w.WriteHeader(503)
+		return
+	}
+	var in agentRequest
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128<<10))
+	d.DisallowUnknownFields()
+	if d.Decode(&in) != nil || d.Decode(new(any)) != io.EOF {
+		w.WriteHeader(400)
+		return
+	}
+	if in.Cluster != a.cluster || in.Cell != a.cell {
+		w.WriteHeader(403)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), gridEngineTimeout)
+	defer cancel()
+	op := strings.TrimPrefix(r.URL.Path, "/v1/")
+	data, err := a.dispatch(ctx, op, in)
+	if err != nil {
+		if errors.Is(err, errAgentDenied) {
+			w.WriteHeader(403)
+		} else {
+			w.WriteHeader(502)
+		}
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Length", fmt.Sprint(len(data)))
+	w.Write(data)
+}
+
+var errAgentDenied = errors.New("operation not allowed")
+
+func (a *gridAgent) dispatch(ctx context.Context, name string, in agentRequest) ([]byte, error) {
+	switch name {
+	case "root":
+		return json.Marshal(a.root)
+	case "catalog-queues":
+		return encodeCatalog(readGridEngineQueues(a.root, a.cell))
+	case "catalog-nodes":
+		return encodeCatalog(readGridEngineNodes(a.root, a.cell))
+	case "membership":
+		return encodeCatalog(readQueueHostMembership(a.root, a.cell))
+	case "accounting-stat", "accounting-read":
+		return a.accounting(name, in)
+	}
+	for _, op := range agentOperations {
+		if op.name != name {
+			continue
+		}
+		if !op.valid(in.Args) || op.grant != "" && !a.grants[op.grant] {
+			return nil, errAgentDenied
+		}
+		cmd := exec.CommandContext(ctx, filepath.Join(a.bin, op.program), append(strings.Fields(op.prefix), in.Args...)...)
+		cmd.Env = append(os.Environ(), "SGE_ROOT="+a.root, "SGE_CELL="+a.cell, "LC_ALL=C")
+		cmd.WaitDelay = time.Second
+		var out agentOutput
+		cmd.Stdout = &out
+		err := cmd.Run()
+		if op.grant != "" || err != nil {
+			slog.InfoContext(ctx, "agent operation", "operation", name, "cluster", a.cluster, "success", err == nil)
+		}
+		return out.buf.Bytes(), err
+	}
+	return nil, errAgentDenied
+}
+
+func encodeCatalog(value any, err error) ([]byte, error) {
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(value)
+}

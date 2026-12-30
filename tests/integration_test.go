@@ -23,7 +23,9 @@ import (
 
 const allowedOrigin = "http://192.0.2.10:8000"
 
-func TestAgeUIThroughFrontend(t *testing.T) {
+func TestAgeUIThroughFrontend(t *testing.T) { throughFrontend(t, false) }
+func TestAgeUIThroughAgent(t *testing.T)    { throughFrontend(t, true) }
+func throughFrontend(t *testing.T, remote bool) {
 	ended := time.Now().Unix()
 	root := gridEngineFixture(t, ended)
 	ldapURL := startLDAP(t)
@@ -32,13 +34,19 @@ func TestAgeUIThroughFrontend(t *testing.T) {
 	backend := build(t, "backend")
 	frontend := build(t, "frontend")
 	backMetrics, frontMetrics := serviceAddress(t), serviceAddress(t)
-	stopBackend, backendLog := start(t, backend, "--prometheus-enable", "--prometheus-listen", backMetrics, "--listen", backendAddr, "--access-url", allowedOrigin,
+	args := []string{"--prometheus-enable", "--prometheus-listen", backMetrics, "--listen", backendAddr, "--access-url", allowedOrigin,
 		"--ldap-uri", ldapURL, "--ldap-user-dn", "uid={username},ou=people,dc=example,dc=org",
-		"--sge-root", root, "--sge-cell", "default", "--use-tls=false",
+		"--sge-cell", "default", "--use-tls=false",
 		"--smtp-enabled", "--smtp-host=127.0.0.1", "--smtp-from=ageui@example.org",
 		"--node-extra-complexes=gpu,license_eda", "--login-attempts-per-ip=2",
-		"--db-driver=sqlite", "--db-sqlite-path="+filepath.Join(t.TempDir(), "metrics.sqlite"),
-		"--metrics-write", "--metrics-cluster-id=integration")
+		"--db-driver=sqlite", "--db-sqlite-path=" + filepath.Join(t.TempDir(), "metrics.sqlite"),
+		"--metrics-write", "--metrics-cluster-id=integration"}
+	if remote {
+		args = append(args, startGridAgent(t, root)...)
+	} else {
+		args = append(args, "--sge-root", root)
+	}
+	stopBackend, backendLog := start(t, backend, args...)
 	_, frontendLog := start(t, frontend, "--prometheus-enable", "--prometheus-listen", frontMetrics, "--listen", frontendAddr, "--backend-url", "http://"+backendAddr,
 		"--tls-enable=false", "--access-url=")
 	base := "http://" + frontendAddr
@@ -517,7 +525,12 @@ test "$#" = 1 && test "$1" = 42
 func build(t *testing.T, component string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "ageui-"+component)
-	cmd := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-mod=readonly", "-o", path, "./"+component)
+	args := []string{"build", "-mod=readonly", "-o", path}
+	if component == "agent" {
+		args = append(args, "-tags=ageui_agent")
+		component = "backend"
+	}
+	cmd := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), append(args, "./"+component)...)
 	cmd.Dir = ".."
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("building %s: %v\n%s", component, err, output)

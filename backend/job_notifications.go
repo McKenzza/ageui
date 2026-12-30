@@ -17,6 +17,7 @@ type observedJob struct {
 	submitted       int64
 }
 type notificationWatcher struct {
+	remote      *agentClient
 	store       *jobShareStore
 	matches     map[jobShareKey]watchedJob
 	inApp       bool
@@ -30,7 +31,7 @@ type notificationWatcher struct {
 
 // Only follow new, complete accounting lines. Never walk the archive on import.
 func (w *notificationWatcher) completions(ctx context.Context, path string, subs map[string]subscription, mail noticeSink) error {
-	f, err := os.Open(path)
+	f, err := w.remote.open(ctx, path)
 	if err != nil {
 		return err
 	}
@@ -287,7 +288,7 @@ func (a *application) pollNotifications(ctx context.Context, w *notificationWatc
 }
 
 func (a *application) watchJobNotifications(ctx context.Context) {
-	w := notificationWatcher{since: time.Now().Unix()}
+	w := notificationWatcher{remote: a.accounting.remote, since: time.Now().Unix()}
 	cleanup := time.NewTicker(time.Hour)
 	defer cleanup.Stop()
 	ticker := time.NewTicker(5 * time.Second)

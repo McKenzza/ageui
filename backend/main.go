@@ -645,7 +645,7 @@ func (a *application) issueSession(w http.ResponseWriter, r *http.Request, oldTo
 	return "success"
 }
 
-func main() {
+func runBackend() {
 	if buildinfo.PrintVersion(os.Args[1:], buildRevision) {
 		return
 	}
@@ -689,7 +689,7 @@ func main() {
 	}
 	ctx := context.Background()
 	startupCtx, cancel := context.WithTimeout(ctx, gridEngineTimeout)
-	engine, err := newGridEngine(startupCtx, cfg.sgeRoot, cfg.sgeCell, cfg.api.gridMax)
+	engine, err := configuredEngine(startupCtx, &cfg)
 	if err == nil {
 		engine.adminJobActions = cfg.adminJobActions
 	}
@@ -705,13 +705,13 @@ func main() {
 	}
 	logger.Info("grid_engine_checked", "sge_root", cfg.sgeRoot)
 
-	queues, err := readGridEngineQueues(cfg.sgeRoot, cfg.sgeCell)
+	queues, err := engine.catalog(ctx, cfg.sgeRoot, cfg.sgeCell, "catalog-queues", readGridEngineQueues)
 	queueCatalogOK := err == nil
 	if err != nil {
 		logger.Warn("grid_engine_queue_files_unavailable", "error", err)
 		queues = []string{}
 	}
-	nodes, err := readGridEngineNodes(cfg.sgeRoot, cfg.sgeCell)
+	nodes, err := engine.catalog(ctx, cfg.sgeRoot, cfg.sgeCell, "catalog-nodes", readGridEngineNodes)
 	if err != nil {
 		logger.Warn("grid_engine_node_files_unavailable", "error", err)
 	}
@@ -727,6 +727,8 @@ func main() {
 		logins: loginLimiter{config: cfg.login}, authenticate: authenticate, sso: sso, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails,
 		liveJobs: engine.jobsFor, changeJob: engine.changeJob, queues: queues, queueCatalogOK: queueCatalogOK, nodes: nodes,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL, nodeExtraComplexes: cfg.nodeExtraComplexes}
+	app.accounting.remote = engine.remote
+	app.queueHosts.remote = engine.remote
 	if cfg.adminActions {
 		app.admin = &adminActions{engine: engine, queueChanges: cfg.adminQueueActions, gridRoleChanges: cfg.adminGridRoleActions}
 	}

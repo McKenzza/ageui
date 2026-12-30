@@ -92,6 +92,7 @@ func (a *application) openStores(ctx context.Context, cfg backendConfig) error {
 		return err
 	}
 	if a.historyArchive != nil {
+		a.historyArchive.remote = a.accounting.remote
 		a.historyArchive.needsClusterIndex = a.allowClusterJobs
 		if err = a.historyArchive.openPools(cfg.metrics, cfg.api); err != nil {
 			a.historyArchive.db.Close()

@@ -3,14 +3,24 @@
 package main
 
 import (
+	"io"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
-// The Compose scenario captures both snapshots before waiting for accounting.
+// Only the isolated Compose profile supplies the client certificate and job IDs.
 func TestGridEngineDocker(t *testing.T) {
+	ctx := t.Context()
+	cfg := backendConfig{sgeCell: "default", agent: agentConfig{mode: "remote", url: "https://127.0.0.1:9443", ca: "ca.pem", cert: "client.pem", key: "client.key"}}
+	cfg.api.gridMax = 2
+	cfg.metrics.clusterID = "default"
+	engine, err := configuredEngine(ctx, &cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
 	read := func(path string) []byte {
 		t.Helper()
 		data, err := os.ReadFile(path)
@@ -21,14 +31,24 @@ func TestGridEngineDocker(t *testing.T) {
 	}
 	expected := map[int]string{}
 	for _, host := range []string{"execd-01", "execd-02"} {
-		id, err := strconv.Atoi(strings.TrimSpace(string(read(host + ".id"))))
+		id, err := strconv.Atoi(strings.TrimSpace(string(read("/tmp/" + host + ".id"))))
 		if err != nil || id <= 0 || expected[id] != "" {
 			t.Fatalf("invalid job ID for %s: %d", host, id)
 		}
 		expected[id] = host
 	}
 	for _, state := range []string{"held", "running"} {
-		jobs, err := parseGridEngineJobs(read(state + ".xml"))
+		jobs, err := engine.jobs(ctx)
+		if state == "running" {
+			for deadline := time.Now().Add(45 * time.Second); err == nil && time.Now().Before(deadline); {
+				list := jobs["tester"]
+				if len(list) == 2 && list[0].Status == state && list[1].Status == state {
+					break
+				}
+				time.Sleep(time.Second)
+				jobs, err = engine.jobs(ctx)
+			}
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -46,8 +66,40 @@ func TestGridEngineDocker(t *testing.T) {
 		if len(seen) != len(expected) {
 			t.Fatalf("%s jobs: %v, want %v", state, seen, expected)
 		}
+		t.Logf("%s jobs: %v", state, expected)
+		if state == "held" {
+			for id := range expected {
+				if err := engine.changeJob(ctx, "resume", id, ""); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
 	}
-	for _, line := range strings.Split(string(read("accounting")), "\n") {
+	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); {
+		file, err := engine.remote.open(ctx, "accounting")
+		if err == nil {
+			info, _ := file.Stat()
+			if info.Size() > 1<<20 {
+				t.Fatal("unexpected accounting size")
+			}
+			data := make([]byte, info.Size())
+			_, err = file.ReadAt(data, 0)
+			file.Close()
+			if err != nil && err != io.EOF {
+				t.Fatal(err)
+			}
+			if strings.Count(string(data), "all.q:") >= 2 {
+				checkAccounting(t, expected, string(data))
+				return
+			}
+		}
+		time.Sleep(time.Second)
+	}
+	t.Fatal("timed out waiting for accounting")
+}
+
+func checkAccounting(t *testing.T, expected map[int]string, data string) {
+	for _, line := range strings.Split(data, "\n") {
 		j, owner, ok := parseAccountingRecord(line)
 		host := expected[int(j.ID)]
 		if !ok || host == "" {

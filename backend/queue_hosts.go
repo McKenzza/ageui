@@ -135,6 +135,7 @@ func resolveQueueHosts(hostlist []string, groups map[string]gridEngineHostlist, 
 }
 
 type queueHostCache struct {
+	remote     *agentClient
 	revision   uint64
 	mu         sync.RWMutex
 	membership map[string]queueHostMembership
@@ -145,7 +146,13 @@ func (cache *queueHostCache) refresh(ctx context.Context, root, cell string) {
 	ticker := time.NewTicker(queueUsageInterval)
 	defer ticker.Stop()
 	for {
-		membership, err := readQueueHostMembership(root, cell)
+		var membership map[string]queueHostMembership
+		var err error
+		if cache.remote != nil {
+			err = cache.remote.get(ctx, "membership", &membership)
+		} else {
+			membership, err = readQueueHostMembership(root, cell)
+		}
 		cache.mu.Lock()
 		cache.revision++
 		cache.stale = err != nil

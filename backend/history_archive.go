@@ -26,6 +26,7 @@ const postgresArchiveID = "postgres-v1"
 const archiveBatchBytes = 4 << 20
 
 type historyArchive struct {
+	remote            *agentClient
 	pools             historyPools
 	cache             historyCache
 	needsClusterIndex bool // Only the archive worker builds the optional index.
@@ -340,7 +341,7 @@ func accountingCPU(columns []string) *float64 {
 	return cpu
 }
 
-func (a *historyArchive) readBatch(ctx context.Context, file *os.File, cp archiveCheckpoint, size int64) (int64, []archivedExecution, error) {
+func (a *historyArchive) readBatch(ctx context.Context, file io.ReaderAt, cp archiveCheckpoint, size int64) (int64, []archivedExecution, error) {
 	end := min(cp.offset+archiveBatchBytes, size)
 	// Give a record crossing the batch boundary room to finish.
 	if end < size {
@@ -621,7 +622,7 @@ func (a *historyArchive) importAccounting(ctx context.Context, source string) (r
 	if !missingCheckpoint && cp.legacyID == "" {
 		a.updateStatus(cp, false)
 	}
-	file, err := os.Open(source)
+	file, err := a.remote.open(ctx, source)
 	if err != nil {
 		return err
 	}
@@ -673,11 +674,11 @@ func (a *historyArchive) importAccounting(ctx context.Context, source string) (r
 		if err != nil {
 			return err
 		}
-		current, err := os.Stat(source)
+		current, err := a.remote.stat(ctx, source)
 		if err != nil {
 			return err
 		}
-		if !os.SameFile(info, current) || current.Size() < info.Size() {
+		if !sameAccounting(info, current) || current.Size() < info.Size() {
 			return errors.New("accounting changed while importing a batch")
 		}
 		previous, err := archiveBoundary(file, cp.offset)

@@ -619,7 +619,7 @@ func (g *gridEngine) changeNodeQueues(parent context.Context, plan adminPlan) er
 		value := "[" + plan.Node + "=" + strconv.Itoa(plan.Slots) + "]"
 		cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qconf"), "-mattr", "queue", "slots", value, queue)
 		cmd.Env = g.env
-		return g.runCommand(ctx, cmd.Path, cmd.Run)
+		return g.run(ctx, cmd)
 	}
 	var flag string
 	switch plan.Action {
@@ -642,7 +642,7 @@ func (g *gridEngine) changeNodeQueues(parent context.Context, plan adminPlan) er
 	}
 	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), "qmod"), flag, strings.Join(names, ","))
 	cmd.Env = g.env
-	return g.runCommand(ctx, cmd.Path, cmd.Run)
+	return g.run(ctx, cmd)
 }
 
 // selectQueues applies the same eligibility rules to individual and batch changes.

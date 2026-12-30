@@ -6,9 +6,9 @@ VERSION ?=
 
 export AGEUI_BUILD_VERSION := $(VERSION)
 
-.PHONY: all backend frontend check-go govulncheck security-test
+.PHONY: all backend frontend agent check-go govulncheck security-test
 
-all: backend frontend
+all: backend frontend agent
 
 check-go:
 	@version="$$($(GO) env GOVERSION)" || exit 1; \
@@ -36,10 +36,10 @@ govulncheck: check-go
 	PATH="$$root/bin:$$PATH" CGO_ENABLED=$(CGO_ENABLED) $(GOVULNCHECK) ./...
 
 ifneq ($(strip $(VERSION)),)
-backend frontend: govulncheck
+backend frontend agent: govulncheck
 endif
 
-backend frontend: check-go
+backend frontend agent: check-go
 	@mkdir -p bin
 	@version="$$AGEUI_BUILD_VERSION"; \
 	case "$$version" in \
@@ -49,7 +49,8 @@ backend frontend: check-go
 	if [ -n "$$version" ]; then \
 		set -- -ldflags "-X ageui/internal/buildinfo.Version=$$version"; \
 	fi; \
-	CGO_ENABLED=$(CGO_ENABLED) $(GO) build -mod=readonly "$$@" -o "bin/ageui-$@$${version:+-$$version}" "./$@"
+	package="./$@"; if [ "$@" = agent ]; then package=./backend; set -- "$$@" -tags ageui_agent; fi; \
+	CGO_ENABLED=$(CGO_ENABLED) $(GO) build -mod=readonly "$$@" -o "bin/ageui-$@$${version:+-$$version}" "$$package"
 
 PROMTOOL ?= promtool
 

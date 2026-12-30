@@ -89,7 +89,7 @@ func (g *gridEngine) runJobCommand(ctx context.Context, id int, name string, arg
 func (g *gridEngine) runJobArgs(ctx context.Context, name string, args ...string) error {
 	command := exec.CommandContext(ctx, filepath.Join(filepath.Dir(g.qstat), name), args...)
 	command.Env = g.env
-	return g.runCommand(ctx, command.Path, command.Run)
+	return g.run(ctx, command)
 }
 
 func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, token, owner, rawID string) {

@@ -169,11 +169,11 @@ To build with Make, run the following command from the project root.
 make
 ```
 
-The binaries are written to `bin/`. Use `make backend` or `make frontend` to build one component. If Go is outside your `PATH`, pass its path, for example `make GO=/usr/local/go/bin/go`.
+The binaries are written to `bin/`. Use `make backend`, `make agent` or `make frontend` to build one component. If Go is outside your `PATH`, pass its path, for example `make GO=/usr/local/go/bin/go`.
 
 Run `make check-go` to check the active compiler and `make govulncheck` to scan the project. Builds with `VERSION` run both checks automatically and stop if either fails. Unversioned builds only check the compiler. The scanner runs via `go run` and needs access to the Go vulnerability database. To use an installed scanner, pass `GOVULNCHECK=/path/to/govulncheck`.
 
-To build versioned release binaries, run `make VERSION=v1.0.0`. It writes `bin/ageui-backend-v1.0.0` and `bin/ageui-frontend-v1.0.0`. Both report the embedded version with `--version`.
+To build versioned release binaries, run `make VERSION=v1.0.0`. It writes `bin/ageui-backend-v1.0.0`, `bin/ageui-agent-v1.0.0` and `bin/ageui-frontend-v1.0.0`. All three report the embedded version with `--version`.
 
 To build with Nix, run the following command.
 
@@ -182,6 +182,8 @@ nix --extra-experimental-features 'nix-command flakes' build path:.
 ```
 
 The binaries are available in `result/bin/`. If your Nix configuration already enables `nix-command` and `flakes`, run `nix build path:.`. The `path:.` form also works before newly added flake files are tracked by Git.
+
+If the backend runs outside a trusted host, configure the [Grid Engine agent](docs/en/agent.md). The following example uses local mode.
 
 In the first terminal, configure authentication and `SGE_ROOT`, then start the backend. [Startup configuration](docs/en/configuration.md)
 
@@ -217,7 +219,7 @@ docker compose -f tests/docker-compose.yml run --build --rm tests
 
 The [image](tests/Dockerfile) includes the current sources. The build downloads dependencies. The test container runs offline and creates a disposable PostgreSQL cluster. Append `make test-ui` to run only the browser tests.
 
-Run `make test-gridengine` separately to start the [Grid Engine profile](tests/gridengine/test.sh) in Docker. It creates a private Grid Engine 8.1.9 cluster with one master and two execution hosts. The test submits one held job per host, releases both and checks how AgeUI parses the queue, host, slot count and exit status from live `qstat` snapshots and `accounting` records. Compose removes the containers and network after the run. The test does not connect to your cluster or start the AgeUI web services.
+Run `make test-gridengine` separately to start the [Grid Engine profile](tests/gridengine/test.sh) in Docker. It creates a private Grid Engine 8.1.9 cluster with one master and two execution hosts. The test submits one held job per host, releases both through the agent over mTLS and checks how AgeUI parses the queue, host, slot count and exit status from live `qstat` snapshots and `accounting` records. Compose removes the containers and network after the run. The test does not connect to your cluster or start the AgeUI web services.
 
 [Security checks](.github/workflows/security.yml) run on pull requests, pushes to `main`, every Monday at 04:17 UTC and on manual dispatch.
 

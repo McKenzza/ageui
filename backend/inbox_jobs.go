@@ -212,7 +212,7 @@ func (a *application) pollInbox(ctx context.Context, w *notificationWatcher, now
 func (a *application) watchInbox(ctx context.Context) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
-	var w notificationWatcher
+	w := notificationWatcher{remote: a.accounting.remote}
 	for {
 		if err := a.pollInbox(ctx, &w, time.Now()); err != nil {
 			if ctx.Err() == nil {

@@ -43,6 +43,7 @@ func registerLimits(flags *flag.FlagSet, options ...positiveOption) func(map[str
 }
 
 type backendConfig struct {
+	agent                                 agentConfig
 	retention                             notificationRetention
 	adminUsers                            map[string]bool
 	auditDays                             int
@@ -105,6 +106,7 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	flags.BoolVar(&cfg.useTLS, "use-tls", true, "Enable StartTLS for ldap:// or implicit TLS for ldaps://")
 	flags.StringVar(&cfg.accessURL, "access-url", cmp.Or(os.Getenv("AGEUI_ACCESS_URL"), localOrigin), "Public HTTP(S) origin of the web UI")
 	flags.StringVar(&cfg.listen, "listen", cmp.Or(os.Getenv("AGEUI_BACKEND_LISTEN"), "127.0.0.1:8001"), "Backend listen address")
+	cfg.agent.register(flags)
 	flags.StringVar(&cfg.sgeRoot, "sge-root", os.Getenv("SGE_ROOT"), "Absolute path to the Grid Engine installation")
 	flags.StringVar(&cfg.sgeCell, "sge-cell", cmp.Or(os.Getenv("SGE_CELL"), "default"), "Grid Engine cell")
 	flags.StringVar(&cfg.historyArchiveDir, "history-archive-dir", os.Getenv("AGEUI_HISTORY_ARCHIVE_DIR"), "Local accounting archive directory for none or sqlite (ignored with postgres)")
@@ -235,6 +237,9 @@ func parseBackendConfig(flags *flag.FlagSet, args []string) (backendConfig, erro
 	}
 	if cfg.sessionTTL < time.Second {
 		return cfg, fmt.Errorf("session lifetime must be at least one second")
+	}
+	if err := cfg.agent.validate(); err != nil {
+		return cfg, err
 	}
 	if err := cfg.metrics.resolve(flags, cfg.sgeCell); err != nil {
 		return cfg, err

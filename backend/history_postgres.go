@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"os"
 
 	"github.com/lib/pq"
 )
@@ -12,7 +11,7 @@ import (
 // Older PostgreSQL indexes point to gzip files. Reconstruct only missing
 // records from the append-only source, without replaying the daily totals.
 // Committed batches survive a restart and are skipped on the next pass.
-func (a *historyArchive) backfillPostgres(ctx context.Context, file *os.File, cp archiveCheckpoint) error {
+func (a *historyArchive) backfillPostgres(ctx context.Context, file accountingHandle, cp archiveCheckpoint) error {
 	var after int64 = -1
 	for {
 		rows, err := a.workerDB().QueryContext(ctx, `SELECT position,record_length,owner_name,job_id,submitted,ended
@@ -70,12 +69,12 @@ func (a *historyArchive) backfillPostgres(ctx context.Context, file *os.File, cp
 	if err != nil {
 		return err
 	}
-	current, err := os.Stat(file.Name())
+	current, err := a.remote.stat(ctx, file.Name())
 	if err != nil {
 		return err
 	}
 	boundary, err := archiveBoundary(file, cp.offset)
-	if err != nil || !os.SameFile(original, current) || current.Size() < cp.offset || boundary != cp.boundary {
+	if err != nil || !sameAccounting(original, current) || current.Size() < cp.offset || boundary != cp.boundary {
 		return errors.New("accounting changed during PostgreSQL migration")
 	}
 	result, err := workerExec(ctx, a.workerDB(), `UPDATE ageui_history_checkpoint SET archive_id=$1
