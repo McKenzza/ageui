@@ -767,6 +767,7 @@
       <h1 id="administration-heading" tabindex="-1" data-i18n="administration">Administration</h1>
       <nav id="admin-nav" class="job-view-tabs" aria-labelledby="administration-heading" hidden>
         <button type="button" id="admin-system" data-i18n="systemTitle">System status</button>
+        <button type="button" id="admin-agents" aria-controls="agent-status" data-i18n="agentsTitle" hidden>Agents</button>
         <button type="button" id="admin-nodes" data-i18n="auditConfirm">Verify node</button>
         <button type="button" id="admin-maintenance" aria-controls="maintenance" data-i18n="maintenance" hidden>Maintenance calendar</button>
         <button type="button" id="admin-queues" data-i18n="queuesTab" hidden>Queues</button>
@@ -874,6 +875,13 @@
           <span class="semantic-icon icon-sync" aria-hidden="true"></span>
         </button>
         <p role="status"></p><div id="system-grid"></div>
+      </section>
+      <section id="agent-status" aria-labelledby="admin-agents" hidden>
+        <button type="button" class="icon-button" data-i18n-aria="refreshNow" aria-label="Refresh now">
+          <span class="semantic-icon icon-sync" aria-hidden="true"></span>
+        </button>
+        <p role="status"></p>
+        <div id="agent-list"></div>
       </section>
       <section id="audit" aria-labelledby="admin-audit" hidden>
         <div id="audit-period" class="panel">

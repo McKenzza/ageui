@@ -41,6 +41,7 @@ type agentRoute struct {
 type agentPool struct {
 	clients []agentClient
 	current atomic.Pointer[agentRoute]
+	report  atomic.Pointer[agentReport]
 	gate    chan struct{}
 	// The gate serializes admission, checkpoint checks and route publication.
 	next       time.Time
@@ -60,10 +61,12 @@ func newAgentPool(base agentClient, origins []string) *agentPool {
 }
 
 type agentCandidate struct {
-	client agentClient
-	health agentHealth
-	root   string
-	index  int
+	operations []string
+	issue      string
+	client     agentClient
+	health     agentHealth
+	root       string
+	index      int
 }
 
 // Probes use the same TLS transport and scope as commands. The run token
@@ -71,7 +74,7 @@ type agentCandidate struct {
 func (p *agentPool) probe(ctx context.Context, i int) *agentCandidate {
 	ctx, cancel := context.WithTimeout(ctx, agentProbeTimeout)
 	defer cancel()
-	v := &agentCandidate{client: p.clients[i], index: i}
+	v := &agentCandidate{client: p.clients[i], index: i, issue: "offline"}
 	var headers http.Header
 	data, err := v.client.request(ctx, "health", agentRequest{}, 128<<10, &headers)
 	// Another HA replica or the agent's own probe may hold the probe slot.
@@ -79,55 +82,70 @@ func (p *agentPool) probe(ctx context.Context, i int) *agentCandidate {
 	if errors.As(err, &status) && status.status == http.StatusServiceUnavailable {
 		select {
 		case <-ctx.Done():
-			return nil
+			return v
 		case <-time.After(150 * time.Millisecond):
 		}
 		data, err = v.client.request(ctx, "health", agentRequest{}, 128<<10, &headers)
 	}
 	h := &v.health
-	if err != nil || headers.Get(agentProtocolHeader) != agentProtocol || json.Unmarshal(data, h) != nil || h.Protocol != agentProtocol {
-		return nil
+	if err != nil {
+		return v
 	}
+	v.issue = "protocol"
+	if headers.Get(agentProtocolHeader) != agentProtocol || json.Unmarshal(data, h) != nil || h.Protocol != agentProtocol {
+		return v
+	}
+	v.issue = "scope"
 	if h.Cluster != v.client.cluster || h.Cell != v.client.cell || !agentIDPattern.MatchString(h.ID) || h.RunID == "" || h.RunID != headers.Get(agentRunHeader) {
-		return nil
+		return v
 	}
+	v.issue = "unready"
 	if !h.Alive || !h.Ready || !h.Qmaster || h.Accounting != "readable" {
-		return nil
+		return v
 	}
+	v.issue = "mode"
 	if h.Mode != "standby" && h.Mode != "passive" && !(i == 0 && h.Mode == "active") {
-		return nil
+		return v
 	}
+	v.issue = "root"
 	v.client.runID = h.RunID
 	data, err = v.client.request(ctx, "root", agentRequest{}, 4096, &headers)
 	if err != nil || json.Unmarshal(data, &v.root) != nil || !filepath.IsAbs(v.root) {
-		return nil
+		return v
 	}
 	v.root = filepath.Clean(v.root)
+	v.issue = "protocol"
 	version := headers.Get(snapshotHeader)
 	if h.Mode == "active" && (version != "1" || !slices.Contains(h.Operations, "snapshot")) || h.Mode != "active" && version != "" {
-		return nil
+		return v
 	}
-	h.Operations = slices.DeleteFunc(h.Operations, func(op string) bool { return op == "snapshot" || op == "refresh" })
-	slices.Sort(h.Operations)
+	v.issue = "permissions"
+	v.operations = slices.DeleteFunc(slices.Clone(h.Operations), func(op string) bool { return op == "snapshot" || op == "refresh" })
+	slices.Sort(v.operations)
 	for _, op := range agentOperations {
 		if op.grant == "" && !slices.Contains(h.Operations, op.name) {
-			return nil
+			return v
 		}
 	}
 	for _, op := range []string{"root", "accounting-stat", "accounting-read", "catalog-queues", "catalog-nodes", "membership"} {
 		if !slices.Contains(h.Operations, op) {
-			return nil
+			return v
 		}
 	}
+	v.issue = ""
 	return v
 }
 
 // Compare the last known byte boundary using a freshly opened generation.
 // The archive importer independently verifies its persisted checkpoint.
 func (p *agentPool) admit(ctx context.Context, v *agentCandidate) bool {
-	if v == nil || p.root != "" && v.root != p.root || p.operations != nil && !slices.Equal(p.operations, v.health.Operations) {
+	if v == nil || v.issue != "" {
 		return false
 	}
+	if v.issue = p.incompatibility(v); v.issue != "" {
+		return false
+	}
+	v.issue = "accounting"
 	f, err := v.client.open(ctx, "accounting")
 	if err != nil {
 		return false
@@ -145,7 +163,8 @@ func (p *agentPool) admit(ctx context.Context, v *agentCandidate) bool {
 	if err != nil {
 		return false
 	}
-	p.root, p.operations, p.offset, p.boundary = v.root, v.health.Operations, info.Size(), boundary
+	v.issue = ""
+	p.root, p.operations, p.offset, p.boundary = v.root, v.operations, info.Size(), boundary
 	return true
 }
 
@@ -184,6 +203,7 @@ func (p *agentPool) selectRoute(parent context.Context, previous *agentRoute, fa
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
+	defer p.publishReport(candidates, previous, failed)
 	p.next = time.Now().Add(agentSwitchDelay)
 	for _, v := range candidates {
 		if !p.admit(ctx, v) {

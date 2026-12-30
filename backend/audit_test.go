@@ -84,6 +84,11 @@ func TestAudit(t *testing.T) {
 			request("", "/api/admin/system", "", 401)
 			request("alice", "/api/admin/system", "", 403)
 			request("root", "/api/admin/system", "", 200)
+			request("", "/api/admin/agents", "", 401)
+			request("alice", "/api/admin/agents", "", 403)
+			if !strings.Contains(request("root", "/api/admin/agents", "", 200), `"agents":[]`) {
+				t.Fatal("expected local mode")
+			}
 			const body = `{"action":"hold","name":"private"}`
 			request("alice", "/api/jobs/42/actions", body, 204)
 			a.changeJob = func(context.Context, string, int, string) error { return errors.New("private") }

@@ -69,6 +69,7 @@ type application struct {
 	nodes            []string
 	nodeStatus       nodeStatusCache
 	accounting       accountingIndex
+	agentView        singleAgentView
 	historyArchive   *historyArchive
 	accountingFile   string
 	accountingBytes  int64
@@ -208,7 +209,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		required = adminAnnouncements
 	case announcements:
 		required = notificationsOwn
-	case r.Method == http.MethodGet && r.URL.Path == "/api/admin/system":
+	case r.Method == http.MethodGet && (r.URL.Path == "/api/admin/system" || r.URL.Path == "/api/admin/agents"):
 		required = adminSystemRead
 	case r.Method == http.MethodGet && r.URL.Path == "/api/admin/audit":
 		required = adminAuditRead
@@ -308,7 +309,11 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if required == adminSystemRead {
-			a.serveSystem(w, r)
+			if r.URL.Path == "/api/admin/agents" {
+				a.serveAgents(w, r)
+			} else {
+				a.serveSystem(w, r)
+			}
 			return
 		}
 		if required == adminAuditRead {

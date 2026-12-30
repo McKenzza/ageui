@@ -56,26 +56,29 @@ type agentLimits struct {
 }
 
 type agentHealth struct {
-	Mode          string             `json:"collector_mode"`
-	Intervals     map[string]float64 `json:"interval_seconds,omitempty"`
-	ID            string             `json:"agent_id"`
-	RunID         string             `json:"run_id"`
-	Version       string             `json:"version"`
-	Protocol      string             `json:"protocol"`
-	Cluster       string             `json:"cluster"`
-	Cell          string             `json:"cell"`
-	ClientVersion string             `json:"client_version"`
-	Operations    []string           `json:"operations"`
-	Limits        agentLimits        `json:"limits"`
-	Alive         bool               `json:"alive"`
-	Ready         bool               `json:"ready"`
-	Qmaster       bool               `json:"qmaster"`
-	Clients       map[string]bool    `json:"clients"`
-	Configuration bool               `json:"configuration"`
-	Accounting    string             `json:"accounting"`
-	ServerExpires time.Time          `json:"server_expires"`
-	ClientExpires time.Time          `json:"client_expires"`
-	ExpiringSoon  bool               `json:"expiring_soon"`
+	Uptime        int64                        `json:"uptime_seconds,omitempty"`
+	Sources       map[string]agentSourceStatus `json:"sources,omitempty"`
+	Errors        []agentFailure               `json:"errors,omitempty"`
+	Mode          string                       `json:"collector_mode"`
+	Intervals     map[string]float64           `json:"interval_seconds,omitempty"`
+	ID            string                       `json:"agent_id"`
+	RunID         string                       `json:"run_id"`
+	Version       string                       `json:"version"`
+	Protocol      string                       `json:"protocol"`
+	Cluster       string                       `json:"cluster"`
+	Cell          string                       `json:"cell"`
+	ClientVersion string                       `json:"client_version"`
+	Operations    []string                     `json:"operations"`
+	Limits        agentLimits                  `json:"limits"`
+	Alive         bool                         `json:"alive"`
+	Ready         bool                         `json:"ready"`
+	Qmaster       bool                         `json:"qmaster"`
+	Clients       map[string]bool              `json:"clients"`
+	Configuration bool                         `json:"configuration"`
+	Accounting    string                       `json:"accounting"`
+	ServerExpires time.Time                    `json:"server_expires"`
+	ClientExpires time.Time                    `json:"client_expires"`
+	ExpiringSoon  bool                         `json:"expiring_soon"`
 }
 
 // Only the loaded certificates matter until the next process restart.
@@ -101,6 +104,7 @@ func (a *gridAgent) probe(ctx context.Context, peer *x509.Certificate) agentHeal
 		}
 	}
 	now := time.Now()
+	a.addDiagnostics(&h, now)
 	soon := now.Add(30 * 24 * time.Hour)
 	h.ExpiringSoon = h.ServerExpires.Before(soon)
 	valid := now.Before(h.ServerExpires) && !now.Before(a.certificate.NotBefore)

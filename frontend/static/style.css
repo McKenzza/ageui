@@ -2693,7 +2693,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 }
 .overview-header { margin-bottom: 1.25rem; }
 .overview-header h1 { font-size: clamp(1.35rem, 3vw, 2rem); }
-#overview-refresh, :is(.ann-toolbar, #system-status) > .icon-button { background: var(--surface); color: var(--text); border-color: var(--border); }
+#overview-refresh, :is(.ann-toolbar, #system-status, #agent-status) > .icon-button { background: var(--surface); color: var(--text); border-color: var(--border); }
 #overview-refresh:disabled { opacity: .6; }
 .overview-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
 .overview-card {
@@ -2707,7 +2707,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.overview-card:enabled:hover, #overview-refresh:hover, :is(.ann-toolbar, #system-status) > .icon-button:hover { border-color: var(--utilization-history-line); }
+.overview-card:enabled:hover, #overview-refresh:hover, :is(.ann-toolbar, #system-status, #agent-status) > .icon-button:hover { border-color: var(--utilization-history-line); }
 .overview-card:disabled { cursor: default; }
 .overview-label { font-weight: 600; }
 .overview-label .semantic-icon, .overview-count, .overview-updates { color: var(--muted); }
@@ -2740,7 +2740,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   .overview-card { padding: .7rem; gap: .4rem; }
   .overview-label { font-size: .9rem; }
   .overview-count { font-size: .8rem; }
-  #overview-refresh, :is(.ann-toolbar, #system-status) > .icon-button { width: 2.75rem; height: 2.75rem; }
+  #overview-refresh, :is(.ann-toolbar, #system-status, #agent-status) > .icon-button { width: 2.75rem; height: 2.75rem; }
 }
 
 #cluster-load { margin-top: 1.25rem; padding: 1rem; }
@@ -3027,12 +3027,12 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 }
 #administration-panel .settings-action:hover { border-color: var(--field-border); }
 #administration-panel .settings-action:disabled { opacity: .55; cursor: default; }
-#system-status:not([hidden]) {
+:is(#system-status, #agent-status):not([hidden]) {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem;
 }
-#system-status > button { grid-column: 2; grid-row: 1; }
-#system-status > p { grid-column: 1; grid-row: 1; margin: 0; overflow-wrap: anywhere; color: var(--muted); }
-#system-grid { grid-column: 1 / -1; }
+:is(#system-status, #agent-status) > button { grid-column: 2; grid-row: 1; }
+:is(#system-status, #agent-status) > p { grid-column: 1; grid-row: 1; margin: 0; overflow-wrap: anywhere; color: var(--muted); }
+#system-grid, #agent-list { grid-column: 1 / -1; }
 @media (max-width: 40rem) {
   #admin-nav button { flex: 1 1 9rem; }
   #administration-panel .panel { padding: .75rem; }
@@ -3059,6 +3059,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
     margin-block-end: 1rem;
   }
   #admin-nav { grid-column: 2; }
+  #admin-nav button { padding-inline: .62rem; }
   #administration-panel > :is(section, p, form) { grid-column: 2; min-width: 0; }
   #audit:not([hidden]), #announcement-admin:has(.ann-period):not([hidden]) {
     display: grid;
@@ -3475,3 +3476,31 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   #maintenance .maintenance-tools > * { box-sizing: border-box; width: 100%; margin: 0; white-space: normal; font-size: .9rem; }
 }
 .maintenance-tools input { color: inherit; background: var(--surface); padding: .35rem; border: 1px solid var(--field-border); border-radius: .45rem; }
+
+#agent-list { display: grid; gap: .75rem; min-width: 0; overflow-wrap: anywhere; }
+#agent-list .panel { margin: 0; min-width: 0; }
+#agent-list summary {
+  display: grid; align-items: center; cursor: pointer; gap: .8rem;
+  grid-template-columns: minmax(0, 2fr) repeat(5, minmax(0, 1fr)) auto;
+}
+#agent-list summary::after { content: ""; width: .5rem; height: .5rem; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); margin: .25rem; }
+#agent-list details[open] summary::after { transform: rotate(225deg); }
+#agent-list small { display: block; color: var(--muted); }
+#agent-list b { font-size: .9rem; font-weight: 600; }
+.agent-selected { display: inline-block; margin-top: .3rem; background: var(--selected); color: light-dark(#17459b, #d6e7ff); }
+#agent-list :is(.agent-selected, .agent-ok, .agent-bad, .agent-warn) { padding: .12rem .45rem; border-radius: .4rem; font-size: .82rem; box-decoration-break: clone; }
+.agent-ok { color: var(--running-text); background: var(--running-bg); }
+.agent-bad { color: var(--error-text); background: var(--error-bg); }
+.agent-warn { color: var(--pending-text); background: var(--pending-bg); }
+.agent-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; margin-top: 1rem; }
+.agent-body section { border-top: 1px solid var(--border); min-width: 0; }
+.agent-body h3 { font-size: 1rem; margin: .75rem 0; }
+.agent-body dl { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .5rem; margin: 0; font-size: .9rem; }
+.agent-body dt { color: var(--muted); }
+.agent-body dd { margin: 0; text-align: end; justify-self: end; }
+.agent-sources { grid-column: 1 / -1; }
+@media (max-width: 68rem) {
+  #agent-list summary { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  #agent-list summary::after { grid-area: 1 / 2; justify-self: end; }
+  #agent-list summary > span:first-child { grid-area: 1 / 1 / 2 / -1; padding-inline-end: 1.5rem; }
+}

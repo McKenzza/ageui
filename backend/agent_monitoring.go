@@ -88,6 +88,9 @@ func (a *gridAgent) runClient(ctx context.Context, operation string, limit int, 
 }
 
 func (a *gridAgent) observeCommand(operation string, start time.Time, err error, args []string) {
+	if err != nil {
+		a.recordFailure(operation)
+	}
 	if m := a.metrics; m != nil {
 		m.duration.WithLabelValues(operation).Observe(time.Since(start).Seconds())
 		failures := m.failures.WithLabelValues(operation)

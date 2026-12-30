@@ -81,6 +81,10 @@
           <div class="operation-body"><p>Requires admin.system.read. Returns instance, instances, workers, providers and sample (at and metrics). The sample may be null during startup. Errors include 401, 403, 429 and 503.</p></div>
         </details>
         <details class="operation" data-method="GET">
+          <summary><span class="verb">GET</span> <code>/api/admin/agents</code> <span class="description">Read agent diagnostics</span></summary>
+          <div class="operation-body"><p>Requires admin.system.read (401/403). Returns instance, agents in priority order and optional switch_at and switch_reason. Each entry includes origin, selected, checked_at and optional details and issue. Local mode returns an empty list. Timestamps use Unix seconds.</p></div>
+        </details>
+        <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/admin/announcements</code> <span class="description">List announcements, preview recipients by audience and target, or view receipts by revision</span></summary>
           <div class="operation-body"><p>Requires admin.announcements.manage and persistent storage. POST accepts JSON and checks Origin. A stale revision returns 409.</p></div>
         </details>
@@ -430,7 +434,7 @@
         </details>
         <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/v1/health</code> <span class="description">Inspect private Grid Engine agent readiness</span></summary>
-          <div class="operation-body"><p>Same agent mTLS port, JSON body and identity checks as <code>/v1/live</code>. Inspect <code>ready</code> and <code>qmaster</code> on 200. Multi-agent clients echo the <code>AgeUI-Agent-Run</code> response header on subsequent requests. A different run returns 409 before dispatch. Includes process and agent IDs, versions, operations, limits, clients, configuration, accounting and certificate expiry. Busy agents return 503 and probe timeouts return 504.</p></div>
+          <div class="operation-body"><p>Same agent mTLS port, JSON body and identity checks as <code>/v1/live</code>. Inspect <code>ready</code> and <code>qmaster</code> on 200. Multi-agent clients echo the <code>AgeUI-Agent-Run</code> response header on subsequent requests. A different run returns 409 before dispatch. Includes process and agent IDs, versions, operations, limits, clients, configuration, accounting, certificate expiry, uptime_seconds, sources and errors. Busy agents return 503 and probe timeouts return 504.</p></div>
         </details>
         <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/healthz</code> <span class="description">Check process health</span></summary>

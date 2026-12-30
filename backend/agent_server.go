@@ -25,6 +25,8 @@ import (
 )
 
 type gridAgent struct {
+	started             time.Time
+	recent              []agentFailure
 	mode                string
 	collector           *agentCollector
 	metrics             *agentMetrics
@@ -112,7 +114,7 @@ func serveAgent() error {
 	if err != nil {
 		return err
 	}
-	handler := &gridAgent{id: agentID, runID: rand.Text(), certificate: leaf, root: *root, cell: *cell, cluster: *cluster, clients: clients, grants: grants, slots: make(chan struct{}, 8)}
+	handler := &gridAgent{started: time.Now(), id: agentID, runID: rand.Text(), certificate: leaf, root: *root, cell: *cell, cluster: *cluster, clients: clients, grants: grants, slots: make(chan struct{}, 8)}
 	listener, err := net.Listen("tcp", *addr)
 	if err != nil {
 		return err

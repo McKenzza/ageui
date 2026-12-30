@@ -10,7 +10,9 @@ const ownActivityOnly = location.search.includes("view=administration");
 let activityFailure = false, activitySignal;
 const systemTest = location.search.endsWith("system");
 const usersCapture = capture === "users" || capture === "user-list";
-const auditTest = systemTest || usersCapture || location.search.endsWith("audit");
+const agentsTest = location.search.endsWith("agents");
+let agentScenario = "multi";
+const auditTest = agentsTest || systemTest || usersCapture || location.search.endsWith("audit");
 const adminCheck = location.search.endsWith("admin-check") || capture === "maintenance";
 if ((adminCheck || auditTest) && !capture && innerWidth < 500) {
   localStorage.setItem("ageui.language", "ru");
@@ -215,6 +217,24 @@ window.fetch = async (input, options) => {
       return Response.json({ status: "available", checked_at: "2026-03-01T10:00:00Z", latency_ms: 24 });
     case "/api/profile/email/test":
       return new Response(null, { status: options.method === "POST" && String(options.body) === "user=alice" ? 204 : 400 });
+    case "/api/admin/agents": {
+      if (agentScenario === "denied") return new Response(null, {status:403});
+      if (agentScenario === "local") return Response.json({instance:"api-01", agents:[]});
+      const now = Math.floor(Date.now()/1000);
+      const intervals = {jobs:30,nodes:60,usage:60,roles:60,queues:300,groups:300,resources:300};
+      const sources = Object.fromEntries(Object.keys(intervals).map((key,i) => [key, {
+        sequence: 725-i*57, collected_at:now-(i===1?150:12+i), duration_ms:32+i, stale:i===1,
+      }]));
+      const details = {id:"compute-01",mode:"active",cluster:"research",cell:"default",version:"1.2.0",protocol:"1",client_version:"8.1.9",
+        qmaster:true, ready:true, uptime_seconds:98420, accounting:"readable",server_expires:now+86400*12,
+        client_expires:now+86400*80,reads:["jobs","nodes","usage","roles","snapshot","accounting-read"],
+        writes:["hold","release","cancel"],intervals,sources,errors:[{operation:"nodes",at:now-22}]};
+      const agents = [{origin:"https://primary.example.org:9443",selected:true,checked_at:now,last_success:now,details}];
+      if (agentScenario==="multi") agents.push(
+        {origin:"https://backup.example.org:9443",checked_at:now,last_success:now,details:{...details,id:"compute-02",mode:"standby",intervals:{},sources:{},errors:[]}},
+        {origin:"https://reserve.example.org:9443",checked_at:now,last_success:now-300,issue:"offline",last_issue:"offline",last_issue_at:now});
+      return Response.json({instance:"api-01",agents,switch_at:now-1500,switch_reason:"recovery"});
+    }
     case "/api/admin/system":
       systemRequests++;
       return Response.json({instance:"api-01", instances:["leader","standby"].map((role,i) => ({
@@ -1071,6 +1091,38 @@ window.addEventListener("load", async () => {
           bounds.height <= parseFloat(getComputedStyle(heading).lineHeight) + 1, "administration heading beside tabs");
       }
       assert(get("#admin-maintenance").hidden, "maintenance tab without Drain");
+      if (agentsTest) {
+        if (innerWidth < 500) {
+          if (document.documentElement.dataset.theme !== "dark") get(".theme-toggle").click();
+          assert(document.documentElement.dataset.theme === "dark", "mobile agents dark theme");
+        }
+        get("#admin-agents").click();
+        await waitFor(() => get("#agent-list .agent-selected"), "selected agent missing");
+        assert(get("#agent-list .agent-bad") && get("#agent-list .agent-warn"), "missing outage or stale snapshot");
+        get("#agent-list summary").click();
+        await document.fonts.ready;
+        assert(get("#agent-list .agent-sources").textContent.includes("#725"), "collector details");
+        assert(page.scrollWidth <= page.clientWidth + 1, "agent overflow");
+        if (capture) { await realFetch("/capture-ready"); return; }
+        for (const lang of ["en","ru","es","sr","hi","zh"]) {
+          get('.language-options button[lang="'+lang+'"]').click();
+          assert(document.documentElement.lang === lang && get("#agent-list details[open]") &&
+            page.scrollWidth <= page.clientWidth + 1, "agent layout " + lang);
+        }
+        const refresh = get("#agent-status > button");
+        agentScenario = "single";
+        refresh.click();
+        await waitFor(() => document.querySelectorAll("#agent-list details").length === 1, "single agent");
+        assert(get("#agent-list details[open]"), "lost expanded agent");
+        agentScenario = "local";
+        refresh.click();
+        await waitFor(() => get("#agent-list p"), "local agent mode");
+        agentScenario = "denied";
+        refresh.click();
+        await waitFor(() => !get("#agent-list").children.length, "revoked access");
+        document.body.dataset.browserResult = "passed";
+        return;
+      }
       if (systemTest) {
         get("#admin-system").click();
         await waitFor(() => get("#system-grid").textContent.includes("qstat"), "system status missing");

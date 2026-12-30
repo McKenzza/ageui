@@ -102,6 +102,12 @@ curl --cacert /etc/ageui/ca.crt --cert /etc/ageui/backend.crt --key /etc/ageui/b
 
 The v1 request and response header `AgeUI-Agent-Protocol` may be absent on older peers. An explicit mismatch is rejected (426 on the agent). The backend checks responses starting with `root`. Different application builds can use v1 together. An old agent may return 403 for diagnostics. Keep the existing backend checks during rollout. To avoid a service gap, start a replacement agent in parallel with a separate ID and address, verify readiness, then switch HA backends one at a time. Drain the old endpoint before stopping it. A single process restart can interrupt service. Never retry a write automatically.
 
+## Agents in Administration
+
+Open **Administration → Agents** with `admin.system.read`. This read-only tab shows an empty list in local mode and refreshes every 15 seconds. For one address the backend caches the probe for 15 seconds. For multiple addresses it displays results from background checks (every 30 seconds) and failover. Refreshing the page does not change the selection.
+
+Addresses appear in priority order. Agent mode and the current backend replica’s selection appear separately. Check the last switch reason, qmaster connectivity, accounting and certificate expiry. Expand a card for versions, uptime, allowed operations and snapshot freshness. Older agents may omit the new `POST /v1/health` fields `uptime_seconds`, `sources` and `errors`. Only operation names and timestamps are retained for the last five distinct failed operations. Buffer usage is not yet available.
+
 ## Prometheus
 
 Enable `--prometheus-enable` for a separate, unauthenticated HTTP listener at `127.0.0.1:9093/metrics`. Restrict it to the monitoring network. See [agent metrics and background checks](monitoring.md#grid-engine-agents).

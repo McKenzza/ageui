@@ -641,6 +641,8 @@ Each API process reads the cluster’s built-in and custom overrides from the pr
 
 If a refresh fails or the snapshot is over 6 seconds old, affected requests return `503 permissions_unavailable` until a successful refresh. Denied requests return `403 forbidden`. Look for `permissions_refresh_failed` and `permissions_refresh_restored` in the logs.
 
+The [Agents tab](agent.md#agents-in-administration) uses `admin.system.read` and needs no additional settings.
+
 ## System status
 
 Open **Profile → Administration → System status** with `admin.system.read` (AgeUI administrators). The page reads the latest sample every 15 seconds. Manual refresh reads the snapshot without launching commands. Collection runs even when Prometheus export is disabled. Rebuild and restart both services to upgrade. No new settings are required.

@@ -195,6 +195,7 @@ func (c *agentCollector) refresh(name string, s *snapshotSource, done chan struc
 	s.due = finished.Add(s.interval)
 	s.next = finished.Add(min(30*time.Second, s.interval/2))
 	if err != nil {
+		c.agent.recordFailure(name)
 		s.current.Stale = true
 		s.next = s.due
 		slog.Warn("agent snapshot failed", "source", name, "duration", finished.Sub(started))
