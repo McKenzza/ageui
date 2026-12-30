@@ -88,12 +88,18 @@ func (a *gridAgent) probe(ctx context.Context, peer *x509.Certificate) agentHeal
 		},
 		Clients:       map[string]bool{},
 		Operations:    []string{"live", "health", "root", "catalog-queues", "catalog-nodes", "membership", "accounting-stat", "accounting-read"},
-		ServerExpires: a.certificate.NotAfter.UTC(), ClientExpires: peer.NotAfter.UTC(),
+		ServerExpires: a.certificate.NotAfter.UTC(),
 	}
 	now := time.Now()
 	soon := now.Add(30 * 24 * time.Hour)
-	h.ExpiringSoon = h.ServerExpires.Before(soon) || h.ClientExpires.Before(soon)
-	valid := now.Before(h.ServerExpires) && now.Before(h.ClientExpires) && !now.Before(a.certificate.NotBefore) && !now.Before(peer.NotBefore)
+	h.ExpiringSoon = h.ServerExpires.Before(soon)
+	valid := now.Before(h.ServerExpires) && !now.Before(a.certificate.NotBefore)
+	// Background checks have no requesting backend certificate.
+	if peer != nil {
+		h.ClientExpires = peer.NotAfter.UTC()
+		h.ExpiringSoon = h.ExpiringSoon || h.ClientExpires.Before(soon)
+		valid = valid && now.Before(h.ClientExpires) && !now.Before(peer.NotBefore)
+	}
 	for _, op := range agentOperations {
 		if op.grant != "" && !a.grants[op.grant] {
 			continue
@@ -119,7 +125,7 @@ func (a *gridAgent) probe(ctx context.Context, peer *x509.Certificate) agentHeal
 	}
 	if h.Clients["qstat"] {
 		versionCtx, cancel := context.WithTimeout(ctx, time.Second)
-		data, versionErr := a.clients.LimitedOutput(versionCtx, 64<<10, "qstat", "-help")
+		data, versionErr := a.runClient(versionCtx, "probe-version", 64<<10, "qstat", "-help")
 		cancel()
 		first, _, _ := strings.Cut(strings.TrimSpace(string(data)), "\n")
 		if versionErr == nil && len(first) <= 128 && strings.ContainsAny(first, "0123456789") {
@@ -129,7 +135,7 @@ func (a *gridAgent) probe(ctx context.Context, peer *x509.Certificate) agentHeal
 	if h.Clients["qconf"] {
 		// A read-only round trip, independent of job count and accounting activity.
 		masterCtx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
-		_, err := a.clients.LimitedOutput(masterCtx, 1<<20, "qconf", "-sm")
+		_, err := a.runClient(masterCtx, "probe-qmaster", 1<<20, "qconf", "-sm")
 		cancel()
 		h.Qmaster = err == nil
 	}

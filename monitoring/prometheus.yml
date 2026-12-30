@@ -12,3 +12,7 @@ scrape_configs:
   - job_name: ageui-frontend
     static_configs:
       - targets: ["127.0.0.1:9092"]
+  # Optional. List each enabled agent here, for example ["127.0.0.1:9093"].
+  - job_name: ageui-agent
+    static_configs:
+      - targets: []

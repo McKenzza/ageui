@@ -5,6 +5,7 @@ package tests
 import (
 	"crypto/tls"
 	"encoding/json"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -17,7 +18,8 @@ func startGridAgent(t *testing.T, root string) []string {
 	dir, _, roots := testTLS(t)
 	addr := serviceAddress(t)
 	origin := "https://" + addr
-	start(t, build(t, "agent"), "--sge-root", root, "--sge-cell=default", "--listen", addr, "--ca", dir+"/ca.pem", "--cert", dir+"/cert.pem", "--key", dir+"/key.pem", "--client-name=backend.test", "--cluster-id=integration", "--agent-id=fixture-1")
+	metrics := serviceAddress(t)
+	start(t, build(t, "agent"), "--sge-root", root, "--sge-cell=default", "--listen", addr, "--ca", dir+"/ca.pem", "--cert", dir+"/cert.pem", "--key", dir+"/key.pem", "--client-name=backend.test", "--cluster-id=integration", "--agent-id=fixture-1", "--prometheus-enable", "--prometheus-listen", metrics)
 	client := func(name string) *http.Client {
 		conf := &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13}
 		if name != "" {
@@ -78,6 +80,19 @@ func startGridAgent(t *testing.T, root string) []string {
 		if op == "health" && (status.Ready || status.Qmaster || status.ID != "fixture-1" || status.RunID == "" || status.Version == "" || status.Protocol != "1" || status.Cluster != "integration" || status.Cell != "default" || status.ClientExpires.IsZero() || status.ServerExpires.IsZero() || !slices.Contains(status.Operations, "jobs") || slices.Contains(status.Operations, "cancel")) {
 			t.Fatalf("health: %+v", status)
 		}
+	}
+	metricsURL := "http://" + metrics
+	waitForHTTPWithClient(t, trusted, origin+"/metrics", 404)
+	httpClient := &http.Client{Timeout: 3 * time.Second}
+	waitForHTTPWithClient(t, httpClient, metricsURL+"/v1/health", 404)
+	res, err := httpClient.Get(metricsURL + "/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err != nil || res.StatusCode != 200 || !strings.Contains(string(data), `ageui_agent_qmaster_up{agent="fixture-1",cell="default",cluster="integration"} 0`) || strings.Contains(string(data), `role="client"} NaN`) {
+		t.Fatalf("agent metrics status=%d err=%v", res.StatusCode, err)
 	}
 	return []string{"--gridengine-mode=remote", "--agent-url", origin, "--agent-ca", dir + "/ca.pem", "--agent-cert", dir + "/backend.test.pem", "--agent-key", dir + "/backend.test.key"}
 }

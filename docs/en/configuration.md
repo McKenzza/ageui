@@ -650,6 +650,8 @@ HA startup automatically creates `ageui_ha_instance`. Each upgraded API reports 
 
 Export is disabled by default. Add `--prometheus-enable` to each service command or set `AGEUI_PROMETHEUS_ENABLE=true`. Override the address with `--prometheus-listen` or `AGEUI_PROMETHEUS_LISTEN`. The dedicated HTTP listener exposes `GET /metrics` without authentication or TLS. Restrict access to the monitoring network. A local Prometheus configuration follows.
 
+The optional [agent exporter](monitoring.md#grid-engine-agents) uses the same flags and defaults to `127.0.0.1:9093`.
+
 ```yaml
 scrape_configs:
   - job_name: ageui-backend

@@ -58,7 +58,7 @@ for name in server client; do
     openssl x509 -req -in "$name.csr" -CA ca.pem -CAkey ca.key -CAcreateserial -days 1 -extfile extensions -out "$name.pem"
 done
 CERTS
-runuser -u tester -- /ageui-agent --client-name backend.test --allow-writes jobs \
+runuser -u tester -- /ageui-agent --prometheus-enable --client-name backend.test --allow-writes jobs \
     --ca ca.pem --cert server.pem --key server.key &
 until openssl s_client -connect 127.0.0.1:9443 -cert client.pem -key client.key \
     -CAfile ca.pem -verify_return_error </dev/null >/dev/null 2>&1; do sleep 1; done

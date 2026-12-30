@@ -84,3 +84,7 @@ curl --cacert /etc/ageui/ca.crt --cert /etc/ageui/backend.crt --key /etc/ageui/b
 - `server_expires` and `client_expires` are UTC expiry times of the active leaf certificates. `expiring_soon` warns within 30 days. `client_version` uses the first version line of `qstat -help` or an empty string if unknown. `operations` lists permitted operations after service grants. `limits` reports concurrency, byte limits and deadlines in seconds.
 
 The v1 request and response header `AgeUI-Agent-Protocol` may be absent on older peers. An explicit mismatch is rejected (426 on the agent). The backend checks responses starting with `root`. Different application builds can use v1 together. An old agent may return 403 for diagnostics. Keep the existing backend checks during rollout. To avoid a service gap, start a replacement agent in parallel with a separate ID and address, verify readiness, then switch HA backends one at a time. Drain the old endpoint before stopping it. A single process restart can interrupt service. Never retry a write automatically.
+
+## Prometheus
+
+Enable `--prometheus-enable` for a separate, unauthenticated HTTP listener at `127.0.0.1:9093/metrics`. Restrict it to the monitoring network. See [agent metrics and background checks](monitoring.md#grid-engine-agents).

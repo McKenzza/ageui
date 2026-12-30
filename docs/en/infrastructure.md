@@ -37,7 +37,7 @@ Use the [two-tier load balancing architecture](../architecture/04-scale.svg). Re
 | Standby | Primary | PostgreSQL streaming replication |
 | Backend | Grid Engine and file service | Configured qmaster port and access to shared files |
 | Backend | LDAP, OIDC, SMTP | Endpoints of the enabled providers |
-| Prometheus | Each backend and frontend | HTTP `/metrics`, ports 9091 and 9092 respectively by default, monitoring network only |
+| Prometheus | Each backend, frontend and optional agent | HTTP `/metrics`, ports 9091, 9092 and 9093 respectively by default, monitoring network only |
 
 Enable Prometheus metrics on both tiers. The listener binds to loopback by default. For remote scraping, set `AGEUI_PROMETHEUS_LISTEN` to the monitoring interface address and port, or use a local agent.
 

@@ -650,6 +650,8 @@ WHERE cluster_id = 'production-ge' AND permission = 'reports.read.own'
 
 Экспорт выключен по умолчанию. Добавьте к команде запуска каждого компонента `--prometheus-enable` или задайте `AGEUI_PROMETHEUS_ENABLE=true`. Адрес меняется через `--prometheus-listen` или `AGEUI_PROMETHEUS_LISTEN`. Отдельный HTTP-сервер отдаёт `GET /metrics` без авторизации и TLS. Ограничьте доступ сетью мониторинга. Для локального Prometheus подойдёт такая конфигурация.
 
+Для [метрик агента](monitoring.md#агенты-grid-engine) используются те же флаги. Адрес по умолчанию — `127.0.0.1:9093`.
+
 ```yaml
 scrape_configs:
   - job_name: ageui-backend

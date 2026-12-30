@@ -20,9 +20,11 @@ import (
 
 	"ageui/internal/buildinfo"
 	"ageui/internal/gridengine"
+	"ageui/internal/monitoring"
 )
 
 type gridAgent struct {
+	metrics             *agentMetrics
 	id, runID           string
 	certificate         *x509.Certificate
 	probing             sync.Mutex
@@ -40,6 +42,8 @@ func serveAgent() error {
 		return nil
 	}
 	f := flag.NewFlagSet("ageui-agent", flag.ContinueOnError)
+	var prom monitoring.Config
+	prom.Register(f, "127.0.0.1:9093")
 	id := f.String("agent-id", os.Getenv("AGEUI_AGENT_ID"), "Stable agent ID (defaults to hostname)")
 	addr := f.String("listen", "127.0.0.1:9443", "mTLS listen address")
 	root := f.String("sge-root", os.Getenv("SGE_ROOT"), "Grid Engine installation")
@@ -51,6 +55,9 @@ func serveAgent() error {
 	identity := f.String("client-name", "", "Required DNS SAN on backend certificates")
 	writes := f.String("allow-writes", "", "Comma-separated optional grants: jobs,queues,roles")
 	if err := f.Parse(os.Args[1:]); err != nil {
+		return err
+	}
+	if err := prom.Resolve(f); err != nil {
 		return err
 	}
 	if f.NArg() != 0 || *identity == "" || *addr == "" || !filepath.IsLocal(*cell) || filepath.Base(*cell) != *cell || *cell == "." {
@@ -98,6 +105,13 @@ func serveAgent() error {
 		return err
 	}
 	handler := &gridAgent{id: agentID, runID: rand.Text(), certificate: leaf, root: *root, cell: *cell, cluster: *cluster, clients: clients, grants: grants, slots: make(chan struct{}, 8)}
+	if prom.Enabled {
+		monitorCtx, stop := context.WithCancel(context.Background())
+		defer stop()
+		if err := handler.startMonitoring(monitorCtx, prom.Listen, &conf.Certificates[0]); err != nil {
+			return err
+		}
+	}
 	server := http.Server{Addr: *addr, Handler: handler, TLSConfig: conf, ReadTimeout: 5 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 8192}
 	slog.Info("agent listening", "agent_id", handler.id, "run_id", handler.runID, "address", *addr, "cluster", *cluster, "writes", *writes)
 	return server.ListenAndServeTLS("", "")
@@ -134,6 +148,9 @@ func (a *gridAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if in.Cluster != a.cluster || in.Cell != a.cell {
 		w.WriteHeader(403)
 		return
+	}
+	if a.metrics != nil && r.TLS != nil && len(r.TLS.VerifiedChains) > 0 && len(r.TLS.PeerCertificates) > 0 {
+		a.metrics.peerExpiry.Store(r.TLS.PeerCertificates[0].NotAfter.Unix())
 	}
 	switch op {
 	case "live":
@@ -183,7 +200,7 @@ func (a *gridAgent) dispatch(ctx context.Context, name string, in agentRequest) 
 			return nil, errAgentDenied
 		}
 		args := append(strings.Fields(op.prefix), in.Args...)
-		data, err := a.clients.LimitedOutput(ctx, agentMaxOutput, op.program, args...)
+		data, err := a.runClient(ctx, op.name, agentMaxOutput, op.program, args...)
 		if op.grant != "" || err != nil {
 			slog.InfoContext(ctx, "agent operation", "operation", name, "cluster", a.cluster, "success", err == nil)
 		}

@@ -4,6 +4,7 @@ package main
 
 import (
 	"io"
+	"net/http"
 	"os"
 	"reflect"
 	"strconv"
@@ -135,6 +136,7 @@ func TestGridEngineDocker(t *testing.T) {
 			}
 			if strings.Count(string(data), "all.q:") >= 2 {
 				checkAccounting(t, expected, string(data))
+				checkAgentMetrics(t)
 				return
 			}
 		}
@@ -157,5 +159,25 @@ func checkAccounting(t *testing.T, expected map[int]string, data string) {
 	}
 	if len(expected) != 0 {
 		t.Fatalf("missing accounting: %v", expected)
+	}
+}
+
+func checkAgentMetrics(t *testing.T) {
+	t.Helper()
+	client := &http.Client{Timeout: 3 * time.Second}
+	res, err := client.Get("http://127.0.0.1:9093/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("agent metrics status=%d err=%v", res.StatusCode, err)
+	}
+	const labels = `agent="qmaster",cell="default",cluster="default"`
+	for _, sample := range []string{"ageui_ready 1", "ageui_agent_qmaster_up{" + labels + "} 1", "ageui_agent_command_errors_total{" + labels + `,operation="jobs"} 0`} {
+		if !strings.Contains(string(data), "\n"+sample+"\n") {
+			t.Errorf("missing %s", sample)
+		}
 	}
 }

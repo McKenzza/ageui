@@ -353,3 +353,77 @@ tests:
         exp_alerts:
           - exp_labels: {cluster: c, instance: a, severity: warning}
             exp_annotations: {summary: 'PostgreSQL history metrics unavailable for c on a'}
+
+  - name: Stopped agent and two observers of the same cell
+    interval: 15s
+    input_series:
+      - series: 'up{job="ageui-agent",instance="stopped"}'
+        values: '1 0x28'
+      - series: 'ageui_agent_qmaster_up{cluster="lab",cell="main",agent="a"}'
+        values: '1x28'
+      - series: 'ageui_agent_qmaster_up{cluster="lab",cell="main",agent="b"}'
+        values: '1x28'
+      - series: 'ageui_agent_last_success_timestamp_seconds{cluster="lab",cell="main",agent="a"}'
+        values: '0+15x8 120x20'
+      - series: 'ageui_agent_last_success_timestamp_seconds{cluster="lab",cell="main",agent="b"}'
+        values: '0+15x12 180x16'
+      - series: 'ageui_agent_snapshot_timestamp_seconds{cluster="lab",cell="main",agent="a",source="jobs"}'
+        values: '0 15x27'
+      - series: 'ageui_agent_snapshot_timestamp_seconds{cluster="lab",cell="main",agent="b",source="jobs"}'
+        values: '0+15x8 120x20'
+      - series: 'ageui_agent_snapshot_timestamp_seconds{cluster="lab",cell="main",agent="b",source="nodes"}'
+        values: '0x28'
+    promql_expr_test:
+      - expr: ageui_cluster:qmaster_up
+        eval_time: 2m
+        exp_samples:
+          - labels: 'ageui_cluster:qmaster_up{cluster="lab",cell="main"}'
+            value: 1
+      - expr: ageui_cluster:snapshot_age_seconds
+        eval_time: 3m
+        exp_samples:
+          - labels: 'ageui_cluster:snapshot_age_seconds{cluster="lab",cell="main",source="jobs"}'
+            value: 60
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: AgeUIInstanceDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: ageui-agent, instance: stopped}
+            exp_annotations: {summary: 'Prometheus cannot scrape ageui-agent on stopped'}
+      - eval_time: 4m
+        alertname: AgeUIAgentQmasterUnavailable
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: AgeUIAgentQmasterUnavailable
+        exp_alerts:
+          - exp_labels: {severity: critical, cluster: lab, cell: main}
+            exp_annotations: {summary: 'No agent can reach qmaster for lab/main'}
+      - eval_time: 5m
+        alertname: AgeUIAgentSnapshotStale
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: AgeUIAgentSnapshotStale
+        exp_alerts:
+          - exp_labels: {severity: warning, cluster: lab, cell: main, source: jobs}
+            exp_annotations: {summary: 'Stale jobs snapshot for lab/main'}
+
+  - name: Agent command errors and backend certificate expiry
+    interval: 15s
+    input_series:
+      - series: 'ageui_agent_command_errors_total{agent="one",operation="nodes"}'
+        values: '0+1x28'
+      - series: 'ageui_agent_certificate_remaining_seconds{agent="one",role="client"}'
+        values: '86400x28'
+      - series: 'ageui_agent_certificate_remaining_seconds{agent="two",role="client"}'
+        values: 'NaN _x27'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: AgeUIAgentCommandErrors
+        exp_alerts:
+          - exp_labels: {severity: warning, agent: one, operation: nodes}
+            exp_annotations: {summary: 'Repeated nodes failures on agent one'}
+      - eval_time: 6m
+        alertname: AgeUIAgentClientCertificateExpiring
+        exp_alerts:
+          - exp_labels: {severity: warning, agent: one, role: client}
+            exp_annotations: {summary: 'Backend certificate seen by agent one expires within 14 days or has expired'}

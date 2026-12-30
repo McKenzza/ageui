@@ -2,7 +2,7 @@ groups:
   - name: ageui
     rules:
       - alert: AgeUIInstanceDown
-        expr: up{job=~"ageui-(backend|frontend)"} == 0
+        expr: up{job=~"ageui-(backend|frontend|agent)"} == 0
         for: 1m
         labels: {severity: critical}
         annotations:
@@ -226,3 +226,48 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: 'PostgreSQL history metrics unavailable for {{ $labels.cluster }} on {{ $labels.instance }}'
+
+  - name: ageui-agent
+    rules:
+      # One result per cluster and cell, even with multiple observers.
+      - record: ageui_cluster:qmaster_up
+        expr: |
+          max by (cluster, cell) (
+            ageui_agent_qmaster_up
+            * (ageui_agent_last_success_timestamp_seconds > bool 0)
+            * (time() - ageui_agent_last_success_timestamp_seconds < bool 90)
+          )
+
+      - record: ageui_cluster:snapshot_age_seconds
+        expr: |
+          clamp_min(time() - max by (cluster, cell, source) (
+            ageui_agent_snapshot_timestamp_seconds > 0
+          ), 0)
+
+      - alert: AgeUIAgentQmasterUnavailable
+        expr: ageui_cluster:qmaster_up == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: 'No agent can reach qmaster for {{ $labels.cluster }}/{{ $labels.cell }}'
+
+      - alert: AgeUIAgentSnapshotStale
+        expr: ageui_cluster:snapshot_age_seconds > 180
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Stale {{ $labels.source }} snapshot for {{ $labels.cluster }}/{{ $labels.cell }}'
+
+      - alert: AgeUIAgentCommandErrors
+        expr: increase(ageui_agent_command_errors_total[5m]) >= 5
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Repeated {{ $labels.operation }} failures on agent {{ $labels.agent }}'
+
+      - alert: AgeUIAgentClientCertificateExpiring
+        expr: ageui_agent_certificate_remaining_seconds{role="client"} < 14 * 86400
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Backend certificate seen by agent {{ $labels.agent }} expires within 14 days or has expired'
