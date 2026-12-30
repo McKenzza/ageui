@@ -92,6 +92,10 @@ func newAgentClient(c agentConfig, cluster, cell string) (*agentClient, error) {
 }
 
 func (c *agentClient) call(ctx context.Context, op string, in agentRequest, limit int) ([]byte, error) {
+	return c.request(ctx, op, in, limit, nil)
+}
+
+func (c *agentClient) request(ctx context.Context, op string, in agentRequest, limit int, headers *http.Header) ([]byte, error) {
 	in.Cluster, in.Cell = c.cluster, c.cell
 	body, err := json.Marshal(in)
 	if err != nil {
@@ -110,6 +114,9 @@ func (c *agentClient) call(ctx context.Context, op string, in agentRequest, limi
 	defer res.Body.Close()
 	if !compatibleAgentProtocol(res.Header) {
 		return nil, errors.New("incompatible agent protocol")
+	}
+	if headers != nil {
+		*headers = res.Header
 	}
 	if res.StatusCode != 200 {
 		return nil, fmt.Errorf("agent %s: HTTP %d", op, res.StatusCode)
@@ -158,15 +165,28 @@ func configuredEngine(ctx context.Context, cfg *backendConfig) (*gridEngine, err
 	if err != nil {
 		return nil, err
 	}
+	return c.connect(ctx, cfg)
+}
+
+func (c *agentClient) connect(ctx context.Context, cfg *backendConfig) (*gridEngine, error) {
 	var root string
-	if err = c.get(ctx, "root", &root); err != nil {
+	var header http.Header
+	data, err := c.request(ctx, "root", agentRequest{}, agentMaxOutput, &header)
+	if err != nil {
+		return nil, err
+	}
+	if err = json.Unmarshal(data, &root); err != nil {
 		return nil, err
 	}
 	if !filepath.IsAbs(root) || cfg.sgeRoot != "" && filepath.Clean(cfg.sgeRoot) != filepath.Clean(root) {
 		return nil, errors.New("agent SGE_ROOT mismatch")
 	}
+	version := header.Get(snapshotHeader)
+	if version != "" && version != "1" {
+		return nil, errors.New("incompatible agent snapshot version")
+	}
 	cfg.sgeRoot = root
-	return &gridEngine{remote: c, qstat: "/remote/qstat", commands: make(chan struct{}, cfg.api.gridMax)}, nil
+	return &gridEngine{prepared: version == "1", remote: c, qstat: "/remote/qstat", commands: make(chan struct{}, cfg.api.gridMax)}, nil
 }
 
 func (g *gridEngine) catalog(ctx context.Context, root, cell, op string, local func(string, string) ([]string, error)) ([]string, error) {

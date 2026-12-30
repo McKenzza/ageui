@@ -33,6 +33,21 @@ func TestGridEngineDocker(t *testing.T) {
 	}
 	t.Logf("agent ready with %s", health.ClientVersion)
 	checkCollectorStartup(t, engine.remote, health)
+	if !engine.prepared {
+		t.Fatal("active agent did not negotiate snapshots")
+	}
+	var cursor snapshotCursor
+	prepared, err := engine.preparedJobs(ctx, &cursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	direct, err := engine.jobs(ctx)
+	if err != nil || !reflect.DeepEqual(prepared.ByOwner, direct) {
+		t.Fatalf("prepared jobs differ from direct jobs: %v", err)
+	}
+	if changed, err := cursor.read(ctx, engine.remote, "jobs", &collectedJobs{}); changed || err != nil {
+		t.Fatalf("unchanged jobs: %v %v", changed, err)
+	}
 	read := func(path string) []byte {
 		t.Helper()
 		data, err := os.ReadFile(path)

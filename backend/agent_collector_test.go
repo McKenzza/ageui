@@ -120,8 +120,9 @@ func TestAgentCollectorRecovery(t *testing.T) {
 	}
 }
 
-func TestAgentCollectorSources(t *testing.T) {
+func activeFixture(t *testing.T) *gridAgent {
 	a, write := probeFixture(t)
+	a.slots = make(chan struct{}, 8)
 	fixture := func(name string) string {
 		data, err := os.ReadFile(filepath.Join("../tests/testdata/grid-engine", name))
 		if err != nil {
@@ -159,6 +160,11 @@ esac
 			t.Errorf("%s: %s", source, result.Data)
 		}
 	}
+	return a
+}
+
+func TestAgentCollectorSources(t *testing.T) {
+	a := activeFixture(t)
 	var hosts collectedNodes
 	if err := json.Unmarshal(a.collector.sources["nodes"].read(time.Now()).Data, &hosts); err != nil || hosts.ExtraHosts["gpu"] != 1 || hosts.Memory.ReportedHosts != 1 || len(hosts.Topology) != 1 {
 		t.Fatal(hosts, err)

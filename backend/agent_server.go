@@ -173,6 +173,9 @@ func (a *gridAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if a.metrics != nil && r.TLS != nil && len(r.TLS.VerifiedChains) > 0 && len(r.TLS.PeerCertificates) > 0 {
 		a.metrics.peerExpiry.Store(r.TLS.PeerCertificates[0].NotAfter.Unix())
 	}
+	if a.collector != nil && (op == "root" || op == "snapshot") {
+		w.Header().Set(snapshotHeader, "1")
+	}
 	switch op {
 	case "live":
 		w.Header().Set("Content-Type", "application/json")

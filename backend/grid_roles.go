@@ -61,6 +61,10 @@ func (g *gridEngine) roleList(parent context.Context, flag string) map[string]bo
 
 // Each API replica serves profiles locally, including standby instances.
 func (g *gridEngine) watchRoles(ctx context.Context, dst *atomic.Pointer[gridRoles], editable bool) {
+	if g.prepared {
+		watchPreparedRoles(ctx, g.remote, dst)
+		return
+	}
 	for ctx.Err() == nil {
 		previous := dst.Load()
 		roles := &gridRoles{managers: g.roleList(ctx, "-sm"), operators: g.roleList(ctx, "-so")}

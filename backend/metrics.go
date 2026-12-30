@@ -23,9 +23,10 @@ const (
 )
 
 type metricsStore struct {
-	monitor *backendMetrics
-	db      *sql.DB
-	cfg     metricsConfig
+	agentSamples bool
+	monitor      *backendMetrics
+	db           *sql.DB
+	cfg          metricsConfig
 
 	schemaMu    sync.Mutex
 	schemaReady bool
@@ -151,7 +152,11 @@ func writeMetrics[T any](ctx context.Context, store *metricsStore, kind string, 
 		return err
 	}
 	defer insert.Close()
-	sampledAt := at.Truncate(time.Minute).Unix()
+	// Direct polling has one slot per minute. Agent intervals can be shorter.
+	if !store.agentSamples {
+		at = at.Truncate(time.Minute)
+	}
+	sampledAt := at.Unix()
 	for _, row := range rows {
 		data, err := json.Marshal(row.data)
 		if err != nil {

@@ -89,6 +89,10 @@ func (cache *nodeStatusCache) refresh(ctx context.Context, engine *gridEngine, e
 }
 
 func (cache *nodeStatusCache) record(nodes []nodeStatus, err error) {
+	cache.recordAt(nodes, err, time.Now().UTC(), false)
+}
+
+func (cache *nodeStatusCache) recordAt(nodes []nodeStatus, err error, now time.Time, stale bool) {
 	var resources map[string]queueResources
 	var total queueMemory
 	if err == nil {
@@ -100,8 +104,7 @@ func (cache *nodeStatusCache) record(nodes []nodeStatus, err error) {
 		cache.snapshot.Stale = true
 		return
 	}
-	now := time.Now().UTC()
-	cache.snapshot = nodeStatusSnapshot{Nodes: nodes, UpdatedAt: &now}
+	cache.snapshot = nodeStatusSnapshot{Stale: stale, Nodes: nodes, UpdatedAt: &now}
 	cache.queueResources, cache.totalQueueMemory = resources, total
 }
 

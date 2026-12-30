@@ -418,7 +418,7 @@
         <h2 id="group-health">health <span>Service status</span></h2>
         <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/v1/snapshot</code> <span class="description">Read an active agent’s latest snapshot</span></summary>
-          <div class="operation-body"><p>Use the private mTLS agent port. Send JSON with <code>Cluster</code>, <code>Cell</code> and <code>Args</code> containing one source (jobs, nodes, usage, roles, queues, groups or resources). A 200 response contains source, agent_id, run_id, cluster, cell, sequence, collected_at, duration_ms, stale and data. A cold cache or busy agent returns 503. Invalid scope, source or mode returns 403.</p></div>
+          <div class="operation-body"><p>Use the private mTLS agent port. Send JSON with <code>Cluster</code>, <code>Cell</code> and <code>Args</code> containing one source (jobs, nodes, usage, roles, queues, groups or resources). A 200 response contains source, agent_id, run_id, cluster, cell, sequence, collected_at, duration_ms, stale and data. With <code>AgeUI-Snapshot-Version: 1</code> on <code>/v1/root</code>, append agent_id, run_id and the decimal sequence string to Args. An unchanged snapshot returns 200 with current stale status and no data field. A cold cache or busy agent returns 503. Invalid scope, source or mode returns 403.</p></div>
         </details>
         <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/v1/refresh</code> <span class="description">Request one active agent refresh</span></summary>

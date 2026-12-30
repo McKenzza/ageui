@@ -66,7 +66,7 @@ type agentSnapshot struct {
 	Collected  time.Time       `json:"collected_at"`
 	DurationMS int64           `json:"duration_ms"`
 	Stale      bool            `json:"stale"`
-	Data       json.RawMessage `json:"data"`
+	Data       json.RawMessage `json:"data,omitempty"`
 }
 
 type snapshotSource struct {
@@ -213,7 +213,7 @@ func (c *agentCollector) refresh(name string, s *snapshotSource, done chan struc
 
 func (a *gridAgent) serveSnapshot(w http.ResponseWriter, op string, in agentRequest) {
 	c := a.collector
-	if c == nil || len(in.Args) != 1 || c.sources[in.Args[0]] == nil {
+	if c == nil || (len(in.Args) != 1 && !(op == "snapshot" && len(in.Args) == 4)) || c.sources[in.Args[0]] == nil {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
@@ -230,6 +230,12 @@ func (a *gridAgent) serveSnapshot(w http.ResponseWriter, op string, in agentRequ
 	if snapshot.Sequence == 0 {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
+	}
+	// Express the delay relative to the agent clock.
+	delay := time.Until(snapshot.Collected.Add(c.sources[name].interval))
+	w.Header().Set(snapshotPollHeader, (delay.Round(time.Second) + time.Second).String())
+	if len(in.Args) == 4 && in.Args[1] == snapshot.Agent && in.Args[2] == snapshot.RunID && in.Args[3] == fmt.Sprint(snapshot.Sequence) {
+		snapshot.Data = nil
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(snapshot)

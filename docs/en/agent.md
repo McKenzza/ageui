@@ -93,7 +93,11 @@ Enable `--prometheus-enable` for a separate, unauthenticated HTTP listener at `1
 
 Set `--collector-mode` or `AGEUI_COLLECTOR_MODE` on the agent and restart. Flags override environment variables. Use `passive` (default) for existing on-demand operation. A `standby` agent also checks readiness every 30 seconds, even with Prometheus disabled. Both modes accept direct requests and keep no snapshots. Only `active` starts the seven collectors. Assign one active agent per cluster and cell. There is no automatic election or promotion. Stop the old collector before enabling a replacement.
 
-The backend still issues direct commands, including permission and target checks. Enabling collection adds load until backends consume snapshots. The cache is in memory only. Restarting clears it and changes the run ID. Inspect `collector_mode`, `interval_seconds` and `operations` in the health response.
+At startup the backend detects snapshot version 1 on an active agent. Restart the backend after switching modes or upgrading the agent. With older agents, passive mode or standby it keeps using direct mTLS requests. A failed snapshot read keeps the last data marked stale. Remote mode never runs commands locally. Keep both clocks synchronized and configure the same extra complexes on both services.
+
+The HA leader reads jobs, nodes, usage, queues and groups. Each replica reads roles independently and treats stale roles as unknown. The agent uses the resource catalog when collecting nodes. Manual job refreshes, mutation authorization and target checks still query Grid Engine directly. The backend checks for changes every 5–30 seconds. Metrics use the agent’s collection time in whole seconds. A repeated read does not generate another sample, including after a leader change. Only the latest publication is available. Polls can skip intermediate samples during outages.
+
+The cache lives in memory. Restarting clears it and changes the run ID. Inspect `collector_mode`, `interval_seconds` and `operations` in the health response.
 
 | Source | Default | Snapshot contents |
 | --- | --- | --- |

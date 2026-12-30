@@ -695,8 +695,15 @@ func runBackend() {
 		engine.adminJobActions = cfg.adminJobActions
 	}
 	var initialJobs map[string][]job
+	var initial snapshotCursor
 	if err == nil && !cfg.haEnabled {
-		initialJobs, err = engine.jobs(startupCtx)
+		if engine.prepared {
+			var data collectedJobs
+			data, err = engine.initialJobs(startupCtx, &initial)
+			initialJobs = data.ByOwner
+		} else {
+			initialJobs, err = engine.jobs(startupCtx)
+		}
 	}
 	timedOut := startupCtx.Err() == context.DeadlineExceeded
 	cancel()
@@ -719,6 +726,11 @@ func runBackend() {
 	updatedAt := time.Now()
 	byQueue, activeCount := summarizeQueueJobs(initialJobs)
 	cache := &jobCache{byOwner: initialJobs, byQueue: byQueue, activeCount: activeCount, query: engine.jobs, lastRefresh: updatedAt, updatedAt: updatedAt}
+	if initial.Sequence != 0 {
+		cache.updatedAt = initial.Collected
+		cache.stale = initial.Stale
+		cache.cursor = initial
+	}
 	if cfg.haEnabled {
 		cache.updatedAt = time.Time{}
 		cache.lastRefresh = time.Time{}
@@ -747,6 +759,9 @@ func runBackend() {
 	if err := app.openStores(ctx, cfg); err != nil {
 		logger.Error("storage_init_failed", "error_type", fmt.Sprintf("%T", err))
 		os.Exit(1)
+	}
+	if app.metrics != nil {
+		app.metrics.agentSamples = engine.prepared
 	}
 	var certificate *tls.Certificate
 	if cfg.tlsCert != "" {

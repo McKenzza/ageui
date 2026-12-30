@@ -10,6 +10,8 @@ The [private Grid Engine agent](agent.md#agent-diagnostics) accepts `POST /v1/li
 
 On the same private mTLS port, active agents accept `POST /v1/snapshot` and `POST /v1/refresh`. Send `Cluster`, `Cell` and an `Args` array with one [source](agent.md#background-collection). A read returns 200 with `source`, `agent_id`, `run_id`, `cluster`, `cell`, `sequence`, `collected_at` (UTC), `duration_ms`, `stale` and `data`, or 503 before the first success. Refresh returns 202 for a queued or shared attempt and 429 during cooldown. Both operations return 403 for an invalid mode, scope or source and 503 on overload.
 
+An active agent advertises `AgeUI-Snapshot-Version: 1` on `POST /v1/root` and snapshot reads. For conditional reads send `Args` as `["jobs","agent_id","run_id","42"]` using the previous identifiers and decimal sequence. A match returns 200 with current metadata including `stale` and omits `data`. A different run or sequence returns the full latest snapshot. `AgeUI-Snapshot-Poll` suggests a delay as a Go duration. Refresh still requires a single source.
+
 For troubleshooting, use the `X-Request-ID` response header to find the corresponding `request_id` in the logs. The frontend generates the ID and passes it to the backend.
 
 API throttling or exhausted history capacity returns `429 api_rate_limited` with `Retry-After` in seconds. History and report timeouts return `504 history_timeout`.

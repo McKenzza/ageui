@@ -249,3 +249,33 @@ func resolveQueueHosts(hostlist []string, groups map[string]gridEngineHostlist, 
 	sort.Strings(membership.Hosts)
 	return membership
 }
+
+// QueueMembership applies the same expansion and parameter allowlist as classic spool files.
+func QueueMembership(queues map[string][]QueueSetting, groups map[string][]string, nodes []string) map[string]QueueHostMembership {
+	lists := make(map[string]gridEngineHostlist, len(groups))
+	for name, hosts := range groups {
+		lists[name] = gridEngineHostlist{hosts: hosts}
+	}
+	all := func() ([]string, error) {
+		if nodes == nil {
+			return nil, errors.New("node catalog unavailable")
+		}
+		return nodes, nil
+	}
+	result := make(map[string]QueueHostMembership, len(queues))
+	for name, settings := range queues {
+		values := make(map[string]string, len(settings))
+		for _, setting := range settings {
+			values[setting.Name] = setting.Value
+		}
+		queue := resolveQueueHosts(strings.Fields(strings.ReplaceAll(values["hostlist"], ",", " ")), lists, all)
+		queue.Parameters = map[string]string{}
+		for _, key := range queueParameterNames {
+			if value, ok := values[key]; ok {
+				queue.Parameters[key] = value
+			}
+		}
+		result[name] = queue
+	}
+	return result
+}

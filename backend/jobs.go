@@ -19,6 +19,7 @@ const (
 type job = gridengine.Job
 
 type jobCache struct {
+	cursor      snapshotCursor
 	mu          sync.RWMutex
 	byOwner     map[string][]job
 	byQueue     map[string]queueJobStats

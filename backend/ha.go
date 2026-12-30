@@ -220,12 +220,16 @@ func (a *application) runWorkers(ctx context.Context, cfg backendConfig, engine 
 	} else {
 		run("sessions", func() { a.sessions.cleanup(ctx) })
 	}
-	run("jobs", func() {
-		if a.ha != nil {
-			a.jobs.waitForRefresh(ctx)
-		}
-		a.jobs.refreshInBackground(ctx)
-	})
+	if engine.prepared {
+		run("jobs", func() { a.jobs.watchPrepared(ctx, engine) })
+	} else {
+		run("jobs", func() {
+			if a.ha != nil {
+				a.jobs.waitForRefresh(ctx)
+			}
+			a.jobs.refreshInBackground(ctx)
+		})
+	}
 	if a.shares != nil {
 		run("shares", func() { a.shares.maintain(ctx) })
 		run("inbox", func() { a.watchInbox(ctx) })
@@ -254,9 +258,15 @@ func (a *application) runWorkers(ctx context.Context, cfg backendConfig, engine 
 			run("postgres", func() { a.historyArchive.maintainPostgres(ctx) })
 		}
 	}
-	run("queues", func() { a.queueUsage.refresh(ctx, engine, queues, &a.events) })
-	run("hosts", func() { a.queueHosts.refresh(ctx, cfg.sgeRoot, cfg.sgeCell) })
-	run("nodes", func() { a.nodeStatus.refresh(ctx, engine, cfg.nodeExtraComplexes, nodes, &a.events) })
+	if engine.prepared {
+		run("queues", func() { a.watchUsage(ctx, engine.remote, queues) })
+		run("nodes", func() { a.watchNodes(ctx, engine.remote, cfg.nodeExtraComplexes, nodes) })
+		run("hosts", func() { a.watchHosts(ctx, engine.remote) })
+	} else {
+		run("queues", func() { a.queueUsage.refresh(ctx, engine, queues, &a.events) })
+		run("hosts", func() { a.queueHosts.refresh(ctx, cfg.sgeRoot, cfg.sgeCell) })
+		run("nodes", func() { a.nodeStatus.refresh(ctx, engine, cfg.nodeExtraComplexes, nodes, &a.events) })
+	}
 	group.Wait()
 }
 

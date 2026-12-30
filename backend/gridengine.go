@@ -11,6 +11,7 @@ import (
 
 type gridEngine struct {
 	remote          *agentClient
+	prepared        bool
 	adminJobActions bool
 	monitor         *backendMetrics
 	commands        gridengine.Slots
