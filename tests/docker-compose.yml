@@ -1,0 +1,16 @@
+services:
+  tests:
+    build:
+      context: ..
+      dockerfile: tests/Dockerfile
+      args:
+        GO_IMAGE: ${GO_IMAGE:-golang:1.26.12-bookworm}
+    init: true
+    shm_size: 1gb
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      GOPROXY: "off"
+      RUN: ${RUN:-InBrowser}

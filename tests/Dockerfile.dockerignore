@@ -1,0 +1,14 @@
+**
+!Makefile
+!go.mod
+!go.sum
+!backend/
+!frontend/
+!internal/
+!tests/
+!scripts/
+!monitoring/
+**/__pycache__/
+**/.env*
+**/*.key
+**/*.pem

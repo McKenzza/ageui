@@ -170,6 +170,14 @@ BIN_DIR=./bin
 
 ## Тесты
 
+Из корня репозитория запустите Go-тесты, `go vet`, интеграционные проверки, тесты PostgreSQL HA и Chromium через [Docker Compose](../../tests/docker-compose.yml).
+
+```sh
+docker compose -f tests/docker-compose.yml run --build --rm tests
+```
+
+При сборке [образа](../../tests/Dockerfile) Docker копирует текущие исходники и загружает зависимости. Тестовый контейнер работает без внешней сети и создаёт временный кластер PostgreSQL. Чтобы запустить только браузерные тесты, добавьте в конец команды `make test-ui`.
+
 ```sh
 go test ./...
 go test -tags=integration ./tests
