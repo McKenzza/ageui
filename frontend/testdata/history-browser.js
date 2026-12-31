@@ -7,6 +7,7 @@ const capture = new URLSearchParams(location.search).get("capture");
 if (capture) localStorage.setItem("ageui.language", new URLSearchParams(location.search).get("lang"));
 let systemRequests = 0;
 const ownActivityOnly = location.search.includes("view=administration");
+let usageResult, usageSignal;
 let activityFailure = false, activitySignal;
 const systemTest = location.search.endsWith("system");
 const usersCapture = capture === "users" || capture === "user-list";
@@ -158,6 +159,14 @@ window.fetch = async (input, options) => {
     case "/api/admin/users/block":
       blockChange = JSON.parse(options.body);
       return new Response(null, {status:204});
+    case "/api/admin/users/usage": {
+      usageSignal = options.signal;
+      if (usageResult) return usageResult;
+      const name = searchParams.get("name");
+      if (searchParams.get("timezone") !== "America/New_York" || !searchParams.get("from") ||
+          searchParams.get("until") <= searchParams.get("from")) return new Response(null, {status:400});
+      return Response.json({ name, executions:3, cpu_seconds:7200, runtime_seconds:3600, slot_seconds:14400, peak_vmem_bytes:1048576 });
+    }
     case "/api/admin/users/activity": {
       activitySignal = options.signal;
       const name = searchParams.get("name");
@@ -431,6 +440,7 @@ window.fetch = async (input, options) => {
       if (location.search.endsWith("denied-admin")) return Response.json({ user: "alice", permissions: { "jobs.read.own": true } });
       if (operatorJobs) return Response.json({user:"alice",role:"operator",adminJobCancel:true,adminJobBatch:true,allowClusterJobs:true,permissions:{"jobs.read.own":true,"jobs.read.all":true,"jobs.manage.all":true,"jobs.manage.own":true}});
       if (adminCheck || auditTest) return Response.json({user:"alice", announcements:auditTest,timezone:"America/New_York",role:adminCheck ? "manager" : "operator", adminActions:true, queueConfigEdit:adminCheck, queueConfig:adminCheck || auditTest, queueState:adminCheck, adminBatch:adminCheck || auditTest, adminJobBatch:auditTest, adminDrain:adminCheck, adminQueueActions:adminCheck, adminQueueExecution:adminCheck, adminQueueSlots:adminCheck, adminQueueClear:adminCheck, permissions: {
+        "history.read.own":true, "history.read.all":auditTest && !ownActivityOnly,
         "jobs.read.all":auditTest && !ownActivityOnly, "jobs.manage.all":auditTest, "nodes.manage":adminCheck || auditTest, "queues.manage":adminCheck, "queues.configure":adminCheck,
         "admin.open":true, "admin.sessions.manage":auditTest, "admin.roles.manage":auditTest, "admin.users.manage":auditTest, "admin.system.read":auditTest, "admin.announcements.manage":auditTest || adminCheck, "notifications.own":auditTest && !capture, "admin.audit.read":auditTest, "nodes.read":true, "queues.read":true, "jobs.read.own":true,
       }});
@@ -1186,15 +1196,15 @@ window.addEventListener("load", async () => {
         refreshSessions.click();
         assert(refreshSessions.disabled && userDialog.open, "refresh sessions in place");
         await waitFor(() => !refreshSessions.disabled, "session refresh completed");
-        await waitFor(() => get(".activity-metrics"), "activity loaded");
+        await waitFor(() => get(".user-activity .activity-metrics"), "activity loaded");
         if (!capture) {
-          assert([...userContent.querySelectorAll(".activity-metrics dd")].every(cell => cell.textContent === "0"), "empty user activity");
+          assert([...userContent.querySelectorAll(".user-activity .activity-metrics dd")].every(cell => cell.textContent === "0"), "empty user activity");
           activityFailure = true;
           document.dispatchEvent(new Event("jobsupdated"));
-          await waitFor(() => !get(".activity-metrics") && get(".user-activity .settings-action").disabled, "unavailable activity");
+          await waitFor(() => !get(".user-activity .activity-metrics") && get(".user-activity .settings-action").disabled, "unavailable activity");
           activityFailure = false;
           get(".user-activity .icon-button").click();
-          await waitFor(() => get(".activity-metrics"), "activity retry");
+          await waitFor(() => get(".user-activity .activity-metrics"), "activity retry");
         }
         const latest = get(".user-sign-ins time");
         assert(latest.dateTime === "2026-01-02T12:34:56Z" && latest.textContent.includes("OIDC"), "last sign-in");
@@ -1274,7 +1284,7 @@ window.addEventListener("load", async () => {
         get(".user-row").click();
         assert(userDialog.open && get(".user-access") && get(".user-sessions") && get(".account-block"),
           "all user sections available together");
-        if (ownActivityOnly) assert(!get(".user-activity"), "foreign activity without job access");
+        if (ownActivityOnly) assert(!get(".user-activity") && !get(".user-usage"), "foreign activity without job access");
         else {
           await waitFor(() => get(".activity-stale"), "stale job snapshot warning");
           const activity = get(".user-activity");
@@ -1548,6 +1558,29 @@ window.addEventListener("load", async () => {
       const login = ownActivityOnly ? "alice" : "bob";
       get('.user-row[data-user="' + login + '"]').click();
       await waitFor(() => get(".user-activity .settings-action:enabled"), "open activity jobs");
+      get(".user-usage summary").click();
+      const showUsage = get(".user-usage button");
+      const usageStatus = get(".user-usage [role=status]");
+      usageResult = new Response(null, {status:503});
+      showUsage.click();
+      const loading = usageStatus.textContent;
+      await waitFor(() => usageStatus.textContent && usageStatus.textContent !== loading, "usage unavailable");
+      const failedUsage = usageStatus.textContent;
+      usageResult = Response.json({ name:login, executions:0 });
+      showUsage.click();
+      await waitFor(() => usageStatus.textContent && ![loading, failedUsage].includes(usageStatus.textContent), "empty usage");
+      assert(!get(".user-usage dd"), "empty usage has no metrics");
+      usageResult = null;
+      showUsage.click();
+      get(".user-usage input").dispatchEvent(new Event("input", { bubbles:true }));
+      assert(usageSignal.aborted && !usageStatus.textContent, "cancel pending usage");
+      showUsage.click();
+      await waitFor(() => get(".user-usage dd"), "user usage");
+      const usageContent = get("#user-details-content");
+      assert(usageContent.scrollWidth <= usageContent.clientWidth + 1, "usage overflow");
+      assert([...document.querySelectorAll(".user-usage dd")].map(el => el.textContent).join(" ").replace(/\s/g, " ") === "3 2 1 4 1 MiB", "usage units");
+      get(".user-usage input").dispatchEvent(new Event("input", { bubbles:true }));
+      assert(!get(".user-usage dd"), "usage cleared on period change");
       get(".user-activity .settings-action").click();
       await waitFor(() => !get("#user-details").open && !get("#active-jobs-view").hidden, "activity navigation");
       if (ownActivityOnly) assert(get("#job-scope").hidden && get("#jobs").rows.length > 0, "own jobs");

@@ -168,6 +168,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	drainStatus := r.Method == http.MethodGet && r.URL.Path == "/api/admin/drain"
 	manualRefresh := r.Method == http.MethodPost && r.URL.Path == "/api/jobs/refresh"
 	historyImport := r.Method == http.MethodGet && r.URL.Path == "/api/jobs/history/import"
+	userUsage := r.Method == http.MethodGet && r.URL.Path == "/api/admin/users/usage"
 	historyReport := r.Method == http.MethodGet && r.URL.Path == "/api/jobs/history/report"
 	search := r.Method == http.MethodGet && r.URL.Path == "/api/search"
 	jobHistory := r.Method == http.MethodGet && r.URL.Path == "/api/jobs/history"
@@ -203,7 +204,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		required = adminSessionsManage
 	case (r.Method == "GET" || r.Method == "POST") && (r.URL.Path == "/api/admin/permissions" || r.URL.Path == "/api/admin/roles" || r.URL.Path == mappingsPath):
 		required = adminRolesManage
-	case r.Method == "GET" && r.URL.Path == userActivityPath,
+	case userUsage, r.Method == "GET" && r.URL.Path == userActivityPath,
 		(r.Method == "GET" || r.Method == "POST") && r.URL.Path == "/api/admin/users", r.Method == "POST" && r.URL.Path == blockPath:
 		required = adminUsersManage
 	case announcements && r.URL.Path == "/api/admin/announcements":
@@ -273,9 +274,9 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if l.rateLimited(w, r, "user", l.users.take(owner, l.cfg.perUser, time.Now())) || l.sharedLimited(w, r, "user", owner, l.cfg.perUser) {
 				return
 			}
-			if !historyImport && (search || jobHistory || jobHistoryDetails || historyReport) {
+			if !historyImport && (search || jobHistory || jobHistoryDetails || historyReport || userUsage) {
 				var release func()
-				r, release = l.historyRequest(w, r, owner, historyReport, a.historyArchive != nil && a.historyArchive.postgres)
+				r, release = l.historyRequest(w, r, owner, historyReport || userUsage, a.historyArchive != nil && a.historyArchive.postgres)
 				if release == nil {
 					return
 				}
@@ -293,7 +294,9 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if required == adminUsersManage {
-			if r.URL.Path == userActivityPath {
+			if userUsage {
+				a.serveUserUsage(w, r, owner)
+			} else if r.URL.Path == userActivityPath {
 				a.serveUserActivity(w, r, owner)
 			} else if r.URL.Path == blockPath {
 				a.serveBlock(w, r, owner)

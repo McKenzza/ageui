@@ -74,6 +74,22 @@ func TestHistoryCalendarYears(t *testing.T) {
 			}
 		}
 	}
+	// The same completion belongs to different calendar years in UTC and Moscow.
+	for zone, want := range map[string]int{"UTC": 0, "Europe/Moscow": 1} {
+		req := httptest.NewRequest("GET", "/api/admin/users/usage?name=alice&from=2023-01-01&until=2023-01-02&timezone="+zone, nil)
+		w := httptest.NewRecorder()
+		app.serveUserUsage(w, req, "bob")
+		var out struct {
+			Name       string
+			Executions int
+			Runtime    *float64 `json:"runtime_seconds"`
+			Peak       *float64 `json:"peak_vmem_bytes"`
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil || out.Name != "alice" || out.Executions != want || out.Peak != nil || (want == 0) != (out.Runtime == nil) || (want == 1 && *out.Runtime != 12) {
+			t.Fatalf("%s: %d %s", zone, w.Code, w.Body.String())
+		}
+	}
+
 }
 
 func testHistoryArchive(t *testing.T, cfg metricsConfig) {
@@ -703,5 +719,44 @@ func TestHistoryIndexedFilterPredicates(t *testing.T) {
 		if (tc.result == "error" && !strings.Contains(where, " AND failed")) || (tc.result == "success" && !strings.Contains(where, " AND NOT failed")) {
 			t.Fatalf("failure predicate: %s", where)
 		}
+	}
+}
+
+func TestUserUsage(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	a, err := openHistoryArchive(ctx, metricsConfig{driver: "none", clusterID: "usage"}, filepath.Join(dir, "archive"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.db.Close()
+	path := filepath.Join(dir, "accounting")
+	var data strings.Builder
+	for i, end := range []int{999, 1000, 1001, 1002, 1003} {
+		fields := strings.Split(fmt.Sprintf("q:n:g:alice:job:1:a:0:100:200:%d:0:0:120", end), ":")
+		fields = append(fields, make([]string, 43-len(fields))...)
+		fields[34], fields[35], fields[36], fields[42] = "2", fmt.Sprint(i), "60", fmt.Sprint(end)
+		if i == 2 {
+			fields[3] = "bob"
+		}
+		if i == 3 {
+			fields[34], fields[42] = "", ""
+		}
+		data.WriteString(strings.Join(fields, ":") + "\n")
+	}
+	if err := os.WriteFile(path, []byte(data.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.importAccounting(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	f := historyFilters{from: 1000, until: 1003}
+	u, err := a.userUsage(ctx, "alice", f)
+	if err != nil || u.executions != 2 || *u.cpu != 120 || *u.runtime != 240 || *u.slots != 240 || *u.peak != 1000 {
+		t.Fatalf("usage %+v: %v", u, err)
+	}
+	empty, err := a.userUsage(ctx, "missing", f)
+	if err != nil || empty != (intervalUsage{}) {
+		t.Fatalf("empty %+v: %v", empty, err)
 	}
 }

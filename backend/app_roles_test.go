@@ -154,6 +154,11 @@ func TestAppRolesPostgres(t *testing.T) {
 			oldJobs, oldScope := a.jobs, a.allowClusterJobs
 			defer func() { a.jobs, a.allowClusterJobs = oldJobs, oldScope }()
 			a.allowClusterJobs = false
+			const period = "&from=2026-01-01&until=2026-02-01"
+			call("alice", "/usage?name=alice"+period+"&until=bad", "", 400)
+			call("alice", "/usage?name=bob"+period, "", 403)
+			call("bob", "/usage?name=bob"+period, "", 403)
+			call("alice", "/usage?name=alice"+period, "", 404)
 			call("alice", "/activity", "", 400)
 			call("alice", "/activity?name=bob&name=alice", "", 400)
 			call("alice", "/activity?name=bob", "", 403)

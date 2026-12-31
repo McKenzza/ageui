@@ -439,3 +439,69 @@ func (a *application) serveAdminUsers(w http.ResponseWriter, r *http.Request, ow
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// userUsage counts accounting records, including retries, by completion time.
+func (a *historyArchive) userUsage(ctx context.Context, owner string, f historyFilters) (intervalUsage, error) {
+	return runHistoryReport(ctx, a, func(ctx context.Context, tx *sql.Tx) (intervalUsage, error) {
+		var u intervalUsage
+		if a.postgres && f.canRollup() {
+			ready, err := a.rollupsReady(ctx, tx, f, -1)
+			if err != nil {
+				return u, err
+			}
+			if ready {
+				err = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(executions),0),SUM(runtime_seconds),SUM(cpu_seconds),SUM(slot_seconds),MAX(peak_vmem)
+ FROM ageui_history_rollup WHERE cluster=$1 AND owner_name=$2 AND grain=$3 AND started>=$4 AND started<$5`,
+					a.cluster, owner, rollupGrain(f, true, false, time.UTC), f.from, f.until).Scan(&u.executions, &u.runtime, &u.cpu, &u.slots, &u.peak)
+				return u, err
+			}
+		}
+		err := a.scanExecutions(ctx, tx, owner, f, func(_ int64, job historyJob, line string) error {
+			u.observeExecution(job, strings.SplitN(line, ":", 44))
+			return nil
+		})
+		return u, err
+	})
+}
+
+func (a *application) serveUserUsage(w http.ResponseWriter, r *http.Request, owner string) {
+	q := r.URL.Query()
+	name := q.Get("name")
+	loc, err := profileLocation(q.Get("timezone"))
+	if len(q["name"]) != 1 || name == "" || len(name) > 255 || len(q["from"]) != 1 || len(q["until"]) != 1 || len(q["timezone"]) > 1 || err != nil {
+		writeError(w, 400, "invalid_usage", "Укажите логин, период и часовой пояс.")
+		return
+	}
+	from, e1 := reportBoundary(q.Get("from"), loc)
+	until, e2 := reportBoundary(q.Get("until"), loc)
+	if e1 != nil || e2 != nil || !from.Before(until) || from.Unix() < 0 {
+		writeError(w, 400, "invalid_history_report_period", "Укажите начало и конец периода.")
+		return
+	}
+	required := historyReadOwn
+	if owner != name {
+		required = historyReadAll
+	}
+	if !a.requirePermission(w, r, owner, required) {
+		return
+	}
+	status := a.historyArchive.currentStatus()
+	if status == nil {
+		writeError(w, 404, "history_archive_disabled", "Архив истории отключён.")
+		return
+	}
+	if status.Percent != 100 {
+		writeError(w, 503, "history_archive_importing", "Первичный импорт истории ещё не завершён.")
+		return
+	}
+	u, err := a.historyArchive.userUsage(r.Context(), name, historyFilters{from: from.Unix(), until: until.Unix()})
+	if historyTimedOut(w, r) {
+		return
+	}
+	if err != nil {
+		logHistoryFailure(r.Context(), "report", err)
+		writeError(w, 503, "history_unavailable", "История временно недоступна.")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"name": name, "executions": u.executions, "runtime_seconds": u.runtime, "cpu_seconds": u.cpu, "slot_seconds": u.slots, "peak_vmem_bytes": u.peak})
+}

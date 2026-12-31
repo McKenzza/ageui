@@ -248,26 +248,7 @@ func (a *historyArchive) rebuildIntervals(ctx context.Context, tx *sql.Tx, from,
 			k.queue = strings.Clone(k.queue)
 			groups[k] = u
 		}
-		u.executions++
-		runtime := accountingRuntime(fields, job)
-		addSeconds(&u.runtime, runtime)
-		addSeconds(&u.cpu, accountingCPU(fields))
-		if len(fields) > 34 && runtime != nil {
-			if slots, e := strconv.ParseInt(fields[34], 10, 32); e == nil && slots > 0 {
-				seconds := float64(slots) * *runtime
-				addSeconds(&u.slots, &seconds)
-			}
-		}
-		if job.Submitted > 0 && job.Started >= job.Submitted && job.Started <= job.Ended {
-			wait := float64(job.Started - job.Submitted)
-			addSeconds(&u.wait, &wait)
-			u.waitCount++
-		}
-		if len(fields) > 42 {
-			if peak, e := strconv.ParseFloat(strings.TrimSpace(fields[42]), 64); e == nil && peak >= 0 && !math.IsInf(peak, 0) && (u.peak == nil || peak > *u.peak) {
-				u.peak = &peak
-			}
-		}
+		u.observeExecution(job, fields)
 	}
 	if err = rows.Err(); err != nil {
 		return err
@@ -284,4 +265,27 @@ func (a *historyArchive) rebuildIntervals(ctx context.Context, tx *sql.Tx, from,
 	}
 	_, err = stmt.ExecContext(ctx)
 	return err
+}
+
+func (u *intervalUsage) observeExecution(job historyJob, fields []string) {
+	u.executions++
+	runtime := accountingRuntime(fields, job)
+	addSeconds(&u.runtime, runtime)
+	addSeconds(&u.cpu, accountingCPU(fields))
+	if len(fields) > 34 && runtime != nil {
+		if slots, e := strconv.ParseInt(fields[34], 10, 32); e == nil && slots > 0 {
+			seconds := float64(slots) * *runtime
+			addSeconds(&u.slots, &seconds)
+		}
+	}
+	if job.Submitted > 0 && job.Started >= job.Submitted && job.Started <= job.Ended {
+		wait := float64(job.Started - job.Submitted)
+		addSeconds(&u.wait, &wait)
+		u.waitCount++
+	}
+	if len(fields) > 42 {
+		if peak, e := strconv.ParseFloat(strings.TrimSpace(fields[42]), 64); e == nil && peak >= 0 && !math.IsInf(peak, 0) && (u.peak == nil || peak > *u.peak) {
+			u.peak = &peak
+		}
+	}
 }

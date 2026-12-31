@@ -1,10 +1,11 @@
+import { formatMemory } from "./memory-size.js";
 import { showUserJobs } from "./jobs.js";
 import { attachTooltip, dismissTooltipWithin } from "./tooltip.js";
 import { dismissOnBackdrop } from "./dialog-backdrop.js";
 import { adminSessionPanel } from "./active-sessions.js";
 import { can, renderPermissionGroups } from "./permissions.js";
 import { t } from "./i18n.js";
-import { dateFormat, profile, timeZone, wallSeconds } from "./time-zone.js";
+import { dateFormat, profile, timeZone, wallSeconds, wallTime } from "./time-zone.js";
 
 const panel = document.querySelector("#user-admin");
 const form = panel.querySelector("form");
@@ -451,6 +452,86 @@ function rolePanel(user, roles, gridActions) {
   return details;
 }
 
+let usageRequest;
+
+function usagePanel(name) {
+  const section = node("section", "");
+  section.className = "user-usage";
+  const controls = node("form", "");
+  const today = wallTime(Date.now()).slice(0, 10);
+  const shift = (date, days) => new Date(Date.parse(date + "T00:00:00Z") + days * 86400000).toISOString().slice(0, 10);
+  function dateInput(key, value) {
+    const label = node("label", t(key));
+    const input = node("input", "");
+    input.type = "date";
+    input.required = true;
+    input.value = value;
+    input.max = today;
+    label.append(input);
+    controls.append(label);
+    return input;
+  }
+  const from = dateInput("historyReportFrom", shift(today, -29));
+  const through = dateInput("historyReportThrough", today);
+  through.min = from.value;
+  const show = node("button", t("historyReportShow"));
+  show.className = "settings-action";
+  controls.append(show);
+  const status = node("small", "");
+  status.setAttribute("role", "status");
+  const metrics = node("dl", "");
+  metrics.className = "activity-metrics";
+  const details = node("details", "");
+  details.append(node("summary", t("userUsage")), controls, node("small", timeZone), status, metrics);
+  section.append(details);
+
+  function clear() {
+    usageRequest?.abort();
+    through.min = from.value;
+    status.textContent = "";
+    metrics.replaceChildren();
+  }
+  controls.oninput = clear;
+  controls.onsubmit = async event => {
+    event.preventDefault();
+    clear();
+    usageRequest = new AbortController();
+    const { signal } = usageRequest;
+    status.textContent = t("catalogLoading");
+    try {
+      const query = new URLSearchParams({ name, from: from.value, until: shift(through.value, 1), timezone: timeZone });
+      const response = await fetch("/api/admin/users/usage?" + query,
+        { cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]) });
+      if (signal.aborted) return;
+      if (response.status === 403) {
+        section.remove();
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (signal.aborted) return;
+      if (data.name !== name) throw new Error();
+      status.textContent = data.executions ? "" : t("historyEmpty");
+      if (!data.executions) return;
+      const number = new Intl.NumberFormat(document.documentElement.lang, { maximumSignificantDigits: 6 });
+      const hours = seconds => number.format(seconds / 3600);
+      function metric(key, value, format) {
+        const item = node("div", "");
+        item.append(node("dt", t(key)), node("dd", value == null ? "—" : format(value)));
+        metrics.append(item);
+      }
+      metric("historyReportExecutions", data.executions, new Intl.NumberFormat(document.documentElement.lang).format);
+      metric("historyReportCPU", data.cpu_seconds, hours);
+      metric("reportHours", data.runtime_seconds, hours);
+      metric("reportSlotHours", data.slot_seconds, hours);
+      metric("userPeakVMEM", data.peak_vmem_bytes, bytes => formatMemory(bytes, number));
+    } catch {
+      if (!signal.aborted) status.textContent = t("userUsageFailed");
+    }
+  };
+  return section;
+}
+
 let activityRequest;
 
 function activityPanel(name) {
@@ -549,6 +630,7 @@ function activityPanel(name) {
 
 function closeUser() {
   activityRequest?.abort();
+  usageRequest?.abort();
   const name = selectedUser;
   selectedUser = "";
   dialog.close();
@@ -585,10 +667,14 @@ function openUser(page, user) {
   const access = rolePanel(user, page.customRoles, page.gridRoleActions);
   access.prepend(node("h3", t("adminRoles")));
   activityRequest?.abort();
+  usageRequest?.abort();
   dismissTooltipWithin(content);
   content.replaceChildren(overview);
   if (can(user.name === profile.user ? "jobs.read.own" : "jobs.read.all")) {
     content.append(activityPanel(user.name));
+  }
+  if (can(user.name === profile.user ? "history.read.own" : "history.read.all")) {
+    content.append(usagePanel(user.name));
   }
   content.append(access);
   if (can("admin.sessions.manage")) content.append(adminSessionPanel(user.name));

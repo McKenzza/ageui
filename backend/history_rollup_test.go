@@ -74,11 +74,20 @@ func TestHistoryRollups(t *testing.T) {
 	add(1, "alice", "B", "N2", feb+600, 0)
 	add(1, "alice", "Q", "N1", feb-3601, 1)
 	ingest()
+	checkUsage := func() {
+		t.Helper()
+		u, err := a.userUsage(ctx, "alice", historyFilters{from: jan, until: feb})
+		if err != nil || u.executions != 3 || *u.runtime != 360 || *u.cpu != 150 || *u.slots != 1080 || *u.peak != 4096 {
+			t.Fatalf("usage %+v: %v", u, err)
+		}
+	}
+	checkUsage()
 	end := int64(len(contents))
 	if rows := report(time.UTC); len(rows) != 2 || rows[0].Usage != nil {
 		t.Fatalf("stale: %+v", rows)
 	}
 	check := func() {
+		checkUsage()
 		t.Helper()
 		rows := report(time.UTC)
 		if len(rows) != 2 || rows[0].Jobs != 1 || rows[1].Jobs != 1 || rows[1].Executions != 3 || *rows[1].CPUSeconds != 150 || *rows[1].RuntimeSeconds != 360 {

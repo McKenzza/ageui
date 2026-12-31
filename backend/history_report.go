@@ -126,6 +126,22 @@ func (b usageBuckets) daily(ctx context.Context, tx *sql.Tx, cluster, owner stri
 // Daily rollups lack job, node and outcome dimensions. Filter the job index
 // before reading records, ordered by block to keep only one decoded block.
 func (a *historyArchive) filteredUsage(ctx context.Context, tx *sql.Tx, b usageBuckets, owner string, f historyFilters) error {
+	return a.scanExecutions(ctx, tx, owner, f, func(position int64, job historyJob, line string) error {
+		cols := strings.SplitN(line, ":", 38)
+		row := b.bucket(job.Ended, job.Queue)
+		runtime, cpu := accountingRuntime(cols, job), accountingCPU(cols)
+		row.add(1, runtime, cpu)
+		if b.analysis != nil {
+			if b.analysis.Totals.Success+b.analysis.Totals.Errors >= maxAnalysedExecutions {
+				return errAnalysisTooLarge
+			}
+			b.analysis.observe(row, job, position, cols, runtime, cpu)
+		}
+		return nil
+	})
+}
+
+func (a *historyArchive) scanExecutions(ctx context.Context, tx *sql.Tx, owner string, f historyFilters, visit func(int64, historyJob, string) error) error {
 	filters := f
 	filters.queue = ""
 	filters.queues = nil
@@ -173,15 +189,8 @@ func (a *historyArchive) filteredUsage(ctx context.Context, tx *sql.Tx, b usageB
 		if !f.matchesQueue(job.Queue) {
 			continue
 		}
-		cols := strings.SplitN(line, ":", 38)
-		row := b.bucket(job.Ended, job.Queue)
-		runtime, cpu := accountingRuntime(cols, job), accountingCPU(cols)
-		row.add(1, runtime, cpu)
-		if b.analysis != nil {
-			if b.analysis.Totals.Success+b.analysis.Totals.Errors >= maxAnalysedExecutions {
-				return errAnalysisTooLarge
-			}
-			b.analysis.observe(row, job, position, cols, runtime, cpu)
+		if err := visit(position, job, line); err != nil {
+			return err
 		}
 	}
 	return rows.Err()
