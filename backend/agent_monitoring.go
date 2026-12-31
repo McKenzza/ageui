@@ -34,6 +34,12 @@ func newAgentMetrics(a *gridAgent, cert *tls.Certificate) *agentMetrics {
 	m.ObserveTLS(cert)
 	labels := prometheus.Labels{"cluster": a.cluster, "cell": a.cell, "agent": a.id}
 	f := promauto.With(prometheus.WrapRegistererWith(labels, m.Registry))
+	if b := a.buffer; b != nil {
+		f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_agent_buffer_bytes", Help: "Reserved bytes in pending metric batches."}, func() float64 { return float64(b.used.Load()) })
+		f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_agent_buffer_limit_bytes", Help: "Metric buffer capacity."}, func() float64 { return float64(b.limit) })
+		f.NewCounterFunc(prometheus.CounterOpts{Name: "ageui_agent_buffer_evicted_records_total", Help: "Pending metric records evicted to make room for new batches."}, func() float64 { return float64(b.evicted.Load()) })
+		f.NewCounterFunc(prometheus.CounterOpts{Name: "ageui_agent_buffer_lost_records_total", Help: "Metric records expired, evicted or lost on write."}, func() float64 { return float64(b.lost.Load()) })
+	}
 	m.qmaster = f.NewGauge(prometheus.GaugeOpts{Name: "ageui_agent_qmaster_up", Help: "Whether the latest agent probe reached qmaster."})
 	m.lastPoll = f.NewGauge(prometheus.GaugeOpts{Name: "ageui_agent_last_success_timestamp_seconds", Help: "Last successful qmaster probe, or zero before success."})
 	m.duration = f.NewHistogramVec(prometheus.HistogramOpts{Name: "ageui_agent_command_duration_seconds", Help: "Client execution time including failures."}, []string{"operation"})

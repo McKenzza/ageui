@@ -208,6 +208,7 @@ export default {
   "agentIssue_unready": "तैयार नहीं",
   "agentSnapshots": "नए स्नैपशॉट",
   "agentBuffer": "मेट्रिक बफ़र",
+  "agentLostRecords": "खोए हुए रिकॉर्ड",
   "agentNoBuffer": "बफ़र का डेटा नहीं है",
   "agentChecked": "पिछली जाँच",
   "agentSuccess": "पिछली सफल जाँच",

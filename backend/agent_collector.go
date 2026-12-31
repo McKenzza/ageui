@@ -189,6 +189,9 @@ func (c *agentCollector) refresh(name string, s *snapshotSource, done chan struc
 		err = errors.New("snapshot too large")
 	}
 	finished := time.Now()
+	if err == nil && c.agent.buffer != nil {
+		c.bufferMetrics(value, finished)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.running = nil

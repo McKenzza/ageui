@@ -60,7 +60,10 @@ function render() {
     const sources = Object.values(d?.sources || {});
     const stale = sources.filter(item => item.stale).length;
     field(t("agentSnapshots"), sources.length ? (sources.length - stale) + " / " + sources.length : "—", stale ? "agent-warn" : "");
-    field(t("agentBuffer"), "—");
+    const buffer = d?.buffer;
+    const ratio = buffer?.limit > 0 ? buffer.bytes / buffer.limit : null;
+    field(t("agentBuffer"), ratio === null ? "—" : ratio.toLocaleString(lang, { style: "percent", maximumFractionDigits: 2 }),
+      ratio >= 0.9 ? "agent-warn" : "");
     const body = add(card, "div", "", "agent-body");
     const group = title => {
       const block = add(body, "section", "");
@@ -83,7 +86,13 @@ function render() {
     if (d.client_version) row(info, "Grid Engine", d.client_version);
     row(info, t("agentUptime"), d.uptime_seconds ? duration(d.uptime_seconds) : "—");
     row(info, "accounting", d.accounting ? t("agentAccounting_" + d.accounting) : t("authStatus_unknown"));
-    row(info, t("agentBuffer"), t("agentNoBuffer"));
+    if (ratio === null) {
+      row(info, t("agentBuffer"), t("agentNoBuffer"));
+    } else {
+      const mib = bytes => (bytes / 1048576).toLocaleString(lang, { maximumFractionDigits: 3 });
+      row(info, t("agentBuffer"), mib(buffer.bytes) + " / " + mib(buffer.limit) + " MiB");
+      row(info, t("agentLostRecords"), buffer.lost.toLocaleString(lang), buffer.lost ? "agent-bad" : "");
+    }
     const certs = group(t("inboxCertificates"));
     for (const [name, expiry] of [["ageui-agent", d.server_expires], ["Backend", d.client_expires]]) {
       const left = expiry * 1000 - Date.now();

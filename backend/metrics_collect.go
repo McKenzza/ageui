@@ -29,6 +29,10 @@ type nodeMetric struct {
 func (a *application) collectQueueMetrics(ctx context.Context, at time.Time, slots map[string]queueSlots) {
 	jobs := a.jobs.queueStats()
 	resources, total := a.nodeStatus.resourcesForQueues()
+	collectMetrics(ctx, a.metrics, queueMetricKind, at, queueRows(slots, jobs, resources, total))
+}
+
+func queueRows(slots map[string]queueSlots, jobs map[string]queueJobStats, resources map[string]queueResources, total queueMemory) []metricRow[queueMetric] {
 	rows := make([]metricRow[queueMetric], 0, len(slots))
 	for name, counts := range slots {
 		data := queueMetric{queueSlots: counts}
@@ -46,10 +50,13 @@ func (a *application) collectQueueMetrics(ctx context.Context, at time.Time, slo
 		}
 		rows = append(rows, metricRow[queueMetric]{name: name, data: data})
 	}
-	collectMetrics(ctx, a.metrics, queueMetricKind, at, rows)
+	return rows
 }
 
 func (a *application) collectNodeMetrics(ctx context.Context, at time.Time, nodes []nodeStatus) {
+	collectMetrics(ctx, a.metrics, nodeMetricKind, at, nodeRows(nodes))
+}
+func nodeRows(nodes []nodeStatus) []metricRow[nodeMetric] {
 	rows := make([]metricRow[nodeMetric], 0, len(nodes))
 	for _, node := range nodes {
 		data := nodeMetric{SwapUsedBytes: metricMemory(node.Complexes["swap_used"]), SwapTotalBytes: metricMemory(node.Complexes["swap_total"]),
@@ -63,7 +70,7 @@ func (a *application) collectNodeMetrics(ctx context.Context, at time.Time, node
 		}
 		rows = append(rows, metricRow[nodeMetric]{name: node.Name, data: data})
 	}
-	collectMetrics(ctx, a.metrics, nodeMetricKind, at, rows)
+	return rows
 }
 
 func metricMemory(value string) *float64 {

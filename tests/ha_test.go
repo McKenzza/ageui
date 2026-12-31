@@ -70,8 +70,9 @@ exec "$0.orig" "$@"
 `, 0755)
 	var remote []string
 	var stopPrimary func()
+	var pendingMetrics func() bool
 	if agents {
-		remote, stopPrimary = startHAAgents(t, root, schema)
+		remote, stopPrimary, pendingMetrics = startHAAgents(t, root, schema)
 	}
 	client := &http.Client{Timeout: 4 * time.Second}
 	defer client.CloseIdleConnections()
@@ -137,6 +138,9 @@ exec "$0.orig" "$@"
 		}
 		t.Fatalf("timeout: %s", what)
 	}
+	if agents {
+		wait("buffer before first leader", pendingMetrics)
+	}
 	a, stopA := replica()
 	b, stopB := replica()
 	for _, base := range []string{a, b} {
@@ -160,6 +164,12 @@ exec "$0.orig" "$@"
 		var n, leaders int
 		return db.QueryRow("SELECT count(*), count(*) FILTER(WHERE term=epoch AND term>0) FROM "+schema+".ageui_ha_instance JOIN "+schema+".ageui_ha_cluster USING(cluster) WHERE cluster=$1", schema).Scan(&n, &leaders) == nil && n == 2 && leaders == 1
 	})
+	if agents {
+		wait("committed agent metrics", func() bool {
+			var n int
+			return !pendingMetrics() && db.QueryRow("SELECT count(DISTINCT kind) FROM "+schema+".ageui_metric_samples WHERE cluster_id=$1", schema).Scan(&n) == nil && n == 2
+		})
+	}
 	checkMetrics(t, metrics[a], `ageui_ha_leader{cluster="`+schema+`"} 1`, "ageui_ha_snapshot_bytes", "ageui_ha_sync_duration_seconds_count")
 	checkMetrics(t, metrics[b], `ageui_ha_leader{cluster="`+schema+`"} 0`, "ageui_ha_snapshot_revision", "ageui_ha_last_sync_timestamp_seconds")
 	if _, err := db.Exec("INSERT INTO "+schema+".ageui_role_mappings(cluster_id,source,external_name,roles,enabled) VALUES($1,'ldap.memberOf','cn=support,ou=groups,dc=example,dc=org','{user}',true)", schema); err != nil {

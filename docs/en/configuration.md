@@ -405,6 +405,8 @@ Set `--agent-id` or `AGEUI_AGENT_ID` on the agent for a stable identity across r
 
 Set `--collector-mode` or `AGEUI_COLLECTOR_MODE` on the agent to `passive` (default), `active` or `standby`. See [background collection](agent.md#background-collection) for interval overrides and resource selection.
 
+On active agents `AGEUI_METRIC_BUFFER_DIR` or `--metric-buffer-dir` sets the absolute directory for the [metric buffer](agent.md#metric-buffer). Disabled by default. Restart the agent and backend.
+
 With snapshot version 1, the active agent sets the collection intervals for jobs, nodes, queues, groups, usage and roles. It also refreshes the resource catalog. The direct polling intervals below apply to local mode and agents without this capability. Restart the backend after changing the collector mode. Interactive job refresh and preflight checks for changes continue to use direct requests.
 
 In local mode the backend detects the architecture with `$SGE_ROOT/util/arch` and runs `qstat -xml -u '*'` using the same system account as the backend process. That account needs access to the Grid Engine job list. Source `settings.sh` if needed to configure the qmaster port and Grid Engine libraries.

@@ -106,7 +106,7 @@ The v1 request and response header `AgeUI-Agent-Protocol` may be absent on older
 
 Open **Administration → Agents** with `admin.system.read`. This read-only tab shows an empty list in local mode and refreshes every 15 seconds. For one address the backend caches the probe for 15 seconds. For multiple addresses it displays results from background checks (every 30 seconds) and failover. Refreshing the page does not change the selection.
 
-Addresses appear in priority order. Agent mode and the current backend replica’s selection appear separately. Check the last switch reason, qmaster connectivity, accounting and certificate expiry. Expand a card for versions, uptime, allowed operations and snapshot freshness. Older agents may omit the new `POST /v1/health` fields `uptime_seconds`, `sources` and `errors`. Only operation names and timestamps are retained for the last five distinct failed operations. Buffer usage is not yet available.
+Addresses appear in priority order. Agent mode and the current backend replica’s selection appear separately. Check the last switch reason, qmaster connectivity, accounting and certificate expiry. Expand a card for versions, uptime, allowed operations and snapshot freshness. Older agents may omit the new `POST /v1/health` fields `uptime_seconds`, `sources` and `errors`. Only operation names and timestamps are retained for the last five distinct failed operations. When buffering is enabled the card shows space used and records lost since agent startup.
 
 ## Prometheus
 
@@ -137,3 +137,13 @@ Set `--collect-<source>-interval` or `AGEUI_COLLECT_<SOURCE>_INTERVAL` using a d
 At most two collectors run concurrently within the eight agent slots. Each attempt has 10 seconds for all commands and parsing. Snapshot responses are limited to approximately 32 MiB. Listing queues or groups takes one command plus one per entry. Held jobs require two extra commands. In one two-node Grid Engine 8.1.9 Docker run with one queue, no groups and two held jobs, the initial seven polls used 11 client invocations excluding probes. Each source took 7–24 ms. Measure your own load with `ageui_agent_command_duration_seconds_count` and the duration histogram.
 
 Use the same mTLS credentials as for diagnostics. Send `{"Cluster":"research","Cell":"default","Args":["jobs"]}` to `POST /v1/snapshot` to read the latest complete result or `POST /v1/refresh` to request an asynchronous refresh. Publication is atomic per source. Simultaneous refreshes share one attempt. After success, manual requests wait half the interval up to 30 seconds. After failure, the full interval applies. The last success retains its data, timestamp and sequence. A failed refresh or two elapsed intervals mark it stale. Compare sequence numbers only within the same source, agent and run. See the [API reference](api.md) for status codes.
+
+## Metric buffer
+
+Set `--metric-buffer-dir=/var/lib/ageui/metrics` or `AGEUI_METRIC_BUFFER_DIR` on the active agent. Use a dedicated absolute path on persistent local storage, accessible only to the owner (0700). The agent creates the directory if needed. Enable metric writes on the backend and restart both services. The default is off. Passive and standby agents reject a nonempty path.
+
+SQLite files (0600) separate pending node and queue metrics by cluster, cell and agent ID. Keep these stable across restarts. Queue metrics include job aggregates. Full job snapshots stay in memory. Pending records expire after 24 hours. Cleanup runs on startup, on write and every minute. Allow 1 GiB for the main database plus space for the SQLite journal. Deleted pages remain available for reuse inside the file.
+
+The writing backend (only the HA leader) polls the selected agent over mTLS every 10 seconds, pausing 50 ms between available batches. Each batch holds up to 500 records and 8 MiB of JSON. Acknowledgement follows commit. Retries keep the first sample for the same cluster, kind, name and collection second. Live snapshots continue independently. After failback the backend drains the primary agent’s backlog. Capacity pressure evicts the oldest batches. A full disk can cause new records to be lost. Missing samples remain gaps.
+
+In one local synthetic run of 120 individually committed batches of 500 records, SQLite used 745,472 bytes in 2.55 s. Separate files with directory sync used 983,040 bytes in 1.88 s. Level 1 gzip reduced each batch from 56,244 to 5,976 bytes. SQLite allows eviction and insertion in one atomic transaction. Actual sizes depend on node and queue data.

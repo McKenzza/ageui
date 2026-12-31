@@ -215,6 +215,7 @@ func (p *agentPool) selectRoute(parent context.Context, previous *agentRoute, fa
 			return previous, nil
 		}
 		lifetime, stop := context.WithCancel(context.Background())
+		v.client.buffered = v.health.Buffer != nil
 		route := &agentRoute{client: v.client, index: v.index, prepared: v.health.Mode == "active", lifetime: lifetime, cancel: stop}
 		p.current.Store(route)
 		if previous != nil {

@@ -56,6 +56,7 @@ type agentLimits struct {
 }
 
 type agentHealth struct {
+	Buffer        *bufferStatus                `json:"buffer,omitempty"`
 	Uptime        int64                        `json:"uptime_seconds,omitempty"`
 	Sources       map[string]agentSourceStatus `json:"sources,omitempty"`
 	Errors        []agentFailure               `json:"errors,omitempty"`

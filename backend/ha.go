@@ -251,6 +251,23 @@ func (a *application) runWorkers(ctx context.Context, cfg backendConfig, engine 
 	var nodes func(context.Context, time.Time, []nodeStatus)
 	if a.metrics.canWrite() {
 		queues, nodes = a.collectQueueMetrics, a.collectNodeMetrics
+		if engine.remote != nil {
+			runPoll("agent-metrics", func(ctx context.Context, prepared bool) {
+				if !prepared {
+					<-ctx.Done()
+					return
+				}
+				client := engine.remote
+				if client.pool != nil {
+					client = &client.pool.current.Load().client
+				}
+				if !client.buffered {
+					<-ctx.Done()
+					return
+				}
+				a.metrics.drainBuffer(ctx, client)
+			})
+		}
 		run("metrics", func() { a.metrics.maintain(ctx) })
 	}
 	if a.historyArchive != nil {

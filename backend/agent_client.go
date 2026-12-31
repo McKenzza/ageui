@@ -102,6 +102,7 @@ func agentTLS(ca, cert, key string) (*tls.Config, error) {
 }
 
 type agentClient struct {
+	buffered              bool
 	http                  *http.Client
 	origin, cluster, cell string
 	pool                  *agentPool
@@ -240,6 +241,7 @@ func (c *agentClient) connect(ctx context.Context, cfg *backendConfig) (*gridEng
 	if version != "" && version != "1" {
 		return nil, errors.New("incompatible agent snapshot version")
 	}
+	c.buffered = header.Get("AgeUI-Metric-Buffer") == "1"
 	cfg.sgeRoot = root
 	return &gridEngine{prepared: version == "1", remote: c, qstat: "/remote/qstat", commands: make(chan struct{}, cfg.api.gridMax)}, nil
 }

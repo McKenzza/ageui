@@ -226,12 +226,12 @@ window.fetch = async (input, options) => {
         sequence: 725-i*57, collected_at:now-(i===1?150:12+i), duration_ms:32+i, stale:i===1,
       }]));
       const details = {id:"compute-01",mode:"active",cluster:"research",cell:"default",version:"1.2.0",protocol:"1",client_version:"8.1.9",
-        qmaster:true, ready:true, uptime_seconds:98420, accounting:"readable",server_expires:now+86400*12,
+        qmaster:true, ready:true, buffer:{bytes:268435456,limit:1073741824,lost:3}, uptime_seconds:98420, accounting:"readable",server_expires:now+86400*12,
         client_expires:now+86400*80,reads:["jobs","nodes","usage","roles","snapshot","accounting-read"],
         writes:["hold","release","cancel"],intervals,sources,errors:[{operation:"nodes",at:now-22}]};
       const agents = [{origin:"https://primary.example.org:9443",selected:true,checked_at:now,last_success:now,details}];
       if (agentScenario==="multi") agents.push(
-        {origin:"https://backup.example.org:9443",checked_at:now,last_success:now,details:{...details,id:"compute-02",mode:"standby",intervals:{},sources:{},errors:[]}},
+        {origin:"https://backup.example.org:9443",checked_at:now,last_success:now,details:{...details,buffer:undefined,id:"compute-02",mode:"standby",intervals:{},sources:{},errors:[]}},
         {origin:"https://reserve.example.org:9443",checked_at:now,last_success:now-300,issue:"offline",last_issue:"offline",last_issue_at:now});
       return Response.json({instance:"api-01",agents,switch_at:now-1500,switch_reason:"recovery"});
     }
@@ -1101,6 +1101,7 @@ window.addEventListener("load", async () => {
         assert(get("#agent-list .agent-bad") && get("#agent-list .agent-warn"), "missing outage or stale snapshot");
         get("#agent-list summary").click();
         await document.fonts.ready;
+        assert(get("#agent-list summary").textContent.includes("25") && get("#agent-list .agent-body").textContent.includes("MiB"), "buffer usage");
         assert(get("#agent-list .agent-sources").textContent.includes("#725"), "collector details");
         assert(page.scrollWidth <= page.clientWidth + 1, "agent overflow");
         if (capture) { await realFetch("/capture-ready"); return; }

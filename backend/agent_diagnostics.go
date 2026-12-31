@@ -44,6 +44,9 @@ func (a *gridAgent) addDiagnostics(h *agentHealth, now time.Time) {
 	if a.collector == nil {
 		return
 	}
+	if a.buffer != nil {
+		h.Buffer = a.buffer.status()
+	}
 	h.Sources = map[string]agentSourceStatus{}
 	for name, s := range a.collector.sources {
 		snap := s.read(now)
@@ -83,6 +86,7 @@ type agentDetails struct {
 	Cell          string                       `json:"cell"`
 	Ready         bool                         `json:"ready"`
 	Qmaster       bool                         `json:"qmaster"`
+	Buffer        *bufferStatus                `json:"buffer,omitempty"`
 	Uptime        int64                        `json:"uptime_seconds"`
 	Accounting    string                       `json:"accounting"`
 	ServerExpires int64                        `json:"server_expires,omitempty"`
@@ -101,7 +105,7 @@ func safeAgentDetails(c *agentClient, h agentHealth) *agentDetails {
 	if h.Cluster != c.cluster || h.Cell != c.cell || h.Protocol != agentProtocol || !agentIDPattern.MatchString(h.ID) {
 		return nil
 	}
-	d := &agentDetails{ID: h.ID, Cluster: c.cluster, Cell: c.cell, Protocol: agentProtocol, Ready: h.Ready, Qmaster: h.Qmaster, Uptime: h.Uptime, Intervals: map[string]float64{}, Sources: map[string]agentSourceStatus{}}
+	d := &agentDetails{ID: h.ID, Cluster: c.cluster, Cell: c.cell, Protocol: agentProtocol, Ready: h.Ready, Qmaster: h.Qmaster, Buffer: h.Buffer, Uptime: h.Uptime, Intervals: map[string]float64{}, Sources: map[string]agentSourceStatus{}}
 	d.ClientVersion = gridVersionNumber.FindString(h.ClientVersion)
 	if agentIDPattern.MatchString(h.Version) {
 		d.Version = h.Version
@@ -147,7 +151,7 @@ func safeAgentDetails(c *agentClient, h agentHealth) *agentDetails {
 	}
 	for i := len(h.Errors) - 1; i >= 0 && len(d.Errors) < 5; i-- {
 		e := h.Errors[i]
-		if slices.Contains(allowed, e.Operation) || collectionDefaults[e.Operation] != 0 {
+		if e.Operation == "metrics" || slices.Contains(allowed, e.Operation) || collectionDefaults[e.Operation] != 0 {
 			d.Errors = append(d.Errors, e)
 		}
 	}

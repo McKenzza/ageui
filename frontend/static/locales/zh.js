@@ -208,6 +208,7 @@ export default {
   "agentIssue_unready": "未就绪",
   "agentSnapshots": "最新快照",
   "agentBuffer": "指标缓冲区",
+  "agentLostRecords": "丢失记录数",
   "agentNoBuffer": "暂无缓冲区数据",
   "agentChecked": "上次检查",
   "agentSuccess": "上次检查成功",

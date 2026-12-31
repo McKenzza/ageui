@@ -208,6 +208,7 @@ export default {
   "agentIssue_unready": "No disponible",
   "agentSnapshots": "Instantáneas recientes",
   "agentBuffer": "Búfer de métricas",
+  "agentLostRecords": "Registros perdidos",
   "agentNoBuffer": "Sin datos del búfer",
   "agentChecked": "Última comprobación",
   "agentSuccess": "Última comprobación correcta",

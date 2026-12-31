@@ -208,6 +208,7 @@ export default {
   "agentIssue_unready": "Не готов",
   "agentSnapshots": "Свежие снимки",
   "agentBuffer": "Буфер метрик",
+  "agentLostRecords": "Потеряно записей",
   "agentNoBuffer": "Нет данных о буфере",
   "agentChecked": "Последняя проверка",
   "agentSuccess": "Последняя успешная проверка",

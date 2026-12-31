@@ -208,6 +208,7 @@ export default {
   "agentIssue_unready": "Није спреман",
   "agentSnapshots": "Свежи снимци",
   "agentBuffer": "Бафер метрика",
+  "agentLostRecords": "Изгубљени записи",
   "agentNoBuffer": "Нема података о баферу",
   "agentChecked": "Последња провера",
   "agentSuccess": "Последња успешна провера",

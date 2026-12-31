@@ -28,6 +28,7 @@ type gridAgent struct {
 	started             time.Time
 	recent              []agentFailure
 	mode                string
+	buffer              *metricBuffer
 	collector           *agentCollector
 	metrics             *agentMetrics
 	id, runID           string
@@ -47,6 +48,7 @@ func serveAgent() error {
 		return nil
 	}
 	f := flag.NewFlagSet("ageui-agent", flag.ContinueOnError)
+	bufferDir := f.String("metric-buffer-dir", os.Getenv("AGEUI_METRIC_BUFFER_DIR"), "Private directory for active agent metrics")
 	resolveCollectors := registerCollectors(f)
 	var prom monitoring.Config
 	prom.Register(f, "127.0.0.1:9093")
@@ -124,6 +126,17 @@ func serveAgent() error {
 	defer stop()
 	handler.mode = collection.mode
 	handler.collector = newCollector(serviceCtx, handler, collection)
+	if *bufferDir != "" {
+		if handler.collector == nil {
+			return errors.New("metric buffer requires active collection")
+		}
+		handler.buffer, err = openMetricBuffer(*bufferDir, handler.cluster, handler.cell, handler.id)
+		if err != nil {
+			return err
+		}
+		defer handler.buffer.db.Close()
+		go handler.buffer.expire(serviceCtx)
+	}
 	if prom.Enabled {
 		if err := handler.startMonitoring(serviceCtx, prom.Listen, &conf.Certificates[0]); err != nil {
 			return err
@@ -183,7 +196,13 @@ func (a *gridAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if a.collector != nil && (op == "root" || op == "snapshot") {
 		w.Header().Set(snapshotHeader, "1")
 	}
+	if op == "root" && a.buffer != nil {
+		w.Header().Set("AgeUI-Metric-Buffer", "1")
+	}
 	switch op {
+	case "metrics", "metrics-ack":
+		a.serveBuffer(w, r, op, in.Args)
+		return
 	case "live":
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, `{"alive":true}`)

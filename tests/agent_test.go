@@ -101,7 +101,7 @@ func startGridAgent(t *testing.T, root string) []string {
 }
 
 // Both agents see one synthetic cluster and the same append-only accounting.
-func startHAAgents(t *testing.T, root, cluster string) ([]string, func()) {
+func startHAAgents(t *testing.T, root, cluster string) ([]string, func(), func() bool) {
 	t.Helper()
 	dir, _, roots := testTLS(t)
 	pair, err := tls.LoadX509KeyPair(dir+"/backend.test.pem", dir+"/backend.test.key")
@@ -125,7 +125,11 @@ esac
 	var stopPrimary func()
 	for _, mode := range []string{"active", "standby"} {
 		addr := serviceAddress(t)
-		stop, _ := start(t, binary, "--sge-root", root, "--sge-cell=default", "--listen", addr, "--ca", dir+"/ca.pem", "--cert", dir+"/cert.pem", "--key", dir+"/key.pem", "--client-name=backend.test", "--cluster-id", cluster, "--agent-id", mode, "--collector-mode", mode, "--allow-writes=queues", "--node-extra-complexes=gpu,license_eda")
+		buffer := ""
+		if mode == "active" {
+			buffer = t.TempDir() + "/buffer"
+		}
+		stop, _ := start(t, binary, "--metric-buffer-dir", buffer, "--sge-root", root, "--sge-cell=default", "--listen", addr, "--ca", dir+"/ca.pem", "--cert", dir+"/cert.pem", "--key", dir+"/key.pem", "--client-name=backend.test", "--cluster-id", cluster, "--agent-id", mode, "--collector-mode", mode, "--allow-writes=queues", "--node-extra-complexes=gpu,license_eda")
 		if mode == "active" {
 			stopPrimary = stop
 		}
@@ -133,5 +137,17 @@ esac
 		waitForHTTPWithClient(t, client, origin+"/v1/root", 404)
 		origins = append(origins, origin)
 	}
-	return []string{"--node-extra-complexes=gpu,license_eda", "--gridengine-mode=remote", "--agent-urls", strings.Join(origins, ","), "--agent-ca", dir + "/ca.pem", "--agent-cert", dir + "/backend.test.pem", "--agent-key", dir + "/backend.test.key"}, stopPrimary
+	return []string{"--node-extra-complexes=gpu,license_eda", "--gridengine-mode=remote", "--agent-urls", strings.Join(origins, ","), "--agent-ca", dir + "/ca.pem", "--agent-cert", dir + "/backend.test.pem", "--agent-key", dir + "/backend.test.key"}, stopPrimary, func() bool {
+		body, _ := json.Marshal(map[string]string{"Cluster": cluster, "Cell": "default"})
+		resp, err := client.Post(origins[0]+"/v1/metrics", "application/json", strings.NewReader(string(body)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var batch struct{ Token string }
+		if resp.StatusCode != 200 || json.NewDecoder(resp.Body).Decode(&batch) != nil {
+			t.Fatal("agent metric batch", resp.Status)
+		}
+		return batch.Token != ""
+	}
 }
