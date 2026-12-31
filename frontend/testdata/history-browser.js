@@ -228,7 +228,7 @@ window.fetch = async (input, options) => {
       const details = {id:"compute-01",mode:"active",cluster:"research",cell:"default",version:"1.2.0",protocol:"1",client_version:"8.1.9",
         qmaster:true, ready:true, buffer:{bytes:268435456,limit:1073741824,lost:3}, uptime_seconds:98420, accounting:"readable",server_expires:now+86400*12,
         client_expires:now+86400*80,reads:["jobs","nodes","usage","roles","snapshot","accounting-read"],
-        writes:["hold","release","cancel"],intervals,sources,errors:[{operation:"nodes",at:now-22}]};
+        writes:["hold","release","cancel"],write_actions:["hold:u","release:u","cancel"],write_queues:["compute.q","build.q"],intervals,sources,errors:[{operation:"nodes",at:now-22}]};
       const agents = [{origin:"https://primary.example.org:9443",selected:true,checked_at:now,last_success:now,details}];
       if (agentScenario==="multi") agents.push(
         {origin:"https://backup.example.org:9443",checked_at:now,last_success:now,details:{...details,buffer:undefined,id:"compute-02",mode:"standby",intervals:{},sources:{},errors:[]}},
@@ -1102,6 +1102,7 @@ window.addEventListener("load", async () => {
         get("#agent-list summary").click();
         await document.fonts.ready;
         assert(get("#agent-list summary").textContent.includes("25") && get("#agent-list .agent-body").textContent.includes("MiB"), "buffer usage");
+        assert(get("#agent-list .agent-body").textContent.includes("release:u") && get("#agent-list .agent-body").textContent.includes("build.q"), "write restrictions");
         assert(get("#agent-list .agent-sources").textContent.includes("#725"), "collector details");
         assert(page.scrollWidth <= page.clientWidth + 1, "agent overflow");
         if (capture) { await realFetch("/capture-ready"); return; }

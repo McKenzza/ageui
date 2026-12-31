@@ -21,6 +21,7 @@ import (
 const agentMaxOutput = 32 << 20
 
 type agentRequest struct {
+	Write      *agentWrite `json:",omitempty"`
 	Cluster    string
 	Cell       string
 	Args       []string
@@ -188,6 +189,9 @@ func (c *agentClient) command(ctx context.Context, cmd *exec.Cmd) ([]byte, error
 	op, args, err := agentCommand(filepath.Base(cmd.Path), cmd.Args[1:])
 	if err != nil {
 		return nil, err
+	}
+	if !agentRead(op) {
+		return c.writeCommand(ctx, op, args)
 	}
 	return c.call(ctx, op, agentRequest{Args: args}, agentMaxOutput)
 }

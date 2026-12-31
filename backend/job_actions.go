@@ -170,6 +170,11 @@ func (a *application) serveJobAction(w http.ResponseWriter, r *http.Request, tok
 			break
 		}
 	}
+	ctx, err = a.jobEngine.prepareJobWrite(ctx, owner, request.Tasks, targets, nil)
+	if err != nil {
+		writeError(w, 502, "job_action_unavailable", "Не удалось проверить состояние задачи.")
+		return
+	}
 	if err := a.changeJob(ctx, request.Action, id, request.Tasks); err != nil {
 		notice.Severity = "error"
 		a.notifyJobAction(ctx, owner, notice, request.Name)

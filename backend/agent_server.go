@@ -39,6 +39,7 @@ type gridAgent struct {
 	root, cell, cluster string
 	clients             *gridengine.Installation
 	grants              map[string]bool
+	policy              *agentWritePolicy
 	slots               chan struct{}
 	mu                  sync.Mutex
 	last                os.FileInfo
@@ -65,6 +66,8 @@ func serveAgent() error {
 	cert := f.String("cert", "", "Server certificate PEM")
 	key := f.String("key", "", "Server private key PEM")
 	identity := f.String("client-name", "", "Required DNS SAN on backend certificates")
+	actions := f.String("allow-actions", "", "Exact write actions within --allow-writes")
+	queues := f.String("allow-queues", "", "Exact queue names for queue and job writes")
 	writes := f.String("allow-writes", "", "Comma-separated optional grants: jobs,queues,roles")
 	if err := f.Parse(os.Args[1:]); err != nil {
 		return err
@@ -101,6 +104,10 @@ func serveAgent() error {
 			}
 		}
 	}
+	policy, err := parseWritePolicy(grants, *actions, *queues)
+	if err != nil {
+		return err
+	}
 	conf, err := agentTLS(*ca, *cert, *key)
 	if err != nil {
 		return err
@@ -124,7 +131,7 @@ func serveAgent() error {
 	if err != nil {
 		return err
 	}
-	handler := &gridAgent{started: time.Now(), id: agentID, runID: rand.Text(), certificate: leaf, root: *root, cell: *cell, cluster: *cluster, clients: clients, grants: grants, slots: make(chan struct{}, 8)}
+	handler := &gridAgent{started: time.Now(), id: agentID, runID: rand.Text(), certificate: leaf, root: *root, cell: *cell, cluster: *cluster, clients: clients, grants: grants, policy: policy, slots: make(chan struct{}, 8)}
 	listener, err := net.Listen("tcp", *addr)
 	if err != nil {
 		return err
@@ -274,12 +281,15 @@ func (a *gridAgent) dispatch(ctx context.Context, name string, in agentRequest) 
 		if op.name != name {
 			continue
 		}
-		if !op.valid(in.Args) || op.grant != "" && !a.grants[op.grant] {
+		if !op.valid(in.Args) {
 			return nil, errAgentDenied
+		}
+		if op.grant != "" {
+			return a.executeWrite(ctx, op, in)
 		}
 		args := append(strings.Fields(op.prefix), in.Args...)
 		data, err := a.runClient(ctx, op.name, agentMaxOutput, op.program, args...)
-		if op.grant != "" || err != nil {
+		if err != nil {
 			slog.InfoContext(ctx, "agent operation", "operation", name, "cluster", a.cluster, "success", err == nil)
 		}
 		return data, err

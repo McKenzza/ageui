@@ -129,7 +129,7 @@ esac
 		if mode == "active" {
 			buffer = t.TempDir() + "/buffer"
 		}
-		stop, _ := start(t, binary, "--metric-buffer-dir", buffer, "--accounting-journal-dir", buffer, "--sge-root", root, "--sge-cell=default", "--listen", addr, "--ca", dir+"/ca.pem", "--cert", dir+"/cert.pem", "--key", dir+"/key.pem", "--client-name=backend.test", "--cluster-id", cluster, "--agent-id", mode, "--collector-mode", mode, "--allow-writes=queues", "--node-extra-complexes=gpu,license_eda")
+		stop, _ := start(t, binary, "--metric-buffer-dir", buffer, "--accounting-journal-dir", buffer, "--sge-root", root, "--sge-cell=default", "--listen", addr, "--ca", dir+"/ca.pem", "--cert", dir+"/cert.pem", "--key", dir+"/key.pem", "--client-name=backend.test", "--cluster-id", cluster, "--agent-id", mode, "--collector-mode", mode, "--allow-writes=queues", "--allow-actions=queue-state:-d", "--allow-queues=compute.q", "--node-extra-complexes=gpu,license_eda")
 		if mode == "active" {
 			stopPrimary = stop
 		}

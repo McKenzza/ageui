@@ -60,6 +60,7 @@ type application struct {
 	jobs             *jobCache
 	jobDetails       func(context.Context, int) ([]jobDetailField, error)
 	liveJobs         func(context.Context, string) (map[string][]job, error)
+	jobEngine        *gridEngine
 	changeJob        func(context.Context, string, int, string) error
 	jobActions       sync.Map
 	queues           []string
@@ -252,6 +253,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			required == adminRolesManage || required == adminSessionsManage)
 		if (adminAction || jobActionRoute || adminWrite) && a.shares != nil && a.auditDays > 0 {
 			aw := a.startAudit(w, r, owner, token, jobActionID)
+			r = r.WithContext(context.WithValue(r.Context(), auditContextKey{}, aw.entry.RequestID))
 			defer a.shares.recordAudit(r.Context(), aw)
 			w = aw
 		}
@@ -743,7 +745,7 @@ func runBackend() {
 	}
 	app := &application{adminUsers: cfg.adminUsers, allowClusterJobs: cfg.jobsVisibility == "all", mailer: mailer, clusterID: cfg.metrics.clusterID, limits: newAPILimits(cfg.api, cfg.login.proxies),
 		logins: loginLimiter{config: cfg.login}, authenticate: authenticate, sso: sso, origin: origin, secure: secure, jobs: cache, jobDetails: engine.jobDetails,
-		liveJobs: engine.jobsFor, changeJob: engine.changeJob, queues: queues, queueCatalogOK: queueCatalogOK, nodes: nodes,
+		jobEngine: engine, liveJobs: engine.jobsFor, changeJob: engine.changeJob, queues: queues, queueCatalogOK: queueCatalogOK, nodes: nodes,
 		accountingFile: filepath.Join(cfg.sgeRoot, cfg.sgeCell, "common", "accounting"), accountingBytes: cfg.accountingBytes, sessionTTL: cfg.sessionTTL, nodeExtraComplexes: cfg.nodeExtraComplexes}
 	app.accounting.remote = engine.remote
 	app.queueHosts.remote = engine.remote

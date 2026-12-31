@@ -272,7 +272,7 @@ func (a *application) serveBatch(w http.ResponseWriter, r *http.Request, owner, 
 	go func() {
 		defer cancel()
 		defer unlock()
-		a.runBatch(run, entry, token, p, report)
+		a.runBatch(context.WithValue(run, auditContextKey{}, entry.RequestID), entry, token, p, report)
 	}()
 }
 

@@ -217,6 +217,7 @@ export default {
   "agentAccounting_absent": "Датотека недостаје",
   "agentAccounting_unavailable": "Недоступно",
   "agentReads": "Читање",
+  "agentWriteQueues": "Дозвољени редови",
   "agentWrites": "Измене",
   "agentRecent": "Недавне грешке",
   "agentCollectors": "Сакупљачи · интервал и последњи снимак",

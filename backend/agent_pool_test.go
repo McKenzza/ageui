@@ -186,7 +186,7 @@ func TestAgentPoolSwitch(t *testing.T) {
 }
 
 func TestAgentPoolIncompatible(t *testing.T) {
-	for _, test := range []string{"scope", "version", "rights", "history", "active", "offline"} {
+	for _, test := range []string{"scope", "version", "rights", "actions", "queues", "history", "active", "offline"} {
 		t.Run(test, func(t *testing.T) {
 			a, b := &testEndpoint{id: "first", history: "one"}, &testEndpoint{id: "second", history: "one"}
 			b.health = func(h *agentHealth) {
@@ -195,6 +195,10 @@ func TestAgentPoolIncompatible(t *testing.T) {
 					h.Cluster = "other"
 				case "version":
 					h.Protocol = "2"
+				case "actions":
+					h.WriteActions = []string{"queue-state:-d"}
+				case "queues":
+					h.WriteQueues = []string{"other.q"}
 				case "rights":
 					h.Operations = h.Operations[:len(h.Operations)-1]
 				case "active":

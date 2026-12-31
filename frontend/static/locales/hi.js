@@ -217,6 +217,7 @@ export default {
   "agentAccounting_absent": "फ़ाइल नहीं मिली",
   "agentAccounting_unavailable": "अनुपलब्ध",
   "agentReads": "पढ़ना",
+  "agentWriteQueues": "अनुमत कतारें",
   "agentWrites": "बदलाव",
   "agentRecent": "हाल की त्रुटियाँ",
   "agentCollectors": "संग्राहक · अंतराल और पिछला स्नैपशॉट",

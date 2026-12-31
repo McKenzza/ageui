@@ -403,6 +403,8 @@ In remote mode the [agent](agent.md) executes Grid Engine commands and reads spo
 
 Set `--agent-id` or `AGEUI_AGENT_ID` on the agent for a stable identity across restarts. The default is the hostname. See [agent diagnostics](agent.md#agent-diagnostics) for the private mTLS probes.
 
+The agent defaults to read-only. Set categories with `--allow-writes` and optionally restrict [actions and queues](agent.md) with `--allow-actions` and `--allow-queues`. These are CLI-only flags. Restart the agent.
+
 Set `--collector-mode` or `AGEUI_COLLECTOR_MODE` on the agent to `passive` (default), `active` or `standby`. See [background collection](agent.md#background-collection) for interval overrides and resource selection.
 
 On active agents `AGEUI_METRIC_BUFFER_DIR` or `--metric-buffer-dir` sets the absolute directory for the [metric buffer](agent.md#metric-buffer). Disabled by default. Restart the agent and backend.

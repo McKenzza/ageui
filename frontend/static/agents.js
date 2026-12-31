@@ -101,7 +101,9 @@ function render() {
     }
     const grants = group(t("permissionsTitle"));
     row(grants, t("agentReads"), d.reads?.join(", ") || "—");
-    row(grants, t("agentWrites"), d.writes?.join(", ") || t("complexNone"));
+    const writes = d.write_actions?.length ? d.write_actions : d.writes;
+    row(grants, t("agentWrites"), writes?.join(", ") || t("complexNone"));
+    if (d.write_queues?.length) row(grants, t("agentWriteQueues"), d.write_queues.join(", "));
     const errors = group(t("agentRecent"));
     for (const error of d.errors || []) row(errors, error.operation, date(error.at), "agent-bad");
     if (!d.errors?.length) add(errors.parentElement, "span", "—");

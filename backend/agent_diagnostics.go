@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -77,6 +78,8 @@ type agentSummary struct {
 }
 
 type agentDetails struct {
+	WriteActions  []string                     `json:"write_actions,omitempty"`
+	WriteQueues   []string                     `json:"write_queues,omitempty"`
 	ClientVersion string                       `json:"client_version,omitempty"`
 	ID            string                       `json:"id"`
 	Mode          string                       `json:"mode"`
@@ -130,6 +133,7 @@ func safeAgentDetails(c *agentClient, h agentHealth) *agentDetails {
 			d.Reads = append(d.Reads, name)
 		}
 	}
+	grants := map[string]bool{}
 	for _, op := range agentOperations {
 		allowed = append(allowed, op.name)
 		if !slices.Contains(h.Operations, op.name) {
@@ -138,8 +142,13 @@ func safeAgentDetails(c *agentClient, h agentHealth) *agentDetails {
 		if op.grant == "" {
 			d.Reads = append(d.Reads, op.name)
 		} else {
+			grants[op.grant] = true
 			d.Writes = append(d.Writes, op.name)
 		}
+	}
+	if p, err := parseWritePolicy(grants, strings.Join(h.WriteActions, ","), strings.Join(h.WriteQueues, ",")); err == nil {
+		d.WriteActions = p.actions
+		d.WriteQueues = p.queues
 	}
 	for name := range collectionDefaults {
 		if interval := h.Intervals[name]; interval > 0 {

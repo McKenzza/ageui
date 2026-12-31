@@ -40,7 +40,7 @@ func TestAgentDiagnosticsSingle(t *testing.T) {
 			t.Error("unexpected request", r.URL.Path)
 		}
 		json.NewEncoder(w).Encode(agentHealth{ID: "first", RunID: "secret", Mode: "active", Cluster: "test", Cell: "default", Protocol: "1", Ready: true, Qmaster: true,
-			ClientVersion: "SGE 8.1.9 secret", Version: "v1.2.3", Accounting: "readable", Operations: []string{"jobs", "cancel", "secret"},
+			ClientVersion: "SGE 8.1.9 secret", Version: "v1.2.3", Accounting: "readable", Operations: []string{"jobs", "cancel", "secret"}, WriteActions: []string{"cancel"}, WriteQueues: []string{"build.q"},
 			Errors: []agentFailure{{"secret", 123}, {"jobs", 125}}, Intervals: map[string]float64{"jobs": 30, "secret": 15},
 			Sources: map[string]agentSourceStatus{"jobs": {Stale: true, Sequence: 3}, "secret": {}}})
 	}))
@@ -58,7 +58,7 @@ func TestAgentDiagnosticsSingle(t *testing.T) {
 		}
 		row := report.Agents[0]
 		d := row.Details
-		if !row.Selected || row.Success == 0 || d == nil || d.ClientVersion != "8.1.9" || !d.Sources["jobs"].Stale || len(d.Writes) != 1 || len(d.Errors) != 1 {
+		if !row.Selected || row.Success == 0 || d == nil || d.ClientVersion != "8.1.9" || !d.Sources["jobs"].Stale || len(d.Writes) != 1 || len(d.WriteActions) != 1 || len(d.WriteQueues) != 1 || d.WriteQueues[0] != "build.q" || len(d.Errors) != 1 {
 			t.Fatal(row, d)
 		}
 	}

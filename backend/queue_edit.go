@@ -133,6 +133,7 @@ func (g *gridEngine) applyQueueEdit(ctx context.Context, edit queueEdit, value s
 	}
 	cmd := exec.CommandContext(run, filepath.Join(filepath.Dir(g.qstat), "qconf"), operation, "queue", edit.Field, value, edit.Queue)
 	cmd.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
+	run = expectedWrite(run, agentWrite{Expected: edit.Revision})
 	if err := g.run(run, cmd); err != nil {
 		if errors.Is(err, errAgentUncertain) {
 			verify, stop := context.WithTimeout(context.WithoutCancel(ctx), gridEngineTimeout)

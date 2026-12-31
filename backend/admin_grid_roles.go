@@ -158,6 +158,7 @@ func (a *application) serveGridRoleAction(w http.ResponseWriter, r *http.Request
 	run, stop := context.WithTimeout(ctx, gridEngineTimeout)
 	cmd := exec.CommandContext(run, filepath.Join(filepath.Dir(g.qstat), "qconf"), op.flag, name)
 	cmd.Env = append(g.env[:len(g.env):len(g.env)], "LC_ALL=C")
+	run = expectedWrite(run, agentWrite{Expected: stateDigest(plan.Before)})
 	err := g.run(run, cmd)
 	stop()
 	// A nonzero exit or client disconnect can still leave a changed cluster.

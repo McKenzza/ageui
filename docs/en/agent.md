@@ -79,6 +79,18 @@ To permit changes, add only the required categories to the agent's `--allow-writ
 - `queues` covers queue state, slots, membership, access lists and thresholds.
 - `roles` covers changes to Grid Engine operators and managers.
 
+For example, use `--allow-writes=queues --allow-actions=queue-state:-d --allow-queues=compute.q` to allow only disabling instances of compute.q. Omitting `--allow-actions` retains all actions in the granted categories. A comma-separated list restricts all categories together. Unknown actions and actions outside the granted categories prevent startup.
+
+- `jobs` — `hold:u`, `hold:o`, `release:u`, `release:o`, `cancel`, `cancel-tasks`, `set-priority`, `job-state:-sj`, `job-state:-usj`, `job-state:-rj`.
+- `queues` — `queue-state:-cq`, `queue-state:-sq`, `queue-state:-usq`, `queue-state:-e`, `queue-state:-d`, `queue-setting:slots`, `queue-setting:instance-slots`, `queue-setting:seq_no`, `queue-setting:priority`, `queue-host:-aattr`, `queue-host:-dattr`, `queue-list:user_lists`, `queue-list:xuser_lists`, `queue-list:load_thresholds`.
+- `roles` — `role:-am`, `role:-dm`, `role:-ao`, `role:-do`.
+
+Use exact comma-separated queue names in `--allow-queues`, without wildcards or host suffixes. Every target must match. This restriction blocks changes to jobs without an assigned queue. Roles and reads are unaffected. Configure identical grants across all addresses of a cluster.
+
+Before executing a command the agent rechecks job owner, number, submission time and state, queue configuration, instance state and slots, or role membership as applicable. It denies unverifiable changes. External clients can still change cluster state between verification and execution.
+
+Synchronize clocks and upgrade agents and backends in one maintenance window. Mixed versions retain reads but reject writes. Each request expires after 30 seconds, is bound to an agent run and cannot be replayed. Check cluster state before retrying after a lost response. Locate `operation_id` in both logs. For user audit, match backend `audit_request_id` with agent and audit record `request_id`.
+
 The private protocol accepts named operations. It does not accept a shell command or caller-selected file path. The agent admits eight concurrent requests. Commands have a 10-second deadline and a 32 MiB output limit. Accounting reads transfer up to 1 MiB per range and reject a changed file generation. Check the actual cluster state after a failed write before trying again.
 
 Run `make test-integration` for the frontend, backend and agent with synthetic data. Run `make test-gridengine` for real jobs and accounting on the disposable two-node Docker cluster.

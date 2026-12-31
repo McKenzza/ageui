@@ -56,6 +56,8 @@ type agentLimits struct {
 }
 
 type agentHealth struct {
+	WriteActions  []string                     `json:"write_actions,omitempty"`
+	WriteQueues   []string                     `json:"write_queues,omitempty"`
 	Buffer        *bufferStatus                `json:"buffer,omitempty"`
 	Uptime        int64                        `json:"uptime_seconds,omitempty"`
 	Sources       map[string]agentSourceStatus `json:"sources,omitempty"`
@@ -97,6 +99,10 @@ func (a *gridAgent) probe(ctx context.Context, peer *x509.Certificate) agentHeal
 		ServerExpires: a.certificate.NotAfter.UTC(),
 	}
 	h.Mode = a.mode
+	if a.policy != nil {
+		h.WriteActions = a.policy.actions
+		h.WriteQueues = a.policy.queues
+	}
 	if a.collector != nil {
 		h.Operations = append(h.Operations, "snapshot", "refresh")
 		h.Intervals = map[string]float64{}
@@ -116,7 +122,7 @@ func (a *gridAgent) probe(ctx context.Context, peer *x509.Certificate) agentHeal
 		valid = valid && now.Before(h.ClientExpires) && !now.Before(peer.NotBefore)
 	}
 	for _, op := range agentOperations {
-		if op.grant != "" && !a.grants[op.grant] {
+		if op.grant != "" && (!a.grants[op.grant] || !a.policy.allowsOperation(op)) {
 			continue
 		}
 		h.Operations = append(h.Operations, op.name)

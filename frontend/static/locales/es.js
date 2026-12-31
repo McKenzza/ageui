@@ -217,6 +217,7 @@ export default {
   "agentAccounting_absent": "Falta el archivo",
   "agentAccounting_unavailable": "No disponible",
   "agentReads": "Lectura",
+  "agentWriteQueues": "Colas permitidas",
   "agentWrites": "Cambios",
   "agentRecent": "Errores recientes",
   "agentCollectors": "Recopiladores · intervalo y última instantánea",

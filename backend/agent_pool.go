@@ -121,6 +121,9 @@ func (p *agentPool) probe(ctx context.Context, i int) *agentCandidate {
 	}
 	v.issue = "permissions"
 	v.operations = slices.DeleteFunc(slices.Clone(h.Operations), func(op string) bool { return op == "snapshot" || op == "refresh" })
+	if len(h.WriteActions) > 0 || len(h.WriteQueues) > 0 {
+		v.operations = append(v.operations, "policy:"+stateDigest([][]string{h.WriteActions, h.WriteQueues}))
+	}
 	slices.Sort(v.operations)
 	for _, op := range agentOperations {
 		if op.grant == "" && !slices.Contains(h.Operations, op.name) {

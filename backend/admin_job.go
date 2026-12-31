@@ -191,6 +191,13 @@ func (a *application) serveAdminJob(w http.ResponseWriter, r *http.Request, acto
 	}
 	targets, count := selectedJobs(live[plan.Owner], id, plan.Tasks)
 	plan.TaskCount = count
+	if len(targets) > 0 {
+		ctx, err = a.admin.engine.prepareJobWrite(ctx, plan.Owner, plan.Tasks, targets, plan.Before)
+		if err != nil {
+			writeError(w, 502, "job_action_unavailable", "Состояние задачи недоступно.")
+			return
+		}
+	}
 	target := plan.matchTargets(targets)
 	if target == nil {
 		conflict()

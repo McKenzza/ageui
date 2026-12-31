@@ -217,6 +217,7 @@ export default {
   "agentAccounting_absent": "Файл отсутствует",
   "agentAccounting_unavailable": "Недоступен",
   "agentReads": "Чтение",
+  "agentWriteQueues": "Разрешённые очереди",
   "agentWrites": "Изменения",
   "agentRecent": "Последние ошибки",
   "agentCollectors": "Сборщики · интервал и последний снимок",

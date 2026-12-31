@@ -217,6 +217,7 @@ export default {
   "agentAccounting_absent": "文件不存在",
   "agentAccounting_unavailable": "不可用",
   "agentReads": "读取操作",
+  "agentWriteQueues": "允许的队列",
   "agentWrites": "更改操作",
   "agentRecent": "最近的错误",
   "agentCollectors": "采集器 · 间隔和最近快照",

@@ -658,6 +658,7 @@ func (g *gridEngine) changeNodeQueues(parent context.Context, plan adminPlan) (r
 	}()
 	ctx, cancel := context.WithTimeout(parent, gridEngineTimeout)
 	defer cancel()
+	ctx = expectedWrite(ctx, agentWrite{Expected: stateDigest(plan.Targets)})
 	if plan.Action == "set-queue-slots" {
 		// Override only this host, preserving the queue default and other hosts.
 		queue := strings.TrimSuffix(plan.Targets[0].Name, "@"+plan.Node)
