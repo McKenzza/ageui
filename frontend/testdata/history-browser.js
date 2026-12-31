@@ -1591,7 +1591,7 @@ window.addEventListener("load", async () => {
       const login = ownActivityOnly ? "alice" : "bob";
       get('.user-row[data-user="' + login + '"]').click();
       await waitFor(() => get(".user-activity .settings-action:enabled"), "open activity jobs");
-      assert(!quotaSignal, "quotas requested before opening");
+      assert(!quotaSignal && !usageSignal, "quotas or usage requested before opening");
       get(".user-quotas summary").click();
       await waitFor(() => get(".quota-rule"), "load quotas");
       const quotaStatus = get(".user-quotas [role=status]");
@@ -1611,6 +1611,7 @@ window.addEventListener("load", async () => {
       refreshQuotas.click();
       await waitFor(() => get(".quota-rule"), "retry quotas");
       get(".user-usage summary").click();
+      assert(!usageSignal, "usage requested before submitting the period");
       const showUsage = get(".user-usage button");
       const usageStatus = get(".user-usage [role=status]");
       usageResult = new Response(null, {status:503});

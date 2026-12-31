@@ -147,15 +147,22 @@ func (a *historyArchive) scanExecutions(ctx context.Context, tx *sql.Tx, owner s
 	filters.queues = nil
 	filters.until = 0
 	filters.from = 0
-	where, args := applyHistoryFilters(" FROM ageui_history_job WHERE cluster=$1 AND owner_name=$2 AND valid_until IS NULL AND ended>=$3", []any{a.cluster, owner, f.from}, filters)
+	// Only job-level predicates need the current job index. Joining it for
+	// every execution can cause a quadratic scan on freshly imported partitions.
+	conditions, args := applyHistoryFilters("", []any{a.cluster, owner, f.from}, filters)
+	join := ""
+	if conditions != "" {
+		join = ` JOIN (SELECT cluster,owner_name,job_id,submitted FROM ageui_history_job
+ WHERE cluster=$1 AND owner_name=$2 AND valid_until IS NULL AND ended>=$3` + conditions + `) j
+ USING(cluster,owner_name,job_id,submitted)`
+	}
 	args = append(args, f.until)
 	order := " ORDER BY e.block_path,e.record_offset"
 	if a.postgres {
 		order = ""
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT e.position,e.job_id,e.submitted,e.`+a.recordColumn()+`,e.record_offset,e.record_length
- FROM ageui_history_execution e JOIN (SELECT cluster,owner_name,job_id,submitted`+where+`) j
- USING(cluster,owner_name,job_id,submitted)
+ FROM ageui_history_execution e`+join+`
  WHERE e.cluster=$1 AND e.owner_name=$2 AND e.ended>=$3 AND e.ended<$`+strconv.Itoa(len(args))+order, args...)
 	if err != nil {
 		return err

@@ -34,6 +34,10 @@ dsn="host=$work user=postgres sslmode=disable"
 export AGEUI_TEST_POSTGRES_DSN="$dsn dbname=general"
 export AGEUI_TEST_HISTORY_POSTGRES_DSN="$dsn dbname=history"
 export AGEUI_TEST_HA_DSN="$dsn dbname=ha"
+if [[ ${1:-} == --bench-admin-card ]]; then
+    "${GO:-go}" test -run '^$' -bench '^BenchmarkAdminCard$' -benchtime=5x -count=1 ./backend
+    exit 0
+fi
 flags=()
 if [[ ${AGEUI_CHECK_LOG:-} == 1 ]]; then flags+=(-v); fi
 "${GO:-go}" test "${flags[@]}" -count=1 ./backend

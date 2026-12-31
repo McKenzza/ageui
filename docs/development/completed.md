@@ -6,10 +6,24 @@
 
 ## Карточка пользователя
 
+- [x] **ADM-00. P7. [Карточка пользователя](../../frontend/static/admin-users.js).** Разделы карточки и проверки ADM-01–ADM-05 завершены.
+- [x] **ADM-01. [Потребление ресурсов за период](../../frontend/static/admin-users.js).** [API](../../backend/admin_users.go) считает записи выполнения, CPU-часы, время работы, слот-часы и пик виртуальной памяти. [Проверки записей](../../backend/history_archive_test.go), [сводок](../../backend/history_rollup_test.go), [прав](../../backend/app_roles_test.go) и [интерфейса](../../frontend/testdata/history-browser.js).
 - [x] **ADM-02. [Квоты Grid Engine](../../frontend/static/admin-users.js).** [Чтение qquota](../../backend/user_quotas.go) напрямую и через агент. Карточка показывает фильтры, расход и лимит каждого правила. [Проверки XML](../../backend/user_quotas_test.go), [прав](../../backend/app_roles_test.go), [агента](../../backend/gridengine_parity_test.go) и [интерфейса](../../frontend/testdata/history-browser.js).
 - [x] **ADM-03. [Учётная запись и источники ролей](../../frontend/static/admin-users.js).** [API](../../backend/admin_users.go) передаёт автора и дату прямых назначений. Карточка показывает регистрацию профиля, сроки и совпавшие правила активных сессий. [Проверки PostgreSQL](../../backend/app_roles_test.go) и [интерфейса](../../frontend/testdata/history-browser.js).
 - [x] **ADM-04. [Переходы из карточки](../../frontend/static/admin-users.js) в [журнал аудита](../../frontend/static/audit.js).** Доступны с `admin.audit.read`. [API](../../backend/audit.go) различает исполнителя и целевую учётную запись, исключая одноимённые объекты других типов. [Проверки фильтров](../../backend/audit_test.go) и [навигации](../../frontend/testdata/history-browser.js).
-- [x] **ADM-01. [Потребление ресурсов за период](../../frontend/static/admin-users.js).** [API](../../backend/admin_users.go) считает записи выполнения, CPU-часы, время работы, слот-часы и пик виртуальной памяти. [Проверки записей](../../backend/history_archive_test.go), [сводок](../../backend/history_rollup_test.go), [прав](../../backend/app_roles_test.go) и [интерфейса](../../frontend/testdata/history-browser.js).
+- [x] **ADM-05. [Права, изоляция кластеров и производительность](../../backend/admin_card_test.go).** Проверены отзыв прав в открытой сессии, одноимённые пользователи, [сессии HA](../../backend/active_sessions_test.go) и [загрузка по запросу](../../frontend/testdata/history-browser.js). В [чтении истории](../../backend/history_report.go) соединение с индексом задач выполняется только для фильтров по свойствам задачи.
+
+Замер `bash scripts/test-postgres.sh --bench-admin-card` в Docker на Core i7-1260P. За 1–30 января 2026 года по UTC импортировано 100 000 синтетических записей в порядке завершения, поровну для двух логинов. Среднее по пяти запросам после прогрева. До исправления запрос PostgreSQL без сводок остановлен через 69 с. После исправления получены следующие результаты.
+
+| Запрос к API | Время | Выделено Go за запрос |
+| --- | ---: | ---: |
+| Поиск логина в реестре PostgreSQL | 6,55 мс | 24 502 Б |
+| Расход по записям PostgreSQL | 153,8 мс | 69 627 212 Б |
+| Расход по сводкам PostgreSQL | 4,16 мс | 18 099 Б |
+| Расход по архиву SQLite | 346,7 мс | 87 909 995 Б |
+
+Ожидание соединения в измеряемом пуле составило 0 нс. Объём выделений суммируется за запрос и не показывает пик памяти процесса. Импорт, построение сводок, сеть и отрисовка не входят в замер. [Методика](../../scripts/README.md).
+
 
 ## Агент Grid Engine и тестовый стенд
 

@@ -20,6 +20,7 @@ For mTLS, see [agent certificate issuance and renewal](../docs/en/agent.md). Run
 | `make check` | Package tests, vet, and staged and unstaged whitespace checks |
 | `make test-ui` | Browser scenarios using the local fixtures |
 | `make test-ui RUN='TestHistoryInBrowser/.*permissions'` | Permissions on desktop and mobile |
+| `bash scripts/test-postgres.sh --bench-admin-card` | Run only the user card benchmark with disposable PostgreSQL and SQLite archives |
 | `make test-postgres` | Backend suite and PostgreSQL HA integration against disposable databases |
 | `make release-check` | Existing security suite, govulncheck, Git whitespace checks, and changelog presence. No build, tag, or publication. |
 | `make screenshot VIEW=permissions LOCALE=ru SIZE=390x844 OUT=bin/mobile.png` | Synthetic local screenshot |
@@ -27,6 +28,8 @@ For mTLS, see [agent certificate issuance and renewal](../docs/en/agent.md). Run
 The browser helpers need Bash and Chrome or Chromium on PATH, or an absolute path in `AGEUI_TEST_CHROME`. The screenshot helper also needs Python 3. It serves a temporary copy of the frontend on loopback with mocked API responses. Choose jobs (default), history, overview, nodes, queues, events, reports, settings, audit, users, user-list, admin-check, maintenance, system, agents, or permissions. Locales are en (default), ru, sr, es, hi, and zh. The default viewport is 1366x900. The PNG at `bin/<view>-<locale>.png` or `OUT` is replaced on success.
 
 For PostgreSQL, run as a non-root user with local server tools on PATH or set `PGBIN` to their directory. The helper starts an isolated server in a private directory under /tmp, uses Unix sockets only, overrides inherited test connections, and stops and removes its cluster on exit. It does not create a streaming standby. Tests requiring a standby remain separate.
+
+The card benchmark imports 100,000 synthetic executions in completion order over 1–30 January 2026 UTC, alternating between two logins. It measures the registry lookup and usage for 50,000 executions through the HTTP handler. PostgreSQL serves the registry in every case. The usage tests read PostgreSQL before and after rollup refresh, then a SQLite archive. Each case warms up before five timed requests. Compare `ns/op`, cumulative allocations (`B/op`) and `pool-wait-ns/op` for the selected database pool. These measurements exclude import, rollup construction, network latency and browser rendering.
 
 Browser and PostgreSQL helpers are optional local tools. Existing CI targets remain independent. Run `make test-postgres` separately to cover PostgreSQL when regular tests skip it. The release check needs a C compiler for race detection and network access for vulnerability data.
 

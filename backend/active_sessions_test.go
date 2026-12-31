@@ -104,6 +104,14 @@ func checkAdminSessions(t *testing.T, first, second *application) {
 	start(admin, "alice")
 	start("ldap.first", name)
 	start("ldap.second", name)
+	if h := first.ha; h != nil {
+		// A session for the same login in another cluster must neither appear
+		// in the card nor be revoked by the local "end all" action.
+		digest := sha256.Sum256([]byte("ldap.remote"))
+		if _, err := h.db.ExecContext(ctx, "INSERT INTO ageui_ha_session(cluster,digest,username,expires) VALUES($1,$2,$3,now()+interval '1 hour')", h.cluster+"-other", digest[:], name); err != nil {
+			t.Fatal(err)
+		}
+	}
 	start("ldap.other", "alice")
 	id := func(token string) string { digest := sha256.Sum256([]byte(token)); return publicSessionID(digest[:]) }
 	call := func(token, origin, user, current, target string, want int) []activeSession {
@@ -176,6 +184,13 @@ func checkAdminSessions(t *testing.T, first, second *application) {
 	var count int
 	if err := second.shares.db.QueryRowContext(ctx, `SELECT count(*) FROM ageui_audit WHERE cluster_id=$1 AND username='alice' AND target=$2 AND result='success' AND action IN ('sessions.end','sessions.all')`, second.shares.cluster, name).Scan(&count); err != nil || count != 3 {
 		t.Fatal(count, err)
+	}
+	if h := first.ha; h != nil {
+		remote := application{ha: &haCluster{db: h.db, cluster: h.cluster + "-other"}}
+		list, err := remote.listSessions(ctx, name, "")
+		if err != nil || len(list) != 1 || list[0].ID != id("ldap.remote") {
+			t.Fatal("cross-cluster revocation", err)
+		}
 	}
 	checkAccountBlocks(t, first, second, admin)
 }
