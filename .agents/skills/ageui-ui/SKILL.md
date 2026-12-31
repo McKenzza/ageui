@@ -5,7 +5,7 @@ description: Update AgeUI components, layouts, themes, charts, and mobile naviga
 
 # AgeUI — ui
 
-[Code map · cluster views](../../../docs/development/code-map.md#cluster)
+[Code map · cluster views](../../../docs/en/code-map.md#cluster)
 
 - Start with `frontend/static/index.html`, `style.css`, and the relevant JavaScript module. Reuse existing color variables, Semantic UI, shared components, and dialog handlers. Preserve compact mode.
 - Give icon buttons a localized accessible name. Follow the reset filters button for tooltip behavior. Check pointer exit, keyboard focus, and focus restoration after closing a dialog.

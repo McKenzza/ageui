@@ -1,6 +1,8 @@
 # Project structure
 
-[Code map](../development/code-map.md) · Find routes, handlers, UI modules, and tests by feature.
+[Documentation](README.md) · [На русском](../ru/structure.md)
+
+[Code map](code-map.md) · Find routes, handlers, UI modules, and tests by feature.
 
 - `backend/` contains the Go API, OpenLDAP authentication, session handling, and Grid Engine job and queue snapshots, and the history index.
 - `backend/agent_*.go` contains the [Grid Engine agent](agent.md) and mTLS client. `make agent` selects the `backend/main_agent.go` entry point.

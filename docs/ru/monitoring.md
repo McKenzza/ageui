@@ -1,5 +1,7 @@
 # Мониторинг AgeUI
 
+[Документация](README.md) · [English](../en/monitoring.md)
+
 [Дашборд Grafana](../../monitoring/ageui.json) · [Правила оповещений](../../monitoring/ageui.rules.yml) · [Список метрик](configuration.md#prometheus)
 
 ## Подключение Prometheus

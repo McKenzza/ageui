@@ -1,6 +1,8 @@
 # AgeUI infrastructure for high workloads
 
-[Architecture](architecture.md#4-independent-scaling-and-high-availability) · [Configuration](configuration.md) · [Monitoring](monitoring.md) · [На русском](../ru/infrastructure.md)
+[Documentation](README.md) · [На русском](../ru/infrastructure.md)
+
+[Architecture](architecture.md#4-independent-scaling-and-high-availability) · [Configuration](configuration.md) · [Monitoring](monitoring.md)
 
 The goal is to keep job browsing responsive while AgeUI imports accounting records, calculates statistics and generates annual reports. The initial test assumes one cluster, about 40 GB of raw accounting data, millions of job executions and up to 50 concurrent users. Before purchasing hardware, confirm peak concurrency, data growth and latency targets for your deployment.
 

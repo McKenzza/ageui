@@ -109,6 +109,7 @@ test-selection:
 	@python3 scripts/test_selection.py
 
 docs-check:
+	@python3 -B scripts/test_check_docs.py
 	@python3 scripts/check_docs.py
 
 locales-check: check-go

@@ -1,5 +1,7 @@
 # Grid Engine deployment tests
 
+[Documentation](README.md) · [На русском](../ru/deployment-tests.md)
+
 Run from the repository root on a disposable Linux host with local Docker, Compose v2, Bash, GNU Make, Go as specified in the [Makefile](../../Makefile), Git, OpenSSL, Python 3.10+ and cryptography 40+. Docker must be able to bind-mount the checkout. The first run downloads build dependencies. Use a clean test machine with no production credentials. The tests generate temporary certificates, passwords and synthetic LDAP records. The test browser runs without its Chromium sandbox inside an isolated container.
 
 | Command | What it verifies |

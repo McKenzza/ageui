@@ -1,5 +1,7 @@
 # Startup configuration
 
+[Documentation](README.md) · [На русском](../ru/configuration.md)
+
 Configure the services with command-line flags or environment variables. Flags take precedence. For example, `--use-tls=false` disables TLS when `AGEUI_USETLS=true`. Run either binary with `--help` to list its flags.
 
 ## Backend

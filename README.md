@@ -1,6 +1,6 @@
 # Grid Engine UI
 
-[Документация на русском](docs/ru/README.md)
+[Documentation](docs/en/README.md) · [На русском](docs/ru/README.md)
 
 A web interface for Grid Engine users with OpenLDAP and [OpenID Connect sign-in](docs/en/oidc.md).
 
@@ -115,7 +115,7 @@ Open **Profile → Permissions** to see which actions are available in this clus
 
 [Infrastructure requirements for high workloads](docs/en/infrastructure.md)
 
-[Prometheus monitoring](docs/en/monitoring.md) · [Мониторинг Prometheus](docs/ru/monitoring.md)
+[Prometheus monitoring](docs/en/monitoring.md)
 
 ## Screenshots
 

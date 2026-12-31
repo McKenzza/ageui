@@ -1,5 +1,7 @@
 # API
 
+[Documentation](README.md) · [На русском](../ru/api.md)
+
 Probes require no authentication. `GET` and `HEAD` on either `healthz` route bypass API quotas and do not query LDAP, the database or Grid Engine.
 
 - `GET /healthz` checks the process receiving the request. Both services return `200` and `{"status":"ok"}`. `HEAD` returns no body.

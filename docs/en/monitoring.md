@@ -1,5 +1,7 @@
 # Monitoring AgeUI
 
+[Documentation](README.md) · [На русском](../ru/monitoring.md)
+
 [Grafana dashboard](../../monitoring/ageui.json) · [Alert rules](../../monitoring/ageui.rules.yml) · [Metric reference](configuration.md#prometheus)
 
 ## Connect Prometheus

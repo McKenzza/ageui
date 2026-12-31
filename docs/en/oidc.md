@@ -1,5 +1,7 @@
 # OpenID Connect sign-in
 
+[Documentation](README.md) · [На русском](../ru/oidc.md)
+
 AgeUI supports one issuer per deployment. Start with `AGEUI_AUTH_MODE=both` and your existing LDAP configuration. Use `oidc` to enforce provider MFA because direct LDAP sign-in bypasses it. In this mode LDAP configuration is optional and `POST /api/login` returns 403. The default is `ldap`.
 
 ## Provider setup

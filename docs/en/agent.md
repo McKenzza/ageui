@@ -1,5 +1,7 @@
 # Grid Engine agent
 
+[Documentation](README.md) · [На русском](../ru/agent.md)
+
 Use the optional agent when the backend runs outside the set of trusted Grid Engine hosts, for example in Kubernetes. One agent serves one cluster and cell. The frontend and browser only communicate with the existing AgeUI API. No Kubernetes resources are required to run the agent.
 
 ## Prepare the trusted host

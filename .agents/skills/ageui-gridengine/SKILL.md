@@ -5,7 +5,7 @@ description: Work on AgeUI integration with Grid Engine, accounting records, qst
 
 # AgeUI — gridengine
 
-[Code map · Grid Engine jobs](../../../docs/development/code-map.md#jobs)
+[Code map · Grid Engine jobs](../../../docs/en/code-map.md#jobs)
 
 - Review `backend/gridengine.go` and `tests/testdata/grid-engine`. Reproduce issues with local fixtures, synthetic records, and a temporary `SGE_ROOT`. Leave production accounting files and cluster configuration untouched.
 - Preserve fully qualified hostnames in identifiers. Shorten them only for display. Distinguish queues, individual `queue@host` instances, and nodes. Do not assume custom complex values exist.

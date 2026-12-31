@@ -1,6 +1,8 @@
 # AgeUI code map
 
-Pick a section and follow the links from an API request to its implementation and related tests. Routes are starting points. See the [API reference](../en/api.md).
+[Documentation](README.md) · [На русском](../ru/code-map.md)
+
+Pick a section and follow the links from an API request to its implementation and related tests. Routes are starting points. See the [API reference](api.md).
 
 [Entry points](#entry-points) · [Access](#access) · [Jobs](#jobs) · [History](#history) · [Cluster](#cluster) · [Notifications](#notifications) · [Storage](#storage) · [Operations](#operations)
 

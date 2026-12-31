@@ -1,4 +1,31 @@
-# Grid Engine UI
+# Документация AgeUI
+
+[English](../en/README.md)
+
+## Начало работы
+
+- [Обзор и запуск](#grid-engine-ui)
+- [Настройки запуска](configuration.md)
+- [Вход через OpenID Connect](oidc.md)
+
+## Развёртывание и эксплуатация
+
+- [Архитектура и варианты развёртывания](architecture.md)
+- [Инфраструктура для высокой нагрузки](infrastructure.md)
+- [Агент Grid Engine](agent.md)
+- [Проверка развёртывания](deployment-tests.md)
+- [Мониторинг Prometheus](monitoring.md)
+
+## Разработка
+
+- [Справочник API](api.md)
+- [Структура проекта](structure.md)
+- [Карта кода](code-map.md)
+- [План разработки](../../TODO.md)
+
+---
+
+## Grid Engine UI
 
 [English README](../../README.md)
 
@@ -207,7 +234,4 @@ AGEUI_TEST_CHROME=/path/to/chromium go test -tags=browser ./frontend
 
 ## Документация
 
-- [Структура проекта](structure.md)
-- [API](api.md)
-- [Настройки запуска](configuration.md)
-- [TODO и план развития](../../TODO.md)
+[К оглавлению](#документация-ageui)

@@ -9,7 +9,7 @@ For mTLS, see [agent certificate issuance and renewal](../docs/en/agent.md). Run
 | `make check-summary` | Summarize package tests, vet, and Git whitespace checks separately |
 | `make test-changed` | Select checks from Git paths (Python 3.9+) |
 | `make test-selection` | Exercise selection and Git discovery in a temporary repository |
-| `make docs-check` | Check local inline Markdown links and simple heading anchors |
+| `make docs-check` | Check local Markdown links, heading anchors, paired EN/RU pages and language switches |
 | `make locales-check` | Compare translation keys and placeholders with English |
 | `make test-gridengine` | Compare local and remote results on a two-worker Grid Engine cluster |
 | `make test-deployment` | [Isolated Compose deployment](../docs/en/deployment-tests.md) with Chromium and PostgreSQL |
