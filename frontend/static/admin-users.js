@@ -20,6 +20,7 @@ const status = () => dialog.open ? cardStatus : registryStatus;
 let version = 0;
 let query = "";
 let selectedUser = "";
+let openAudit;
 
 
 function node(tag, text) {
@@ -745,6 +746,19 @@ function openUser(page, user) {
   memberships.append(node("span", "AgeUI · " + age), node("span", "Grid Engine · " + grid), blockLabel(user));
   overview.append(node("h3", t("overviewTab")), memberships,
     node("p", t(user.registered ? "userRegistered" : "userUnregistered")), signInHistory(user.signIns));
+  if (can("admin.audit.read")) {
+    const links = node("div", "");
+    links.className = "user-audit";
+    for (const [field, label] of [["user", "auditByUser"], ["object", "auditForUser"]]) {
+      const button = node("button", t(label));
+      button.type = "button";
+      button.className = "settings-action";
+      button.dataset.auditField = field;
+      button.onclick = () => openAudit?.(field, user.name);
+      links.append(button);
+    }
+    overview.append(links);
+  }
   if (!user.configured && user.blockRevision) overview.append(blockForm(user));
 
   const access = rolePanel(user, page.customRoles, page.gridRoleActions);
@@ -854,7 +868,8 @@ async function load(change, message = "") {
   }
 }
 
-export function showUsers(open) {
+export function showUsers(open, onAudit) {
+  openAudit = onAudit;
   version++;
   preview.close();
   panel.hidden = !open;

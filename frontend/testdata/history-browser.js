@@ -1565,6 +1565,25 @@ window.addEventListener("load", async () => {
       await waitFor(() => get("#audit [data-key=auditEmpty]"), "audit empty");
       filter("error");
       await waitFor(() => get("#audit [data-key=auditFailed]"), "audit error");
+      const { profile: auditProfile } = await import("/time-zone.js");
+      for (const field of ["object", "user"]) {
+        get("#admin-users").click();
+        await waitFor(() => get('.user-row[data-user="bob"]'), "audit user row");
+        const row = get('.user-row[data-user="bob"]');
+        auditProfile.permissions["admin.audit.read"] = false;
+        row.click();
+        assert(!get(".user-audit"), "audit navigation without permission");
+        get("#user-details").dispatchEvent(new Event("cancel", {cancelable:true}));
+        auditProfile.permissions["admin.audit.read"] = true;
+        row.click();
+        get('[data-audit-field="' + field + '"]').click();
+        await waitFor(() => !get("#user-details").open && !get("#audit").hidden &&
+          auditQuery.get(field) === "bob", "open audit by " + field);
+        assert(document.activeElement === form.elements[field] && form.elements[field].value === "bob",
+          "focus selected audit filter");
+        assert(field === "object" ? auditQuery.size === 2 && auditQuery.get("objectType") === "user" :
+          auditQuery.size === 1, "clear old audit filters and restrict target type");
+      }
       reset.click();
       await waitFor(() => reset.ariaDisabled === "true" && count() === 5 && !auditQuery.has("from") && !auditQuery.has("to"), "audit reset");
       get("#admin-users").click();

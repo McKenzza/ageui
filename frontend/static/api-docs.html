@@ -110,7 +110,7 @@
         </details>
         <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/admin/audit</code> <span class="description">Read the cluster audit log</span></summary>
-          <div class="operation-body"><p>Requires admin.audit.read. Filter by user, object, action, result (success, denied, failed), from (inclusive) and to (exclusive) in Unix seconds. Returns up to 50 entries with time, user, ip, method, role, action, object, result, reason, before, after and requestId. Pass next as cursor. Errors include 400, 401, 403 and 503.</p></div>
+          <div class="operation-body"><p>Requires admin.audit.read. Use user=bob for actions by bob and object=bob&amp;objectType=user for actions targeting that account (blocks, role changes, Grid Engine membership previews and confirmations, session termination). Other objectType values return 400. Filter by user, object, action, result (success, denied, failed), from (inclusive) and to (exclusive) in Unix seconds. Returns up to 50 entries with time, user, ip, method, role, action, object, result, reason, before, after and requestId. Pass next as cursor. Errors include 400, 401, 403 and 503.</p></div>
         </details>
         <details class="operation" data-method="GET">
           <summary><span class="verb">GET</span> <code>/api/admin/batches</code> <span class="description">Recent bulk actions</span></summary>

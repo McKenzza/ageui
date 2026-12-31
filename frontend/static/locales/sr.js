@@ -240,6 +240,8 @@ export default {
   "systemCache": "Кеш",
   "systemQueue": "Ред поште",
   "systemRetry": "Чекају поновни покушај",
+  "auditByUser": "Радње корисника",
+  "auditForUser": "Радње над корисником",
   "auditTitle": "Дневник ревизије",
   "auditUser": "Корисник",
   "auditTime": "Време",

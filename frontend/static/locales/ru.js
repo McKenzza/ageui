@@ -240,6 +240,8 @@ export default {
   "systemCache": "Кэш",
   "systemQueue": "Очередь писем",
   "systemRetry": "Ожидают повтора",
+  "auditByUser": "Действия пользователя",
+  "auditForUser": "Действия над пользователем",
   "auditTitle": "Журнал аудита",
   "auditUser": "Пользователь",
   "auditTime": "Время",

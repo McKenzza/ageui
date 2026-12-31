@@ -240,6 +240,8 @@ export default {
   "systemCache": "कैश",
   "systemQueue": "मेल कतार",
   "systemRetry": "पुनः प्रयास लंबित",
+  "auditByUser": "उपयोगकर्ता द्वारा की गई कार्रवाइयाँ",
+  "auditForUser": "उपयोगकर्ता के खाते पर की गई कार्रवाइयाँ",
   "auditTitle": "ऑडिट लॉग",
   "auditUser": "उपयोगकर्ता",
   "auditTime": "समय",

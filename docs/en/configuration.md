@@ -451,6 +451,8 @@ Critical announcements stay above page content until acknowledged or expired. Al
 
 In **Profile → Administration → Audit log**, AgeUI administrators with `admin.audit.read` can review actions in the current cluster. Grid Engine operator or manager membership alone does not grant access. Date filters include both days in the profile time zone. Expand a row for details.
 
+With `admin.audit.read`, the user card offers two shortcuts to the audit log. **Actions by user** filters by actor. **Actions on user accounts** filters by the selected login and limits results to account actions, excluding unrelated objects with the same name. Both shortcuts clear previous filters, including dates.
+
 With `AGEUI_DB_DRIVER=sqlite` or `postgres`, startup creates the `ageui_audit` table and indexes and requires schema creation privileges. With `none`, events are not stored and the audit API returns 503. Queue changes require both administrative flags. Configure the same retention on all instances and restart them. The flag takes precedence. Invalid values prevent startup. Expired entries disappear from queries immediately. Cleanup runs at startup and hourly, on the leader in HA.
 
 Each instance records the outcome of job control, node check and queue change requests after handling them. After a successful job action AgeUI queries the job again with a two-second timeout. Its state may still be unchanged. `absent` means the job was missing from the response. AgeUI does not attribute external changes to a user. A write failure logs `audit_write_failed` and cannot undo a completed command.

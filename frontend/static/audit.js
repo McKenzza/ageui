@@ -174,7 +174,8 @@ function apply() {
   syncFilters();
   filters = new URLSearchParams();
   for (const [key, value] of new FormData(form)) {
-    if (value.trim()) filters.set(key, value.trim());
+    if (key === "action" && value === "account") filters.set("objectType", "user");
+    else if (value.trim()) filters.set(key, value.trim());
   }
   if (dateRange.from) filters.set("from", Math.max(1, dayStart(dateRange.from)));
   if (dateRange.to) {
@@ -186,7 +187,7 @@ function apply() {
 }
 
 function labels() {
-  options(form.elements.action, actions);
+  options(form.elements.action, { account: "auditForUser", ...actions });
   options(form.elements.result, results);
   if (status.dataset.key) message(status.dataset.key);
   render();
@@ -198,12 +199,24 @@ const users = document.querySelector("#admin-users");
 const maintenance = document.querySelector("#admin-maintenance");
 const tabs = [nodes, maintenance, queues, system, agents, users, roles, notices, audit];
 
+function openUserAudit(field, name) {
+  if (!can("admin.audit.read")) return;
+  form.reset();
+  calendarToggle.setAttribute("aria-expanded", "false");
+  // Wait for the reset handler to clear the date range before the first request.
+  queueMicrotask(() => {
+    if (!can("admin.audit.read")) return;
+    showTab(audit, { field, name });
+    form.elements[field].focus();
+  });
+}
+
 function showTab(tab, selection) {
   for (const button of tabs) button.setAttribute("aria-current", String(button === tab));
   showQueueAdmin(tab === queues ? selection ?? "" : undefined);
   showSystem(tab === system);
   showAgents(tab === agents);
-  showUsers(tab === users);
+  showUsers(tab === users, openUserAudit);
   showRoles(tab === roles);
   showAnnouncements(tab === notices);
   closeAdminCheck();
@@ -222,6 +235,10 @@ function showTab(tab, selection) {
     nodeHistory.hidden = !profile.adminBatch || !can("nodes.manage") || !can("nodes.read") || !can("queues.read");
     document.querySelector("#audit-batches").hidden = jobHistory.hidden && nodeHistory.hidden;
     labels();
+    if (selection?.field) {
+      form.elements[selection.field].value = selection.name;
+      if (selection.field === "object") form.elements.action.value = "account";
+    }
     apply();
   } else if (tab === maintenance && !maintenance.hidden) {
     openMaintenance(name => {

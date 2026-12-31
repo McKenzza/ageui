@@ -122,6 +122,17 @@ func TestAudit(t *testing.T) {
 			if len(read("?to=1").Entries) != 0 {
 				t.Fatal("time filter")
 			}
+			request("root", path+"?objectType=unknown", "", 400)
+			request("root", path+"?objectType=user&objectType=user", "", 400)
+			request("alice", path+"?object=bob&objectType=user", "", 403)
+			for _, action := range []string{"roles.create", "roles.assign", "sessions.end", "users.block", "add-manager.confirm"} {
+				event := e
+				event.Action, event.Object = action, "bob"
+				s.recordAudit(ctx, &auditWriter{entry: event})
+			}
+			if len(read("?object=bob").Entries) != 5 || len(read("?object=bob&objectType=user").Entries) != 4 || len(read("?object=bob&objectType=user&action=roles.create").Entries) != 0 {
+				t.Fatal("account target filter")
+			}
 			s.cluster += "other"
 			if len(read("").Entries) != 0 {
 				t.Fatal("cluster leak")

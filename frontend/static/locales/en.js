@@ -240,6 +240,8 @@ export default {
   "systemCache": "Cache",
   "systemQueue": "Mail queue",
   "systemRetry": "Retries pending",
+  "auditByUser": "Actions by user",
+  "auditForUser": "Actions on user accounts",
   "auditTitle": "Audit log",
   "auditUser": "User",
   "auditTime": "Time",

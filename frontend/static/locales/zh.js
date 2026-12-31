@@ -240,6 +240,8 @@ export default {
   "systemCache": "缓存",
   "systemQueue": "邮件队列",
   "systemRetry": "等待重试",
+  "auditByUser": "用户执行的操作",
+  "auditForUser": "针对用户的操作",
   "auditTitle": "审计日志",
   "auditUser": "用户",
   "auditTime": "时间",

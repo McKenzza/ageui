@@ -240,6 +240,8 @@ export default {
   "systemCache": "Caché",
   "systemQueue": "Cola de correo",
   "systemRetry": "Reintentos pendientes",
+  "auditByUser": "Acciones del usuario",
+  "auditForUser": "Acciones sobre usuarios",
   "auditTitle": "Registro de auditoría",
   "auditUser": "Usuario",
   "auditTime": "Hora",

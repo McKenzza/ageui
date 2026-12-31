@@ -3340,6 +3340,7 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
   padding-top: 1rem;
 }
 #user-details-content > section > :last-child { margin-bottom: 0; }
+.user-audit { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
 .user-memberships { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-block: .75rem; }
 .user-memberships > * { background: var(--selected); padding: .3rem .6rem; border-radius: .4rem; }
 @container (max-width: 46rem) {

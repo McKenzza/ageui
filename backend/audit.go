@@ -200,6 +200,18 @@ func (s *jobShareStore) auditQuery(q url.Values, days int) (string, []any, bool)
 		if len(vs) != 1 || !utf8.ValidString(vs[0]) || len(vs[0]) > 255 || strings.ContainsRune(vs[0], 0) {
 			return "", nil, false
 		}
+		if key == "objectType" {
+			if vs[0] != "user" {
+				return "", nil, false
+			}
+			// A role, job or node can have the same identifier as a login.
+			stmt += ` AND target<>'' AND action IN (
+ 'users.grant','users.extend','users.revoke','users.block','users.unblock',
+ 'roles.assign','roles.remove','sessions.end','sessions.others','sessions.all',
+ 'add-manager.preview','add-manager.confirm','remove-manager.preview','remove-manager.confirm',
+ 'add-operator.preview','add-operator.confirm','remove-operator.preview','remove-operator.confirm')`
+			continue
+		}
 		var value any = vs[0]
 		clause := clauses[key]
 		if clause == "" {
