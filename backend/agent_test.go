@@ -34,6 +34,10 @@ func TestAgentOperations(t *testing.T) {
 		args []string
 		op   string
 	}{
+		{"qquota", []string{"-xml", "-u", "alice"}, "quotas"},
+		{"qquota", []string{"-xml", "-u", "*"}, ""},
+		{"qquota", []string{"-xml", "-u", "alice,bob"}, ""},
+		{"qquota", []string{"-xml", "-u", "-help"}, ""},
 		{"qstat", []string{"-xml", "-u", "*", "-s", "ho"}, "holds"},
 		{"qhost", []string{"-xml", "-q", "-j", "-h", "n1.example.org"}, "allocation"},
 		{"qconf", []string{"-mattr", "queue", "slots", "[host=4]", "all.q"}, "queue-setting"},

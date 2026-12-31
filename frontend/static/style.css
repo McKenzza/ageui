@@ -3370,10 +3370,15 @@ body:has(#settings[open], #global-search[open], #mobile-more[open]) { overflow: 
 .user-activity small.activity-stale { color: var(--error-text); }
 .user-activity p { margin: .4rem 0; }
 .user-activity strong { margin-inline-end: .6rem; }
-.user-usage summary { cursor: pointer; font-weight: 600; }
+.user-quotas .user-activity-header { margin-block: .6rem; }
+.user-quotas .user-activity-header small { flex: 1 1 16rem; }
+.user-quotas .quota-rule { overflow-wrap: anywhere; margin-top: .75rem; }
+.user-quotas .quota-rule small { margin-top: .25rem; }
+.user-quotas .activity-metrics dd { font-size: 1rem; }
+.user-quotas summary, .user-usage summary { cursor: pointer; font-weight: 600; }
 .user-usage form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-block: .6rem; }
 .user-usage label { display: grid; gap: .25rem; }
-.user-usage small { display: block; color: var(--muted); }
+.user-quotas small, .user-usage small { display: block; color: var(--muted); }
 .user-usage dd { overflow-wrap: anywhere; }
 .activity-metrics {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));

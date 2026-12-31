@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -89,6 +90,8 @@ func (e *testEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		fmt.Fprint(w, e.history[req.Offset:req.Offset+int64(req.Length)])
+	case "quotas":
+		w.WriteHeader(502)
 	case "jobs":
 		e.reads.Add(1)
 		fmt.Fprint(w, e.id)
@@ -117,10 +120,20 @@ func testPool(t *testing.T, first, second *testEndpoint) *agentClient {
 func TestAgentPoolSwitch(t *testing.T) {
 	ctx := t.Context()
 	a, b := &testEndpoint{id: "first", history: "one\n"}, &testEndpoint{id: "second", history: "one\ntwo\n"}
+	// Failover must also work during a rolling upgrade from agents without qquota.
+	b.health = func(h *agentHealth) {
+		h.Operations = slices.DeleteFunc(h.Operations, func(op string) bool { return op == "quotas" })
+	}
 	c := testPool(t, a, b)
 	g, err := c.connect(ctx, &backendConfig{})
 	if err != nil || !g.prepared {
 		t.Fatal(err)
+	}
+	if _, err := c.call(ctx, "quotas", agentRequest{Args: []string{"alice"}}, quotaOutputLimit); err == nil {
+		t.Fatal("missing quota client")
+	}
+	if data, err := c.call(ctx, "jobs", agentRequest{}, 100); err != nil || string(data) != "first" {
+		t.Fatalf("quota failure changed agent: %s %v", data, err)
 	}
 	f, err := c.open(ctx, "accounting")
 	if err != nil {

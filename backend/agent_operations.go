@@ -29,6 +29,7 @@ var agentOperations = []agentOperation{
 	{"holds", "qstat", "-xml -u", "", []string{agentUser + "|[*]", "-s", "hu|ho"}},
 	{"job", "qstat", "-j", "", []string{agentID}},
 	{"priority", "qstat", "-xml -j", "", []string{agentID}},
+	{"quotas", "qquota", "-xml -u", "", []string{agentUser}},
 	{"usage", "qstat", "-g c", "", nil},
 	{"nodes", "qhost", "-xml -q -F", "", []string{agentName + "(," + agentName + ")*"}},
 	{"allocations", "qhost", "-xml -q -j", "", nil},
@@ -76,6 +77,8 @@ func (op agentOperation) valid(args []string) bool {
 		}
 	}
 	switch op.name {
+	case "quotas":
+		return validQuotaUser(args[0])
 	case "hold", "release", "job-state":
 		id, tasks, _ := strings.Cut(args[1], ".")
 		return validAgentID(id) && validTaskSelection(tasks)

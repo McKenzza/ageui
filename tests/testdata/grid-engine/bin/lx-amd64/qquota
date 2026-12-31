@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+[ "$#" = 3 ] && [ "$1" = -xml ] && [ "$2" = -u ] || exit 1
+case "$3" in
+alice) echo '<qquota_result><qquota_rule name="team/1"><queues>all.q</queues><hosts>n1.example.org</hosts><limit resource="slots" value="1" limit="5"/></qquota_rule></qquota_result>' ;;
+bob) echo '<qquota_result/>' ;;
+*) exit 1 ;;
+esac

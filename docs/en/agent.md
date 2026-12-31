@@ -75,6 +75,8 @@ Mutations are never retried automatically. If acknowledgement is lost, the outco
 
 By default the agent reads jobs, nodes, queues, roles, spool metadata and accounting. All clients with the configured identity can read cluster-wide data. Protect the backend certificate as a service credential. The backend enforces session permissions, ownership, confirmations and user audit. The agent authenticates the backend, validates operation parameters and enforces service-wide grants. It does not authenticate individual browser users.
 
+Opening **Grid Engine quotas** in a user card requests the optional read-only operation `quotas`. It runs `qquota -xml -u LOGIN` for one login with a 2 MiB output limit. Install the client alongside `qstat` and update the agent to enable this view. Older agents and installations without the client remain eligible for failover. A quota request failure alone does not trigger failover.
+
 To permit changes, add only the required categories to the agent's `--allow-writes` flag and restart. For example, `--allow-writes=jobs,queues` permits both groups. AgeUI permissions and Grid Engine permissions still apply.
 
 - `jobs` covers personal and administrative job actions, including deletion and priority changes.

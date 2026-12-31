@@ -134,12 +134,15 @@ func (a *gridAgent) probe(ctx context.Context, peer *x509.Certificate) agentHeal
 		if op.grant != "" && (!a.grants[op.grant] || !a.policy.allowsOperation(op)) {
 			continue
 		}
-		h.Operations = append(h.Operations, op.name)
 		if _, ok := h.Clients[op.program]; !ok {
 			_, err := exec.LookPath(filepath.Join(a.clients.Bin, op.program))
+			if err != nil && op.name == "quotas" {
+				continue
+			}
 			h.Clients[op.program] = err == nil
 			valid = valid && h.Clients[op.program]
 		}
+		h.Operations = append(h.Operations, op.name)
 	}
 	slices.Sort(h.Operations)
 	common := filepath.Join(a.root, a.cell, "common")

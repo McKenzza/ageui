@@ -54,6 +54,13 @@ func TestAgentReadiness(t *testing.T) {
 	if !h.Ready || !h.Qmaster || h.Accounting != "absent" || !h.ExpiringSoon || h.ClientVersion != "SGE 8.1.9" || slices.Contains(h.Operations, "cancel") || h.Limits.Concurrent != 1 {
 		t.Fatalf("%+v", h)
 	}
+	if slices.Contains(h.Operations, "quotas") {
+		t.Fatal("advertised absent qquota")
+	}
+	write("bin/qquota", "#!/bin/sh\nexit 0\n")
+	if h = check(); !h.Ready || !slices.Contains(h.Operations, "quotas") {
+		t.Fatal(h)
+	}
 	write("default/common/accounting", "")
 	if h = check(); !h.Ready || h.Accounting != "readable" {
 		t.Fatal(h)

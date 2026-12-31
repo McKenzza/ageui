@@ -452,6 +452,78 @@ function rolePanel(user, roles, gridActions) {
   return details;
 }
 
+let quotaRequest;
+
+function quotaPanel(name) {
+  const section = node("section", "");
+  section.className = "user-quotas";
+  const details = node("details", "");
+  const refresh = node("button", t("refreshNow"));
+  refresh.type = "button";
+  refresh.className = "settings-action";
+  const status = node("small", "");
+  status.setAttribute("role", "status");
+  const header = node("div", "");
+  header.className = "user-activity-header";
+  header.append(status, refresh);
+  const list = node("div", "");
+  details.append(node("summary", t("userQuotas")), header, list);
+  section.append(details);
+
+  async function load() {
+    quotaRequest?.abort();
+    quotaRequest = new AbortController();
+    const { signal } = quotaRequest;
+    refresh.disabled = true;
+    list.replaceChildren();
+    status.textContent = t("catalogLoading");
+    try {
+      const response = await fetch("/api/admin/users/quotas?" + new URLSearchParams({ name }),
+        { cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]) });
+      if (signal.aborted) return;
+      if (response.status === 403) {
+        section.remove();
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (signal.aborted) return;
+      if (data.name !== name || !Array.isArray(data.rules)) throw new Error();
+      const rows = document.createDocumentFragment();
+      for (const rule of data.rules) {
+        const row = node("div", "");
+        row.className = "quota-rule";
+        row.append(node("strong", rule.name));
+        if (rule.filters?.length) {
+          row.append(node("small", rule.filters.map(f => f.kind + "=" + f.value).join(" · ")));
+        }
+        const metrics = node("dl", "");
+        metrics.className = "activity-metrics";
+        for (const limit of rule.limits) {
+          const item = node("div", "");
+          item.append(node("dt", limit.resource), node("dd", (limit.used || "—") + " / " + limit.limit));
+          metrics.append(item);
+        }
+        row.append(metrics);
+        rows.append(row);
+      }
+      list.replaceChildren(rows);
+      status.textContent = t(data.rules.length ? "userQuotasScope" : "userQuotasEmpty");
+    } catch {
+      if (!signal.aborted) status.textContent = t("userQuotasFailed");
+    } finally {
+      if (!signal.aborted) refresh.disabled = false;
+    }
+  }
+  refresh.onclick = load;
+  details.ontoggle = () => {
+    if (!section.isConnected) return;
+    if (details.open) load();
+    else quotaRequest?.abort();
+  };
+  return section;
+}
+
 let usageRequest;
 
 function usagePanel(name) {
@@ -631,6 +703,7 @@ function activityPanel(name) {
 function closeUser() {
   activityRequest?.abort();
   usageRequest?.abort();
+  quotaRequest?.abort();
   const name = selectedUser;
   selectedUser = "";
   dialog.close();
@@ -668,6 +741,7 @@ function openUser(page, user) {
   access.prepend(node("h3", t("adminRoles")));
   activityRequest?.abort();
   usageRequest?.abort();
+  quotaRequest?.abort();
   dismissTooltipWithin(content);
   content.replaceChildren(overview);
   if (can(user.name === profile.user ? "jobs.read.own" : "jobs.read.all")) {
@@ -675,6 +749,9 @@ function openUser(page, user) {
   }
   if (can(user.name === profile.user ? "history.read.own" : "history.read.all")) {
     content.append(usagePanel(user.name));
+  }
+  if (can("queues.read") && can("nodes.read") && can(user.name === profile.user ? "jobs.read.own" : "jobs.read.all")) {
+    content.append(quotaPanel(user.name));
   }
   content.append(access);
   if (can("admin.sessions.manage")) content.append(adminSessionPanel(user.name));

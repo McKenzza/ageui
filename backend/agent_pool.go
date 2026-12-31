@@ -129,7 +129,7 @@ func (p *agentPool) probe(ctx context.Context, i int) *agentCandidate {
 		return v
 	}
 	v.issue = "permissions"
-	v.operations = slices.DeleteFunc(slices.Clone(h.Operations), func(op string) bool { return op == "snapshot" || op == "refresh" })
+	v.operations = slices.DeleteFunc(slices.Clone(h.Operations), func(op string) bool { return op == "snapshot" || op == "refresh" || op == "quotas" })
 	if h.Coordinated {
 		v.operations = append(v.operations, "coordinated")
 	}
@@ -138,7 +138,8 @@ func (p *agentPool) probe(ctx context.Context, i int) *agentCandidate {
 	}
 	slices.Sort(v.operations)
 	for _, op := range agentOperations {
-		if op.grant == "" && !slices.Contains(h.Operations, op.name) {
+		// Older v1 agents and installations without qquota remain eligible.
+		if op.grant == "" && op.name != "quotas" && !slices.Contains(h.Operations, op.name) {
 			return v
 		}
 	}
@@ -309,6 +310,10 @@ func (p *agentPool) request(parent context.Context, op string, in agentRequest, 
 	data, err := route.client.request(attempt, op, in, limit, headers)
 	if err == nil {
 		return data, nil
+	}
+	// A missing optional client must not move all polling to another agent.
+	if op == "quotas" {
+		return nil, err
 	}
 	var status *agentHTTPError
 	if errors.As(err, &status) && (status.status < 500 || op == "snapshot" && status.status == 503 && headers != nil && headers.Get(snapshotHeader) == "1") {

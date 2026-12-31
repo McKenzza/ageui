@@ -309,7 +309,11 @@ func (a *gridAgent) dispatch(ctx context.Context, name string, in agentRequest) 
 			return a.executeWrite(ctx, op, in)
 		}
 		args := append(strings.Fields(op.prefix), in.Args...)
-		data, err := a.runClient(ctx, op.name, agentMaxOutput, op.program, args...)
+		limit := agentMaxOutput
+		if op.name == "quotas" {
+			limit = quotaOutputLimit
+		}
+		data, err := a.runClient(ctx, op.name, limit, op.program, args...)
 		if err != nil {
 			slog.InfoContext(ctx, "agent operation", "operation", name, "cluster", a.cluster, "success", err == nil)
 		}

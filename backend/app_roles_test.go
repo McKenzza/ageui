@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -159,6 +160,11 @@ func TestAppRolesPostgres(t *testing.T) {
 			call("alice", "/usage?name=bob"+period, "", 403)
 			call("bob", "/usage?name=bob"+period, "", 403)
 			call("alice", "/usage?name=alice"+period, "", 404)
+			call("alice", "/quotas?name=*", "", 400)
+			call("alice", "/quotas?name=bob&name=alice", "", 400)
+			call("bob", "/quotas?name=bob", "", 403)
+			call("alice", "/quotas?name=bob", "", 403)
+			call("alice", "/quotas?name=alice", "", 503)
 			call("alice", "/activity", "", 400)
 			call("alice", "/activity?name=bob&name=alice", "", 400)
 			call("alice", "/activity?name=bob", "", 403)
@@ -179,6 +185,23 @@ func TestAppRolesPostgres(t *testing.T) {
 				t.Fatal("own activity")
 			}
 			a.allowClusterJobs = true
+			fixtureRoot, err := filepath.Abs("../tests/testdata/grid-engine")
+			if err != nil {
+				t.Fatal(err)
+			}
+			engine, err := newGridEngine(ctx, fixtureRoot, "default", 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			oldEngine := a.jobEngine
+			defer func() { a.jobEngine = oldEngine }()
+			a.jobEngine = engine
+			if !strings.Contains(call("alice", "/quotas?name=alice", "", 200), `"used":"1"`) {
+				t.Fatal("missing quota")
+			}
+			if !strings.Contains(call("alice", "/quotas?name=bob", "", 200), `"rules":[]`) {
+				t.Fatal("expected empty quotas")
+			}
 			call("bob", "/activity?name=bob", "", 403)
 			read := func(name string) userActivity {
 				t.Helper()

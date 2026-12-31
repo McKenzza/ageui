@@ -6,6 +6,7 @@
 
 ## Карточка пользователя
 
+- [x] **ADM-02. [Квоты Grid Engine](../../frontend/static/admin-users.js).** [Чтение qquota](../../backend/user_quotas.go) напрямую и через агент. Карточка показывает фильтры, расход и лимит каждого правила. [Проверки XML](../../backend/user_quotas_test.go), [прав](../../backend/app_roles_test.go), [агента](../../backend/gridengine_parity_test.go) и [интерфейса](../../frontend/testdata/history-browser.js).
 - [x] **ADM-01. [Потребление ресурсов за период](../../frontend/static/admin-users.js).** [API](../../backend/admin_users.go) считает записи выполнения, CPU-часы, время работы, слот-часы и пик виртуальной памяти. [Проверки записей](../../backend/history_archive_test.go), [сводок](../../backend/history_rollup_test.go), [прав](../../backend/app_roles_test.go) и [интерфейса](../../frontend/testdata/history-browser.js).
 
 ## Агент Grid Engine и тестовый стенд

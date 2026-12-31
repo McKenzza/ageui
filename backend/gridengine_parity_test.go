@@ -29,6 +29,7 @@ func TestGridEngineSnapshotParity(t *testing.T) {
 	remote := &gridEngine{qstat: "/remote/qstat", remote: &agentClient{http: server.Client(), origin: server.URL, cluster: "fixture", cell: "default"}}
 	extras := []string{"gpu", "license_eda"}
 	for name, query := range map[string]func(*gridEngine) (any, error){
+		"quotas":  func(g *gridEngine) (any, error) { return g.userQuotas(ctx, "alice") },
 		"jobs":    func(g *gridEngine) (any, error) { return g.jobs(ctx) },
 		"details": func(g *gridEngine) (any, error) { return g.jobDetails(ctx, 42) },
 		"usage":   func(g *gridEngine) (any, error) { return g.queueUsage(ctx) },

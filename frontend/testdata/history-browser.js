@@ -7,7 +7,7 @@ const capture = new URLSearchParams(location.search).get("capture");
 if (capture) localStorage.setItem("ageui.language", new URLSearchParams(location.search).get("lang"));
 let systemRequests = 0;
 const ownActivityOnly = location.search.includes("view=administration");
-let usageResult, usageSignal;
+let usageResult, usageSignal, quotaResult, quotaSignal;
 let activityFailure = false, activitySignal;
 const systemTest = location.search.endsWith("system");
 const usersCapture = capture === "users" || capture === "user-list";
@@ -159,6 +159,15 @@ window.fetch = async (input, options) => {
     case "/api/admin/users/block":
       blockChange = JSON.parse(options.body);
       return new Response(null, {status:204});
+    case "/api/admin/users/quotas": {
+      quotaSignal = options.signal;
+      if (quotaResult) return quotaResult;
+      return Response.json({ name:searchParams.get("name"), rules:[
+        { name:"team/1", filters:[{kind:"queues",value:"all.q"},{kind:"hosts",value:"n1.example.org"}],
+          limits:[{resource:"slots",used:"1",limit:"5"},{resource:"h_vmem",used:"1.5G",limit:"10G"}] },
+        { name:"lab/2", filters:null, limits:[{resource:"gpu",used:"0",limit:"2"}] },
+      ] });
+    }
     case "/api/admin/users/usage": {
       usageSignal = options.signal;
       if (usageResult) return usageResult;
@@ -1284,7 +1293,7 @@ window.addEventListener("load", async () => {
         get(".user-row").click();
         assert(userDialog.open && get(".user-access") && get(".user-sessions") && get(".account-block"),
           "all user sections available together");
-        if (ownActivityOnly) assert(!get(".user-activity") && !get(".user-usage"), "foreign activity without job access");
+        if (ownActivityOnly) assert(!get(".user-activity") && !get(".user-usage") && !get(".user-quotas"), "foreign activity without job access");
         else {
           await waitFor(() => get(".activity-stale"), "stale job snapshot warning");
           const activity = get(".user-activity");
@@ -1558,6 +1567,25 @@ window.addEventListener("load", async () => {
       const login = ownActivityOnly ? "alice" : "bob";
       get('.user-row[data-user="' + login + '"]').click();
       await waitFor(() => get(".user-activity .settings-action:enabled"), "open activity jobs");
+      assert(!quotaSignal, "quotas requested before opening");
+      get(".user-quotas summary").click();
+      await waitFor(() => get(".quota-rule"), "load quotas");
+      const quotaStatus = get(".user-quotas [role=status]");
+      const refreshQuotas = get(".user-quotas button");
+      assert([...document.querySelectorAll(".quota-rule dd")].map(el => el.textContent).join(",") ===
+        "1 / 5,1.5G / 10G,0 / 2" && get(".quota-rule small").textContent.includes("hosts=n1.example.org"), "quota values and scope");
+      quotaResult = Response.json({ name:login, rules:[] });
+      refreshQuotas.click();
+      assert(refreshQuotas.disabled && !get(".quota-rule"), "clear quotas on refresh");
+      await waitFor(() => !refreshQuotas.disabled, "empty quotas");
+      const emptyQuotas = quotaStatus.textContent;
+      quotaResult = new Response(null, {status:503});
+      refreshQuotas.click();
+      await waitFor(() => !refreshQuotas.disabled, "quota failure");
+      assert(emptyQuotas && quotaStatus.textContent && quotaStatus.textContent !== emptyQuotas && !get(".quota-rule"), "unavailable quotas");
+      quotaResult = null;
+      refreshQuotas.click();
+      await waitFor(() => get(".quota-rule"), "retry quotas");
       get(".user-usage summary").click();
       const showUsage = get(".user-usage button");
       const usageStatus = get(".user-usage [role=status]");
@@ -1583,6 +1611,7 @@ window.addEventListener("load", async () => {
       assert(!get(".user-usage dd"), "usage cleared on period change");
       get(".user-activity .settings-action").click();
       await waitFor(() => !get("#user-details").open && !get("#active-jobs-view").hidden, "activity navigation");
+      assert(quotaSignal.aborted, "quota request released when leaving card");
       if (ownActivityOnly) assert(get("#job-scope").hidden && get("#jobs").rows.length > 0, "own jobs");
       else {
         await waitFor(() => get('#job-owner-filter input[value="bob"]:checked'), "owner filter");
