@@ -30,12 +30,13 @@ type agentHTTPError struct {
 func (e *agentHTTPError) Error() string { return fmt.Sprintf("agent %s: HTTP %d", e.op, e.status) }
 
 type agentRoute struct {
-	client   agentClient
-	index    int
-	prepared bool
-	lifetime context.Context
-	cancel   context.CancelFunc
-	blocked  atomic.Bool
+	client      agentClient
+	index       int
+	prepared    bool
+	coordinated bool
+	lifetime    context.Context
+	cancel      context.CancelFunc
+	blocked     atomic.Bool
 }
 
 type agentPool struct {
@@ -104,7 +105,15 @@ func (p *agentPool) probe(ctx context.Context, i int) *agentCandidate {
 		return v
 	}
 	v.issue = "mode"
-	if h.Mode != "standby" && h.Mode != "passive" && !(i == 0 && h.Mode == "active") {
+	if h.Coordinated && h.Mode == "standby" {
+		// A healthy reserve has no routable snapshot or accounting stream yet.
+		v.issue = ""
+		return v
+	}
+	if h.Coordinated && h.Mode != "active" {
+		return v
+	}
+	if h.Mode != "standby" && h.Mode != "passive" && !((i == 0 || h.Coordinated) && h.Mode == "active") {
 		return v
 	}
 	v.issue = "root"
@@ -121,6 +130,9 @@ func (p *agentPool) probe(ctx context.Context, i int) *agentCandidate {
 	}
 	v.issue = "permissions"
 	v.operations = slices.DeleteFunc(slices.Clone(h.Operations), func(op string) bool { return op == "snapshot" || op == "refresh" })
+	if h.Coordinated {
+		v.operations = append(v.operations, "coordinated")
+	}
 	if len(h.WriteActions) > 0 || len(h.WriteQueues) > 0 {
 		v.operations = append(v.operations, "policy:"+stateDigest([][]string{h.WriteActions, h.WriteQueues}))
 	}
@@ -142,7 +154,7 @@ func (p *agentPool) probe(ctx context.Context, i int) *agentCandidate {
 // Compare the last known byte boundary using a freshly opened generation.
 // The archive importer independently verifies its persisted checkpoint.
 func (p *agentPool) admit(ctx context.Context, v *agentCandidate) bool {
-	if v == nil || v.issue != "" {
+	if v == nil || v.issue != "" || v.health.Coordinated && v.health.Mode != "active" {
 		return false
 	}
 	if v.issue = p.incompatibility(v); v.issue != "" {
@@ -219,7 +231,7 @@ func (p *agentPool) selectRoute(parent context.Context, previous *agentRoute, fa
 		}
 		lifetime, stop := context.WithCancel(context.Background())
 		v.client.buffered = v.health.Buffer != nil
-		route := &agentRoute{client: v.client, index: v.index, prepared: v.health.Mode == "active", lifetime: lifetime, cancel: stop}
+		route := &agentRoute{client: v.client, index: v.index, prepared: v.health.Mode == "active", coordinated: v.health.Coordinated, lifetime: lifetime, cancel: stop}
 		p.current.Store(route)
 		if previous != nil {
 			previous.cancel()
@@ -238,10 +250,27 @@ func (p *agentPool) selectRoute(parent context.Context, previous *agentRoute, fa
 func (p *agentPool) monitor(ctx context.Context) {
 	ticker := time.NewTicker(agentProbeInterval)
 	defer ticker.Stop()
+	check := time.NewTicker(collectorRenewal)
+	defer check.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-check.C:
+			route := p.current.Load()
+			if route == nil || !route.coordinated {
+				continue
+			}
+			// A root request checks tenure without running a Grid Engine probe.
+			if !route.blocked.Load() {
+				attempt, cancel := context.WithTimeout(ctx, collectorRenewal)
+				_, err := route.client.request(attempt, "root", agentRequest{}, 4096, nil)
+				cancel()
+				if err == nil {
+					continue
+				}
+			}
+			_, _ = p.selectRoute(ctx, route, false)
 		case <-ticker.C:
 			if _, err := p.selectRoute(ctx, p.current.Load(), false); err != nil && ctx.Err() == nil {
 				slog.Warn("grid_engine_agent_probe_failed")

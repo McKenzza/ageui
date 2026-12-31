@@ -42,14 +42,15 @@ func (a *gridAgent) addDiagnostics(h *agentHealth, now time.Time) {
 	a.mu.Lock()
 	h.Errors = slices.Clone(a.recent)
 	a.mu.Unlock()
-	if a.collector == nil {
+	collector := a.currentCollector()
+	if collector == nil {
 		return
 	}
 	if a.buffer != nil {
 		h.Buffer = a.buffer.status()
 	}
 	h.Sources = map[string]agentSourceStatus{}
-	for name, s := range a.collector.sources {
+	for name, s := range collector.sources {
 		snap := s.read(now)
 		row := agentSourceStatus{Sequence: snap.Sequence, Duration: snap.DurationMS, Stale: snap.Stale}
 		if snap.Sequence > 0 {
@@ -223,7 +224,7 @@ func (p *agentPool) publishReport(candidates []*agentCandidate, previous *agentR
 			continue
 		}
 		row.Issue = v.issue
-		if row.Issue == "" {
+		if row.Issue == "" && !(v.health.Coordinated && v.health.Mode == "standby") {
 			row.Issue = p.incompatibility(v)
 		}
 		if row.Issue != "scope" && row.Issue != "protocol" {

@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -27,7 +28,7 @@ type collectorConfig struct {
 }
 
 func registerCollectors(f *flag.FlagSet) func() (collectorConfig, error) {
-	mode := f.String("collector-mode", envDefault("AGEUI_COLLECTOR_MODE", "passive"), "Grid Engine collector: passive, active or standby")
+	mode := f.String("collector-mode", envDefault("AGEUI_COLLECTOR_MODE", "passive"), "Grid Engine collector: passive, active, standby or coordinated")
 	extras := f.String("node-extra-complexes", os.Getenv("AGEUI_NODE_EXTRA_COMPLEXES"), "Additional qhost resources")
 	raw := make(map[string]*string)
 	for source, d := range collectionDefaults {
@@ -36,7 +37,7 @@ func registerCollectors(f *flag.FlagSet) func() (collectorConfig, error) {
 	return func() (collectorConfig, error) {
 		c := collectorConfig{mode: *mode, intervals: make(map[string]time.Duration)}
 		switch c.mode {
-		case "passive", "active", "standby":
+		case "passive", "active", "standby", "coordinated":
 		default:
 			return c, errors.New("invalid --collector-mode")
 		}
@@ -87,6 +88,8 @@ func (s *snapshotSource) read(now time.Time) agentSnapshot {
 }
 
 type agentCollector struct {
+	run     string
+	until   atomic.Pointer[time.Time]
 	ctx     context.Context
 	agent   *gridAgent
 	sources map[string]*snapshotSource
@@ -98,7 +101,7 @@ func newCollector(ctx context.Context, a *gridAgent, c collectorConfig) *agentCo
 	if c.mode != "active" {
 		return nil
 	}
-	collector := &agentCollector{ctx: ctx, agent: a, sources: make(map[string]*snapshotSource), workers: make(chan struct{}, 2), extras: c.extras}
+	collector := &agentCollector{run: a.runID, ctx: ctx, agent: a, sources: make(map[string]*snapshotSource), workers: make(chan struct{}, 2), extras: c.extras}
 	for name, interval := range c.intervals {
 		collector.sources[name] = &snapshotSource{interval: interval}
 	}
@@ -117,7 +120,7 @@ func (c *agentCollector) start() {
 					return
 				}
 			}
-			for c.ctx.Err() == nil {
+			for c.active() {
 				s.mu.Lock()
 				due := s.due
 				s.mu.Unlock()
@@ -177,6 +180,9 @@ func (c *agentCollector) refresh(name string, s *snapshotSource, done chan struc
 	ctx, cancel := context.WithTimeout(c.ctx, gridEngineTimeout)
 	defer cancel()
 	started := time.Now()
+	if !c.active() {
+		return
+	}
 	value, err := c.collect(ctx, name)
 	var data []byte
 	if err == nil {
@@ -184,6 +190,9 @@ func (c *agentCollector) refresh(name string, s *snapshotSource, done chan struc
 	}
 	if err == nil {
 		err = ctx.Err()
+	}
+	if !c.active() {
+		return
 	}
 	if err == nil && len(data) > agentMaxOutput-1024 {
 		err = errors.New("snapshot too large")
@@ -206,7 +215,7 @@ func (c *agentCollector) refresh(name string, s *snapshotSource, done chan struc
 	}
 	a := c.agent
 	s.current = agentSnapshot{
-		Source: name, Agent: a.id, RunID: a.runID, Cluster: a.cluster, Cell: a.cell,
+		Source: name, Agent: a.id, RunID: c.run, Cluster: a.cluster, Cell: a.cell,
 		Sequence: s.current.Sequence + 1, Collected: finished.UTC(),
 		DurationMS: finished.Sub(started).Milliseconds(), Data: data,
 	}
@@ -216,7 +225,7 @@ func (c *agentCollector) refresh(name string, s *snapshotSource, done chan struc
 }
 
 func (a *gridAgent) serveSnapshot(w http.ResponseWriter, op string, in agentRequest) {
-	c := a.collector
+	c := a.currentCollector()
 	if c == nil || (len(in.Args) != 1 && !(op == "snapshot" && len(in.Args) == 4)) || c.sources[in.Args[0]] == nil {
 		w.WriteHeader(http.StatusForbidden)
 		return

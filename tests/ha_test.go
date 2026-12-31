@@ -24,10 +24,11 @@ func TestPostgresHA(t *testing.T) {
 	if dsn == "" {
 		t.Skip("set AGEUI_TEST_HA_DSN to a disposable PostgreSQL database")
 	}
-	t.Run("local", func(t *testing.T) { runPostgresHA(t, dsn, false) })
-	t.Run("agents", func(t *testing.T) { runPostgresHA(t, dsn, true) })
+	t.Run("local", func(t *testing.T) { runPostgresHA(t, dsn, false, false) })
+	t.Run("agents", func(t *testing.T) { runPostgresHA(t, dsn, true, false) })
+	t.Run("coordinated", func(t *testing.T) { runPostgresHA(t, dsn, true, true) })
 }
-func runPostgresHA(t *testing.T, dsn string, agents bool) {
+func runPostgresHA(t *testing.T, dsn string, agents, coordinated bool) {
 	db, err := sql.Open("postgres", dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -71,8 +72,19 @@ exec "$0.orig" "$@"
 	var remote []string
 	var stopPrimary func()
 	var pendingMetrics func() bool
+	if coordinated {
+		ddl, err := os.ReadFile("../backend/agent_lease.sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec("SET search_path TO " + schema + ";" + string(ddl) + "; RESET search_path"); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("AGEUI_COLLECTOR_POSTGRES_DSN", dsn)
+	}
 	if agents {
-		remote, stopPrimary, pendingMetrics = startHAAgents(t, root, schema)
+		remote, stopPrimary, pendingMetrics = startHAAgents(t, root, schema, coordinated)
+		t.Setenv("AGEUI_COLLECTOR_POSTGRES_DSN", "")
 	}
 	client := &http.Client{Timeout: 4 * time.Second}
 	defer client.CloseIdleConnections()
@@ -240,10 +252,28 @@ exec "$0.orig" "$@"
 	}
 	before := time.Now()
 	stopA()
+	if coordinated {
+		wait("API election during collector failover", func() bool { return leader(b) })
+		t.Logf("API election after %v", time.Since(before))
+		wait("replacement collector", func() bool {
+			polls, _ := os.ReadFile(filepath.Join(root, "polls"))
+			return strings.Count(string(polls), "jobs\n") >= 2
+		})
+		elapsed := time.Since(before)
+		if elapsed > 14*time.Second {
+			t.Fatal("slow collector recovery", elapsed)
+		}
+		t.Logf("collector recovery %v", elapsed)
+		wait("promoted agent jobs", func() bool { return strings.Contains(call(b, "GET", "/api/jobs", 200), "updated") })
+		polls, _ := os.ReadFile(filepath.Join(root, "polls"))
+		if string(polls) != "jobs\njobs\n" {
+			t.Fatalf("duplicate polls: %q", polls)
+		}
+	}
 	release()
 	call(b, "GET", "/api/jobs", 200)
 	wait("standby promotion", func() bool { return leader(b) })
-	t.Logf("promotion after %v; same cookie accepted", time.Since(before))
+	t.Logf("service check after %v; same cookie accepted", time.Since(before))
 	checkMetrics(t, metrics[b], `ageui_ha_leader{cluster="`+schema+`"} 1`, `ageui_ha_epoch{cluster="`+schema+`"} 2`)
 	logPath := filepath.Join(root, "maintenance.log")
 	wait("promoted leader attempted Drain", func() bool {

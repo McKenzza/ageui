@@ -28,6 +28,7 @@ import (
 type gridAgent struct {
 	started             time.Time
 	recent              []agentFailure
+	lease               *collectorLease
 	mode                string
 	buffer              *metricBuffer
 	journal             *accountingJournal
@@ -79,6 +80,13 @@ func serveAgent() error {
 	collection, err := resolveCollectors()
 	if err != nil {
 		return err
+	}
+	lease, err := openCollectorLease(collection.mode)
+	if err != nil {
+		return err
+	}
+	if lease != nil {
+		defer lease.db.Close()
 	}
 	if err := prom.Resolve(f); err != nil {
 		return err
@@ -139,10 +147,11 @@ func serveAgent() error {
 	defer listener.Close()
 	serviceCtx, stop := context.WithCancel(context.Background())
 	defer stop()
+	handler.lease = lease
 	handler.mode = collection.mode
 	handler.collector = newCollector(serviceCtx, handler, collection)
 	if *journalDir != "" {
-		if handler.collector == nil {
+		if handler.collector == nil && lease == nil {
 			return errors.New("accounting journal requires active collection")
 		}
 		handler.journal, err = openAccountingJournal(*journalDir, handler, journalMiB)
@@ -150,10 +159,12 @@ func serveAgent() error {
 			return err
 		}
 		defer handler.journal.close()
-		handler.journal.start(serviceCtx)
+		if lease == nil {
+			handler.journal.start(serviceCtx)
+		}
 	}
 	if *bufferDir != "" {
-		if handler.collector == nil {
+		if handler.collector == nil && lease == nil {
 			return errors.New("metric buffer requires active collection")
 		}
 		handler.buffer, err = openMetricBuffer(*bufferDir, handler.cluster, handler.cell, handler.id)
@@ -167,6 +178,11 @@ func serveAgent() error {
 		if err := handler.startMonitoring(serviceCtx, prom.Listen, &conf.Certificates[0]); err != nil {
 			return err
 		}
+	}
+	if lease != nil {
+		done := make(chan struct{})
+		go func() { defer close(done); handler.coordinate(serviceCtx, collection) }()
+		defer func() { stop(); <-done }()
 	}
 	if handler.collector != nil {
 		handler.collector.start()
@@ -219,7 +235,12 @@ func (a *gridAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if a.metrics != nil && r.TLS != nil && len(r.TLS.VerifiedChains) > 0 && len(r.TLS.PeerCertificates) > 0 {
 		a.metrics.peerExpiry.Store(r.TLS.PeerCertificates[0].NotAfter.Unix())
 	}
-	if a.collector != nil && (op == "root" || op == "snapshot") {
+	collector := a.currentCollector()
+	if a.lease != nil && collector == nil && op != "live" && op != "health" {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	if collector != nil && (op == "root" || op == "snapshot") {
 		w.Header().Set(snapshotHeader, "1")
 	}
 	if op == "root" && a.buffer != nil {

@@ -38,6 +38,9 @@ type collectedResources struct {
 func (c *agentCollector) collect(ctx context.Context, source string) (any, error) {
 	a := c.agent
 	read := func(op string, args ...string) ([]byte, error) {
+		if !c.active() {
+			return nil, context.Canceled
+		}
 		return a.dispatch(ctx, op, agentRequest{Args: args})
 	}
 	switch source {
@@ -214,6 +217,9 @@ func (c *agentCollector) collect(ctx context.Context, source string) (any, error
 }
 
 func (c *agentCollector) list(ctx context.Context, op, option string) ([]string, error) {
+	if !c.active() {
+		return nil, context.Canceled
+	}
 	start := time.Now()
 	data, err := c.agent.clients.QconfList(ctx, agentMaxOutput, option)
 	c.agent.observeCommand(op, start, err, nil)

@@ -62,6 +62,7 @@ type agentHealth struct {
 	Uptime        int64                        `json:"uptime_seconds,omitempty"`
 	Sources       map[string]agentSourceStatus `json:"sources,omitempty"`
 	Errors        []agentFailure               `json:"errors,omitempty"`
+	Coordinated   bool                         `json:"coordinated,omitempty"`
 	Mode          string                       `json:"collector_mode"`
 	Intervals     map[string]float64           `json:"interval_seconds,omitempty"`
 	ID            string                       `json:"agent_id"`
@@ -103,10 +104,18 @@ func (a *gridAgent) probe(ctx context.Context, peer *x509.Certificate) agentHeal
 		h.WriteActions = a.policy.actions
 		h.WriteQueues = a.policy.queues
 	}
-	if a.collector != nil {
+	collector := a.currentCollector()
+	if a.lease != nil {
+		h.Coordinated = true
+		h.Mode = "standby"
+		if collector != nil {
+			h.Mode = "active"
+		}
+	}
+	if collector != nil {
 		h.Operations = append(h.Operations, "snapshot", "refresh")
 		h.Intervals = map[string]float64{}
-		for name, s := range a.collector.sources {
+		for name, s := range collector.sources {
 			h.Intervals[name] = s.interval.Seconds()
 		}
 	}

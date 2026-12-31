@@ -123,12 +123,16 @@ func (j *accountingJournal) publish() {
 }
 
 func (j *accountingJournal) start(parent context.Context) {
+	j.startWhile(parent, nil)
+}
+
+func (j *accountingJournal) startWhile(parent context.Context, active func() bool) {
 	ctx, cancel := context.WithCancel(parent)
 	j.stop = cancel
 	j.done = make(chan struct{})
 	go func() {
 		defer close(j.done)
-		for ctx.Err() == nil {
+		for ctx.Err() == nil && (active == nil || active()) {
 			more, err := j.scan(ctx)
 			if err != nil && ctx.Err() == nil {
 				slog.Warn("agent accounting scan failed", "error", err)

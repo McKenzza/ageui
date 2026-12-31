@@ -54,6 +54,14 @@ func newAgentMetrics(a *gridAgent, cert *tls.Certificate) *agentMetrics {
 		f.NewCounterFunc(prometheus.CounterOpts{Name: "ageui_agent_buffer_evicted_records_total", Help: "Pending metric records evicted to make room for new batches."}, func() float64 { return float64(b.evicted.Load()) })
 		f.NewCounterFunc(prometheus.CounterOpts{Name: "ageui_agent_buffer_lost_records_total", Help: "Metric records expired, evicted or lost on write."}, func() float64 { return float64(b.lost.Load()) })
 	}
+	if a.lease != nil {
+		f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_agent_collector_active", Help: "Whether this agent holds the collector lease."}, func() float64 {
+			if a.currentCollector() != nil {
+				return 1
+			}
+			return 0
+		})
+	}
 	m.qmaster = f.NewGauge(prometheus.GaugeOpts{Name: "ageui_agent_qmaster_up", Help: "Whether the latest agent probe reached qmaster."})
 	m.lastPoll = f.NewGauge(prometheus.GaugeOpts{Name: "ageui_agent_last_success_timestamp_seconds", Help: "Last successful qmaster probe, or zero before success."})
 	m.duration = f.NewHistogramVec(prometheus.HistogramOpts{Name: "ageui_agent_command_duration_seconds", Help: "Client execution time including failures."}, []string{"operation"})
@@ -61,15 +69,15 @@ func newAgentMetrics(a *gridAgent, cert *tls.Certificate) *agentMetrics {
 	// The set of sources is immutable after startup. A missing sample is not a
 	// fresh snapshot. Zero means no successful poll and NaN means unknown age.
 	for source := range collectionDefaults {
-		if a.collector == nil && source != "jobs" && source != "nodes" && source != "usage" {
+		if a.lease == nil && a.collector == nil && source != "jobs" && source != "nodes" && source != "usage" {
 			continue
 		}
 		stamp := new(atomic.Int64)
 		m.snapshots[source] = stamp
 		sourceLabels := prometheus.Labels{"source": source}
-		if a.collector != nil {
+		if a.lease != nil || a.collector != nil {
 			f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_agent_snapshot_stale", Help: "Active snapshot absent, failed or older than two collection intervals.", ConstLabels: sourceLabels}, func() float64 {
-				if a.collector.sources[source].read(time.Now()).Stale {
+				if c := a.currentCollector(); c == nil || c.sources[source].read(time.Now()).Stale {
 					return 1
 				}
 				return 0
@@ -116,7 +124,7 @@ func (a *gridAgent) observeCommand(operation string, start time.Time, err error,
 		failures := m.failures.WithLabelValues(operation)
 		if err != nil {
 			failures.Inc()
-		} else if stamp := m.snapshots[operation]; a.collector == nil && stamp != nil && (operation != "jobs" || len(args) == 3 && args[2] == "*") {
+		} else if stamp := m.snapshots[operation]; a.lease == nil && a.collector == nil && stamp != nil && (operation != "jobs" || len(args) == 3 && args[2] == "*") {
 			stamp.Store(time.Now().Unix())
 		}
 	}

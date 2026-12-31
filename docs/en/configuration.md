@@ -405,7 +405,9 @@ Set `--agent-id` or `AGEUI_AGENT_ID` on the agent for a stable identity across r
 
 The agent defaults to read-only. Set categories with `--allow-writes` and optionally restrict [actions and queues](agent.md) with `--allow-actions` and `--allow-queues`. These are CLI-only flags. Restart the agent.
 
-Set `--collector-mode` or `AGEUI_COLLECTOR_MODE` on the agent to `passive` (default), `active` or `standby`. See [background collection](agent.md#background-collection) for interval overrides and resource selection.
+Set `--collector-mode` or `AGEUI_COLLECTOR_MODE` on the agent to `passive` (default), `active`, `standby` or `coordinated`. See [background collection](agent.md#background-collection) for interval overrides and resource selection.
+
+For [coordinated collection](agent.md#coordinated-collection) set the environment-only `AGEUI_COLLECTOR_POSTGRES_DSN` on all agents, provision the lease table and restart services. There is no default DSN. Buffer and journal settings apply to each candidate.
 
 On active agents `AGEUI_METRIC_BUFFER_DIR` or `--metric-buffer-dir` sets the absolute directory for the [metric buffer](agent.md#metric-buffer). Disabled by default. Restart the agent and backend.
 
