@@ -418,19 +418,28 @@ function blockLabel(user) {
 function rolePanel(user, roles, gridActions) {
   const details = node("section", "");
   details.className = "user-access";
+  const format = dateFormat(document.documentElement.lang, { dateStyle: "medium", timeStyle: "short" });
+  const admin = t("profileAdministrator");
+  if (user.configured) details.append(node("p", admin + " · AGEUI_ADMIN_USERS / --admin-users"));
+  function showGrant(role, grant, term) {
+    const row = node("p", "");
+    row.className = "user-grant";
+    row.append(node("strong", role), " · " + t("mappingDirect") + " · PostgreSQL",
+      node("br", ""), t("userGrantedBy", { name: grant.grantedBy }) + " · " +
+      format.format(new Date(grant.grantedAt)) + " · " + timeZone, node("br", ""), term);
+    details.append(row);
+  }
+  if (user.grantedAt) {
+    showGrant(admin, user, user.expires
+      ? t(user.active ? "sessionExpires" : "userExpired") + " · " + format.format(new Date(user.expires)) + " · " + timeZone
+      : t("userPermanent"));
+  }
+  for (const grant of user.customGrants || []) showGrant(grant.role, grant, t("userPermanent"));
   if (user.mappedRoles?.length) {
+    details.append(node("p", t("mappingScope")));
     details.append(node("strong", t("mappingActive")));
     details.append(node("small", t("mappingPreview")));
     for (const rule of user.mappedRoles) details.append(node("p", sources[rule.source] + " · " + rule.name + " → " + rule.roles.map(roleTitle).join(", ")));
-  }
-  if (user.configured) details.append(node("p", "AGEUI_ADMIN_USERS / --admin-users"));
-  if (user.grantedAt) {
-    const format = dateFormat(document.documentElement.lang, { dateStyle: "medium", timeStyle: "short" });
-    details.append(node("p", "PostgreSQL · " + t("userGrantedBy", { name: user.grantedBy }) +
-      " · " + format.format(new Date(user.grantedAt))));
-    details.append(node("p", user.expires
-      ? t(user.active ? "sessionExpires" : "userExpired") + " · " + format.format(new Date(user.expires)) + " · " + timeZone
-      : t("userPermanent")));
   }
   if (!user.configured && (user.registered || user.active)) {
     if (!user.active || user.expires) details.append(termForm(user));
@@ -734,7 +743,8 @@ function openUser(page, user) {
   const memberships = node("p", "");
   memberships.className = "user-memberships";
   memberships.append(node("span", "AgeUI · " + age), node("span", "Grid Engine · " + grid), blockLabel(user));
-  overview.append(node("h3", t("overviewTab")), memberships, signInHistory(user.signIns));
+  overview.append(node("h3", t("overviewTab")), memberships,
+    node("p", t(user.registered ? "userRegistered" : "userUnregistered")), signInHistory(user.signIns));
   if (!user.configured && user.blockRevision) overview.append(blockForm(user));
 
   const access = rolePanel(user, page.customRoles, page.gridRoleActions);

@@ -539,6 +539,13 @@ func TestAppRolesPostgres(t *testing.T) {
 				t.Fatal(impact, err)
 			}
 			check(b, "bob", "reviewer")
+			var result struct{ Users []adminUser }
+			if err := json.Unmarshal([]byte(call("alice", "?q=bob", "", 200)), &result); err != nil || len(result.Users) != 1 || len(result.Users[0].CustomGrants) != 1 {
+				t.Fatal(result, err)
+			}
+			if grant := result.Users[0].CustomGrants[0]; grant.Role != "reviewer" || grant.GrantedBy != "alice" || grant.GrantedAt.IsZero() {
+				t.Fatal(grant)
+			}
 			check(open(cluster+"-other"), "bob")
 			for _, api := range []*application{a, b} {
 				api.permissions = &permissionCache{store: api.shares}

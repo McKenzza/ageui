@@ -79,7 +79,14 @@ type signInEvent struct {
 	Method string    `json:"method"`
 }
 
+type customGrant struct {
+	Role      string    `json:"role"`
+	GrantedBy string    `json:"grantedBy"`
+	GrantedAt time.Time `json:"grantedAt"`
+}
+
 type adminUser struct {
+	CustomGrants  []customGrant  `json:"customGrants,omitempty"`
 	SignIns       []signInEvent  `json:"signIns,omitempty"`
 	Blocked       bool           `json:"blocked"`
 	BlockedUntil  *time.Time     `json:"blockedUntil,omitempty"`
@@ -171,7 +178,8 @@ func (a *application) filteredAdminUsers(ctx context.Context, query, state, role
  SELECT u.name,coalesce(b.generation,0),coalesce(b.blocked AND (b.until_at IS NULL OR b.until_at>now()),false),
  CASE WHEN b.blocked AND b.until_at>now() THEN b.until_at END, p.owner IS NOT NULL, r.username IS NOT NULL AND (r.expires_at IS NULL OR r.expires_at>now()),
  coalesce(r.granted_by,''),r.granted_at,r.expires_at,coalesce(r.xmin::text,''),
- ARRAY(SELECT role FROM ageui_custom_members WHERE cluster_id=$1 AND username=u.name ORDER BY role), COALESCE(h.entries,'[]'::jsonb)
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('role',role,'grantedBy',granted_by,'grantedAt',granted_at) ORDER BY role)
+ FROM ageui_custom_members WHERE cluster_id=$1 AND username=u.name),'[]'::jsonb), COALESCE(h.entries,'[]'::jsonb)
  FROM users u LEFT JOIN ageui_user_roles r ON r.cluster_id=$1 AND r.username=u.name AND r.role='administrator'
  LEFT JOIN ageui_login_history h ON h.cluster_id=$1 AND h.username=u.name
  LEFT JOIN ageui_account_blocks b ON b.cluster_id=$1 AND b.username=u.name
@@ -187,12 +195,19 @@ func (a *application) filteredAdminUsers(ctx context.Context, query, state, role
 	users := []adminUser{}
 	for rows.Next() {
 		var u adminUser
-		var history []byte
-		if err := rows.Scan(&u.Name, &u.BlockRevision, &u.Blocked, &u.BlockedUntil, &u.Registered, &u.Active, &u.GrantedBy, &u.GrantedAt, &u.Expires, &u.Revision, &u.CustomRoles, &history); err != nil {
+		var history, grants []byte
+		if err := rows.Scan(&u.Name, &u.BlockRevision, &u.Blocked, &u.BlockedUntil, &u.Registered, &u.Active, &u.GrantedBy, &u.GrantedAt, &u.Expires, &u.Revision, &grants, &history); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(history, &u.SignIns); err != nil {
 			return nil, err
+		}
+		if err := json.Unmarshal(grants, &u.CustomGrants); err != nil {
+			return nil, err
+		}
+		u.CustomRoles = make(pq.StringArray, 0, len(u.CustomGrants))
+		for _, grant := range u.CustomGrants {
+			u.CustomRoles = append(u.CustomRoles, grant.Role)
 		}
 		u.Grid = grid.role(u.Name)
 		if grid != nil {

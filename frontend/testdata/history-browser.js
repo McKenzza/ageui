@@ -203,6 +203,8 @@ window.fetch = async (input, options) => {
         {name:"alice", grid:"manager", gridManager:true, configured:true, signIns:[
           {at:"2026-01-02T12:34:56Z",method:"oidc"}, {at:"2026-01-01T10:00:00Z",method:"ldap"}]},
         {name:"bob", blocked:blockChange?.action === "block", blockedUntil:blockChange?.until, blockRevision:blockChange ? "1" : "0", grid:"manager", gridManager:true, gridOperator, registered:true, customRoles:assignedRole ? ["reviewer"] : [], active:!!userChange && userChange.action !== "revoke",
+          customGrants:assignedRole ? [{role:"reviewer", grantedBy:"alice", grantedAt:"2026-01-02T12:00:00Z"}] : [],
+          mappedRoles:[{source:"ldap.memberOf",name:"support",roles:["operator"]}],
           grantedAt:userChange ? "2026-01-01T00:00:00Z" : null, grantedBy:"alice",
           expires:userChange?.action === "grant" ? "2098-01-01T00:00:00Z" : userChange?.term,
           revision:userChange?.action === "extend" ? "43" : "42"}
@@ -1354,6 +1356,9 @@ window.addEventListener("load", async () => {
           get(".custom-role button").click();
           await previewUser(1);
           await waitFor(() => assignedRole === assigned && get(".custom-role button"), "custom role assignment");
+          const grant = get(".user-grant")?.textContent || "";
+          assert((grant.includes("reviewer") && grant.includes("alice") && grant.includes("2026")) === assigned, "direct grant details");
+          assert(get(".user-access").textContent.includes("LDAP · memberOf · support"), "session role source");
           assert(get(".user-memberships").textContent.includes("reviewer") === assigned, "custom role badge");
         }
         const term = get(".user-term select");
