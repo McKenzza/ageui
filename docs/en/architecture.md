@@ -52,10 +52,10 @@ Run [ageui-agent](agent.md) on a trusted host with Grid Engine clients. Set `AGE
 
 The backend initiates requests, checks user permissions, schedules polls, parses snapshots and persists metrics and history when storage is configured. The agent checks the backend certificate, cluster, cell, operation and arguments. Changes require explicit `--allow-writes` grants and corresponding Grid Engine privileges. The backend needs no local clients or cluster file mounts.
 
-All replicas for one cluster use one agent endpoint. If the agent fails, new data and commands become unavailable. The backend never falls back to local execution. Agent failover and autonomous collection are on the [roadmap](../../TODO.md#агенты-grid-engine).
+With a single endpoint, agent failure interrupts new data and commands. Set `AGEUI_AGENT_URLS` instead of `AGEUI_AGENT_URL` for [agent failover](agent.md#agent-failover). Enable [coordinated collection](agent.md#coordinated-collection) separately. The backend never falls back to local execution.
 
 ## Test coverage
 
 Failover tests used local AgeUI processes, LDAP and Grid Engine fixtures and a dedicated PostgreSQL instance. The tests did not cover external load balancers, database failover or distributed storage. Deployments 3 and 4 require a build with HA support, introduced after v1.3.0.
 
-Integration tests exercised the frontend, backend and agent with fixtures. The Docker test ran the backend client and agent in the qmaster container with two Grid Engine 8.1.9 execution hosts. It did not cover Kubernetes or agent failover.
+Integration tests exercised the frontend, backend and agent with fixtures. The Docker test ran the backend client and agent in the qmaster container with two Grid Engine 8.1.9 execution hosts. [Separate Compose and kind tests](deployment-tests.md) cover backend isolation, agent failover, certificate rotation and application rollback in Kubernetes.
