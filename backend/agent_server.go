@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +30,7 @@ type gridAgent struct {
 	recent              []agentFailure
 	mode                string
 	buffer              *metricBuffer
+	journal             *accountingJournal
 	collector           *agentCollector
 	metrics             *agentMetrics
 	id, runID           string
@@ -48,6 +50,8 @@ func serveAgent() error {
 		return nil
 	}
 	f := flag.NewFlagSet("ageui-agent", flag.ContinueOnError)
+	journalSize := f.String("accounting-journal-mib", envDefault("AGEUI_ACCOUNTING_JOURNAL_MIB", "65536"), "Accounting journal SQLite limit in MiB")
+	journalDir := f.String("accounting-journal-dir", os.Getenv("AGEUI_ACCOUNTING_JOURNAL_DIR"), "Private directory for persistent accounting records")
 	bufferDir := f.String("metric-buffer-dir", os.Getenv("AGEUI_METRIC_BUFFER_DIR"), "Private directory for active agent metrics")
 	resolveCollectors := registerCollectors(f)
 	var prom monitoring.Config
@@ -64,6 +68,10 @@ func serveAgent() error {
 	writes := f.String("allow-writes", "", "Comma-separated optional grants: jobs,queues,roles")
 	if err := f.Parse(os.Args[1:]); err != nil {
 		return err
+	}
+	journalMiB, err := strconv.ParseInt(*journalSize, 10, 64)
+	if err != nil || journalMiB < 32 || journalMiB > 1<<23 {
+		return errors.New("accounting journal limit must be between 32 and 8388608 MiB")
 	}
 	collection, err := resolveCollectors()
 	if err != nil {
@@ -126,6 +134,17 @@ func serveAgent() error {
 	defer stop()
 	handler.mode = collection.mode
 	handler.collector = newCollector(serviceCtx, handler, collection)
+	if *journalDir != "" {
+		if handler.collector == nil {
+			return errors.New("accounting journal requires active collection")
+		}
+		handler.journal, err = openAccountingJournal(*journalDir, handler, journalMiB)
+		if err != nil {
+			return err
+		}
+		defer handler.journal.close()
+		handler.journal.start(serviceCtx)
+	}
 	if *bufferDir != "" {
 		if handler.collector == nil {
 			return errors.New("metric buffer requires active collection")
@@ -233,6 +252,12 @@ func (a *gridAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 var errAgentDenied = errors.New("operation not allowed")
 
 func (a *gridAgent) dispatch(ctx context.Context, name string, in agentRequest) ([]byte, error) {
+	if a.journal != nil {
+		switch name {
+		case "accounting-stat", "accounting-read", "accounting-lines", "accounting-ack":
+			return a.journal.request(ctx, name, in)
+		}
+	}
 	switch name {
 	case "root":
 		return json.Marshal(a.root)

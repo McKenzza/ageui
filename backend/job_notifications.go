@@ -18,6 +18,7 @@ type observedJob struct {
 }
 type notificationWatcher struct {
 	remote      *agentClient
+	journalFile *agentFile
 	store       *jobShareStore
 	matches     map[jobShareKey]watchedJob
 	inApp       bool
@@ -40,6 +41,7 @@ func (w *notificationWatcher) completions(ctx context.Context, path string, subs
 	if err != nil {
 		return err
 	}
+	w.journalFile, _ = f.(*agentFile)
 	w.matches = nil
 	// Freeze the read boundary before fetching subscriptions. A new watch
 	// committed after this query will be visible before the next range.
@@ -61,20 +63,27 @@ func (w *notificationWatcher) completions(ctx context.Context, path string, subs
 		}
 		w.initialized = true
 	}
+	// A remote checkpoint may belong to a different agent. Never skip
+	// unprocessed bytes on a shorter or divergent fallback source.
 	skipRange := info.Size() > w.offset && len(subs) == 0 && len(watches) == 0
+	if w.initialized && info.Size() >= w.offset && (!skipRange || w.remote != nil) {
+		boundary, err := archiveBoundary(f, w.offset)
+		if err != nil {
+			return err
+		}
+		if boundary != w.boundary {
+			if w.remote != nil {
+				return errors.New("remote accounting checkpoint mismatch")
+			}
+			skipRange = true
+		}
+	}
+	if w.initialized && info.Size() < w.offset && w.remote != nil {
+		return errors.New("remote accounting checkpoint unavailable")
+	}
 	if !w.initialized || skipRange || info.Size() < w.offset {
 		w.offset = info.Size()
 		w.initialized = true
-		w.boundary, err = archiveBoundary(f, w.offset)
-		return err
-	}
-	boundary, err := archiveBoundary(f, w.offset)
-	if err != nil {
-		return err
-	}
-	// Replaced or rewritten files cannot safely reuse the old offset.
-	if boundary != w.boundary {
-		w.offset = info.Size()
 		w.boundary, err = archiveBoundary(f, w.offset)
 		return err
 	}
@@ -264,6 +273,7 @@ func (a *application) pollNotifications(ctx context.Context, w *notificationWatc
 		if !os.IsNotExist(err) && ctx.Err() == nil {
 			slog.Warn("notification_accounting_read_failed")
 		}
+		next.journalFile = nil
 		next.initialized, next.offset, next.boundary = w.initialized, w.offset, w.boundary
 	} else if !w.initialized || next.offset != w.offset || next.boundary != w.boundary {
 		checkpoint = &next
@@ -282,6 +292,8 @@ func (a *application) pollNotifications(ctx context.Context, w *notificationWatc
 		}
 		return
 	}
+	next.journalFile.confirm(ctx, "mail", next.offset, next.boundary)
+	next.journalFile = nil
 	next.arrays = nil
 	next.matches = nil
 	*w = next

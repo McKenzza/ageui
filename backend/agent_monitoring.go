@@ -34,6 +34,20 @@ func newAgentMetrics(a *gridAgent, cert *tls.Certificate) *agentMetrics {
 	m.ObserveTLS(cert)
 	labels := prometheus.Labels{"cluster": a.cluster, "cell": a.cell, "agent": a.id}
 	f := promauto.With(prometheus.WrapRegistererWith(labels, m.Registry))
+	if j := a.journal; j != nil {
+		f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_agent_accounting_lag_bytes", Help: "Bytes observed in the source beyond the last complete journal record."}, func() float64 { return float64(j.lag.Load()) })
+		f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_agent_accounting_last_success_timestamp_seconds", Help: "Last successful accounting scan."}, func() float64 { return float64(j.last.Load()) })
+		f.NewCounterFunc(prometheus.CounterOpts{Name: "ageui_agent_accounting_rotations_total", Help: "Accounting stream transitions including rewrites and truncations."}, func() float64 { return float64(j.rotations.Load()) })
+		for channel, offset := range j.acks {
+			f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_agent_accounting_pending_bytes", Help: "Journal bytes after the last confirmed consumer checkpoint. NaN before first confirmation.", ConstLabels: prometheus.Labels{"consumer": channel}}, func() float64 {
+				pos := offset.Load()
+				if pos < 0 {
+					return math.NaN()
+				}
+				return float64(max(0, j.end.Load()-pos))
+			})
+		}
+	}
 	if b := a.buffer; b != nil {
 		f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_agent_buffer_bytes", Help: "Reserved bytes in pending metric batches."}, func() float64 { return float64(b.used.Load()) })
 		f.NewGaugeFunc(prometheus.GaugeOpts{Name: "ageui_agent_buffer_limit_bytes", Help: "Metric buffer capacity."}, func() float64 { return float64(b.limit) })

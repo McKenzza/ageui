@@ -29,6 +29,8 @@ The Grafana **Grid Engine agents** row includes two cluster-wide panels independ
 
 For active agents with buffering, Grafana shows reserved capacity (`ageui_agent_buffer_bytes / ageui_agent_buffer_limit_bytes`) and increases in `ageui_agent_buffer_lost_records_total`. The process counter includes eviction, expiry and failed writes. The separate `ageui_agent_buffer_evicted_records_total` line shows only capacity evictions. Check disk space and database connectivity when losses increase. Compare loss times with gaps in history.
 
+With journaling enabled, `ageui_agent_accounting_lag_bytes` measures outstanding source bytes at the latest read, including a partial line. `ageui_agent_accounting_pending_bytes` measures journal bytes after the latest acknowledgement by `consumer` (archive, inbox, mail), NaN before the first confirmation. `ageui_agent_accounting_rotations_total` counts segment changes since startup. If `ageui_agent_accounting_last_success_timestamp_seconds` stops advancing, check source access, journal size, disk space and agent logs. Zero means no completed pass.
+
 ### Multiple replicas
 
 Scrape each process directly. A load balancer can mix per-process counters and hide leadership changes. Use the same `--metrics-cluster-id` across replicas and distinct IDs for independent clusters. For two servers replace the example scrape jobs with the following configuration.

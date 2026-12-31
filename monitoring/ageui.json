@@ -6,7 +6,7 @@
     "grid-engine"
   ],
   "schemaVersion": 39,
-  "version": 5,
+  "version": 6,
   "editable": true,
   "timezone": "browser",
   "refresh": "30s",
@@ -4056,6 +4056,106 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 83,
+      "title": "Agents · Accounting collection lag",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 229,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ageui_agent_accounting_lag_bytes{job=~\"$job\",instance=~\"$instance\"}",
+          "legendFormat": "{{cluster}} / {{cell}} · {{agent}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 84,
+      "title": "Agents · Unconfirmed accounting bytes",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 229,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ageui_agent_accounting_pending_bytes{job=~\"$job\",instance=~\"$instance\"}",
+          "legendFormat": "{{cluster}} / {{cell}} · {{agent}} · {{consumer}}",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
           "color": {
             "mode": "palette-classic"
           }

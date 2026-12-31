@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
@@ -21,6 +23,7 @@ type accountingHandle interface {
 }
 
 type agentInfo struct {
+	Journal    bool `json:",omitempty"`
 	Generation string
 	source     *agentRoute
 	Bytes      int64
@@ -149,19 +152,9 @@ func (f *agentFile) ReadAt(p []byte, off int64) (int, error) {
 			return n, io.EOF
 		}
 		size := int(min(int64(len(p)-n), agentChunk, f.info.Bytes-off))
-		client := f.client
-		if route := f.info.source; route != nil {
-			if client.pool.current.Load() != route || route.blocked.Load() {
-				return n, errAgentChanged
-			}
-			client = &route.client
-		}
-		data, err := client.call(f.ctx, "accounting-read", agentRequest{Generation: f.info.Generation, Offset: off, Length: size}, size)
+		data, err := f.pinnedCall(f.ctx, "accounting-read", agentRequest{Offset: off, Length: size}, size)
 		if err != nil {
 			return n, err
-		}
-		if f.info.source != nil && f.client.pool.current.Load() != f.info.source {
-			return n, errAgentChanged
 		}
 		if len(data) != size {
 			return n, io.ErrUnexpectedEOF
@@ -170,4 +163,71 @@ func (f *agentFile) ReadAt(p []byte, off int64) (int, error) {
 		off += int64(size)
 	}
 	return n, nil
+}
+
+// An accounting request belongs to the same route as the metadata that authorized
+// the range. A failover must reopen and verify the consumer's checkpoint.
+func (f *agentFile) pinnedCall(ctx context.Context, op string, in agentRequest, limit int) ([]byte, error) {
+	client := f.client
+	route := f.info.source
+	if route != nil {
+		if client.pool.current.Load() != route || route.blocked.Load() {
+			return nil, errAgentChanged
+		}
+		client = &route.client
+	}
+	in.Generation = f.info.Generation
+	data, err := client.call(ctx, op, in, limit)
+	if route != nil && (f.client.pool.current.Load() != route || route.blocked.Load()) {
+		return nil, errAgentChanged
+	}
+	return data, err
+}
+
+func (f *agentFile) readLines(ctx context.Context, start, end int64, visit func([]byte, int64)) (int64, error) {
+	for start < end {
+		size := int(min(end-start, maxAccountingRecord+1))
+		data, err := f.pinnedCall(ctx, "accounting-lines", agentRequest{Offset: start, Length: size}, 2*agentChunk)
+		if err != nil {
+			return start, err
+		}
+		var lines accountingLines
+		if json.Unmarshal(data, &lines) != nil || lines.Offset != start || lines.Physical < 0 || lines.Physical > start || !agentIDPattern.MatchString(lines.Source) || len(lines.Data) > size {
+			return start, errors.New("invalid accounting line batch")
+		}
+		if len(lines.Data) == 0 {
+			if size == maxAccountingRecord+1 {
+				// Keep the range parser's bounded discard behavior for oversized records.
+				return readAccountingRecords(ctx, struct{ io.ReaderAt }{f}, start, end, visit)
+			}
+			return start, nil
+		}
+		if lines.Data[len(lines.Data)-1] != '\n' {
+			return start, io.ErrUnexpectedEOF
+		}
+		for len(lines.Data) > 0 {
+			if err := ctx.Err(); err != nil {
+				return start, err
+			}
+			line, rest, _ := bytes.Cut(lines.Data, []byte{'\n'})
+			visit(line, start)
+			start += int64(len(line) + 1)
+			lines.Data = rest
+		}
+	}
+	return start, nil
+}
+
+// Confirm only durable consumer progress. A lost response is harmless because
+// consumers re-open their stored offset and retry on the next poll.
+func (f *agentFile) confirm(ctx context.Context, consumer string, offset int64, boundary string) {
+	if f == nil || !f.info.Journal || ctx.Err() != nil {
+		return
+	}
+	attempt, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	_, err := f.pinnedCall(attempt, "accounting-ack", agentRequest{Offset: offset, Args: []string{consumer, boundary}}, 1024)
+	if err != nil && ctx.Err() == nil {
+		slog.WarnContext(ctx, "accounting acknowledgement failed", "consumer", consumer)
+	}
 }

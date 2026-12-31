@@ -287,6 +287,9 @@ func readAccountingRecords(ctx context.Context, file io.ReaderAt, start, end int
 		}
 		discard = previous[0] != '\n'
 	}
+	if f, ok := file.(*agentFile); ok && f.info.Journal && !discard && start < end {
+		return f.readLines(ctx, start, end, visit)
+	}
 	reader := bufio.NewReaderSize(io.NewSectionReader(file, start, end-start), historyBlockSize)
 	offset, complete := start, start
 	var record []byte

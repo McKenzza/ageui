@@ -204,6 +204,8 @@ func (a *application) pollInbox(ctx context.Context, w *notificationWatcher, now
 		}
 		s.notificationMetrics().record(stats)
 	}
+	next.journalFile.confirm(ctx, "inbox", next.offset, next.boundary)
+	next.journalFile = nil
 	next.matches = nil
 	*w = next
 	return nil

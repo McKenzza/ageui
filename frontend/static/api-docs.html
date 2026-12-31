@@ -421,6 +421,22 @@
       <section class="api-group" aria-labelledby="group-health">
         <h2 id="group-health">health <span>Service status</span></h2>
         <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/v1/accounting-stat</code> <span class="description">Get accounting generation and size</span></summary>
+          <div class="operation-body"><p>Use the private mTLS agent port with JSON Cluster and Cell. Returns Generation, Bytes, Modified and optional Journal=true. Use this generation for all subsequent calls. Success returns 200. Errors include 403 for denied requests, 409 for process changes, 502 for unavailable data and 503 for overload.</p></div>
+        </details>
+        <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/v1/accounting-read</code> <span class="description">Read original accounting bytes</span></summary>
+          <div class="operation-body"><p>Use the private mTLS agent port with JSON Cluster and Cell. Send Generation, Offset and Length (1–1048576 bytes). Returns binary data at the logical offset, or a file range without journaling. Success returns 200. Errors include 403 for denied requests, 409 for process changes, 502 for unavailable data and 503 for overload.</p></div>
+        </details>
+        <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/v1/accounting-lines</code> <span class="description">Read complete journal records</span></summary>
+          <div class="operation-body"><p>Use the private mTLS agent port with JSON Cluster and Cell. Requires Journal=true. Send Generation, Offset at a line boundary and Length (1–1048577 bytes). Returns Source, Physical, Offset and base64 Data from a single block. Success returns 200. Errors include 403 for denied requests, 409 for process changes, 502 for unavailable data and 503 for overload.</p></div>
+        </details>
+        <details class="operation" data-method="POST">
+          <summary><span class="verb">POST</span> <code>/v1/accounting-ack</code> <span class="description">Confirm a committed accounting position</span></summary>
+          <div class="operation-body"><p>Use the private mTLS agent port with JSON Cluster and Cell. Requires Journal=true. Send Generation, next line Offset and Args containing the consumer (archive, inbox, mail) and lowercase hex SHA-256 of up to 4096 preceding bytes, empty at zero. Replays are idempotent. Success returns 200. Errors include 403 for denied requests, 409 for process changes, 502 for unavailable data and 503 for overload.</p></div>
+        </details>
+        <details class="operation" data-method="POST">
           <summary><span class="verb">POST</span> <code>/v1/metrics</code> <span class="description">Read the oldest pending batch</span></summary>
           <div class="operation-body"><p>Use the private agent mTLS port with JSON Cluster and Cell. Returns 200 with token, kind, at (Unix seconds) and rows (name, data), or {}. Health and administration details include buffer.bytes, buffer.limit and buffer.lost. Errors include 400 for bad arguments, 403 for disabled buffering or mismatched scope, 500 for damaged data and 503 for unavailable storage.</p></div>
         </details>

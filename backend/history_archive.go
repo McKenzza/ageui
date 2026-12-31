@@ -655,6 +655,7 @@ func (a *historyArchive) importAccounting(ctx context.Context, source string) (r
 	if err != nil || boundary != cp.boundary || info.Size() < cp.offset {
 		return errors.New("accounting was truncated or rewritten at the history checkpoint")
 	}
+	remote, _ := file.(*agentFile)
 	if cp.legacyID != "" {
 		if err := a.backfillPostgres(ctx, file, cp); err != nil {
 			return err
@@ -668,6 +669,7 @@ func (a *historyArchive) importAccounting(ctx context.Context, source string) (r
 		}
 		ready := cp.ready || next >= cp.target || (info.Size() >= cp.target && next == cp.offset)
 		if next == cp.offset && ready == cp.ready {
+			remote.confirm(ctx, "archive", cp.offset, cp.boundary)
 			return nil
 		}
 		boundary, err := archiveBoundary(file, next)
@@ -693,6 +695,9 @@ func (a *historyArchive) importAccounting(ctx context.Context, source string) (r
 			a.monitor.archive.checkpoint(current.Size(), next)
 		}
 		cp.offset, cp.boundary, cp.ready, cp.updated = next, boundary, ready, time.Now().Unix()
+		if next < info.Size() {
+			remote.confirm(ctx, "archive", next, boundary)
+		}
 	}
 }
 

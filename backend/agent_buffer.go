@@ -52,27 +52,35 @@ type metricBatch struct {
 	Rows  []bufferedRow `json:"rows"`
 }
 
-func openMetricBuffer(dir, cluster, cell, id string) (*metricBuffer, error) {
+func agentStoragePath(dir, kind, cluster, cell, id string) (string, error) {
 	if !filepath.IsAbs(dir) {
-		return nil, errors.New("metric buffer directory must be absolute")
+		return "", errors.New("agent storage directory must be absolute")
 	}
 	if err := os.MkdirAll(dir, 0700); err != nil {
-		return nil, err
+		return "", err
 	}
 	info, err := os.Lstat(dir)
 	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
-		return nil, errors.New("metric buffer requires a private directory (0700)")
+		return "", errors.New("agent storage requires a private directory (0700)")
 	}
 	scope, _ := json.Marshal([]string{cluster, cell, id})
-	path := filepath.Join(dir, fmt.Sprintf("metrics-v1-%x.db", sha256.Sum256(scope)))
+	path := filepath.Join(dir, fmt.Sprintf("%s-v1-%x.db", kind, sha256.Sum256(scope)))
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	f.Close()
 	info, err = os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
-		return nil, errors.New("unsafe metric buffer file")
+		return "", errors.New("unsafe agent storage file")
+	}
+	return path, nil
+}
+
+func openMetricBuffer(dir, cluster, cell, id string) (*metricBuffer, error) {
+	path, err := agentStoragePath(dir, "metrics", cluster, cell, id)
+	if err != nil {
+		return nil, err
 	}
 	// Apply the page cap on every connection, including after driver errors.
 	u := url.URL{Scheme: "file", Path: path, RawQuery: "_pragma=page_size(4096)&_pragma=max_page_count(262144)&_pragma=busy_timeout(1000)"}
