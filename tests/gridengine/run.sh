@@ -8,7 +8,9 @@ esac
 [[ -f /.dockerenv && -x /backend.test && $SGE_ROOT == /var/lib/gridengine ]]
 
 # Grid Engine requires matching forward and reverse names on the private network.
-for host in qmaster execd-01 execd-02; do
+hosts=(qmaster execd-01 execd-02)
+if [[ ${AGEUI_DEPLOYMENT_TEST:-} == 1 ]]; then hosts+=(agent-a agent-b); fi
+for host in "${hosts[@]}"; do
     until ip=$(getent ahostsv4 "$host" | awk 'NR==1 {print $1}') && [[ -n $ip ]]; do
         sleep 1
     done
@@ -37,6 +39,14 @@ qconf -sq | sed -e 's/^qname .*/qname all.q/' \
     -e 's/^load_thresholds .*/load_thresholds NONE/' >/tmp/queue
 qconf -Aq /tmp/queue
 until qstat -f | awk '/0\/0\/1.*lx-/ {n++} END {exit n!=2}'; do sleep 1; done
+
+if [[ ${AGEUI_DEPLOYMENT_TEST:-} == 1 ]]; then
+    for host in agent-a agent-b; do qconf -as "$host"; qconf -ah "$host"; done
+    touch "$SGE_ROOT/default/common/accounting"
+    chown sgeadmin "$SGE_ROOT/default/common/accounting"
+    touch /tmp/cluster-ready
+    exec sleep infinity
+fi
 
 cd /tmp
 for host in execd-01 execd-02; do

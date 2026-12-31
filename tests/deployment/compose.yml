@@ -1,0 +1,85 @@
+# Overlay for tests/docker-compose.yml. Paths are relative to tests/.
+services:
+  qmaster:
+    environment: {AGEUI_DEPLOYMENT_TEST: "1"}
+    entrypoint: [bash, /run-gridengine]
+    volumes:
+      - common:/var/lib/gridengine/default/common
+      - ./gridengine/run.sh:/run-gridengine:ro
+  execd-01:
+    entrypoint: [bash, /run-gridengine]
+  execd-02:
+    entrypoint: [bash, /run-gridengine]
+
+  agent-a: &agent
+    image: ageui-gridengine-test
+    hostname: agent-a
+    entrypoint: [bash, /agent.sh]
+    networks: [gridengine, api]
+    environment:
+      AGEUI_COLLECTOR_POSTGRES_DSN: ${LEASE_DSN}
+    volumes:
+      - common:/var/lib/gridengine/default/common:ro
+      - ${LAB}/agent:/tls:ro
+      - ${LAB}/ageui-agent:/ageui-agent:ro
+      - ./deployment/agent.sh:/agent.sh:ro
+  agent-b:
+    <<: *agent
+    hostname: agent-b
+  database:
+    image: ${LAB_TOOLS}
+    networks: [api]
+    environment:
+      TEST_PASSWORD: ${TEST_PASSWORD}
+      LEASE_PASSWORD: ${LEASE_PASSWORD}
+    command:
+      - bash
+      - -ec
+      - |
+        umask 077
+        echo "$$TEST_PASSWORD" >/tmp/password
+        "$$PGBIN/initdb" -D /tmp/data -U tester --pwfile=/tmp/password --auth-local=trust --auth-host=scram-sha-256 >/dev/null
+        echo "host postgres tester,collector samenet scram-sha-256" >> /tmp/data/pg_hba.conf
+        exec "$$PGBIN/postgres" -D /tmp/data -k /tmp -h '*'
+    volumes:
+      - ../backend/agent_lease.sql:/lease.sql:ro
+  directory:
+    image: ${LAB_TOOLS}
+    networks: [api]
+    environment: {AGEUI_DEPLOYMENT_TEST: "1"}
+    volumes: ["${LAB}/directory:/directory:ro"]
+    command: [/directory, -test.run=^TestDeploymentDirectory$$, -test.timeout=15m]
+  backend:
+    user: "${LAB_UID}"
+    image: ${LAB_IMAGE}
+    networks: [api]
+    environment:
+      AGEUI_DB_POSTGRES_DSN: ${TEST_DSN}
+    volumes: ["${LAB}/backend:/tls:ro"]
+    tmpfs: [/tmp:mode=1777]
+    entrypoint: [/backend]
+    command: ["--listen=:8081", "--access-url=http://frontend:8080", "--use-tls=false",
+      "--ldap-uri=ldap://directory:1389", "--ldap-user-dn=uid={username},ou=people,dc=example,dc=org",
+      "--gridengine-mode=remote", "--agent-urls=https://agent-a:9443,https://agent-b:9443",
+      "--agent-ca=/tls/ca.crt", "--agent-cert=/tls/backend.crt", "--agent-key=/tls/backend.key",
+      "--sge-cell=default", "--admin-users=tester", "--db-driver=postgres", "--metrics-write",
+      "--metrics-cluster-id=lab", "--ha-enable", "--history-archive-dir=/tmp/history"]
+  frontend:
+    image: ${LAB_IMAGE}
+    networks: [api]
+    entrypoint: [/frontend]
+    command: ["--listen=:8080","--backend-url=http://backend:8081","--tls-enable=false","--access-url="]
+  browser:
+    image: ${LAB_TOOLS}
+    networks: [api]
+    init: true
+    shm_size: 1gb
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes: ["./deployment/browser.py:/browser.py:ro"]
+    entrypoint: [python3, /browser.py]
+volumes:
+  common:
+networks:
+  api:
+    internal: true

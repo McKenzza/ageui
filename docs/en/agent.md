@@ -93,7 +93,7 @@ Synchronize clocks and upgrade agents and backends in one maintenance window. Mi
 
 The private protocol accepts named operations. It does not accept a shell command or caller-selected file path. The agent admits eight concurrent requests. Commands have a 10-second deadline and a 32 MiB output limit. Accounting reads transfer up to 1 MiB per range and reject a changed file generation. Check the actual cluster state after a failed write before trying again.
 
-Run `make test-integration` for the frontend, backend and agent with synthetic data. Run `make test-gridengine` for real jobs and accounting on the disposable two-node Docker cluster.
+Run `make test-integration` for the frontend, backend and agent with synthetic data. Run `make test-gridengine` for real jobs and accounting on the disposable two-node Docker cluster. See [Compose and kind deployment tests](deployment-tests.md) for network isolation, upgrades and rollback.
 
 ## Agent diagnostics
 

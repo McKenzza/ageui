@@ -132,7 +132,12 @@ func TestGridEngineDocker(t *testing.T) {
 		t.Logf("%s jobs: %v", state, expected)
 		if state == "held" {
 			for id := range expected {
-				if err := engine.changeJob(ctx, "resume", id, ""); err != nil {
+				rows, _ := selectedJobs(jobs["tester"], id, "")
+				writeCtx, err := engine.prepareJobWrite(ctx, "tester", "", rows, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := engine.changeJob(writeCtx, "resume", id, ""); err != nil {
 					t.Fatal(err)
 				}
 			}

@@ -11,6 +11,9 @@ For mTLS, see [agent certificate issuance and renewal](../docs/en/agent.md). Run
 | `make test-selection` | Exercise selection and Git discovery in a temporary repository |
 | `make docs-check` | Check local inline Markdown links and simple heading anchors |
 | `make locales-check` | Compare translation keys and placeholders with English |
+| `make test-gridengine` | Compare local and remote results on a two-worker Grid Engine cluster |
+| `make test-deployment` | [Isolated Compose deployment](../docs/en/deployment-tests.md) with Chromium and PostgreSQL |
+| `make test-kind` | [Kubernetes deployment](../docs/en/deployment-tests.md#kubernetes) with external agents, failover and rollback |
 | `make test-integration` | Run Go integration tests with local fixtures |
 | `make test` | Uncached Go package tests |
 | `make test-rbac` | Backend roles, permission rules, and profile revisions |

@@ -1,0 +1,60 @@
+name: Deployment checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '35 3 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: stable
+      - run: make check test-selection docs-check test-integration
+
+  extended:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: fast
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: stable
+      - name: Install checked Linux amd64 tools
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/kubernetes-sigs/kind/releases/download/v0.30.0/kind-linux-amd64 -o kind
+          curl -fsSL --retry 3 https://dl.k8s.io/release/v1.34.0/bin/linux/amd64/kubectl -o kubectl
+          echo '517ab7fc89ddeed5fa65abf71530d90648d9638ef0c4cde22c2c11f8097b8889  kind' | sha256sum -c -
+          echo 'cfda68cba5848bc3b6c6135ae2f20ba2c78de20059f68789c090166d6abc3e2c  kubectl' | sha256sum -c -
+          chmod +x kind kubectl
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          sudo apt-get update
+          sudo apt-get install -y python3-cryptography
+      - name: PostgreSQL HA, browser fixtures and local Grid Engine parity
+        run: |
+          docker build -f tests/Dockerfile -t ageui-lab-tools .
+          docker run --rm --network none --shm-size=1g --init --cap-drop ALL --security-opt no-new-privileges ageui-lab-tools make test-postgres test-ui
+          make test-gridengine
+      - name: Remote Grid Engine end to end and Kubernetes rollout
+        env:
+          LAB_REUSE_IMAGES: "1"
+          LAB_TOOLS: ageui-lab-tools
+        run: make test-deployment test-kind

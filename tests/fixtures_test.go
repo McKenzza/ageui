@@ -112,7 +112,7 @@ func startDirectory(t *testing.T, mode string, config *tls.Config) string {
 			if err != nil {
 				return
 			}
-			handleBind(conn, mode, config)
+			handleBind(conn, mode, config, "alice")
 		}
 	}()
 	t.Cleanup(func() { _ = listener.Close(); <-done })
@@ -123,7 +123,7 @@ func startDirectory(t *testing.T, mode string, config *tls.Config) string {
 	return scheme + "://" + listener.Addr().String()
 }
 
-func handleBind(conn net.Conn, mode string, config *tls.Config) {
+func handleBind(conn net.Conn, mode string, config *tls.Config, user string) {
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
 	if mode == "starttls" {
@@ -158,7 +158,7 @@ func handleBind(conn net.Conn, mode string, config *tls.Config) {
 		return
 	}
 	result := ldap.LDAPResultInvalidCredentials
-	if bind.Children[1].Data.String() == "uid=alice,ou=people,dc=example,dc=org" &&
+	if bind.Children[1].Data.String() == "uid="+user+",ou=people,dc=example,dc=org" &&
 		bind.Children[2].Data.String() == "fixture-password" {
 		result = ldap.LDAPResultSuccess
 	}

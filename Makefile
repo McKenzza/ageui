@@ -124,3 +124,10 @@ test-integration: check-go
 .PHONY: agent-context handoff
 agent-context handoff:
 	@python3 scripts/agent_context.py $@
+
+.PHONY: test-deployment test-kind
+test-deployment: check-go
+	@bash tests/deployment/test.sh compose
+
+test-kind: check-go
+	@bash tests/deployment/test.sh kind
